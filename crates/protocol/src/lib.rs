@@ -141,6 +141,12 @@ pub enum ServerMsg {
     /// carries no `rev`. A client that connects is sent every chat's, after `hello`, which clears what it kept.
     #[serde(rename = "background")]
     Background { chat: String, work: Vec<BackgroundWork> },
+    /// The messages people wrote in a chat that its bot has yet to read, whole each time they change and empty once none
+    /// waits; carries no `rev`. `other_work` says that the turn they wait behind does work of its own (a routine's run, a
+    /// task, another bot's question), which reading one now would cut. A client that connects is sent every chat's,
+    /// after `hello`, which clears what it kept. A group chat's are not told.
+    #[serde(rename = "waiting")]
+    Waiting { chat: String, messages: Vec<WaitingMessage>, other_work: bool },
     /// The file a running turn's call `id` is writing, now and then while the model writes it; carries no `rev` and is
     /// not sent again to a client that connects. `lines` is how many there are so far and `text` the last of them. It
     /// is over when that call ends, another begins or the turn ends.
@@ -184,6 +190,7 @@ impl ServerMsg {
             | ServerMsg::Computer { .. }
             | ServerMsg::Plan { .. }
             | ServerMsg::Background { .. }
+            | ServerMsg::Waiting { .. }
             | ServerMsg::Writing { .. }
             | ServerMsg::Unknown => None,
         }

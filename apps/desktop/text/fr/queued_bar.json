@@ -1,0 +1,8 @@
+{
+  "queued_label": "Messages en attente du bot",
+  "queued_waiting": "En attente : {{words}}",
+  "queued_in_turn": "Lu après cette étape : {{words}}",
+  "queued_now": "Envoyer maintenant",
+  "queued_cut_title": "Arrêter le travail en cours ?",
+  "queued_cut_words": "Le bot s'occupe d'un travail que vous ne venez pas de demander dans cette conversation, comme une routine. Envoyer maintenant l'arrête là où il en est, et votre message est lu en premier."
+}

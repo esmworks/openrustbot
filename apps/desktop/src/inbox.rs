@@ -268,10 +268,11 @@ impl Host {
                     if let ServerMsg::Message { message, .. } = &event {
                         self.trial_chat_moved(&message.chat);
                     }
-                    // A message's emoji, a pin, a deletion or a turn starting changes what a message's buttons show.
+                    // A message's emoji, a pin, a deletion, a turn starting or the bot reading a message changes what a
+                    // message's buttons show.
                     if matches!(
                         event,
-                        ServerMsg::Message { .. } | ServerMsg::MessagesDeleted { .. } | ServerMsg::Chat { .. } | ServerMsg::TurnStarted { .. } | ServerMsg::TurnSnapshot { .. } | ServerMsg::Hello { .. }
+                        ServerMsg::Message { .. } | ServerMsg::MessagesDeleted { .. } | ServerMsg::Chat { .. } | ServerMsg::TurnStarted { .. } | ServerMsg::TurnSnapshot { .. } | ServerMsg::Waiting { .. } | ServerMsg::Hello { .. }
                     ) {
                         self.actions.version += 1;
                     }

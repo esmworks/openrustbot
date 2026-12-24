@@ -15,6 +15,10 @@ use std::collections::HashSet;
 struct Sent {
     id: String,
     text: String,
+    /// The saved message they are, for the caller to know them by; none for words nobody wrote.
+    message: Option<String>,
+    /// They went at once, so they wait for nothing.
+    at_once: bool,
     /// Whether the CLI has started on them.
     started: bool,
 }
@@ -35,8 +39,8 @@ impl Steers {
         *self = Self::default();
     }
 
-    pub(super) fn sent(&mut self, id: &str, text: &str) {
-        self.sent.push(Sent { id: id.to_owned(), text: text.to_owned(), started: false });
+    pub(super) fn sent(&mut self, id: &str, text: &str, message: Option<&str>, at_once: bool) {
+        self.sent.push(Sent { id: id.to_owned(), text: text.to_owned(), message: message.map(str::to_owned), at_once, started: false });
     }
 
     /// Whether the CLI has yet to start on some of the words sent.
@@ -121,6 +125,11 @@ impl Claude {
     /// Sends a person's words into the running turn, for the agent to take up as soon as the step it is on ends;
     /// false when no turn runs to take them (or it is being stopped), and they wait for a turn of their own.
     pub fn steer(&mut self, text: &str) -> bool {
+        self.steer_message(text, None)
+    }
+
+    /// [`Claude::steer`] with the saved message the words are, by which [`Claude::unread`] names them.
+    pub fn steer_message(&mut self, text: &str, message: Option<&str>) -> bool {
         // A turn whose end is read but not yet taken is over: words sent now would start a turn of the CLI's own,
         // whose answer nobody waits for. Refused, they wait for the next turn instead.
         let ended = self.queue.iter().any(|e| matches!(e, crate::Event::Ended(_)));
@@ -128,9 +137,10 @@ impl Claude {
             return false;
         }
         let id = uuid::Uuid::new_v4().to_string();
+        let at_once = !self.parser.steers.would_lose();
         let mut line = user_line(text, &self.setup.workdir);
         if let Some(fields) = line.as_object_mut() {
-            if !self.parser.steers.would_lose() {
+            if at_once {
                 fields.insert("priority".into(), json!("now"));
             }
             fields.insert("uuid".into(), json!(id));
@@ -144,7 +154,7 @@ impl Claude {
                 "request": { "subtype": "background_tasks", "tool_use_id": agent }
             }));
         }
-        self.parser.steers.sent(&id, text);
+        self.parser.steers.sent(&id, text, message, at_once);
         self.turn_text = format!("{}\n\n{text}", self.turn_text);
         self.send(line);
         if let Some(Output::Reply(request)) = self.parser.steers.move_away() {
@@ -153,9 +163,27 @@ impl Claude {
         true
     }
 
+    /// The saved messages sent into the running turn that wait for the step it is on to end, oldest first.
+    pub fn unread(&self) -> impl Iterator<Item = &str> {
+        self.parser.steers.unread().filter(|s| self.running && !s.at_once).filter_map(|s| s.message.as_deref())
+    }
+
+    /// Takes the saved messages the agent has not read out of the running turn, each with its words, for a turn of
+    /// their own: the turn is about to be stopped for them.
+    pub fn take_unread(&mut self) -> Vec<(String, String)> {
+        let sent = std::mem::take(&mut self.parser.steers.sent);
+        let (taken, kept) = sent.into_iter().partition::<Vec<_>, _>(|s| self.running && !s.started && s.message.is_some());
+        self.parser.steers.sent = kept;
+        self.cancel(taken.iter().map(|s| s.id.clone()).collect());
+        taken.into_iter().filter_map(|s| Some((s.message?, s.text))).collect()
+    }
+
     /// Takes back the words the CLI has not started on, before the turn is stopped.
     pub(super) fn take_back_steers(&mut self) {
-        let ids: Vec<String> = self.parser.steers.unread().map(|s| s.id.clone()).collect();
+        self.cancel(self.parser.steers.unread().map(|s| s.id.clone()).collect());
+    }
+
+    fn cancel(&mut self, ids: Vec<String>) {
         for id in ids {
             self.send(json!({
                 "type": "control_request", "request_id": format!("cancel-{id}"),

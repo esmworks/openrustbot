@@ -4,13 +4,14 @@
 
 use crate::turn_info::TurnInfo;
 use crate::turn_trouble::Recovery;
+use crate::runner_queue::{Queue, Queued};
 use crate::{App, hub::ChatRow};
 pub use crate::runner_command::Command;
 use crate::runner_recap::{HANDOFF_MESSAGES, recap, with_handoff};
 pub(crate) use crate::runner_agent::{Plan, codezal_provider, make_driver, make_driver_with, unrunnable, write_in};
 use engine::{Driver, End, Event};
 use protocol::ToolStatus;
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 use tokio::sync::{Mutex, mpsc, oneshot};
 
@@ -23,11 +24,11 @@ pub fn runnable(engine: &str) -> bool {
 }
 
 /// What a turn started by "Continue" tells the agent.
-const CONTINUE_PROMPT: &str = "The previous turn was cut off before it finished. Continue from where it stopped.";
+pub(crate) const CONTINUE_PROMPT: &str = "The previous turn was cut off before it finished. Continue from where it stopped.";
 
 /// Who learns how a turn ended, beyond the chat itself.
 #[derive(Debug, Default)]
-enum Origin {
+pub(crate) enum Origin {
     /// A person's message, or nothing to tell.
     #[default]
     Person,
@@ -69,14 +70,6 @@ pub(crate) async fn default_effort(app: &App, claude: bool, model: Option<&str>)
         return None;
     }
     Some(MEDIUM.into())
-}
-
-/// The next turn to start from the queue: the first, or while the server waits to stop, the first question from
-/// another bot, which a running turn waits on; the rest wait for the next start.
-fn next_turn(queue: &mut VecDeque<(String, Origin)>, ids: &mut VecDeque<Option<String>>, draining: bool) -> Option<(String, Origin, Option<String>)> {
-    let at = if draining { queue.iter().position(|(_, from)| matches!(from, Origin::Bot(_)))? } else { 0 };
-    let id = if at < ids.len() { ids.remove(at).flatten() } else { None };
-    queue.remove(at).map(|(text, from)| (text, from, id))
 }
 
 impl Origin {
@@ -330,10 +323,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
     let mut missed: Vec<String> = Vec::new();
     // The chat's last turn was cut by the server's stop: the agent is told with its next turn, unless that continues it.
     let mut cut = crate::cut_turn::was_cut(&app, &chat.id).await;
-    let mut queue: VecDeque<(String, Origin)> = VecDeque::new();
-    // The saved person's message each queued item came from, where it is one, lined up with the front of `queue`:
-    // items queued without one may be missing at its end, which is filled in before an id is added or looked for.
-    let mut queued_ids: VecDeque<Option<String>> = VecDeque::new();
+    let mut queue = Queue::default();
     // Who learns how the running turn ends.
     let mut answering = Origin::Person;
     let mut quiet_hold = crate::quiet_hold::QuietHold::default();
@@ -403,7 +393,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
         if !running
             && !paused
             && held.is_none()
-            && let Some((mut text, from, first)) = next_turn(&mut queue, &mut queued_ids, draining)
+            && let Some(Queued { mut text, origin: from, message: first }) = queue.next_turn(draining)
         {
             told_held = false;
             // The saved messages the turn takes, and whether it takes words handed without theirs.
@@ -412,12 +402,9 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             // What the person wrote while the bot was busy is answered in one turn, as one would answer a few
             // messages read together, rather than one turn each.
             if matches!(from, Origin::Person) && text != CONTINUE_PROMPT {
-                while let Some((next, Origin::Person)) = queue.front()
-                    && next != CONTINUE_PROMPT
-                {
-                    text = format!("{text}\n\n{next}");
-                    queue.pop_front();
-                    match queued_ids.pop_front().flatten() {
+                while let Some(next) = queue.next_written() {
+                    text = format!("{text}\n\n{}", next.text);
+                    match next.message {
                         Some(id) => taken.push(id),
                         None => unnamed = true,
                     }
@@ -447,6 +434,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             let person = matches!(from, Origin::Person) && text != CONTINUE_PROMPT;
             crate::card_place::settle(&app, &chat, if let Origin::Bot(f) = &from { Some(&f.chat) } else { None }).await;
             answering = from;
+            app.waiting_messages.told(&app, &chat.id, &queue, &driver, &answering);
             // A turn that ended without passing its end through the hold (a hung one) leaves nothing for this one.
             quiet_hold = Default::default();
             let plain = text.clone();
@@ -566,6 +554,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
         // One whose background work still runs is not idle: its end is answered only by the process that started it.
         app.runners.note_idle(&chat.id, !running && driver.is_open() && !driver.works_in_background()).await;
         app.left_running.told(&app, &chat.id, parked.as_ref().unwrap_or(&driver).background());
+        app.waiting_messages.told(&app, &chat.id, &queue, &driver, &answering);
         // Codezal keeps a person's turn's cache alive for a while after it, and needs its process for that.
         let idle_for = driver.idle_close(idle);
         let sum_up = resting.due(&app, &driver, running && parked.is_none());
@@ -581,7 +570,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             && (session_saved || !crate::runner_leave::only_here(&driver));
         tokio::select! {
             cmd = resting.next(&mut rx) => match cmd {
-                Some(Command::Message(text)) => queue.push_back((text, Origin::Person)),
+                Some(Command::Message(text)) => queue.push(text, Origin::Person),
                 Some(Command::Said { text, message, steer }) => {
                     // Words written while the bot answers the person go into that answer, taken up as soon as the
                     // step the agent is on ends, as one would turn to a colleague mid-task; nothing else waits
@@ -592,7 +581,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                         && queue.is_empty()
                         && parked.is_none()
                         && !attempt.stopped
-                        && driver.steer(&text);
+                        && driver.steer_message(&text, &message);
                     if steered {
                         // Run again on another account, the turn is sent with them.
                         attempt.plain = format!("{}\n\n{text}", attempt.plain);
@@ -600,41 +589,41 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                         attempt.message = Some(message.clone());
                         tracing::info!(chat = chat.id, message, "words sent into the running turn");
                     } else {
-                        queued_ids.resize(queue.len(), None);
-                        queue.push_back((text, Origin::Person));
-                        queued_ids.push_back(Some(message));
+                        queue.push_said(text, message);
                     }
                 }
                 Some(Command::Unqueue { message, done }) => {
-                    queued_ids.resize(queue.len(), None);
-                    let at = queued_ids.iter().position(|m| m.as_deref() == Some(message.as_str()));
-                    if let Some(at) = at {
-                        queue.remove(at);
-                        queued_ids.remove(at);
+                    let was_here = queue.take_back(&message);
+                    if was_here {
                         app.this_mac.taken_back(&chat.id, &message);
                     }
-                    let _ = done.send(at.is_some());
+                    let _ = done.send(was_here);
                 }
-                Some(Command::FromBot { prompt, from }) => queue.push_back((prompt, Origin::Bot(from))),
-                Some(Command::Routine { prompt, run }) => queue.push_back((prompt, Origin::Routine(run))),
-                Some(Command::Task { prompt, task }) => queue.push_back((prompt, Origin::Task(task))),
-                Some(Command::Wake { prompt, asked }) => if crate::plan_gate::lets(&app, &chat, &prompt, None, asked).await { queue.push_back((prompt, Origin::Wake(asked))) },
-                Some(Command::Pressed { prompt, asked }) => queue.push_back((prompt, Origin::Wake(asked))),
-                Some(Command::Meeting { prompt, meeting }) => queue.push_back((prompt, Origin::Meeting(meeting))),
-                Some(Command::Trial { prompt, trial }) => queue.push_back((prompt, Origin::Trial(trial))),
-                Some(Command::Thread { prompt, thread, asked }) => if crate::plan_gate::lets(&app, &chat, &prompt, Some(&thread), asked).await { queue.push_back((prompt, Origin::Thread(thread, asked))) },
-                Some(Command::Reaction { prompt }) => queue.push_back((prompt, Origin::Reaction)),
+                // While the server waits to stop, no turn of a person's starts, so none is cut for one.
+                Some(Command::SendNow(message)) => {
+                    if !draining && crate::waiting_messages::bring_forward(&mut queue, &mut driver, &message) && running {
+                        attempt.stopped = true;
+                        crate::waiting_messages::stop_turn(&app, &chat, &mut driver, running).await;
+                    }
+                }
+                Some(Command::FromBot { prompt, from }) => queue.push(prompt, Origin::Bot(from)),
+                Some(Command::Routine { prompt, run }) => queue.push(prompt, Origin::Routine(run)),
+                Some(Command::Task { prompt, task }) => queue.push(prompt, Origin::Task(task)),
+                Some(Command::Wake { prompt, asked }) => if crate::plan_gate::lets(&app, &chat, &prompt, None, asked).await { queue.push(prompt, Origin::Wake(asked)) },
+                Some(Command::Pressed { prompt, asked }) => queue.push(prompt, Origin::Wake(asked)),
+                Some(Command::Meeting { prompt, meeting }) => queue.push(prompt, Origin::Meeting(meeting)),
+                Some(Command::Trial { prompt, trial }) => queue.push(prompt, Origin::Trial(trial)),
+                Some(Command::Thread { prompt, thread, asked }) => if crate::plan_gate::lets(&app, &chat, &prompt, Some(&thread), asked).await { queue.push(prompt, Origin::Thread(thread, asked)) },
+                Some(Command::Reaction { prompt }) => queue.push(prompt, Origin::Reaction),
                 Some(Command::GroupSaid(_)) => tracing::warn!(chat = chat.id, "a group chat's message reached the runner of a single chat"),
                 // A second tap while the first continue waits or runs would ask the agent twice.
                 Some(Command::Continue) => {
                     if !running && queue.is_empty() {
-                        queue.push_back((CONTINUE_PROMPT.into(), Origin::Person));
+                        queue.push(CONTINUE_PROMPT.into(), Origin::Person);
                     }
                 }
                 Some(Command::GoOn) => {
-                    queued_ids.resize(queue.len(), None);
-                    queue.push_front((CONTINUE_PROMPT.into(), Origin::Person));
-                    queued_ids.push_front(None);
+                    queue.push_first(CONTINUE_PROMPT.into(), Origin::Person);
                 }
                 Some(Command::Reload(changed)) => reload = Some(changed),
                 Some(Command::Release) => {
@@ -644,14 +633,8 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     }
                 }
                 Some(Command::Stop) => {
-                    crate::restart_turns::stopped(&app, &chat.id).await;
                     attempt.stopped |= running;
-                    // The agent is refused what it waits to be allowed, so it is not left waiting on a card.
-                    crate::cards::skip_approvals(&app, &chat.id).await;
-                    crate::second_yes::stop_chat(&app, &chat.id).await;
-                    if running && let Err(e) = driver.stop().await {
-                        tracing::warn!(chat = chat.id, "stop failed: {e:#}");
-                    }
+                    crate::waiting_messages::stop_turn(&app, &chat, &mut driver, running).await;
                 }
                 Some(Command::StopBackground(id)) => {
                     parked.as_mut().unwrap_or(&mut driver).stop_background(&id);
@@ -1268,23 +1251,6 @@ mod tests {
         assert!(turn(0, true).card_answerable());
         assert!(turn(1, false).card_answerable());
         assert!(!turn(0, false).card_answerable());
-    }
-
-    #[test]
-    fn a_server_waiting_to_stop_starts_only_a_bots_question() {
-        let bot = || {
-            Origin::Bot(Box::new(FromBot { bot: protocol::Bot::default(), chat: "c".into(), depth: 1, budget: Budget::default(), reply: Reply::None, asked: false }))
-        };
-        let mut queue: VecDeque<(String, Origin)> = VecDeque::from([("hi".into(), Origin::Person), ("ask".into(), bot()), ("run".into(), Origin::Routine("r".into()))]);
-        let mut ids: VecDeque<Option<String>> = VecDeque::from([Some("m1".into()), None, None]);
-        let (text, from, id) = next_turn(&mut queue, &mut ids, true).unwrap();
-        assert_eq!(id, None);
-        assert_eq!((text.as_str(), matches!(from, Origin::Bot(_))), ("ask", true));
-        assert_eq!(ids, VecDeque::from([Some("m1".to_string()), None]));
-        assert!(next_turn(&mut queue, &mut ids, true).is_none(), "a person's words wait for the next start");
-        let (text, _, id) = next_turn(&mut queue, &mut ids, false).unwrap();
-        assert_eq!((text.as_str(), id.as_deref()), ("hi", Some("m1")));
-        assert_eq!(ids, VecDeque::from([None]));
     }
 
     #[test]

@@ -64,8 +64,6 @@
   "outbox_remove": "Retirer",
   "outbox_retry": "Renvoyer",
   "outbox_waits_for_connection": "Pas de connexion : il part tout seul dès que l'app est connectée.",
-  "queued_label": "Messages en attente du bot",
-  "queued_waiting": "En attente : {{words}}",
   "replies_label": "Réponses rapides",
   "selection_close": "Fermer",
   "selection_copy": "Copier",

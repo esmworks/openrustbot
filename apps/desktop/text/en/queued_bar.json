@@ -1,0 +1,8 @@
+{
+  "queued_label": "Messages waiting for the bot",
+  "queued_waiting": "Waiting: {{words}}",
+  "queued_in_turn": "Read after this step: {{words}}",
+  "queued_now": "Send now",
+  "queued_cut_title": "Stop the work under way?",
+  "queued_cut_words": "The bot is busy with work you did not just ask for in this chat, such as a routine. Sending now stops it where it is so your message is read first."
+}

@@ -74,8 +74,6 @@
   "outbox_remove": "Убрать",
   "outbox_retry": "Отправить снова",
   "outbox_waits_for_connection": "Нет связи: уйдёт само, как только приложение подключится.",
-  "queued_label": "Сообщения, ожидающие бота",
-  "queued_waiting": "Ожидает: {{words}}",
   "replies_label": "Быстрые ответы",
   "selection_close": "Закрыть",
   "selection_copy": "Копировать",

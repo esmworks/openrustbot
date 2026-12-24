@@ -1,0 +1,8 @@
+{
+  "queued_label": "Botu bekleyen mesajlar",
+  "queued_waiting": "Sırada: {{words}}",
+  "queued_in_turn": "Bu adım bitince okunacak: {{words}}",
+  "queued_now": "Hemen gönder",
+  "queued_cut_title": "Süren iş durdurulsun mu?",
+  "queued_cut_words": "Bot şu anda bu sohbette az önce istemediğin bir işle uğraşıyor, örneğin bir rutinle. Hemen gönderirsen iş olduğu yerde durur ve önce mesajın okunur."
+}

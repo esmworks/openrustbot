@@ -41,6 +41,13 @@ While a Claude bot writes or edits a file, a line over the message field names t
 so far. Press it to see the last of them as they come, and Stop when it goes the wrong way: the file is changed only once
 all of it is written.
 
+## Writing while a bot works
+
+A Claude bot answering you reads what you write meanwhile as soon as the step it is on ends; other bots, and a bot busy
+with a routine or a task, read it in a turn of its own afterwards. Until then a line over the message field shows the
+message, and "Send now" stops the work under way so the bot reads it at once. A routine or task is stopped only after
+you confirm it. A step cut this way may be half done.
+
 ## Work left in the background
 
 A Claude bot can start a command or a sub-agent that goes on after its answer. While one runs, a line over the message

@@ -15,5 +15,5 @@ apps/desktop/src/routine.rs 1716
 crates/client/src/lib.rs 1504
 crates/server/src/browser.rs 1326
 crates/server/src/leafbot.rs 1015
-crates/server/src/runner.rs 1241
+crates/server/src/runner.rs 1224
 crates/server/src/tools.rs 1137

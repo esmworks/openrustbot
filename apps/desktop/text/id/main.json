@@ -63,8 +63,6 @@
   "outbox_remove": "Hapus",
   "outbox_retry": "Kirim lagi",
   "outbox_waits_for_connection": "Tidak terhubung: terkirim sendiri begitu aplikasi terhubung.",
-  "queued_label": "Pesan menunggu bot",
-  "queued_waiting": "Menunggu: {{words}}",
   "replies_label": "Jawaban cepat",
   "selection_close": "Tutup",
   "selection_copy": "Salin",

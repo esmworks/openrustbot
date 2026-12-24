@@ -543,6 +543,32 @@ impl Driver {
         }
     }
 
+    /// [`Driver::steer`] with the saved message the words are, by which [`Driver::unread`] names them.
+    pub fn steer_message(&mut self, text: &str, message: &str) -> bool {
+        let text = &*unseen::clean(text);
+        match self {
+            Driver::Claude(d) => d.steer_message(text, Some(message)),
+            _ => false,
+        }
+    }
+
+    /// The saved messages sent into the running turn that wait for the step it is on to end, oldest first.
+    pub fn unread(&self) -> Vec<&str> {
+        match self {
+            Driver::Claude(d) => d.unread().collect(),
+            _ => vec![],
+        }
+    }
+
+    /// Takes the saved messages the agent has not read out of the running turn, each with its words, for a turn of
+    /// their own. To be followed by [`Driver::stop`].
+    pub fn take_unread(&mut self) -> Vec<(String, String)> {
+        match self {
+            Driver::Claude(d) => d.take_unread(),
+            _ => vec![],
+        }
+    }
+
     /// Closes the agent process, if any. The next turn starts it again and resumes the session.
     pub async fn close(&mut self) {
         match self {

@@ -63,8 +63,6 @@
   "outbox_remove": "移除",
   "outbox_retry": "重新发送",
   "outbox_waits_for_connection": "未连接：应用连上后会自动发送。",
-  "queued_label": "等待机器人处理的消息",
-  "queued_waiting": "等待中：{{words}}",
   "replies_label": "快捷回复",
   "selection_close": "关闭",
   "selection_copy": "复制",

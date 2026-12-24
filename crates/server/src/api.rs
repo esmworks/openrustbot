@@ -60,6 +60,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/messages/{message}", axum::routing::delete(delete_message))
         .route("/api/messages/{message}/reaction", axum::routing::put(set_reaction))
         .route("/api/messages/{message}/rewind", post(rewind))
+        .route("/api/messages/{message}/now", post(send_now))
         .route("/api/messages/{message}/fork", post(fork))
         .route("/api/bots", post(create_bot))
         .route("/api/bots/{bot}", axum::routing::patch(update_bot))

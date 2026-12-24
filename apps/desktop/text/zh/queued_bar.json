@@ -1,0 +1,8 @@
+{
+  "queued_label": "等待机器人处理的消息",
+  "queued_waiting": "等待中：{{words}}",
+  "queued_in_turn": "此步骤完成后读取：{{words}}",
+  "queued_now": "立即发送",
+  "queued_cut_title": "停止正在进行的工作？",
+  "queued_cut_words": "机器人正在处理并非您刚才在此聊天中要求的工作，例如例行任务。立即发送会让它就地停止，并先读取您的消息。"
+}

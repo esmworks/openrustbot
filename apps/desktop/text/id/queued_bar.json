@@ -1,0 +1,8 @@
+{
+  "queued_label": "Pesan menunggu bot",
+  "queued_waiting": "Menunggu: {{words}}",
+  "queued_in_turn": "Dibaca setelah langkah ini: {{words}}",
+  "queued_now": "Kirim sekarang",
+  "queued_cut_title": "Hentikan pekerjaan yang berjalan?",
+  "queued_cut_words": "Bot sedang mengerjakan sesuatu yang tidak baru saja Anda minta di obrolan ini, misalnya rutinitas. Mengirim sekarang menghentikannya di tempat dan pesan Anda dibaca lebih dulu."
+}

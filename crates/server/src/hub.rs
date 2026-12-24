@@ -220,6 +220,7 @@ impl Hub {
             | ServerMsg::Tool { chat, .. }
             | ServerMsg::TurnSnapshot { chat, .. }
             | ServerMsg::Background { chat, .. }
+            | ServerMsg::Waiting { chat, .. }
             | ServerMsg::Writing { chat, .. }
             | ServerMsg::MessagesDeleted { chat, .. } => owners.sees(person, chat),
             ServerMsg::Chat { chat, .. } => owners.sees(person, &chat.id),

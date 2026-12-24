@@ -1125,7 +1125,7 @@ mod tests {
         let ends = |p: &mut Parser, line: &str| p.feed(line).into_iter().any(|o| matches!(o, Output::Event(Event::Ended(_))));
         let mut p = Parser::default();
         p.begin_turn();
-        p.steers.sent("s1", "words");
+        p.steers.sent("s1", "words", None, true);
         assert!(!ends(&mut p, &life("s1", "queued")));
         assert!(!ends(&mut p, &empty), "the empty result before the words are taken up");
         assert!(!ends(&mut p, &life("first", "cancelled")));
@@ -1134,13 +1134,13 @@ mod tests {
 
         let mut p = Parser::default();
         p.begin_turn();
-        p.steers.sent("s2", "words");
+        p.steers.sent("s2", "words", None, true);
         p.stop_requested = true;
         assert!(ends(&mut p, &empty), "a stop is not held up by words waiting");
 
         let mut p = Parser::default();
         p.begin_turn();
-        p.steers.sent("s3", "words");
+        p.steers.sent("s3", "words", None, true);
         assert!(!ends(&mut p, &life("s3", "cancelled")));
         assert!(ends(&mut p, &empty), "words the CLI set aside wait for nothing");
     }

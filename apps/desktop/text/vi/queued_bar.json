@@ -1,0 +1,8 @@
+{
+  "queued_label": "Tin nhắn đang chờ bot",
+  "queued_waiting": "Đang chờ: {{words}}",
+  "queued_in_turn": "Sẽ đọc sau bước này: {{words}}",
+  "queued_now": "Gửi ngay",
+  "queued_cut_title": "Dừng việc đang chạy?",
+  "queued_cut_words": "Bot đang bận một việc bạn không vừa yêu cầu trong cuộc trò chuyện này, chẳng hạn một quy trình định kỳ. Gửi ngay sẽ dừng việc đó tại chỗ và tin nhắn của bạn được đọc trước."
+}

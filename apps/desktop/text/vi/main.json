@@ -63,8 +63,6 @@
   "outbox_remove": "Gỡ",
   "outbox_retry": "Gửi lại",
   "outbox_waits_for_connection": "Chưa kết nối: sẽ tự gửi khi ứng dụng kết nối.",
-  "queued_label": "Tin nhắn đang chờ bot",
-  "queued_waiting": "Đang chờ: {{words}}",
   "replies_label": "Trả lời nhanh",
   "selection_close": "Đóng",
   "selection_copy": "Sao chép",

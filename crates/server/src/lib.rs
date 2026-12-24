@@ -300,6 +300,8 @@ mod teams;
 pub mod instructions_doc;
 mod credits;
 pub mod left_running;
+mod runner_queue;
+pub mod waiting_messages;
 mod step_search;
 pub mod library;
 pub mod stop_words;
@@ -440,6 +442,8 @@ pub struct App {
     pub plan: plan::Plan,
     /// The work agents left running in the background.
     pub left_running: left_running::LeftRunning,
+    /// The people's messages the bots have yet to read.
+    pub waiting_messages: waiting_messages::WaitingMessages,
     /// The sign-ins of the agent CLIs to the people's subscriptions under way.
     pub sign_ins: subscriptions::SignIns,
     /// The Leaf Bot backup an app sent and the last import of one.
@@ -556,6 +560,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         jars: Default::default(),
         plan: Default::default(),
         left_running: Default::default(),
+        waiting_messages: Default::default(),
         sign_ins: Default::default(),
         leafbot_imports: Default::default(),
     });

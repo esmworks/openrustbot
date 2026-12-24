@@ -715,6 +715,34 @@
             "chat": {
               "type": "string"
             },
+            "messages": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/WaitingMessage"
+              }
+            },
+            "otherWork": {
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "const": "waiting"
+            }
+          },
+          "required": [
+            "type",
+            "chat",
+            "messages",
+            "otherWork"
+          ],
+          "description": "The messages people wrote in a chat that its bot has yet to read, whole each time they change and empty once none\nwaits; carries no `rev`. `other_work` says that the turn they wait behind does work of its own (a routine's run, a\ntask, another bot's question), which reading one now would cut. A client that connects is sent every chat's,\nafter `hello`, which clears what it kept. A group chat's are not told."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "chat": {
+              "type": "string"
+            },
             "turn": {
               "type": "string"
             },
@@ -4565,6 +4593,23 @@
         "what"
       ],
       "description": "Work a bot left running after its turn: a command, or a sub-agent. `POST /api/chats/{chat}/background/{id}/stop`\nends it."
+    },
+    "WaitingMessage": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "inTurn": {
+          "type": "boolean",
+          "description": "The running turn reads it once the step it is on ends, so it can no longer be taken back or written again. A\nmessage without this waits for a turn of its own.",
+          "default": false
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "description": "A person's message its bot has yet to read. `POST /api/messages/{id}/now` stops the running turn for it."
     },
     "ClientMsg": {
       "oneOf": [

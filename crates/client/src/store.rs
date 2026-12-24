@@ -8,6 +8,7 @@
 use protocol::{Bot, BotPlace, Card, CardState, Chat, ChatMessage, ComputerState, Group, Part, Routine, ServerMsg, Task};
 use std::collections::HashMap;
 
+mod waiting;
 mod writing;
 
 /// A turn being written now.
@@ -54,6 +55,8 @@ pub struct ChatStore {
     plans: HashMap<String, protocol::plan::PlanUsage>,
     /// The work each chat's bot left running in the background, as the server last said.
     pub(crate) background: HashMap<String, Vec<protocol::BackgroundWork>>,
+    /// The people's messages each chat's bot has yet to read, as the server last said.
+    waiting: HashMap<String, waiting::Waiting>,
     /// The lists were read from `GET /api/state` and the feed has not caught up since: they are newer than the
     /// changes it brings again from before it connected.
     catalog_fresh: bool,
@@ -298,6 +301,7 @@ impl ChatStore {
                 | ServerMsg::Computer { .. }
                 | ServerMsg::Plan { .. }
                 | ServerMsg::Background { .. }
+                | ServerMsg::Waiting { .. }
                 | ServerMsg::Writing { .. }
         ) {
             self.changes += 1;
@@ -344,6 +348,7 @@ impl ChatStore {
                 self.min_app = Some(min_app).filter(|v| !v.is_empty());
                 self.live.clear();
                 self.background.clear();
+                self.waiting.clear();
                 // Nothing to catch up on when this copy already has all the server saved.
                 self.connected_at = (rev > self.last_rev.unwrap_or(0)).then_some(rev);
                 if self.connected_at.is_none() {
@@ -436,6 +441,7 @@ impl ChatStore {
                     self.messages.remove(chat);
                     self.live.remove(chat);
                     self.background.remove(chat);
+                    self.waiting.remove(chat);
                 }
             }
             ServerMsg::MessagesDeleted { chat, ids, .. } => {
@@ -453,6 +459,7 @@ impl ChatStore {
                 self.plans.insert(account, plan);
             }
             ServerMsg::Background { chat, work } => self.set_background(chat, work),
+            ServerMsg::Waiting { chat, messages, other_work } => self.set_waiting(chat, messages, other_work),
             ServerMsg::Writing { chat, turn, id, path, lines, text } => self.set_writing(&chat, &turn, writing::Writing { step: id, path, lines, text }),
             ServerMsg::Unknown => {}
         }

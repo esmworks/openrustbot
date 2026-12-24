@@ -13,6 +13,9 @@ pub enum Command {
     Said { text: String, message: String, steer: bool },
     /// Takes the saved message back from the queue, if no turn took it yet; `done` learns whether it did.
     Unqueue { message: String, done: tokio::sync::oneshot::Sender<bool> },
+    /// The person wants the saved message read now: the running turn stops and the next one answers it, unless the bot
+    /// has read it already.
+    SendNow(String),
     /// Another bot's message, already saved; `prompt` is what the agent reads.
     FromBot { prompt: String, from: Box<FromBot> },
     /// A run of a routine, its prompt already saved; the run learns how the turn ended.

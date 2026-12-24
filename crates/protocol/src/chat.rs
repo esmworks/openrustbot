@@ -290,6 +290,17 @@ pub struct BackgroundWork {
     pub since: Option<i64>,
 }
 
+/// A person's message its bot has yet to read. `POST /api/messages/{id}/now` stops the running turn for it.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct WaitingMessage {
+    pub id: String,
+    /// The running turn reads it once the step it is on ends, so it can no longer be taken back or written again. A
+    /// message without this waits for a turn of its own.
+    #[serde(default)]
+    pub in_turn: bool,
+}
+
 /// Who is in a group chat. Members may not be able to see the owner's bots otherwise, so the bots come with what a
 /// client needs to draw them.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]

@@ -84,8 +84,6 @@
   "outbox_remove": "إزالة",
   "outbox_retry": "إرسال مرة أخرى",
   "outbox_waits_for_connection": "غير متصل: ستُرسل تلقائيًا عند اتصال التطبيق.",
-  "queued_label": "رسائل تنتظر البوت",
-  "queued_waiting": "في الانتظار: {{words}}",
   "replies_label": "ردود سريعة",
   "selection_close": "إغلاق",
   "selection_copy": "نسخ",

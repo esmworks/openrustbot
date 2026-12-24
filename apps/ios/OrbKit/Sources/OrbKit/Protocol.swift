@@ -312,6 +312,18 @@ public struct ServerMsgBackground: Codable, Sendable, Equatable {
     }
 }
 
+public struct ServerMsgWaiting: Codable, Sendable, Equatable {
+    public var chat: String
+    public var messages: [WaitingMessage]
+    public var otherWork: Bool
+
+    public init(chat: String, messages: [WaitingMessage], otherWork: Bool) {
+        self.chat = chat
+        self.messages = messages
+        self.otherWork = otherWork
+    }
+}
+
 public struct ServerMsgWriting: Codable, Sendable, Equatable {
     public var chat: String
     public var turn: String
@@ -403,6 +415,11 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// The work a chat's bot left running in the background, whole each time it changes and empty once none runs;
     /// carries no `rev`. A client that connects is sent every chat's, after `hello`, which clears what it kept.
     case background(ServerMsgBackground)
+    /// The messages people wrote in a chat that its bot has yet to read, whole each time they change and empty once none
+    /// waits; carries no `rev`. `other_work` says that the turn they wait behind does work of its own (a routine's run, a
+    /// task, another bot's question), which reading one now would cut. A client that connects is sent every chat's,
+    /// after `hello`, which clears what it kept. A group chat's are not told.
+    case waiting(ServerMsgWaiting)
     /// The file a running turn's call `id` is writing, now and then while the model writes it; carries no `rev` and is
     /// not sent again to a client that connects. `lines` is how many there are so far and `text` the last of them. It
     /// is over when that call ends, another begins or the turn ends.
@@ -443,6 +460,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case "computer": self = .computer(try ServerMsgComputer(from: decoder))
         case "plan": self = .plan(try ServerMsgPlan(from: decoder))
         case "background": self = .background(try ServerMsgBackground(from: decoder))
+        case "waiting": self = .waiting(try ServerMsgWaiting(from: decoder))
         case "writing": self = .writing(try ServerMsgWriting(from: decoder))
         default: self = .unknown(tag)
         }
@@ -479,6 +497,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case .computer(let v): try c.encode("computer", forKey: .tag); try v.encode(to: encoder)
         case .plan(let v): try c.encode("plan", forKey: .tag); try v.encode(to: encoder)
         case .background(let v): try c.encode("background", forKey: .tag); try v.encode(to: encoder)
+        case .waiting(let v): try c.encode("waiting", forKey: .tag); try v.encode(to: encoder)
         case .writing(let v): try c.encode("writing", forKey: .tag); try v.encode(to: encoder)
         case .unknown(let t): try c.encode(t, forKey: .tag)
         }
@@ -3176,6 +3195,19 @@ public struct BackgroundWork: Codable, Sendable, Equatable {
         self.id = id
         self.what = what
         self.since = since
+    }
+}
+
+/// A person's message its bot has yet to read. `POST /api/messages/{id}/now` stops the running turn for it.
+public struct WaitingMessage: Codable, Sendable, Equatable {
+    public var id: String
+    /// The running turn reads it once the step it is on ends, so it can no longer be taken back or written again. A
+    /// message without this waits for a turn of its own.
+    public var inTurn: Bool?
+
+    public init(id: String, inTurn: Bool? = nil) {
+        self.id = id
+        self.inTurn = inTurn
     }
 }
 

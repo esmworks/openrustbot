@@ -350,6 +350,16 @@ pub(super) async fn stop(State(app): State<AppState>, axum::Extension(me): axum:
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// `POST /api/messages/{message}/now`: has the bot read the person's own message now, which stops the turn it waits
+/// behind.
+pub(super) async fn send_now(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(id): Path<String>) -> Result<StatusCode, Failure> {
+    let own = app.hub.message(&id).await?.filter(|m| matches!(&m.author, Author::Person { id, .. } if *id == me.id));
+    let message = own.ok_or_else(|| Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchMessage.into()))?;
+    let chat = member_chat(&app, &me, &message.chat).await?;
+    app.runners.send_now(&chat.id, &id).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// `POST /api/chats/{chat}/background/{work}/stop`: ends work the bot left running in the background. Work that ended
 /// meanwhile is as the person wanted it, so it is no refusal.
 pub(super) async fn stop_background(

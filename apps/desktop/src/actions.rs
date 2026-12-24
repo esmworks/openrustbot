@@ -428,7 +428,7 @@ pub fn own_buttons(s: &Host, p: &Pal, session: &str, id: &str, body: &str) -> Ve
     }
     let running = s.store.live(&chat).is_some();
     let own = matches!(&message.author, Author::Person { id: who, .. } if s.me.as_ref().is_some_and(|me| &me.id == who));
-    let waiting = running && waits_its_turn(messages, at);
+    let waiting = running && s.store.waiting(&chat, id).is_some_and(|w| !w.in_turn);
     // The server keeps a prompt the running turn still answers and takes back nothing else while a turn runs, but
     // words still waiting for their turn can be written again or let go.
     if own && waiting {
@@ -455,22 +455,6 @@ pub fn own_buttons(s: &Host, p: &Pal, session: &str, id: &str, body: &str) -> Ve
         out.push(button(p, format!("delete-{id}"), t!("actions_delete"), &shell::TRASH).on_press(move |s: &mut Host| ask_delete(s, m.clone())));
     }
     out
-}
-
-/// Whether the person's message at `at` waits behind the running turn: it is among the person's messages since the
-/// bot last spoke, another of them came before it, and the turn answers that one. Words sent together before a turn
-/// starts are read together, so this can take one for waiting that the turn reads; the server then says the bot is on
-/// it. Two messages sent in a row long ago, with the bot's answers after them, wait for nothing.
-pub(crate) fn waits_its_turn(messages: &[protocol::ChatMessage], at: usize) -> bool {
-    let Some(before) = messages.get(..at) else { return false };
-    if !matches!(messages.get(at).map(|m| &m.author), Some(Author::Person { .. })) {
-        return false;
-    }
-    if messages.get(at + 1..).is_some_and(|after| after.iter().any(|m| matches!(m.author, Author::Bot { .. }))) {
-        return false;
-    }
-    // A prompt the bot answered with an emoji alone has no reply after it, but was answered all the same.
-    before.iter().rev().take_while(|m| !matches!(m.author, Author::Bot { .. }) && m.reaction.is_none()).any(|m| matches!(m.author, Author::Person { .. }))
 }
 
 /// The line at the top of prompt `id` naming the bot's message it answers.
@@ -867,33 +851,6 @@ fn pick_voice(list: &str, lang: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn words_sent_after_the_prompt_a_turn_answers_wait_their_turn() {
-        let said = |id: &str, bot: bool| protocol::ChatMessage {
-            id: id.into(),
-            chat: "c".into(),
-            author: if bot { Author::Bot { id: "b".into(), name: "B".into() } } else { Author::Person { id: "p".into(), name: "P".into() } },
-            parts: vec![],
-            created_at: 0,
-            turn: None,
-            client_nonce: None,
-            status: protocol::MessageStatus::Done,
-            error: None,
-            reaction: None,
-            reply_to: None,
-            event: None,
-        };
-        let chat = [said("1", false), said("2", true), said("3", false), said("4", false), said("5", false)];
-        assert_eq!((0..5).map(|at| waits_its_turn(&chat, at)).collect::<Vec<_>>(), [false, false, false, true, true]);
-        // Two sent in a row days ago and answered since: the running turn's prompt is the only one after the bot.
-        let chat = [said("1", false), said("2", false), said("3", true), said("4", false)];
-        assert_eq!((0..4).map(|at| waits_its_turn(&chat, at)).collect::<Vec<_>>(), [false, false, false, false]);
-        // A thanks the bot answered with an emoji alone: what comes after it is the prompt the running turn answers.
-        let thanked = protocol::ChatMessage { reaction: Some("🙏".into()), ..said("2", false) };
-        let chat = [said("1", true), thanked, said("3", false)];
-        assert_eq!((0..3).map(|at| waits_its_turn(&chat, at)).collect::<Vec<_>>(), [false, false, false]);
-    }
 
     #[test]
     fn a_voice_is_picked_by_its_locale_even_with_spaces_in_its_name() {

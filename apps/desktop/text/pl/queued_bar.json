@@ -1,0 +1,8 @@
+{
+  "queued_label": "Wiadomości czekające na bota",
+  "queued_waiting": "Czeka: {{words}}",
+  "queued_in_turn": "Przeczyta po tym kroku: {{words}}",
+  "queued_now": "Wyślij teraz",
+  "queued_cut_title": "Zatrzymać trwającą pracę?",
+  "queued_cut_words": "Bot zajmuje się czymś, o co nie proszono przed chwilą w tej rozmowie, na przykład rutyną. Wysłanie teraz zatrzyma to w obecnym miejscu, a wiadomość zostanie przeczytana jako pierwsza."
+}

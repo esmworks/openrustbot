@@ -141,6 +141,8 @@ pub(crate) enum YesFor {
     DeleteLibraryFolder(String, String),
     /// A bot's chats but the one written in last.
     DeleteOtherChats(String),
+    /// Stop the work a waiting message waits behind, to have the message read now.
+    SendNow(String),
     DeleteTask(String),
     DeleteMeeting(String),
     DeleteTable(String),
@@ -483,6 +485,7 @@ impl Host {
                 api.delete_message(&id).await?;
                 Ok(Loaded::Done)
             }),
+            YesFor::SendNow(id) => self.send_now(id),
             YesFor::Rewind(chat, id) => self.act(async move {
                 let back = api.rewind(&id).await?;
                 Ok(Loaded::RewoundFiles(chat, back.text, back.files, back.routines))

@@ -64,8 +64,6 @@
   "outbox_remove": "हटाएँ",
   "outbox_retry": "फिर भेजें",
   "outbox_waits_for_connection": "कनेक्शन नहीं: ऐप जुड़ते ही अपने आप चला जाएगा।",
-  "queued_label": "बॉट के लिए इंतज़ार में संदेश",
-  "queued_waiting": "इंतज़ार में: {{words}}",
   "replies_label": "त्वरित जवाब",
   "selection_close": "बंद करें",
   "selection_copy": "कॉपी करें",

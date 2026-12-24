@@ -79,7 +79,9 @@ pub(crate) async fn answer_left_unanswered(app: Arc<App>) {
 /// Runs a chat's runner, and ends the turn it ran if it panicked: the turn would show as running until the server
 /// started again, and the next message starts a runner anew.
 pub(crate) async fn supervised(app: Arc<App>, chat: String, run: std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>) {
-    let Err(e) = tokio::spawn(run).await else { return };
+    let ended = tokio::spawn(run).await;
+    app.waiting_messages.over(&app, &chat);
+    let Err(e) = ended else { return };
     if !e.is_panic() {
         return;
     }

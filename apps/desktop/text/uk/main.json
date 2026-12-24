@@ -74,8 +74,6 @@
   "outbox_remove": "Вилучити",
   "outbox_retry": "Надіслати ще раз",
   "outbox_waits_for_connection": "Немає зв'язку: піде саме, щойно застосунок під'єднається.",
-  "queued_label": "Повідомлення, що чекають на бота",
-  "queued_waiting": "Очікує: {{words}}",
   "replies_label": "Швидкі відповіді",
   "selection_close": "Закрити",
   "selection_copy": "Копіювати",

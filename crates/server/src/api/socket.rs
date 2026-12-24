@@ -78,6 +78,12 @@ pub(super) async fn stream(app: AppState, caller: Caller, mut socket: WebSocket)
             socket.send(WsMessage::Text(text(&msg)?.into())).await?;
         }
     }
+    // Nor do the messages the bots have yet to read.
+    for msg in app.waiting_messages.all() {
+        if shows(&msg) {
+            socket.send(WsMessage::Text(text(&msg)?.into())).await?;
+        }
+    }
     app.plan.refresh(&app, protocol::DEFAULT_ACCOUNT);
     app.plan.refresh_antigravity(&app);
     app.plan.refresh_codex(&app);

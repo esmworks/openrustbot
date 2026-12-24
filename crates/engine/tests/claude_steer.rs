@@ -196,6 +196,26 @@ async fn words_still_waiting_when_the_turn_is_stopped_go_with_the_next_turn_alon
     claude.close().await;
 }
 
+#[tokio::test]
+async fn words_taken_out_of_a_turn_to_be_read_now_start_the_next_one_and_are_told_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut claude, log) = with_a_tool_running(dir.path()).await;
+    assert!(claude.steer_message("next one, the blue", Some("m1")));
+    assert_eq!(claude.unread().collect::<Vec<_>>(), ["m1"], "they wait for the tool");
+    assert_eq!(claude.take_unread(), [("m1".to_owned(), "next one, the blue".to_owned())]);
+    assert_eq!(claude.unread().count(), 0);
+    claude.stop().await.unwrap();
+    let end = until(&mut claude, |e| matches!(e, Event::Ended(_))).await;
+    assert_eq!(end, Event::Ended(End::Stopped));
+    claude.start_turn("next one, the blue").await.unwrap();
+    until(&mut claude, |e| matches!(e, Event::Ended(_))).await;
+    let log = std::fs::read_to_string(log).unwrap();
+    assert!(log.find("cancel_async_message") < log.find(r#""subtype":"interrupt""#), "taken back before the stop: {log}");
+    let last = log.lines().rfind(|l| l.contains("next one, the blue")).unwrap();
+    assert_eq!(last.matches("next one, the blue").count(), 1, "{last}");
+    claude.close().await;
+}
+
 /// Runs a tool and a sub-agent for the first message. Words sent with the priority `now` cut them off, as the CLI does;
 /// words without it are taken up when both have ended, and the turn has one result. It writes what it was asked to move
 /// to the background into `moved`.

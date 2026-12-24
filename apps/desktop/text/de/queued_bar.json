@@ -1,0 +1,8 @@
+{
+  "queued_label": "Nachrichten, die auf den Bot warten",
+  "queued_waiting": "Wartet: {{words}}",
+  "queued_in_turn": "Wird nach diesem Schritt gelesen: {{words}}",
+  "queued_now": "Jetzt senden",
+  "queued_cut_title": "Laufende Arbeit anhalten?",
+  "queued_cut_words": "Der Bot erledigt gerade etwas, worum du nicht eben in diesem Chat gebeten hast, etwa eine Routine. Wenn du jetzt sendest, hält sie an dieser Stelle an und deine Nachricht wird zuerst gelesen."
+}

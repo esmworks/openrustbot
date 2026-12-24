@@ -420,6 +420,9 @@ public final class ChatStore {
             break
         case .background(let b):
             background[b.chat] = b.work.isEmpty ? nil : b.work
+        case .waiting:
+            // The phone does not show which messages wait yet; the desktop app does.
+            break
         case .writing(let w):
             if lives[w.chat]?.turn == w.turn { lives[w.chat]?.writing = w }
         case .unknown:
