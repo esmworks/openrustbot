@@ -863,7 +863,7 @@ fn tool_results(v: &Value) -> Vec<Output> {
     for c in content.iter().filter(|c| c["type"] == "tool_result") {
         let id: String = c["tool_use_id"].as_str().unwrap_or_default().into();
         let failed = c["is_error"].as_bool().unwrap_or(false);
-        if failed && let Some(error) = crate::step_error::of_claude_result(&c["content"]) {
+        if failed && let Some(error) = crate::step_error::of_result_content(&c["content"]) {
             out.push(Output::Event(Event::ToolError { id: id.clone(), error }));
         }
         out.push(Output::Event(Event::ToolEnded { id, failed }));

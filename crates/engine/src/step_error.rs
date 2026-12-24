@@ -18,8 +18,8 @@ pub fn step_error(text: &str) -> Option<String> {
     Some(joined.chars().take(MOST - 1).collect::<String>().trim_end().to_owned() + "…")
 }
 
-/// Claude's failed `tool_result`: its content, given as a string or as text blocks.
-pub(crate) fn of_claude_result(content: &Value) -> Option<String> {
+/// A failed tool's answer: its content, given as a string or as text blocks.
+pub(crate) fn of_result_content(content: &Value) -> Option<String> {
     match content {
         Value::String(s) => step_error(s),
         Value::Array(blocks) => step_error(&blocks.iter().filter(|b| b.get("type").and_then(Value::as_str) == Some("text")).filter_map(|b| b.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n")),
@@ -27,11 +27,13 @@ pub(crate) fn of_claude_result(content: &Value) -> Option<String> {
     }
 }
 
-/// A finished Codex item that failed: the error its tool gave, or what a command wrote last with its exit code.
+/// A finished Codex item that failed: the error its tool gave, or what a command wrote last with its exit code. A
+/// tool server's own answer that says it failed comes as the call's result, and `error` is only for a call that got
+/// no answer.
 pub(crate) fn of_codex_item(item: &Value) -> Option<String> {
     let error = item.get("error");
     let said = error.and_then(|e| e.get("message")).and_then(Value::as_str).or(error.and_then(Value::as_str));
-    if let Some(error) = said.and_then(step_error) {
+    if let Some(error) = said.and_then(step_error).or_else(|| item.pointer("/result/content").and_then(of_result_content)) {
         return Some(error);
     }
     if item.get("status").and_then(Value::as_str) == Some("declined") {
@@ -72,6 +74,8 @@ mod tests {
     #[test]
     fn a_failed_codex_item_says_why_in_its_error_or_its_last_output() {
         assert_eq!(of_codex_item(&json!({ "status": "failed", "error": { "message": "tool timed out" } })).as_deref(), Some("tool timed out"));
+        let answered = json!({ "status": "failed", "error": null, "result": { "content": [{ "type": "text", "text": "dateFrom is not a date" }] } });
+        assert_eq!(of_codex_item(&answered).as_deref(), Some("dateFrom is not a date"));
         let ran = json!({ "status": "failed", "exitCode": 1, "aggregatedOutput": "a\nb\nc\nd\nerror: build failed\n" });
         assert_eq!(of_codex_item(&ran).as_deref(), Some("exit 1: c d error: build failed"));
         assert_eq!(of_codex_item(&json!({ "status": "failed", "exitCode": 127 })).as_deref(), Some("exit 127"));

@@ -60,9 +60,31 @@ pub fn of_claude(message: &Value) -> Vec<Event> {
         .collect()
 }
 
-/// What a Codex step is asked: its command, or its tool's arguments.
-pub fn of_codex(id: &str, item: &Value) -> Option<Event> {
-    ["command", "arguments", "query"].iter().find_map(|k| item.get(*k).filter(|v| !v.is_null())).and_then(|input| asked(id, input))
+/// What a Codex step is asked: its command, or its tool's arguments; before it, the tool a `run_tool` runs.
+pub fn of_codex(id: &str, item: &Value) -> Vec<Event> {
+    let Some(input) = ["command", "arguments", "query"].iter().find_map(|k| item.get(*k).filter(|v| !v.is_null())) else { return Vec::new() };
+    let by_name = item.get("type").and_then(Value::as_str) == Some("mcpToolCall") && item.get("tool").and_then(Value::as_str) == Some(RUN_TOOL);
+    let title = by_name.then(|| named(input)).flatten().map(|title| Event::ToolTitled { id: id.to_owned(), title });
+    title.into_iter().chain(asked(id, input)).collect()
+}
+
+/// The tool a connection with many tools is given with, to run any of them by name.
+const RUN_TOOL: &str = "run_tool";
+
+/// The longest name of a tool shown as a step's title: the model writes it, so it could be anything.
+const NAME_MOST: usize = 100;
+
+/// The tool a step called `name` was asked to run when it is a connection's `run_tool`, as the step's title: the step's
+/// own name is the same whichever tool it runs, so the person could not tell what was done, nor the server one tool
+/// failing from several.
+pub fn runs(name: &str, input: &Value) -> Option<String> {
+    let (_, tool) = name.strip_prefix("mcp__")?.split_once("__")?;
+    (tool == RUN_TOOL).then(|| named(input)).flatten()
+}
+
+fn named(input: &Value) -> Option<String> {
+    let runs = input.get("name").and_then(Value::as_str)?.trim();
+    (!runs.is_empty() && !runs.contains(char::is_whitespace)).then(|| runs.chars().take(NAME_MOST).collect())
 }
 
 /// What a step of an agent spoken to over ACP is asked, from its call or an update of it.
@@ -89,10 +111,19 @@ mod tests {
     }
 
     #[test]
+    fn a_step_that_runs_a_tool_by_name_is_titled_with_it() {
+        let input = json!({ "name": "searchQuotes", "arguments": "{}" });
+        assert_eq!(runs("mcp__crm__run_tool", &input).as_deref(), Some("searchQuotes"));
+        assert_eq!(runs("mcp__crm__searchQuotes", &input), None);
+        assert_eq!(runs("mcp__crm__run_tool", &json!({ "name": " " })), None);
+        assert_eq!(runs("mcp__crm__run_tool", &json!({ "name": "not a tool's name" })), None);
+    }
+
+    #[test]
     fn codex_and_acp_steps_tell_their_input_too() {
-        assert!(of_codex("i", &json!({ "command": "ls" })).is_some());
+        assert_eq!(of_codex("i", &json!({ "command": "ls" })).len(), 1);
         assert_eq!(of_codex("i", &json!({ "arguments": { "a": 1, "b": 2 } })), of_codex("i", &json!({ "arguments": { "b": 2, "a": 1 } })));
-        assert_eq!(of_codex("i", &json!({ "path": "x" })), None);
+        assert_eq!(of_codex("i", &json!({ "path": "x" })), []);
         assert!(of_acp("i", &json!({ "rawInput": { "path": "x" } })).is_some());
         assert_eq!(of_acp("i", &json!({ "title": "x" })), None);
     }

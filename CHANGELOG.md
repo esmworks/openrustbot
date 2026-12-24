@@ -153,6 +153,11 @@ start.
 - Words a speech-to-text model writes over and over, as it can on silence or music, are kept once.
 - A file in a WhatsApp message that waited so long that WhatsApp let it go is asked of the phone again, as WhatsApp's
   own apps do. The bot was told it could not be fetched.
+- A bot that corrects what it asks of a tool after each error is no longer stopped at the fifth: only the same call
+  made again unchanged is, and one that keeps changing is stopped at the twelfth. For a Codex bot, or one of another
+  engine, any five failures in a row through a connection with many tools counted as the same step.
+- When a connection's tool answers a Codex bot with an error, the step and the line that says why the turn was stopped
+  show that error. A step that runs a tool by name says which one.
 - A question with very long words, such as a bot's new instructions to allow, can be answered in the strip at the top of
   the Mac's screen: the words scroll, and the buttons stay below them. They were pushed out of sight.
 - `NO_REPLY`, with which a bot says it has nothing to tell, no longer shows in the chat or in a phone's notice when the
