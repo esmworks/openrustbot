@@ -19,6 +19,7 @@ pub mod screen_tools;
 pub mod sleep;
 pub(crate) mod step_command;
 pub mod tools;
+pub(crate) mod upload;
 
 use crate::App;
 use anyhow::{Context, bail};
