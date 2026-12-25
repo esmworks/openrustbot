@@ -880,24 +880,7 @@ fn main() {
         .settle_ready(Duration::from_secs(60), Host::ready)
         .on_open_url(Host::link_opened)
         .on_close(media_viewer::window_closed)
-        .on_focus(|s: &mut Host, focused, _| {
-            s.window_focused = focused;
-            if focused {
-                s.openrustbot_look_again();
-            }
-            if !focused {
-                shell::follow_pointer(None);
-                COMPOSER_HAD_FOCUS.store(s.edit.focused, std::sync::atomic::Ordering::Relaxed);
-            } else if COMPOSER_HAD_FOCUS.swap(false, std::sync::atomic::Ordering::Relaxed)
-                && s.screen == panels::Screen::Chat
-                && !s.edit.focused
-                && !s.front_open()
-            {
-                // Back in the window, the person writes on where they left off; a field they moved to keeps its focus.
-                s.edit.focused = true;
-                s.rebuild();
-            }
-        });
+        .on_focus(|s: &mut Host, focused, _| window::on_focus(s, focused));
     // Started at sign-in, the app waits in the menu bar without its window, as it does after the window is closed.
     if !headless {
         if login_item::started_at_login() {
