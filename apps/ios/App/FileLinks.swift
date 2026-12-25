@@ -1,5 +1,4 @@
 import OrbKit
-import QuickLook
 import SwiftUI
 
 /// Follows the links in a bot's words. Left to the system, a link to a file the bot made opened nothing and said
@@ -38,7 +37,7 @@ struct FileLinks: ViewModifier {
             case nil: return .discarded
             }
         })
-        .quickLookPreview($shown)
+        .filePreview($shown)
     }
 
     /// Fetches the file and shows it.

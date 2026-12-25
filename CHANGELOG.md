@@ -17,6 +17,8 @@ start.
 - A bot with a computer can give a web page the files in its own folders: they are copied to the computer first, whose
   browser reads only its own disk. Before, the site got an empty file while the bot was told that it had been given. A
   path that is neither in the bot's folders nor on the computer is now refused in words.
+- A file opened on the phone can always be closed: its name, sharing and a close button stay above it. The close button
+  hid itself once a picture had loaded and came back only at a tap on the picture, so there seemed to be no way back.
 
 ## 0.69.0 — 2026-12-25
 

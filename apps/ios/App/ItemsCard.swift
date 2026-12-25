@@ -1,5 +1,4 @@
 import OrbKit
-import QuickLook
 import SwiftUI
 import UIKit
 
@@ -208,7 +207,7 @@ struct ItemPicture: View {
         .buttonStyle(.plain)
         .disabled(image == nil || fetching)
         .accessibilityLabel(Text(verbatim: title))
-        .quickLookPreview($shown)
+        .filePreview($shown)
         .task(id: path) {
             let key = "\(card)\n\(chat)\n\(path)" as NSString
             if image == nil, let kept = itemPictures.object(forKey: key) { image = kept }

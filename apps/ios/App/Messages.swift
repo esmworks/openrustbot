@@ -1,6 +1,5 @@
 import Charts
 import OrbKit
-import QuickLook
 import SwiftUI
 
 struct MessageRow: View {
@@ -678,7 +677,7 @@ struct FileChip: View {
         }
         .buttonStyle(.plain)
         .disabled(fetching)
-        .quickLookPreview($shown)
+        .filePreview($shown)
     }
 
     /// Fetches the file into a folder of its own under its name, which Quick Look shows and shares it by.
