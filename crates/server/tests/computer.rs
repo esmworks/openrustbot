@@ -152,6 +152,8 @@ case "$cmd" in
     else
       case "$3" in *'d=/root/.orb-jobs'*|*'f=/root/.orb-jobs'*) s=$(printf '%s' "$3" | sed "s#/root/#$D/home/#g"); shift 3; exec sh -c "$s" "$@" ;; esac
       case "$3" in
+        *orb-uploads*) mkdir -p "$D/fs$(dirname "$5")"; if [ -f "$D/cutoff" ]; then head -c 3 > "$D/fs$5"; else cat > "$D/fs$5"; fi; wc -c < "$D/fs$5" ;;
+        '[ -f "$1" ]'*) [ -f "$D/fs$5" ] || exit 3 ;;
         *mkdir*) mkdir -p "$D/fs$(dirname "$5")"; cat > "$D/fs$5" ;;
         *"wc -c"*) if [ -f "$D/fs$5" ]; then wc -c < "$D/fs$5"; else exit 3; fi ;;
         */proc/*) touch "$D/killed" ;;
@@ -494,6 +496,56 @@ async fn files_are_written_read_and_sent_to_the_chat() {
     )
     .await;
     assert!(failed && said.contains("not a file"), "{said}");
+    s.shutdown().await;
+}
+
+/// The browser on the computer reads the computer's disk: a path of the server's, given as it is, would be an empty
+/// file to the page.
+#[tokio::test]
+async fn files_for_a_page_in_the_computers_browser_are_brought_to_the_computer() {
+    let dir = tempfile::tempdir().unwrap();
+    let (s, fake, _, chat, bot, owner) = setup(dir.path()).await;
+    turn_computer(&s, &bot, true).await;
+    let caller = server::mcp::Caller { chat, bot: bot.clone(), person: owner };
+    let own = s.app.config.data_dir.join("workspaces").join(&bot);
+    for folder in ["a", "b"] {
+        std::fs::create_dir_all(own.join(folder)).unwrap();
+        std::fs::write(own.join(folder).join("yıl sonu.png"), [b"\x89PNG\0\xff", folder.as_bytes()].concat()).unwrap();
+    }
+    let elsewhere = s.app.config.data_dir.join("elsewhere.txt");
+    std::fs::write(&elsewhere, "not yours").unwrap();
+    std::fs::create_dir_all(fake.dir.join("fs/root/Downloads")).unwrap();
+    std::fs::write(fake.dir.join("fs/root/Downloads/there.pdf"), "pdf").unwrap();
+    let files = async |paths: &[&str]| {
+        let paths: Vec<String> = paths.iter().map(|p| (*p).to_owned()).collect();
+        server::browser_steps::computer_files(&s.app, &caller, &paths).await.map_err(|e| e.to_string())
+    };
+
+    let full = own.join("b/yıl sonu.png");
+    let given = files(&["a/yıl sonu.png", full.to_str().unwrap(), "/root/Downloads/there.pdf"]).await.unwrap();
+    assert_eq!(given[2], "/root/Downloads/there.pdf", "a file already there is given as it is");
+    assert_ne!(given[0], given[1]);
+    for (path, folder) in given.iter().zip(["a", "b"]) {
+        assert!(path.starts_with("/root/") && path.ends_with("/yıl sonu.png"), "{path}");
+        let there = std::fs::read(format!("{}/fs{path}", fake.dir.display())).unwrap();
+        assert_eq!(there, std::fs::read(own.join(folder).join("yıl sonu.png")).unwrap());
+    }
+
+    // A path that is nowhere, or another's on the server, is refused in words, and nothing is copied.
+    let copies = || fake.log().iter().filter(|l| l.contains("orb-uploads")).count();
+    let before = copies();
+    for bad in ["/root/Downloads/nope.png", elsewhere.to_str().unwrap()] {
+        let said = files(&["a/yıl sonu.png", bad]).await.unwrap_err();
+        assert!(said.contains("neither in your folders nor on your computer"), "{said}");
+    }
+    let said = files(&["nope.png"]).await.unwrap_err();
+    assert!(said.contains("There is no file"), "{said}");
+    assert_eq!(copies(), before);
+
+    // A copy cut short is not given to the page.
+    fake.set("cutoff", "");
+    let said = files(&["a/yıl sonu.png"]).await.unwrap_err();
+    assert!(said.contains("whole"), "{said}");
     s.shutdown().await;
 }
 
