@@ -14,6 +14,9 @@ start.
   the part of it that fits, and there was no way to see the rest.
 - Phones stay quiet while you work in the OpenRustBot window on a computer whose system settings refuse the app's
   notifications. Each question you answered there went to the phones as well.
+- A bot with a computer can give a web page the files in its own folders: they are copied to the computer first, whose
+  browser reads only its own disk. Before, the site got an empty file while the bot was told that it had been given. A
+  path that is neither in the bot's folders nor on the computer is now refused in words.
 
 ## 0.69.0 — 2026-12-25
 
