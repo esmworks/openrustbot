@@ -183,6 +183,49 @@ async fn a_bot_shared_before_there_was_a_choice_keeps_its_chat_until_its_owner_o
     s.shutdown().await;
 }
 
+/// A share may outlive the people it named, and "everyone" may be the owner alone: nobody then reads the chat, so its
+/// owner is not asked to open it to them.
+#[tokio::test]
+async fn an_owner_is_not_asked_to_open_a_chat_to_people_who_are_not_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let me = state(&s, None).await.me;
+    s.app.hub.add_imported_person("p-eski", "Eski", 0, Some(1)).await.unwrap();
+    let made = s.app.hub.create_bot(&me.id, &protocol::CreateBot { name: "Fiyat".into(), ..Default::default() }, "script").await.unwrap();
+    let levels = [("*".to_owned(), protocol::ShareLevel::Talk), ("p-eski".to_owned(), protocol::ShareLevel::Edit)];
+    s.app.hub.set_shares(&made.bot.id, &levels).await.unwrap();
+    let mine = &chats(&s, None, &made.bot.id).await[0];
+    assert_eq!((mine.together, mine.readers.len()), (None, 0), "{:?}", mine.readers);
+
+    // With someone there, "everyone" is somebody, and the owner is asked; the one who left is still not named.
+    s.app.hub.add_imported_person("p-ada", "Ada", 0, None).await.unwrap();
+    assert_eq!(chats(&s, None, &made.bot.id).await[0].readers, ["*"]);
+    s.shutdown().await;
+}
+
+/// A chat stays open to those its bot is shared with after the last of them is gone. Nobody reads it then, so the bot
+/// works there as in any chat of its owner's; it is held again once someone does.
+#[tokio::test]
+async fn an_open_chat_nobody_else_reads_is_not_held_as_a_shared_one() {
+    let r = Shared::new().await;
+    let key = r.s.app.mcp_keys.issue(r.caller(&r.chat, &r.bot));
+    let read = || tool(&r.s, &key, "bot_read", json!({ "bot": "Muhasebe" }));
+    let (failed, said) = read().await;
+    assert!(failed && said.contains("shares this chat"), "{said}");
+
+    share(&r.s, &r.bot, json!({ "shares": [], "together": true })).await;
+    assert_eq!(chats(&r.s, None, &r.bot).await[0].together, Some(true), "still open to whoever comes");
+    let (failed, said) = read().await;
+    assert!(!failed, "{said}");
+    let (failed, said) = tool(&r.s, &key, "routines_list", json!({ "bot": "Muhasebe" })).await;
+    assert!(!failed, "{said}");
+
+    share(&r.s, &r.bot, json!({ "shares": [{ "person": null, "level": "talk" }], "together": true })).await;
+    let (failed, said) = read().await;
+    assert!(failed && said.contains("shares this chat"), "{said}");
+    r.s.shutdown().await;
+}
+
 async fn tool(s: &Server, key: &str, name: &str, args: serde_json::Value) -> (bool, String) {
     let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
     let (status, text) = s.http("POST", "/mcp", Some(&body.to_string()), &[("Authorization", &format!("Bearer {key}"))]).await;
