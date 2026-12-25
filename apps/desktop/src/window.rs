@@ -87,6 +87,27 @@ pub(crate) fn on_key(s: &mut Host, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
+/// The window came to the front or left it.
+pub(crate) fn on_focus(s: &mut Host, focused: bool) {
+    s.window_focused = focused;
+    s.at_computer_sync();
+    if focused {
+        s.openrustbot_look_again();
+    }
+    if !focused {
+        shell::follow_pointer(None);
+        COMPOSER_HAD_FOCUS.store(s.edit.focused, std::sync::atomic::Ordering::Relaxed);
+    } else if COMPOSER_HAD_FOCUS.swap(false, std::sync::atomic::Ordering::Relaxed)
+        && s.screen == panels::Screen::Chat
+        && !s.edit.focused
+        && !s.front_open()
+    {
+        // Back in the window, the person writes on where they left off; a field they moved to keeps its focus.
+        s.edit.focused = true;
+        s.rebuild();
+    }
+}
+
 /// The ⌘K finder over the window: typing narrows the chats, the arrows move, Return opens.
 pub(crate) fn poll(s: &mut Host, now: f64, tx: &mut Tx) -> bool {
     // After AppKit has finished launching: an icon set before that is replaced by the default one.

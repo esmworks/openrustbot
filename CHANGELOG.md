@@ -12,6 +12,8 @@ start.
 
 - A press on the picture of an item on a card opens it large, in the desktop app and on the phone. The card shows only
   the part of it that fits, and there was no way to see the rest.
+- Phones stay quiet while you work in the OpenRustBot window on a computer whose system settings refuse the app's
+  notifications. Each question you answered there went to the phones as well.
 
 ## 0.69.0 — 2026-12-25
 
