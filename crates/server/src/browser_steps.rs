@@ -129,8 +129,8 @@ pub fn tools() -> Vec<Tool> {
         Tool {
             name: "browser_upload",
             description: "Give the page files: n is the file field, or the button that opens the file picker. Paths are \
-                          files in your folders, relative to your working folder or full; on your computer's browser, full \
-                          paths on that computer. The files go to the site. Returns the page afterwards.",
+                          files in your folders, relative to your working folder or full; in your computer's browser also \
+                          full paths on that computer. The files go to the site. Returns the page afterwards.",
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -345,15 +345,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
             with_page(app, bot, async |s| {
                 // Where the browser runs is known only once the step holds it: asked before, the computer could go to
                 // sleep in between and the browser start here, with paths that were never checked against the bot's folders.
-                let files = if s.desktop() {
-                    // The browser runs on the computer, whose files are its own: a full path there.
-                    if let Some(p) = paths.iter().find(|p| !p.starts_with('/')) {
-                        bail!("{p:?} is not a full path; give the file's full path on your computer.");
-                    }
-                    paths.clone()
-                } else {
-                    own_files(app, caller, &paths).await?
-                };
+                let files = if s.desktop() { computer_files(app, caller, &paths).await? } else { own_files(app, caller, &paths).await? };
                 upload(s, n, &files).await
             })
             .await
@@ -408,6 +400,34 @@ async fn own_files(app: &App, caller: &Caller, paths: &[String]) -> anyhow::Resu
     }
     if total > UPLOAD_MAX {
         bail!("The files come to more than {} MB.", UPLOAD_MAX / 1024 / 1024);
+    }
+    Ok(out)
+}
+
+/// The files for the browser on the bot's computer, as paths there: those in the bot's folders here are copied over,
+/// under the same limits as for a browser here; another full path must be a file on the computer.
+pub async fn computer_files(app: &App, caller: &Caller, paths: &[String]) -> anyhow::Result<Vec<String>> {
+    let mut found = vec![];
+    for p in paths {
+        let own = own_files(app, caller, std::slice::from_ref(p)).await;
+        if own.is_err() && p.starts_with('/') {
+            if !crate::computer::upload::is_file(app, &caller.bot, p).await? {
+                bail!("{p:?} is a file neither in your folders nor on your computer.");
+            }
+            found.push(None);
+        } else {
+            found.extend(own?.into_iter().map(Some));
+        }
+    }
+    // All of them together keep to the limit too, before any is copied.
+    let own: Vec<String> = found.iter().flatten().cloned().collect();
+    own_files(app, caller, &own).await?;
+    let mut out = vec![];
+    for (given, own) in paths.iter().zip(found) {
+        out.push(match own {
+            Some(file) => crate::computer::upload::copy_in(app, &caller.bot, std::path::Path::new(&file)).await?,
+            None => given.clone(),
+        });
     }
     Ok(out)
 }
