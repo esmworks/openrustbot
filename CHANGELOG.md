@@ -6,6 +6,13 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Fixed
+
+- A press on the picture of an item on a card opens it large, in the desktop app and on the phone. The card shows only
+  the part of it that fits, and there was no way to see the rest.
+
 ## 0.69.0 — 2026-12-25
 
 ### Added

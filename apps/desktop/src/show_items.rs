@@ -1,12 +1,15 @@
 //! The items card: things a bot sets before the person to choose among (products, places, payments, options side by
 //! side). As cards they stand in a row that scrolls sideways, each with its picture on top; as a list they stand one
 //! under another. A press on a choice or a button sends the person's message in the chat, in the words the card shows,
-//! so they see what they send; a link opens in the browser.
+//! so they see what they send; a link opens in the browser. A press on a picture opens it large, as the card shows
+//! only the part of it that fits.
 //!
 //! While another card of the chat waits for its answer the presses send nothing: a message then would be taken as
 //! that card's answer.
 
 use crate::Host;
+use crate::chat_media::{self, Kind};
+use crate::file_preview::Source;
 use crate::text::t;
 use protocol::{CardItem, ItemsLayout, ItemsTotal};
 use rune::{El, Pixels, SurfaceFit, TextStyle, col, el, row, spacer, text};
@@ -155,7 +158,22 @@ fn presses(p: &Pal, chat: &str, i: usize, item: &CardItem) -> Vec<El> {
 }
 
 fn picture(s: &Host, chat: &str, item: &CardItem) -> Option<Pixels> {
-    item.image.as_deref().and_then(|path| crate::chat_media::named_picture(s, chat, path))
+    item.image.as_deref().and_then(|path| chat_media::named_picture(s, chat, path))
+}
+
+/// The file a press on an item's picture opens and its name; none when it is not a picture this app shows.
+fn pressed(chat: &str, item: &CardItem) -> Option<(Source, String)> {
+    let path = item.image.as_deref()?;
+    let name = chat_media::file_name(path).filter(|n| chat_media::kind(n) == Some(Kind::Picture))?;
+    Some((Source::Named { chat: chat.to_owned(), path: path.to_owned() }, name.to_owned()))
+}
+
+/// `pic`, an item's picture, opened large with a press.
+fn opens(pic: El, chat: &str, item: &CardItem) -> El {
+    let Some((source, name)) = pressed(chat, item) else { return pic };
+    pic.role("button")
+        .label(t!("cards_open_file", name = item.title))
+        .on_press(move |s: &mut Host| s.open_file(source.clone(), name.clone()))
 }
 
 /// A thing as a card in the row: its picture with the badge over it, then its words, price and presses.
@@ -168,7 +186,7 @@ fn tile(s: &Host, p: &Pal, chat: &str, i: usize, item: &CardItem) -> El {
         if let Some(px) = picture(s, chat, item) {
             pic = pic.pixels_fit(&px, SurfaceFit::Fill);
         }
-        pic.children(badge)
+        opens(pic, chat, item).children(badge)
     });
     // Without a picture the badge stands over the title.
     let lone_badge = item.image.is_none().then_some(item.badge.clone()).flatten().map(|b| {
@@ -197,11 +215,11 @@ fn tile(s: &Host, p: &Pal, chat: &str, i: usize, item: &CardItem) -> El {
 /// A thing as a row of the list: a small picture, its words, and its price at the end; presses under the words.
 fn list_row(s: &Host, p: &Pal, chat: &str, i: usize, item: &CardItem, rule: bool) -> El {
     let thumb = item.image.is_some().then(|| {
-        let mut pic = el().w(THUMB).h(THUMB).radius(10.0).clip_rounded(10.0).fill(p.layer2);
+        let mut pic = el().key(format!("item-{i}-picture")).w(THUMB).h(THUMB).radius(10.0).clip_rounded(10.0).fill(p.layer2);
         if let Some(px) = picture(s, chat, item) {
             pic = pic.pixels_fit(&px, SurfaceFit::Fill);
         }
-        pic
+        opens(pic, chat, item)
     });
     let badge = item.badge.clone().map(|b| el().px(6.0).py(2.0).radius(6.0).fill(p.layer2).child(text(b).font(style(11.0, 600.0)).color(p.text)));
     let head = row()
@@ -219,4 +237,21 @@ fn list_row(s: &Host, p: &Pal, chat: &str, i: usize, item: &CardItem, rule: bool
         .children(thumb)
         .child(col().grow(1.0).min_w(0.0).gap(3.0).child(head).children(about(p, item)).children(presses(p, chat, i, item)))
         .children(price(p, item).map(|e| e.self_start()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_press_opens_the_picture_the_card_shows_and_nothing_else() {
+        let item = |image: Option<&str>| CardItem { title: "Kart".into(), image: image.map(Into::into), ..Default::default() };
+        let place = "/data/bots/b-1/out/yil sonu.png";
+        let (source, name) = pressed("c1", &item(Some(place))).unwrap();
+        assert!(source == Source::Named { chat: "c1".into(), path: place.into() }, "the same file the card draws");
+        assert_eq!(name, "yil sonu.png");
+        for other in [None, Some("out/kart.pdf"), Some("out/")] {
+            assert!(pressed("c1", &item(other)).is_none(), "{other:?}");
+        }
+    }
 }

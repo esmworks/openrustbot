@@ -41,27 +41,37 @@ struct FileLinks: ViewModifier {
         .quickLookPreview($shown)
     }
 
-    /// Fetches the file under its name, which Quick Look shows and shares it by. Always fetched again, as a bot writes
-    /// a file anew at the path it had.
+    /// Fetches the file and shows it.
     func open(_ path: String) async {
         fetching = true
         failed = nil
         do {
-            let data = try await api.chatFile(chat: chat, path: path)
+            let at = try await fetchedChatFile(path, chat: chat, api: api)
             guard !Task.isCancelled else { return }
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("links", isDirectory: true).appendingPathComponent(chat, isDirectory: true)
-            let at = folder.appendingPathComponent((path as NSString).lastPathComponent)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try data.write(to: at, options: .atomic)
             shown = at
         } catch {
             guard !Task.isCancelled else { return }
-            failed = (error as? ServerError)?.status == 404
-                ? String(localized: "This file is not on the server.")
-                : error.localizedDescription
+            failed = fetchFailure(error)
         }
         fetching = false
     }
+}
+
+/// Fetches a file from the folders of `chat`'s bot, kept under its own name, which Quick Look shows and shares it by.
+/// Always fetched again, as a bot writes a file anew at the path it had.
+func fetchedChatFile(_ path: String, chat: String, api: Api) async throws -> URL {
+    let data = try await api.chatFile(chat: chat, path: path)
+    try Task.checkCancellation()
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("links", isDirectory: true).appendingPathComponent(chat, isDirectory: true)
+    let at = folder.appendingPathComponent((path as NSString).lastPathComponent)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try data.write(to: at, options: .atomic)
+    return at
+}
+
+/// Why a file of the bot's folders could not be fetched, in the person's words.
+func fetchFailure(_ error: Error) -> String {
+    (error as? ServerError)?.status == 404 ? String(localized: "This file is not on the server.") : error.localizedDescription
 }
 
 extension View {

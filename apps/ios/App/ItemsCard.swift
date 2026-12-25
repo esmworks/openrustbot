@@ -1,11 +1,13 @@
 import OrbKit
+import QuickLook
 import SwiftUI
 import UIKit
 
 /// Things a bot sets before the person to choose among: products, places, payments, options side by side. As cards
 /// they scroll sideways, each with its picture on top; as a list they stand one under another. A press on a choice or
-/// a button sends the person's message in the chat, in the words the card shows; a link opens in the browser. While
-/// another card of the chat waits, a press sends nothing, as a message then would answer that card.
+/// a button sends the person's message in the chat, in the words the card shows; a link opens in the browser. A
+/// tap on a picture shows it whole, as the card shows only the part that fits. While another card of the chat waits, a
+/// press sends nothing, as a message then would answer that card.
 struct ItemsCard: View {
     let spec: CardSpecItems
     /// The card's id: a picture is kept by it, so a later card showing a file the bot wrote again brings it again.
@@ -121,7 +123,7 @@ struct ItemsCard: View {
     func tile(_ item: CardItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let path = item.image {
-                ItemPicture(card: card, chat: chat, path: path, api: api)
+                ItemPicture(card: card, chat: chat, path: path, title: item.title, api: api) { note = $0 }
                     .frame(width: 200, height: 128)
                     .clipped()
                     .overlay(alignment: .topLeading) {
@@ -130,6 +132,7 @@ struct ItemsCard: View {
                                 .padding(.horizontal, 8).padding(.vertical, 3)
                                 .background(Palette.primary, in: RoundedRectangle(cornerRadius: 8))
                                 .padding(8)
+                                .allowsHitTesting(false)
                         }
                     }
             }
@@ -155,7 +158,7 @@ struct ItemsCard: View {
     func listRow(_ item: CardItem) -> some View {
         HStack(alignment: .top, spacing: 12) {
             if let path = item.image {
-                ItemPicture(card: card, chat: chat, path: path, api: api)
+                ItemPicture(card: card, chat: chat, path: path, title: item.title, api: api) { note = $0 }
                     .frame(width: 44, height: 44)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
             }
@@ -178,25 +181,51 @@ struct ItemsCard: View {
     }
 }
 
-/// An item's picture, fetched from the bot's folders once it shows; a soft square while it comes or when it cannot.
+/// An item's picture, fetched from the bot's folders once it shows; a soft square while it comes or when it cannot. A
+/// tap shows it whole with Quick Look, as a file the bot sent is, where it can be zoomed, shared and saved.
 struct ItemPicture: View {
     let card: String
     let chat: String
     let path: String
+    let title: String
     let api: Api
+    /// Told why the picture could not be opened, and nothing when it is tried again.
+    let failed: (String?) -> Void
     @State private var image: UIImage?
+    @State private var shown: URL?
+    @State private var fetching = false
 
     var body: some View {
-        ZStack {
+        Button { Task { await open() } } label: {
+            // The picture fills the square and runs past it: laid over the square, it leaves its size and the place
+            // that takes the tap alone.
             Palette.muted
-            if let image { Image(uiImage: image).resizable().scaledToFill() }
+                .overlay { if let image { Image(uiImage: image).resizable().scaledToFill() } }
+                .overlay { if fetching { ProgressView().controlSize(.small) } }
+                .clipped()
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .disabled(image == nil || fetching)
+        .accessibilityLabel(Text(verbatim: title))
+        .quickLookPreview($shown)
         .task(id: path) {
             let key = "\(card)\n\(chat)\n\(path)" as NSString
             if image == nil, let kept = itemPictures.object(forKey: key) { image = kept }
             guard image == nil, let data = try? await api.chatFile(chat: chat, path: path), let read = UIImage(data: data) else { return }
             itemPictures.setObject(read, forKey: key)
             image = read
+        }
+    }
+
+    func open() async {
+        fetching = true
+        failed(nil)
+        defer { fetching = false }
+        do {
+            shown = try await fetchedChatFile(path, chat: chat, api: api)
+        } catch {
+            failed(fetchFailure(error))
         }
     }
 }
