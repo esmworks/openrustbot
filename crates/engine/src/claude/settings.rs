@@ -115,6 +115,22 @@ pub(super) fn settings_for(setup: &ChatSetup, walls: Option<&Walls>) -> Value {
     Value::Object(settings)
 }
 
+/// Where the CLI keeps what it tells this agent to read: the long tool results of its session, which it writes to files
+/// there instead of the answer, and its own notes on the working folder. Its file tools reach both unasked, so a command
+/// that names them is no way into anything new. The records beside them stay closed: they hold other chats' words.
+pub(super) fn own_records(config_dir: Option<&Path>, setup: &ChatSetup) -> Vec<PathBuf> {
+    let Some(config) = config_dir.map(Path::to_path_buf).or_else(|| crate::platform::home().map(|h| h.join(".claude"))) else { return vec![] };
+    let workdir = std::fs::canonicalize(&setup.workdir).or_else(|_| std::path::absolute(&setup.workdir)).unwrap_or_else(|_| setup.workdir.clone());
+    // The CLI's name for a folder: every sign that is no letter or digit of ASCII is a dash.
+    let name: String = workdir.display().to_string().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let of_folder = config.join("projects").join(name);
+    let mut own = vec![of_folder.join("memory")];
+    if !setup.session_id.is_empty() {
+        own.push(of_folder.join(&setup.session_id).join("tool-results"));
+    }
+    own
+}
+
 /// The working folder's settings file, which the CLI reads as the project's.
 fn project_file(setup: &ChatSetup) -> PathBuf {
     std::path::absolute(&setup.workdir).unwrap_or_else(|_| setup.workdir.clone()).join(".claude").join("settings.json")
@@ -190,6 +206,20 @@ mod tests {
         assert!(files.contains(&PathBuf::from("/home/me/.config/git/config")));
         assert!(!files.contains(&PathBuf::from("/home/me/.config/git")), "the folder holds the credential store");
         assert!(files.iter().all(|f| !f.ends_with("credentials")));
+    }
+
+    #[test]
+    fn a_command_reaches_the_agent_s_own_long_results_and_notes_and_no_other_record() {
+        let setup = ChatSetup { workdir: "/data/workspaces/b-1".into(), server_dir: "/data".into(), whole_computer: true, session_id: "s-1".into(), ..Default::default() };
+        let data = crate::reach::ServerData::of(&setup).unwrap().with_own(own_records(Some(Path::new("/data/.claude")), &setup));
+        let records = "/data/.claude/projects/-data-workspaces-b-1";
+        for open in ["s-1/tool-results/a.txt", "memory", "memory/*.md"] {
+            assert!(!data.closes_command(&format!("cat {records}/{open}")), "{open}");
+        }
+        for shut in ["", "/s-1.jsonl", "/s-2/tool-results/a.txt", "/s-1/tool-results/../../s-2.jsonl", "/memory-old/a.md", "x/memory/a.md"] {
+            assert!(data.closes_command(&format!("cat {records}{shut}")), "{shut}");
+        }
+        assert!(data.closes_command("cat /data/.claude/.credentials.json"));
     }
 
     #[test]

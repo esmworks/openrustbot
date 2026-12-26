@@ -41,6 +41,12 @@ impl ServerData {
         Some(Self { workdir: setup.workdir.clone(), data: setup.server_dir.clone(), open })
     }
 
+    /// With `dirs` in the data folder open too: what the engine itself keeps there for this chat's agent.
+    pub fn with_own(mut self, dirs: impl IntoIterator<Item = PathBuf>) -> Self {
+        self.open.extend(dirs);
+        self
+    }
+
     /// Whether `path` (relative to the working folder when it is not absolute) is in the data folder and not in one
     /// of the chat's own folders there.
     pub fn closes(&self, path: &str) -> bool {

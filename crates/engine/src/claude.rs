@@ -104,7 +104,9 @@ pub use crate::claude_models::ClaudeModel;
 impl Claude {
     pub fn new(config: ClaudeConfig, setup: ChatSetup) -> Self {
         let gated = setup.permissions.is_some();
-        let server_data = crate::reach::ServerData::of(&setup);
+        // Where a sandbox hides the data from the commands, it hides these too, and naming them open would mislead.
+        let own = if config.sandbox.is_none() { settings::own_records(config.config_dir.as_deref(), &setup) } else { vec![] };
+        let server_data = crate::reach::ServerData::of(&setup).map(|d| d.with_own(own));
         Claude {
             config,
             setup,
