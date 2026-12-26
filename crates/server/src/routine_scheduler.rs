@@ -372,6 +372,9 @@ pub async fn tick(app: &App, now: i64) -> anyhow::Result<Option<i64>> {
                     record_skip(app, &routine.id, slot, &why).await.map(|_| false)
                 }
             } else {
+            if let Err(e) = crate::routine_waits::give_way(app, &routine.id, regular).await {
+                tracing::error!(routine = routine.id, "cannot end the run that waits for an answer: {e:#}");
+            }
             match start(app, &owner, &routine, with).await {
                 Ok(Started::Run(_)) => {
                     if let Some((hash, text)) = &seen

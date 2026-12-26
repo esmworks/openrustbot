@@ -992,6 +992,44 @@ async fn a_run_waits_for_its_time_or_the_persons_answer_and_holds_back_the_next_
     s.shutdown().await;
 }
 
+/// A question asked for a day by a daily routine runs out moments after the next day's time. The next run is due then,
+/// and was left out for it, every other day.
+#[tokio::test]
+async fn a_question_that_runs_out_before_the_time_after_makes_way_for_the_run_that_is_due() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let due = async |routine: &str, run: &str, left: i64| {
+        use sqlx::Connection;
+        let now = server::now_ms();
+        let mut conn = sqlx::SqliteConnection::connect(&format!("sqlite://{}", dir.path().join("openrustbot.sqlite").display())).await.unwrap();
+        sqlx::query("UPDATE routine_runs SET resume_at = ? WHERE id = ?").bind(now + left).bind(run).execute(&mut conn).await.unwrap();
+        sqlx::query("UPDATE routines SET next_run_at = ? WHERE id = ?").bind(now - 1000).bind(routine).execute(&mut conn).await.unwrap();
+        server::routines::tick(&s.app, now).await.unwrap();
+    };
+    let ask = json!([{ "id": "ask", "kind": "approval", "question": "Güncellendi mi?", "days": 1 }]);
+    let (r, first) = run_with(&s, &bot, "Bak.", ask.clone()).await;
+    assert_eq!(first.status, RunStatus::Waiting, "{first:?}");
+    due(&r.id, &first.id, 60_000).await;
+    let stopped = until_status(&s, &r.id, &first.id, RunStatus::Stopped).await;
+    assert!(stopped.reason.as_deref().unwrap().starts_with("No answer came within"), "{stopped:?}");
+    let all = runs(&s, &r.id).await;
+    let next = all.iter().find(|x| x.id != first.id).unwrap_or_else(|| panic!("{all:?}"));
+    until_status(&s, &r.id, &next.id, RunStatus::Waiting).await;
+
+    // One that may be answered for days yet keeps its place, and so does a wait for a time.
+    let wait = json!([{ "id": "w", "kind": "wait", "minutes": 30 }]);
+    for (steps, left) in [(ask, 7 * 86_400_000), (wait, 60_000)] {
+        let (r, held) = run_with(&s, &bot, "Bak.", steps).await;
+        due(&r.id, &held.id, left).await;
+        let all = runs(&s, &r.id).await;
+        assert!(all.iter().any(|x| x.id == held.id && x.status == RunStatus::Waiting), "{all:?}");
+        assert!(all.iter().any(|x| x.status == RunStatus::Skipped), "{all:?}");
+    }
+    s.shutdown().await;
+}
+
 #[tokio::test]
 async fn a_routine_that_watches_a_page_runs_at_its_time_only_when_the_page_changed() {
     use std::sync::atomic::Ordering;
