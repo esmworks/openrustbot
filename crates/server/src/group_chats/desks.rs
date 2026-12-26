@@ -164,6 +164,7 @@ pub(super) fn unasked(room: &ChatRow, bot: &str, message: &ChatMessage) -> Turn 
         author: room.owner.clone(),
         ask: Ask::Named,
         renewed: false,
+        went_on: 0,
         budget: Budget::new(crate::tools::SENDS_IN_ALL.into()),
     }
 }

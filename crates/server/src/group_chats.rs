@@ -27,6 +27,7 @@
 
 pub(crate) mod connections;
 pub(crate) mod desks;
+pub mod go_on;
 
 use crate::api::{Failure, bad};
 use crate::hub::{ChatRow, Seat};
@@ -342,6 +343,8 @@ struct Turn {
     ask: Ask,
     /// Run again in a new session after its own could not go on, which happens once.
     renewed: bool,
+    /// How many times the bot went on by itself with this message since it first answered it ([`go_on`]).
+    went_on: u32,
     /// The messages to other bots the whole run of turns may still send, from the bots' desks.
     budget: Budget,
 }
@@ -364,11 +367,13 @@ struct Running {
     shown: bool,
     /// Why the turn failed, in the engine's words, when it did.
     failed: Option<String>,
+    /// Whether its answer ends saying that work is left.
+    tail: go_on::Tail,
 }
 
 impl Running {
     fn of(turn: Turn) -> Self {
-        Running { turn, held: String::new(), shown: false, failed: None }
+        Running { turn, held: String::new(), shown: false, failed: None, tail: go_on::Tail::default() }
     }
 }
 
@@ -429,8 +434,9 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                     }
                     let Author::Person { id: author, .. } = &message.author else { continue };
                     // The person speaking takes the floor: a bot still waiting only to see whether it has something
-                    // to say about an earlier message reads it with this one instead.
-                    queue.retain(|t| t.ask != Ask::Open);
+                    // to say about an earlier message reads it with this one instead, and one that was to go on by
+                    // itself with an earlier one answers this first.
+                    queue.retain(|t| t.ask != Ask::Open && t.went_on == 0);
                     let bots = bots_of(&app, &room.id).await;
                     let text = text_of(&message);
                     let replied = match &message.reply_to {
@@ -458,7 +464,7 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                         if app.hub.use_of(author, &bot).is_none() {
                             continue;
                         }
-                        if !enqueue(&app, &room, &mut queue, Turn { bot, chain: message.id.clone(), message: (*message).clone(), depth: 0, author: author.clone(), ask, renewed: false, budget: budget.clone() }).await {
+                        if !enqueue(&app, &room, &mut queue, Turn { bot, chain: message.id.clone(), message: (*message).clone(), depth: 0, author: author.clone(), ask, renewed: false, went_on: 0, budget: budget.clone() }).await {
                             break;
                         }
                     }
@@ -493,6 +499,10 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                     Some(event) => hold(&app, &o.row, r, event).await,
                     None => None,
                 };
+                let event = match event {
+                    Some(event) => r.tail.pass(&app, &o.row, event).await,
+                    None => None,
+                };
                 if let Some(engine::Event::Ended(engine::End::Failed(why))) = &event {
                     r.failed = Some(why.clone());
                 }
@@ -516,6 +526,9 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                                 asked = asks(&text_of(&message)).then(|| done.turn.bot.clone());
                                 spoke.insert(done.turn.chain.clone());
                                 hand_over(&app, &room, &done.turn, &message, &mut queue, &mut said_limit).await;
+                                if done.tail.more {
+                                    go_on::after(&app, &room, &done.turn, &text_of(&message), &mut queue).await;
+                                }
                             }
                         }
                         Some(message) => {
@@ -652,7 +665,7 @@ async fn hand_over(app: &App, room: &ChatRow, done: &Turn, answer: &ChatMessage,
             continue;
         }
         let ask = if everyone { Ask::Everyone } else { Ask::Named };
-        if !enqueue(app, room, queue, Turn { bot, message: answer.clone(), depth: done.depth + 1, chain: done.chain.clone(), author: done.author.clone(), ask, renewed: false, budget: done.budget.clone() }).await {
+        if !enqueue(app, room, queue, Turn { bot, message: answer.clone(), depth: done.depth + 1, chain: done.chain.clone(), author: done.author.clone(), ask, renewed: false, went_on: 0, budget: done.budget.clone() }).await {
             return;
         }
     }
@@ -822,6 +835,9 @@ async fn prompt(app: &App, room: &ChatRow, seat: &Seat, seats: &[Seat], turn: &T
         people.join(", "),
         seats.iter().map(|s| if s.bot.id == seat.bot.id { format!("{} (you)", s.bot.name) } else { s.bot.name.clone() }).collect::<Vec<_>>().join(", ")
     );
+    if matches!(session, Session::Seat) {
+        out.push_str(go_on::REMINDER);
+    }
     if !lines.is_empty() {
         out.push_str(if cut { "Since you last spoke (earlier messages left out):\n" } else { "Since you last spoke:\n" });
         out.push_str(&lines.join("\n"));
@@ -833,6 +849,7 @@ async fn prompt(app: &App, room: &ChatRow, seat: &Seat, seats: &[Seat], turn: &T
     let said = told(&text_of(&turn.message));
     let replying = replying_to(app, seat, turn).await;
     out.push_str(&match turn.ask {
+        _ if turn.went_on > 0 => go_on::asked(turn.went_on, &from, &said),
         Ask::Named => format!("{from} writes to you{replying}: {said}"),
         Ask::Everyone => format!("{from} writes to every bot of the chat, you too{replying}: {said}"),
         // One paragraph with the message: an agent reads the last paragraph as what it is asked.

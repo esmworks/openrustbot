@@ -285,6 +285,42 @@ async fn bots_hand_over_to_each_other_three_times_and_the_chat_is_told_once() {
 }
 
 #[tokio::test]
+async fn a_bot_with_work_left_goes_on_by_itself_until_the_limit_or_until_someone_writes() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    people(&s, dir.path()).await;
+    let owner = owner_id(&s).await;
+    let ada = bot(&s, &owner, "Ada").await;
+    share(&s, &[&ada]).await;
+    let chat = make(&s, "Ekip", &[&ada], &["p-ada"]).await;
+    let mut feed = s.connect(None).await;
+
+    // The script leaves work every time, so only the limit ends it; the chat is told, and never sees the word.
+    let most = server::group_chats::go_on::MOST as usize;
+    say(&s, None, &chat.id, "n1", "say \"bir parça MORE_TO_DO\"").await;
+    let all = quiet(&mut feed, &chat.id).await;
+    let bots: Vec<String> = all.iter().filter(|m| matches!(m.author, Author::Bot { .. })).map(|m| text_of(m).trim().to_owned()).collect();
+    assert_eq!(bots, vec!["bir parça"; most + 1], "its answer and the times it went on");
+    let notes: Vec<String> = all.iter().filter(|m| matches!(m.author, Author::System)).map(text_of).collect();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].contains(&format!("{most} times")), "{notes:?}");
+
+    // Someone else's message goes first, and the work left before it is not gone on with.
+    assert_eq!(say(&s, None, &chat.id, "n2", "slow say \"uzun iş MORE_TO_DO\"").await.0, 200);
+    assert_eq!(say(&s, Some(ADA), &chat.id, "n3", "say \"tamam\"").await.0, 200);
+    assert_eq!(text_of(&answer(&mut feed, &chat.id).await).trim(), "uzun iş");
+    assert_eq!(text_of(&answer(&mut feed, &chat.id).await), "tamam");
+    let rest = quiet(&mut feed, &chat.id).await;
+    assert!(rest.is_empty(), "{rest:?}");
+
+    // A question waits for its answer.
+    say(&s, None, &chat.id, "n4", "say \"hangisi? MORE_TO_DO\"").await;
+    let all = quiet(&mut feed, &chat.id).await;
+    assert_eq!(all.iter().filter(|m| matches!(m.author, Author::Bot { .. })).count(), 1);
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn each_bots_session_is_told_what_it_missed_labelled_and_not_its_own_words() {
     // At the bots' desks, with the owner alone in the chat, and in the chat itself with someone else in it.
     tokio::join!(Box::pin(told_what_was_missed(&[])), Box::pin(told_what_was_missed(&["p-ada"])));

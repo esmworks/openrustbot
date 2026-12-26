@@ -420,6 +420,7 @@
   "group_chat_no_files": "Files cannot be sent in a group chat yet.",
   "group_chat_not_for_group": "A group chat cannot be taken back or copied.",
   "group_bot_cut_off": "{bot} was cut off before it finished its answer. Write again to have it go on.",
+  "group_bot_work_left": "{bot} went on by itself {max} times and still has work left. Write to have it go on.",
   "group_chat_owner_only": "Only the person who made the group chat changes who is in it.",
   "not_a_group_chat": "That chat is not a group chat.",
   "no_such_thread": "No such thread.",

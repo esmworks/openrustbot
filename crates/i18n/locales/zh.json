@@ -291,6 +291,7 @@
   "group_chat_no_files": "群聊中暂时不能发送文件。",
   "group_chat_not_for_group": "群聊不能撤回或复制。",
   "group_bot_cut_off": "{bot} 还没答完就被中断了。再写一条消息即可让它继续。",
+  "group_bot_work_left": "{bot} 已自行继续 {max} 次，仍有工作未完成。写一条消息即可让它继续。",
   "group_chat_owner_only": "只有创建群聊的人才能更改群成员。",
   "not_a_group_chat": "该对话不是群聊。",
   "no_such_thread": "没有这个讨论串。",

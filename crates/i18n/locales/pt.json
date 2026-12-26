@@ -291,6 +291,7 @@
   "group_chat_no_files": "Ainda não é possível enviar arquivos em um chat em grupo.",
   "group_chat_not_for_group": "Um chat em grupo não pode ser retirado nem copiado.",
   "group_bot_cut_off": "{bot} foi interrompido antes de terminar a resposta. Escreva de novo para continuar.",
+  "group_bot_work_left": "{bot} continuou por conta própria {max} vezes e ainda tem trabalho a fazer. Escreva para continuar.",
   "group_chat_owner_only": "Somente quem criou o chat em grupo muda quem participa dele.",
   "not_a_group_chat": "Esse chat não é um chat em grupo.",
   "no_such_thread": "Esse tópico não existe.",

@@ -19,6 +19,10 @@ start.
   path that is neither in the bot's folders nor on the computer is now refused in words.
 - A file opened on the phone can always be closed: its name, sharing and a close button stay above it. The close button
   hid itself once a picture had loaded and came back only at a tap on the picture, so there seemed to be no way back.
+- A bot in a group chat with other people finishes its work instead of stopping after each part of it. It is told to do
+  the whole of what it was asked, and when it ends a turn with work left it goes on by itself, up to 10 times after a
+  message; the chat is told when it stops there. What someone writes goes first, and Stop ends it. Before, a long work
+  waited for someone to write "go on" after every part.
 
 ## 0.69.0 — 2026-12-25
 

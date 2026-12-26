@@ -72,8 +72,15 @@ fn last_word(text: &str) -> usize {
     words.get(..start).map_or(0, |before| before.trim_end().len())
 }
 
-/// What a turn that may stay quiet holds back. A new one holds from the turn's first words.
+/// Whether `text` is only `word`, give or take spaces and a full stop.
+pub(crate) fn is_word(text: &str, word: &str) -> bool {
+    text.trim().trim_end_matches('.') == word
+}
+
+/// What a turn whose answer may end with a word nobody is to see holds back: [`QUIET`], or another ([`QuietHold::of`]).
+/// A new one holds from the turn's first words.
 pub(crate) struct QuietHold {
+    word: &'static str,
     /// Whether the text coming in starts a word, which may be the quiet one.
     at_word: bool,
     held: String,
@@ -81,7 +88,7 @@ pub(crate) struct QuietHold {
 
 impl Default for QuietHold {
     fn default() -> Self {
-        QuietHold { at_word: true, held: String::new() }
+        QuietHold::of(QUIET)
     }
 }
 
@@ -95,6 +102,10 @@ pub(crate) enum Pass {
 }
 
 impl QuietHold {
+    pub(crate) fn of(word: &'static str) -> Self {
+        QuietHold { word, at_word: true, held: String::new() }
+    }
+
     pub(crate) fn pass(&mut self, event: Event) -> Pass {
         match event {
             Event::Text(t) => {
@@ -103,7 +114,7 @@ impl QuietHold {
                 let at = last_word(&text);
                 let word = text.get(at..).unwrap_or_default();
                 let starts = self.at_word || word.starts_with(char::is_whitespace);
-                if starts && (QUIET.starts_with(word.trim()) || is_quiet(word)) {
+                if starts && (self.word.starts_with(word.trim()) || is_word(word, self.word)) {
                     self.held = text.split_off(at);
                 }
                 if text.is_empty() {
@@ -133,7 +144,7 @@ impl QuietHold {
                 // What follows the bot's next step starts a piece of its own.
                 self.at_word = true;
                 let held = std::mem::take(&mut self.held);
-                let quiet = matches!(event, Event::Ended(End::Done)) && is_quiet(&held);
+                let quiet = matches!(event, Event::Ended(End::Done)) && is_word(&held, self.word);
                 Pass::Go { held: (!held.is_empty()).then_some((held, !quiet)), event }
             }
         }

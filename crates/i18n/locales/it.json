@@ -291,6 +291,7 @@
   "group_chat_no_files": "Per ora in una chat di gruppo non si possono inviare file.",
   "group_chat_not_for_group": "Una chat di gruppo non può essere ritirata né copiata.",
   "group_bot_cut_off": "{bot} è stato interrotto prima di finire la risposta. Scrivi di nuovo per farlo continuare.",
+  "group_bot_work_left": "{bot} ha continuato da solo {max} volte e ha ancora del lavoro da fare. Scrivi per farlo continuare.",
   "group_chat_owner_only": "Solo la persona che ha creato la chat di gruppo cambia chi ne fa parte.",
   "not_a_group_chat": "Quella chat non è una chat di gruppo.",
   "no_such_thread": "Thread inesistente.",

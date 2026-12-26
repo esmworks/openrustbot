@@ -420,6 +420,7 @@
   "group_chat_no_files": "Grup sohbetinde henüz dosya gönderilemez.",
   "group_chat_not_for_group": "Grup sohbeti geri alınamaz ya da kopyalanamaz.",
   "group_bot_cut_off": "{bot} cevabını bitiremeden kesildi. Devam etmesi için yeniden yaz.",
+  "group_bot_work_left": "{bot} kendi başına {max} kez devam etti, hâlâ yapacağı iş var. Devam etmesi için yaz.",
   "group_chat_owner_only": "Grup sohbetindekileri yalnızca sohbeti kuran kişi değiştirir.",
   "not_a_group_chat": "Bu sohbet bir grup sohbeti değil.",
   "no_such_thread": "Böyle bir alt ajan yok.",

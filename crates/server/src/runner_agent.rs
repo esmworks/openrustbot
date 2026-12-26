@@ -263,7 +263,7 @@ async fn instructions(app: &App, chat: &ChatRow) -> Option<String> {
     if chat.group {
         // The owner's notes are theirs alone; the other people in the chat would read them through the bot.
         let open = crate::group_chats::connections::open_to(app, &chat.id, &chat.owner, &chat.bot.id).await;
-        let rules = format!("{} {}", crate::group_chats::RULES, crate::group_chats::connections::rules(&open));
+        let rules = format!("{} {} {}", crate::group_chats::RULES, crate::group_chats::go_on::RULES, crate::group_chats::connections::rules(&open));
         let parts: Vec<String> = [Some(preamble(&chat.bot, None)), own, Some(rules)].into_iter().flatten().collect();
         return Some(parts.join("\n\n"));
     }

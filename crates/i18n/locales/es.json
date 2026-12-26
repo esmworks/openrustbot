@@ -291,6 +291,7 @@
   "group_chat_no_files": "Aún no se pueden enviar archivos en una conversación de grupo.",
   "group_chat_not_for_group": "Una conversación de grupo no se puede retirar ni copiar.",
   "group_bot_cut_off": "{bot} se interrumpió antes de terminar su respuesta. Escribe de nuevo para que continúe.",
+  "group_bot_work_left": "{bot} siguió por su cuenta {max} veces y aún le queda trabajo. Escribe para que continúe.",
   "group_chat_owner_only": "Solo la persona que creó la conversación de grupo cambia quién está en ella.",
   "not_a_group_chat": "Esa conversación no es una conversación de grupo.",
   "no_such_thread": "No existe ese hilo.",
