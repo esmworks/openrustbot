@@ -35,6 +35,8 @@ struct ChatView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State var draft = ""
     @State var typingTold = TypingTold()
+    /// The last draft put back into the field, which no one typed.
+    @State var draftPutBack: String?
     /// The message the next one answers.
     @State private var replying: ChatMessage?
     @State private var voice = VoiceNote()
@@ -290,10 +292,10 @@ struct ChatView: View {
             .onChange(of: store.chat) { left, now in
                 if let left { store.keepDraft(draft, in: left) }
                 // A kept draft does not go into a field that takes a secret, where sending would answer the card.
-                draft = now.flatMap { store.asksSecret(in: $0) ? nil : store.takeDraft(of: $0) } ?? ""
+                putBack(now.flatMap { store.asksSecret(in: $0) ? nil : store.takeDraft(of: $0) } ?? "")
             }
             .onAppear {
-                if draft.isEmpty, let chat = store.chat, !store.asksSecret(in: chat) { draft = store.takeDraft(of: chat) }
+                if draft.isEmpty, let chat = store.chat, !store.asksSecret(in: chat) { putBack(store.takeDraft(of: chat)) }
             }
             // The open chat's draft goes into the store as the app leaves the screen, which then keeps it on the phone
             // (`MainView.keep`); a secret being typed for a card never does.
@@ -715,8 +717,9 @@ struct ChatView: View {
                     SecureField("Secret answer", text: $draft)
                 } else {
                     let prompt: LocalizedStringKey = store.openGroup == nil ? "Message" : "Message · choose a bot with @"
-                    TextField(prompt, text: typedDraft, axis: .vertical)
+                    TextField(prompt, text: $draft, axis: .vertical)
                         .lineLimit(1...6)
+                        .onChange(of: draft) { draftChanged() }
                 }
             }
             .focused($writing)
@@ -865,7 +868,7 @@ struct ChatView: View {
                 // the draft of the chat it was written in when the person has moved to another.
                 if store.chat == chat {
                     let now = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !text.isEmpty { draft = now.isEmpty ? text : text + "\n\n" + draft }
+                    if !text.isEmpty { putBack(now.isEmpty ? text : text + "\n\n" + draft) }
                     files = sending + files
                 } else if !text.isEmpty {
                     store.addToDraft(text, in: chat)

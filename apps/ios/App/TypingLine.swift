@@ -56,16 +56,20 @@ private struct TypingDots: View {
 }
 
 extension ChatView {
-    /// What is written in the message field, telling the others who read the chat as the person changes it: a draft put
-    /// back or a field emptied by sending is no typing, so it is told of here and not wherever the draft changes.
-    var typedDraft: Binding<String> {
-        Binding { draft } set: { now in
-            guard now != draft else { return }
-            draft = now
-            guard let chat = store.chat, store.readByOthers(chat),
-                  let on = typingTold.changed(chat, empty: now.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) else { return }
-            // One that is lost is made up for by the next, and a server from before this knows nothing of it.
-            Task { try? await api.setTyping(chat: chat, on) }
-        }
+    /// Fills the field with words kept from before, which is no typing.
+    func putBack(_ words: String) {
+        draftPutBack = words
+        draft = words
+    }
+
+    /// Tells the others who read the chat that the person writes in it. The field keeps its plain binding and the draft
+    /// is watched instead: a binding of its own is written into the field again each time the screen is drawn, which
+    /// is often while a bot answers, and what the keyboard had not handed over yet was lost.
+    func draftChanged() {
+        defer { draftPutBack = nil }
+        guard draft != draftPutBack, let chat = store.chat, store.readByOthers(chat),
+              let on = typingTold.changed(chat, empty: draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) else { return }
+        // One that is lost is made up for by the next, and a server from before this knows nothing of it.
+        Task { try? await api.setTyping(chat: chat, on) }
     }
 }
