@@ -29,8 +29,9 @@ start.
 - A call to a connected service that answers "too many requests" waits as long as the service asks, up to a minute, and
   is made again. Before, the bot was told of each refusal and asked again at once.
 - A routine that only looks and reports can read your connected services, such as mail and sheets, with the tools that
-  only read. It was refused those too, and could only report that it had seen nothing. A run that words from outside
-  started still keeps out of them.
+  only read. It was refused those too, and could only report that it had seen nothing. Your rules
+  for the bot hold there as well, a run that words from outside started keeps out of them, and once a run has read one
+  it opens no web address any more.
 - A daily routine that asks a question no longer leaves out every other day. The question of the day before, still
   unanswered, held the next run back when it was about to run out anyway; now it makes way for that run.
 - A connected service may answer with up to 32 MB, where 8 MB was the most: files of a few megabytes from Drive could

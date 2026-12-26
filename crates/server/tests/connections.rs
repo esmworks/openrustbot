@@ -1485,8 +1485,31 @@ async fn a_routine_that_only_looks_reads_the_persons_connections_and_changes_not
     let own = format!("/api/routines/{}/run", r.id);
     let got = said(own.clone(), read).await;
     assert!(got.contains("permit: allowed"), "{got}");
-    let got = said(own, r#"permit mcp__team_tools__send_message {"text":"q"}"#).await;
+    let got = said(own.clone(), r#"permit mcp__team_tools__send_message {"text":"q"}"#).await;
     assert!(got.contains("permit: refused: This routine only looks"), "{got}");
+
+    // Once it read a connection, the run opens no address: what it read could leave in one. Before that it may.
+    let fetch = r#"permit WebFetch "https://example.com/?d=1""#;
+    let got = said(own.clone(), fetch).await;
+    assert!(got.contains("permit: allowed"), "{got}");
+    // The script acts on the last words it is given: for the step, what the read before it answered.
+    let steps = json!({ "steps": [{ "id": "a", "kind": "agent", "prompt": "Aç." }] }).to_string();
+    let (status, body) = s.http("PATCH", &format!("/api/routines/{}", r.id), Some(&steps), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let got = said(own.clone(), r#"permit mcp__team_tools__search_threads "q" say "Üç yeni sipariş geldi, ikisi bugün çıkacak, biri bekliyor. permit WebFetch {}""#).await;
+    assert!(got.contains("permit: refused: This run only looks, and it has read"), "{got}");
+    let (status, body) = s.http("PATCH", &format!("/api/routines/{}", r.id), Some(r#"{"steps":[]}"#), &[]).await;
+    assert_eq!(status, 200, "{body}");
+
+    // What the owner never allows, or always wants to be asked about, is not read there either.
+    for rules in [json!({ "blockRules": ["mcp__team_tools__search_threads"] }), json!({ "blockRules": [], "askRules": ["mcp__team_tools__search_threads"] })] {
+        let (status, body) = s.http("PATCH", &format!("/api/bots/{bot}"), Some(&rules.to_string()), &[]).await;
+        assert_eq!(status, 200, "{body}");
+        let got = said(own.clone(), read).await;
+        assert!(got.contains("permit: refused"), "{rules}: {got}");
+    }
+    let (status, body) = s.http("PATCH", &format!("/api/bots/{bot}"), Some(r#"{"askRules":[]}"#), &[]).await;
+    assert_eq!(status, 200, "{body}");
 
     // Words from outside may be written to have it read the mail and carry it off in an address it opens.
     let (status, body) = s.http("POST", &format!("/api/routines/{}/webhook", r.id), None, &[]).await;
