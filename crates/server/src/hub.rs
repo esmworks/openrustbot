@@ -223,6 +223,8 @@ impl Hub {
             | ServerMsg::Waiting { chat, .. }
             | ServerMsg::Writing { chat, .. }
             | ServerMsg::MessagesDeleted { chat, .. } => owners.sees(person, chat),
+            // Not to the one who writes: their other devices would show them writing to themselves.
+            ServerMsg::Typing { chat, person: writer, .. } => writer.id != person && owners.sees(person, chat),
             ServerMsg::Chat { chat, .. } => owners.sees(person, &chat.id),
             ServerMsg::Card { card, .. } => owners.sees(person, &card.chat),
             ServerMsg::Places { person: whose, .. }

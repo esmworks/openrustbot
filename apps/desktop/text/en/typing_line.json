@@ -1,0 +1,5 @@
+{
+  "typing_many": "Several people are typing…",
+  "typing_one": "{{name}} is typing…",
+  "typing_two": "{{name}} and {{other}} are typing…"
+}

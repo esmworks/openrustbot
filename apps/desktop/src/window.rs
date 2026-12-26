@@ -186,6 +186,7 @@ pub(crate) fn poll(s: &mut Host, now: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     changed |= doing::poll(s, now, tx);
+    changed |= typing_line::poll(s, now, tx);
     changed |= s.this_mac_poll(now, tx);
     #[cfg(target_os = "macos")]
     {

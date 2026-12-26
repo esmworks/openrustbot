@@ -415,6 +415,14 @@ pub struct SetTogether {
     pub together: bool,
 }
 
+/// `POST /api/chats/{chat}/typing`: the person writes in a chat others read too (sent at most every three seconds while
+/// they do), or stopped without sending. What they write is not sent.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SetTyping {
+    pub on: bool,
+}
+
 /// `POST /api/messages/{id}/rewind`: the words of the message taken back, to write again.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]

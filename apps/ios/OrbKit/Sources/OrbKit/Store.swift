@@ -60,6 +60,8 @@ public final class ChatStore {
     public private(set) var routines: [Routine] = []
     /// The work each chat's bot left running in the background, by chat id, as the server last said.
     public private(set) var background: [String: [BackgroundWork]] = [:]
+    /// Who writes in each chat now besides the person, by chat id, the one who began first ahead (`Typing.swift`).
+    public internal(set) var typing: [String: [Writer]] = [:]
     /// The person's tasks on the board; `GET /api/tasks` fills them, events keep them current.
     public private(set) var tasks: [BoardTask] = []
     /// A message a search found, for the chat to bring into view once it opens; the chat clears it.
@@ -290,6 +292,7 @@ public final class ChatStore {
             peopleChanges += 1
             lives = [:]
             background = [:]
+            typing = [:]
             if let kept = lastRev, h.rev < kept {
                 // The server's history ends before what this phone kept, so what it kept came from another one (a
                 // reset data folder, another server at the address). The messages go; the feed asks for all again.
@@ -319,11 +322,11 @@ public final class ChatStore {
             var list = saved[msg.chat] ?? []
             if let i = list.firstIndex(where: { $0.id == msg.id }) {
                 list[i] = msg
-            } else if let last = list.last, last.createdAt > msg.createdAt {
-                list.append(msg)
-                list.sort { $0.createdAt < $1.createdAt }
             } else {
+                // What they wrote came: they no longer write it.
+                if case .person(let p) = msg.author { stoppedTyping(p.id, in: msg.chat) }
                 list.append(msg)
+                if let last = list.dropLast().last, last.createdAt > msg.createdAt { list.sort { $0.createdAt < $1.createdAt } }
             }
             saved[msg.chat] = list
         case .turnStarted(let t):
@@ -399,6 +402,7 @@ public final class ChatStore {
                 saved[gone] = nil
                 lives[gone] = nil
                 background[gone] = nil
+                typing[gone] = nil
                 drafts[gone] = nil
                 seen[gone] = nil
             }
@@ -437,6 +441,8 @@ public final class ChatStore {
             break
         case .writing(let w):
             if lives[w.chat]?.turn == w.turn { lives[w.chat]?.writing = w }
+        case .typing(let t):
+            heardTyping(t)
         case .unknown:
             break
         }

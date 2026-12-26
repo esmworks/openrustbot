@@ -180,6 +180,20 @@ pub(super) async fn set_together(
     Ok(Json(made))
 }
 
+/// `POST /api/chats/{chat}/typing`: tells the others who read the chat that the person writes in it, or stopped. Kept
+/// nowhere: the apps let it go by themselves (`ServerMsg::Typing`), and in a chat of the person's own no one is told.
+pub(super) async fn set_typing(
+    State(app): State<AppState>,
+    axum::Extension(me): axum::Extension<Person>,
+    Path(chat): Path<String>,
+    b: Body<protocol::SetTyping>,
+) -> Result<StatusCode, Failure> {
+    let on = body(b)?.on;
+    let chat = member_chat(&app, &me, &chat).await?;
+    app.hub.announce(ServerMsg::Typing { chat: chat.id, person: me, on });
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Pins a message of the chat over it, or unpins.
 pub(super) async fn set_pin(
     State(app): State<AppState>,

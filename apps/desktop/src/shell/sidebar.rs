@@ -396,10 +396,13 @@ pub(super) fn bot_row(s: &Host, p: &Pal, bot: &Bot, spot: Option<Spot>, next: Op
                 .child(text(card_line(card)).font(style(14.0, 400.0)).color(p.muted).truncate().shrink().min_w(0.0)),
         ),
         None => {
+            // Someone the bot's chat is shared with writes in it now.
+            let typing = chats.iter().find_map(|c| crate::typing_line::words(s, &c.id));
+            let color = if typing.is_some() { p.success } else if unread { p.text } else { p.muted };
             let mut line = row().key("preview").w_full().gap(8.0).center_y().child(
-                text(s.bot_words(bot))
+                text(typing.unwrap_or_else(|| s.bot_words(bot)))
                     .font(style(14.0, if unread { 500.0 } else { 400.0 }))
-                    .color(if unread { p.text } else { p.muted })
+                    .color(color)
                     .truncate()
                     .shrink()
                     .min_w(0.0)

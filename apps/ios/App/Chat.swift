@@ -33,7 +33,8 @@ struct ChatView: View {
     /// A chat between two bots was pushed on top of the one it was opened from; "Close chat" goes back.
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @State private var draft = ""
+    @State var draft = ""
+    @State var typingTold = TypingTold()
     /// The message the next one answers.
     @State private var replying: ChatMessage?
     @State private var voice = VoiceNote()
@@ -100,6 +101,7 @@ struct ChatView: View {
                 }
                 messageList
             }
+            TypingLine(store: store)
             threadLines
             backgroundLines
             if let w = store.live?.writing { WritingLines(writing: w) }
@@ -713,7 +715,7 @@ struct ChatView: View {
                     SecureField("Secret answer", text: $draft)
                 } else {
                     let prompt: LocalizedStringKey = store.openGroup == nil ? "Message" : "Message · choose a bot with @"
-                    TextField(prompt, text: $draft, axis: .vertical)
+                    TextField(prompt, text: typedDraft, axis: .vertical)
                         .lineLimit(1...6)
                 }
             }
@@ -835,6 +837,7 @@ struct ChatView: View {
         let sending = files
         let answering = replying?.id
         draft = ""
+        typingTold.sent()
         files = []
         replying = nil
         var parts: [Part] = text.isEmpty ? [] : [.text(PartText(text: text))]

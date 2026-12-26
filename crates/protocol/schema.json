@@ -775,6 +775,31 @@
             "text"
           ],
           "description": "The file a running turn's call `id` is writing, now and then while the model writes it; carries no `rev` and is\nnot sent again to a client that connects. `lines` is how many there are so far and `text` the last of them. It\nis over when that call ends, another begins or the turn ends."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "chat": {
+              "type": "string"
+            },
+            "person": {
+              "$ref": "#/$defs/Person"
+            },
+            "on": {
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "const": "typing"
+            }
+          },
+          "required": [
+            "type",
+            "chat",
+            "person",
+            "on"
+          ],
+          "description": "`person` is writing in `chat`, or with `on: false` stopped without sending; carries no `rev`, and the others who\nread the chat are sent it. It is sent again every few seconds while they write, so a client shows it for six\nseconds after the last one, and no longer once a message of theirs comes: nothing says that an app was closed\nhalf way through a sentence. A client that connects is not told who was writing."
         }
       ],
       "description": "From the server to a client, over the WebSocket."
@@ -13345,6 +13370,18 @@
         "together"
       ],
       "description": "`PUT /api/chats/{chat}/together`: opens the person's chat with a bot of theirs to those the bot is shared with, or\nkeeps it to the person."
+    },
+    "SetTyping": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "description": "`POST /api/chats/{chat}/typing`: the person writes in a chat others read too (sent at most every three seconds while\nthey do), or stopped without sending. What they write is not sent."
     },
     "WhatsAppStatus": {
       "type": "object",

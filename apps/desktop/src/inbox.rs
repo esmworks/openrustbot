@@ -36,15 +36,15 @@ impl Host {
             matches!(
                 item,
                 Incoming::Update(Update::Event(
-                    ServerMsg::TurnStarted { .. } | ServerMsg::Delta { .. } | ServerMsg::Thought { .. } | ServerMsg::Tool { .. }
+                    ServerMsg::TurnStarted { .. } | ServerMsg::Delta { .. } | ServerMsg::Thought { .. } | ServerMsg::Tool { .. } | ServerMsg::Typing { .. }
                 ))
             ) || matches!(item, Incoming::Update(Update::Event(ServerMsg::Message { message, .. })) if matches!(message.author, Author::Bot { .. }))
         });
-        // A running turn's text, thoughts and steps, and nothing else: the chat's rows before the turn stay as built.
+        // A running turn's text, thoughts and steps, or who is typing, and nothing else: the chat's rows before the turn stay as built.
         let only_live = items.iter().all(|item| {
             matches!(
                 item,
-                Incoming::Update(Update::Event(ServerMsg::TurnStarted { .. } | ServerMsg::Delta { .. } | ServerMsg::Thought { .. } | ServerMsg::Tool { .. }))
+                Incoming::Update(Update::Event(ServerMsg::TurnStarted { .. } | ServerMsg::Delta { .. } | ServerMsg::Thought { .. } | ServerMsg::Tool { .. } | ServerMsg::Typing { .. }))
             )
         });
         // What the events below ask of the tray, the day page, the apps and the models is done once for the batch,

@@ -224,7 +224,7 @@ struct BotList: View {
                 if !groupChats.isEmpty {
                     section("_groupchats", String(localized: "Group chats")) {
                         ForEach(groupChats, id: \.id) { chat in
-                            GroupChatRow(chat: chat, latest: store.caughtUp ? store.latest[chat.id] : nil, unread: store.unread.contains(chat.id), me: me?.id) { openChat(chat.id) }
+                            GroupChatRow(chat: chat, latest: store.caughtUp ? store.latest[chat.id] : nil, unread: store.unread.contains(chat.id), typing: typingWords(store.typing[chat.id]), me: me?.id) { openChat(chat.id) }
                         }
                     }
                 }
@@ -307,6 +307,7 @@ struct BotList: View {
                 running: chats.contains { $0.runningTurn != nil },
                 unread: chats.contains { store.unread.contains($0.id) },
                 muted: muted.contains(bot.id),
+                typing: chats.lazy.compactMap { typingWords(store.typing[$0.id]) }.first,
                 me: me?.id
             ) { openBot(bot) }
             .contextMenu { menu(bot) }
@@ -321,6 +322,8 @@ struct BotRow: View {
     let running: Bool
     let unread: Bool
     var muted = false
+    /// Who writes in a chat of the bot's that is shared, in words.
+    var typing: String?
     let me: String?
     let open: () -> Void
 
@@ -341,7 +344,8 @@ struct BotRow: View {
                     line: latest.map { previewLine($0, me: me) } ?? bot.description,
                     unread: unread,
                     paused: bot.paused == true,
-                    muted: muted
+                    muted: muted,
+                    typing: typing
                 )
             }
             .padding(.horizontal, 12)
@@ -408,6 +412,8 @@ struct GroupChatRow: View {
     let chat: Chat
     let latest: ChatMessage?
     let unread: Bool
+    /// Who writes in it now, in words.
+    let typing: String?
     let me: String?
     let open: () -> Void
 
@@ -429,7 +435,8 @@ struct GroupChatRow: View {
                     time: latest.map { shortTime($0.createdAt) },
                     line: latest.map { previewLine($0, me: me) } ?? chat.group?.bots.map(\.name).joined(separator: ", "),
                     unread: unread,
-                    paused: false
+                    paused: false,
+                    typing: typing
                 )
             }
             .padding(.horizontal, 12)
@@ -449,6 +456,8 @@ struct RowText: View {
     let unread: Bool
     let paused: Bool
     var muted = false
+    /// Who is typing, in place of the last words while someone is.
+    var typing: String?
 
     /// New words that the person wants to hear about: the time and the line stand out.
     var loud: Bool { unread && !muted }
@@ -474,9 +483,9 @@ struct RowText: View {
                 }
             }
             HStack(spacing: 8) {
-                Text(line ?? " ")
+                Text(typing ?? line ?? " ")
                     .font(.system(size: 16, weight: loud ? .medium : .regular))
-                    .foregroundStyle(loud ? Palette.foreground : Palette.mutedText)
+                    .foregroundStyle(typing != nil ? Palette.success : loud ? Palette.foreground : Palette.mutedText)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if unread {

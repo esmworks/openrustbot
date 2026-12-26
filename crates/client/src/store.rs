@@ -8,8 +8,10 @@
 use protocol::{Bot, BotPlace, Card, CardState, Chat, ChatMessage, ComputerState, Group, Part, Routine, ServerMsg, Task};
 use std::collections::HashMap;
 
+mod typing;
 mod waiting;
 mod writing;
+pub use typing::TypingTold;
 
 /// A turn being written now.
 #[derive(Debug, Clone, PartialEq)]
@@ -57,6 +59,8 @@ pub struct ChatStore {
     pub(crate) background: HashMap<String, Vec<protocol::BackgroundWork>>,
     /// The people's messages each chat's bot has yet to read, as the server last said.
     waiting: HashMap<String, waiting::Waiting>,
+    /// Who writes in each chat now, besides the person.
+    typing: typing::Typing,
     /// The lists were read from `GET /api/state` and the feed has not caught up since: they are newer than the
     /// changes it brings again from before it connected.
     catalog_fresh: bool,
@@ -303,6 +307,7 @@ impl ChatStore {
                 | ServerMsg::Background { .. }
                 | ServerMsg::Waiting { .. }
                 | ServerMsg::Writing { .. }
+                | ServerMsg::Typing { .. }
         ) {
             self.changes += 1;
         }
@@ -349,6 +354,7 @@ impl ChatStore {
                 self.live.clear();
                 self.background.clear();
                 self.waiting.clear();
+                self.typing.clear();
                 // Nothing to catch up on when this copy already has all the server saved.
                 self.connected_at = (rev > self.last_rev.unwrap_or(0)).then_some(rev);
                 if self.connected_at.is_none() {
@@ -368,6 +374,7 @@ impl ChatStore {
                 match list.iter_mut().find(|m| m.id == message.id) {
                     Some(existing) => *existing = message,
                     None => {
+                        self.typing.wrote(&message);
                         list.push(message);
                         list.sort_by_key(|m| m.created_at);
                     }
@@ -442,6 +449,7 @@ impl ChatStore {
                     self.live.remove(chat);
                     self.background.remove(chat);
                     self.waiting.remove(chat);
+                    self.typing.forget(chat);
                 }
             }
             ServerMsg::MessagesDeleted { chat, ids, .. } => {
@@ -461,6 +469,7 @@ impl ChatStore {
             ServerMsg::Background { chat, work } => self.set_background(chat, work),
             ServerMsg::Waiting { chat, messages, other_work } => self.set_waiting(chat, messages, other_work),
             ServerMsg::Writing { chat, turn, id, path, lines, text } => self.set_writing(&chat, &turn, writing::Writing { step: id, path, lines, text }),
+            ServerMsg::Typing { chat, person, on } => self.typing.set(chat, person, on, std::time::Instant::now()),
             ServerMsg::Unknown => {}
         }
     }

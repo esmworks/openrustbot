@@ -71,7 +71,7 @@ fn initials(name: &str) -> String {
     name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase()
 }
 
-fn person_face(p: &Pal, name: &str, side: f32) -> El {
+pub(crate) fn person_face(p: &Pal, name: &str, side: f32) -> El {
     el().key("person-face")
         .w(side)
         .h(side)
@@ -198,6 +198,7 @@ pub(crate) fn section(s: &Host, p: &Pal) -> Option<El> {
         let working = chat.running_turn.is_some() || s.store.live(&chat.id).is_some();
         let last = s.store.messages(&chat.id).last();
         let words = last_words(s, chat);
+        let typing = s.store.typing(&chat.id).next().is_some();
         let mut mark = cluster(s, p, chat, 38.0);
         if working {
             mark = mark.child(el().key("working").pin(None, None, Some(-2.0), Some(-2.0)).w(12.0).h(12.0).radius(6.0).fill(hex("#10b981")).border(2.0, p.bg_deep));
@@ -246,7 +247,7 @@ pub(crate) fn section(s: &Host, p: &Pal) -> Option<El> {
                                 .child(
                                     text(words)
                                         .font(style(14.0, if unread { 500.0 } else { 400.0 }))
-                                        .color(if unread { p.text } else { p.muted })
+                                        .color(if typing { p.success } else if unread { p.text } else { p.muted })
                                         .truncate()
                                         .shrink()
                                         .min_w(0.0)
@@ -261,8 +262,11 @@ pub(crate) fn section(s: &Host, p: &Pal) -> Option<El> {
     Some(list)
 }
 
-/// The group's last message with who wrote it, on one line; who is in it while nothing is said.
+/// Who is typing in the group, else its last message with who wrote it, on one line; who is in it while nothing is said.
 pub(crate) fn last_words(s: &Host, chat: &Chat) -> String {
+    if let Some(words) = crate::typing_line::words(s, &chat.id) {
+        return words;
+    }
     s.store
         .messages(&chat.id)
         .last()

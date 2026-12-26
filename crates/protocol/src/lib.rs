@@ -152,6 +152,12 @@ pub enum ServerMsg {
     /// is over when that call ends, another begins or the turn ends.
     #[serde(rename = "writing")]
     Writing { chat: String, turn: String, id: String, path: String, lines: u32, text: String },
+    /// `person` is writing in `chat`, or with `on: false` stopped without sending; carries no `rev`, and the others who
+    /// read the chat are sent it. It is sent again every few seconds while they write, so a client shows it for six
+    /// seconds after the last one, and no longer once a message of theirs comes: nothing says that an app was closed
+    /// half way through a sentence. A client that connects is not told who was writing.
+    #[serde(rename = "typing")]
+    Typing { chat: String, person: Person, on: bool },
     /// A type this version does not know.
     #[serde(other)]
     #[schemars(skip)]
@@ -192,6 +198,7 @@ impl ServerMsg {
             | ServerMsg::Background { .. }
             | ServerMsg::Waiting { .. }
             | ServerMsg::Writing { .. }
+            | ServerMsg::Typing { .. }
             | ServerMsg::Unknown => None,
         }
     }
@@ -438,6 +445,7 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<LinkStatus>();
     generator.subschema_for::<BotShares>();
     generator.subschema_for::<SetTogether>();
+    generator.subschema_for::<SetTyping>();
     generator.subschema_for::<WhatsAppStatus>();
     generator.subschema_for::<LinkWhatsApp>();
     generator.subschema_for::<WhatsAppLinks>();

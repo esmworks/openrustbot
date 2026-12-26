@@ -452,6 +452,7 @@ impl ComposerHost for Host {
             return;
         }
         self.send(typed);
+        self.typing_told.sent();
         self.edit = TextEdit::new("");
         self.edit.focused = true;
         self.sync_secret();
@@ -524,6 +525,7 @@ impl ComposerHost for Host {
     fn composer_on_change(&mut self, _tx: &mut Tx) {
         self.slash_pick = 0;
         self.slash_closed = false;
+        self.typing_here();
     }
     fn composer_stop(&mut self, tx: &mut Tx) {
         self.command("stop");

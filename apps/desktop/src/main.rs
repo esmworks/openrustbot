@@ -46,6 +46,7 @@ mod type_look;
 mod sub_agents;
 mod background_bar;
 mod writing_bar;
+mod typing_line;
 mod bot_mail;
 mod bot_models;
 mod second_yes;
@@ -323,6 +324,7 @@ struct Host {
     /// Bumped whenever the transcript is rebuilt, so footers redraw.
     version: u64,
     edit: TextEdit,
+    typing_told: client::store::TypingTold,
     /// The suggested next message and its chat, and the bot's reply it was last asked after (`next_message`).
     next: Option<(String, String)>,
     next_asked: Option<String>,
@@ -597,6 +599,7 @@ impl Host {
             find: Default::default(),
             version: 0,
             edit: TextEdit::new(""),
+            typing_told: Default::default(),
             next: None,
             next_asked: None,
             dock: Dock::default(),

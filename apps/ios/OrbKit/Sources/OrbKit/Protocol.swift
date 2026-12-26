@@ -342,6 +342,18 @@ public struct ServerMsgWriting: Codable, Sendable, Equatable {
     }
 }
 
+public struct ServerMsgTyping: Codable, Sendable, Equatable {
+    public var chat: String
+    public var person: Person
+    public var on: Bool
+
+    public init(chat: String, person: Person, on: Bool) {
+        self.chat = chat
+        self.person = person
+        self.on = on
+    }
+}
+
 /// From the server to a client, over the WebSocket.
 public enum ServerMsg: Codable, Sendable, Equatable {
     /// The first message after `subscribe`: the `rev` of the last change it sends this client now (or `since`, when
@@ -424,6 +436,11 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// not sent again to a client that connects. `lines` is how many there are so far and `text` the last of them. It
     /// is over when that call ends, another begins or the turn ends.
     case writing(ServerMsgWriting)
+    /// `person` is writing in `chat`, or with `on: false` stopped without sending; carries no `rev`, and the others who
+    /// read the chat are sent it. It is sent again every few seconds while they write, so a client shows it for six
+    /// seconds after the last one, and no longer once a message of theirs comes: nothing says that an app was closed
+    /// half way through a sentence. A client that connects is not told who was writing.
+    case typing(ServerMsgTyping)
     /// A `type` this app does not know yet.
     case unknown(String)
 
@@ -462,6 +479,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case "background": self = .background(try ServerMsgBackground(from: decoder))
         case "waiting": self = .waiting(try ServerMsgWaiting(from: decoder))
         case "writing": self = .writing(try ServerMsgWriting(from: decoder))
+        case "typing": self = .typing(try ServerMsgTyping(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -499,6 +517,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case .background(let v): try c.encode("background", forKey: .tag); try v.encode(to: encoder)
         case .waiting(let v): try c.encode("waiting", forKey: .tag); try v.encode(to: encoder)
         case .writing(let v): try c.encode("writing", forKey: .tag); try v.encode(to: encoder)
+        case .typing(let v): try c.encode("typing", forKey: .tag); try v.encode(to: encoder)
         case .unknown(let t): try c.encode(t, forKey: .tag)
         }
     }
@@ -8526,6 +8545,16 @@ public struct SetTogether: Codable, Sendable, Equatable {
 
     public init(together: Bool) {
         self.together = together
+    }
+}
+
+/// `POST /api/chats/{chat}/typing`: the person writes in a chat others read too (sent at most every three seconds while
+/// they do), or stopped without sending. What they write is not sent.
+public struct SetTyping: Codable, Sendable, Equatable {
+    public var on: Bool
+
+    public init(on: Bool) {
+        self.on = on
     }
 }
 

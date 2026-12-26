@@ -8,6 +8,12 @@ start.
 
 ## Unreleased
 
+### Added
+
+- While someone writes in a group chat, or in a bot's chat shared with others, the others see "Ada is typing…" under the
+  messages and in the list, in the desktop app and on the phone. It goes when their message comes, when they empty the
+  box, or a few seconds after they stop. Only that they write is told, not what.
+
 ### Fixed
 
 - A press on the picture of an item on a card opens it large, in the desktop app and on the phone. The card shows only
