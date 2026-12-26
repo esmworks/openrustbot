@@ -31,6 +31,14 @@ pub async fn watchable(app: &App, owner: &str, bot: &str, slug: &str, tool: &str
     Ok(row.tools.iter().any(|t| t.name == tool && t.enabled && t.reads_unasked()))
 }
 
+/// Whether `tool` (`mcp__<slug>__<name>`) is one of `owner`'s connections' that `bot` sees and that only reads.
+pub(crate) async fn connection_reads(app: &App, owner: &str, bot: &str, tool: &str) -> anyhow::Result<bool> {
+    match tool.strip_prefix("mcp__").and_then(|t| t.split_once("__")) {
+        Some((slug, name)) if slug != engine::MCP_SERVER_NAME => watchable(app, owner, bot, slug, name).await,
+        _ => Ok(false),
+    }
+}
+
 impl StoredTool {
     /// Whether it only reads: as the service says (`readOnlyHint`), or else as its name begins.
     pub(crate) fn only_reads(&self) -> bool {
