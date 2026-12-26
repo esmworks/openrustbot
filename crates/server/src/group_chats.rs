@@ -371,11 +371,13 @@ struct Running {
     failed: Option<String>,
     /// Whether its answer ends saying that work is left.
     tail: go_on::Tail,
+    /// Whether Stop came while it ran; its end may have been on its way already.
+    stopped: bool,
 }
 
 impl Running {
     fn of(turn: Turn) -> Self {
-        Running { turn, held: String::new(), shown: false, failed: None, tail: go_on::Tail::default() }
+        Running { turn, held: String::new(), shown: false, failed: None, tail: go_on::Tail::default(), stopped: false }
     }
 }
 
@@ -436,9 +438,8 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                     }
                     let Author::Person { id: author, .. } = &message.author else { continue };
                     // The person speaking takes the floor: a bot still waiting only to see whether it has something
-                    // to say about an earlier message reads it with this one instead, and one that was to go on by
-                    // itself with an earlier one answers this first.
-                    queue.retain(|t| t.ask != Ask::Open && t.again.is_none());
+                    // to say about an earlier message reads it with this one instead.
+                    queue.retain(|t| t.ask != Ask::Open);
                     let bots = bots_of(&app, &room.id).await;
                     let text = text_of(&message);
                     let replied = match &message.reply_to {
@@ -461,7 +462,12 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                     let usable = |bot: Option<String>| bot.filter(|b| app.hub.use_of(author, b).is_some());
                     let (replied, asked) = (usable(replied), usable(asked.take()));
                     let (budget, went_on) = (Budget::new(crate::tools::SENDS_IN_ALL.into()), go_on::Times::default());
-                    for (bot, ask) in addressed(&text, &bots, replied.as_deref(), asked.as_deref()) {
+                    let to = addressed(&text, &bots, replied.as_deref(), asked.as_deref());
+                    // Work a bot was to go on with by itself waits behind the message, and is left when that is for it.
+                    let mut left: VecDeque<Turn>;
+                    (left, queue) = std::mem::take(&mut queue).into_iter().partition(|t| t.again.is_some());
+                    left.retain(|t| !to.iter().any(|(bot, ask)| *bot == t.bot && *ask != Ask::Open));
+                    for (bot, ask) in to {
                         // A share taken back since the person joined: that bot no longer answers them.
                         if app.hub.use_of(author, &bot).is_none() {
                             continue;
@@ -470,14 +476,18 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                             break;
                         }
                     }
+                    queue.append(&mut left);
                 }
                 Some(Command::Stop) => {
                     // What is stopped is not followed by the turns it would have started.
                     queue.clear();
                     desks.stop(&app, &room.id).await;
                     crate::cards::skip_approvals(&app, &room.id).await;
-                    if let Some(r) = &running && let Some(o) = open.get_mut(&r.turn.bot) && let Err(e) = o.driver.stop().await {
-                        tracing::warn!(chat = room.id, "stop failed: {e:#}");
+                    if let Some(r) = &mut running {
+                        r.stopped = true;
+                        if let Some(o) = open.get_mut(&r.turn.bot) && let Err(e) = o.driver.stop().await {
+                            tracing::warn!(chat = room.id, "stop failed: {e:#}");
+                        }
                     }
                 }
                 Some(Command::Close) | None => {
@@ -508,6 +518,8 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                 if let Some(engine::Event::Ended(engine::End::Failed(why))) = &event {
                     r.failed = Some(why.clone());
                 }
+                let goes_on = r.tail.more && !r.stopped;
+                let again = if goes_on { go_on::next(&app, &room, &r.turn, &queue).await } else { None };
                 if let Some(event) = event
                     && let Some(message) = crate::runner::apply(&app, &o.row, event).await
                 {
@@ -528,8 +540,10 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                                 asked = asks(&text_of(&message)).then(|| done.turn.bot.clone());
                                 spoke.insert(done.turn.chain.clone());
                                 hand_over(&app, &room, &done.turn, &message, &mut queue, &mut said_limit).await;
-                                if done.tail.more {
-                                    go_on::after(&app, &room, &done.turn, &text_of(&message), &mut queue).await;
+                                // Its answer to a later message says itself whether work is left.
+                                queue.retain(|t| t.again.is_none() || t.bot != done.turn.bot || t.chain == done.turn.chain);
+                                if goes_on {
+                                    go_on::after(&app, &room, &done.turn, &text_of(&message), again, &mut queue).await;
                                 }
                             }
                         }
@@ -631,7 +645,11 @@ async fn bots_of(app: &App, chat: &str) -> Vec<(String, String)> {
 }
 
 fn text_of(m: &ChatMessage) -> String {
-    m.parts
+    words_of(&m.parts)
+}
+
+fn words_of(parts: &[Part]) -> String {
+    parts
         .iter()
         .filter_map(|p| match p {
             Part::Text { text } => Some(text.as_str()),
@@ -662,9 +680,13 @@ async fn hand_over(app: &App, room: &ChatRow, done: &Turn, answer: &ChatMessage,
             continue;
         }
         // A bot already waiting to answer reads this answer then, and now has to answer.
-        if let Some(waiting) = queue.iter_mut().find(|t| t.bot == bot) {
+        if let Some(waiting) = queue.iter_mut().find(|t| t.bot == bot && (t.again.is_none() || t.chain == done.chain)) {
             waiting.ask = Ask::Named;
             continue;
+        }
+        if !done.went_on.hands_over() {
+            go_on::tell_left(app, room, done).await;
+            return;
         }
         let ask = if everyone { Ask::Everyone } else { Ask::Named };
         if !enqueue(app, room, queue, Turn { bot, message: answer.clone(), depth: done.depth + 1, chain: done.chain.clone(), author: done.author.clone(), ask, renewed: false, again: None, went_on: done.went_on.clone(), budget: done.budget.clone() }).await {

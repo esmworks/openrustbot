@@ -7,7 +7,7 @@
 //! chat is told when that is why it stopped. What a person writes goes first, and Stop ends it: the turns it would
 //! have started are not started.
 
-use super::{Ask, Turn, asks};
+use super::{Ask, Turn, asks, words_of};
 use crate::App;
 use crate::hub::ChatRow;
 use crate::quiet_hold::{Pass, QuietHold, is_word};
@@ -18,7 +18,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 /// What a bot writes last when work it can do is left.
 pub(super) const MORE: &str = "MORE_TO_DO";
-/// Turns the bots go on by themselves after one message, all of them together.
+/// Turns the bots go on by themselves after one message, all of them together, with those they hand over to from then
+/// on: each turn gone on with could hand over anew, and the limit on hand-overs in a row would not see it.
 pub const MOST: u32 = 30;
 
 /// How many of them a run of turns took, shared by its turns: a bot handed the work does not begin the count again.
@@ -29,6 +30,16 @@ impl Times {
     /// The next time, when one is left.
     fn next(&self) -> Option<u32> {
         self.0.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < MOST).then_some(n + 1)).ok().map(|n| n + 1)
+    }
+
+    /// Whether a bot may hand over: freely until one of the run went on by itself, then as one of the times.
+    pub(super) fn hands_over(&self) -> bool {
+        self.0.load(Ordering::Relaxed) == 0 || self.next().is_some()
+    }
+
+    /// Whether none is left and the chat was not told so yet, which this counts as done.
+    fn to_tell(&self) -> bool {
+        self.0.compare_exchange(MOST, MOST + 1, Ordering::Relaxed, Ordering::Relaxed).is_ok()
     }
 }
 
@@ -47,13 +58,15 @@ pub(super) const REMINDER: &str = "[Do the whole of what is asked in this turn. 
 /// Keeps [`MORE`] at the end of a running turn's answer out of the chat, and knows that it was there.
 pub(super) struct Tail {
     hold: QuietHold,
+    /// Whether the word was the last the bot wrote so far.
+    last: bool,
     /// Whether the turn ended well with work left.
     pub(super) more: bool,
 }
 
 impl Default for Tail {
     fn default() -> Self {
-        Tail { hold: QuietHold::of(MORE), more: false }
+        Tail { hold: QuietHold::of(MORE), last: false, more: false }
     }
 }
 
@@ -69,9 +82,11 @@ impl Tail {
 
     fn see(&mut self, event: Event) -> Option<(Option<String>, Event)> {
         let Pass::Go { held, event } = self.hold.pass(event) else { return None };
-        // Before another step the word says nothing: the bot goes on in this turn.
         let said = held.as_ref().is_some_and(|(text, _)| is_word(text, MORE));
-        self.more |= said && matches!(event, Event::Ended(End::Done));
+        // Only words after it take it back: an engine may tell of a step that ran meanwhile once the words are complete.
+        let words = held.iter().map(|(text, _)| text).chain(if let Event::Text(t) = &event { Some(t) } else { None }).any(|t| !t.trim().is_empty());
+        self.last = said || self.last && !words && !matches!(event, Event::TakenBack(_));
+        self.more = self.last && matches!(event, Event::Ended(End::Done));
         Some((held.map(|(text, _)| text).filter(|_| !said), event))
     }
 }
@@ -83,23 +98,35 @@ pub(super) fn asked(times: u32, from: &str, said: &str) -> String {
     )
 }
 
-/// After an answer that left work: the turn that goes on with it, unless someone wrote meanwhile, whose message goes
-/// first, or the answer asks something, which waits for them.
-pub(super) async fn after(app: &App, room: &ChatRow, done: &Turn, answer: &str, queue: &mut VecDeque<Turn>) {
-    if asks(answer) || queue.iter().any(|t| t.chain != done.chain) {
+/// Whether the bot answers another message next, which was written to it: its work goes on from there.
+fn spoken_to(done: &Turn, queue: &VecDeque<Turn>) -> bool {
+    queue.iter().any(|t| t.bot == done.bot && t.chain != done.chain && t.ask != Ask::Open && t.again.is_none())
+}
+
+/// As a turn that left work is about to end: which time its bot goes on with it, if it does. The phones are not told of
+/// such an answer, only of the one the work ends with.
+pub(super) async fn next(app: &App, room: &ChatRow, done: &Turn, queue: &VecDeque<Turn>) -> Option<u32> {
+    let (turn, parts) = app.hub.live_parts(&room.id).await?;
+    if asks(&words_of(&parts)) || spoken_to(done, queue) || *app.draining.borrow() {
+        return None;
+    }
+    let times = done.went_on.next()?;
+    app.push.hush(&turn);
+    Some(times)
+}
+
+/// After an answer that left work: the turn that goes on with it, the time [`next`] gave, behind what people wrote
+/// meanwhile. An answer that asks something waits for them.
+pub(super) async fn after(app: &App, room: &ChatRow, done: &Turn, answer: &str, again: Option<u32>, queue: &mut VecDeque<Turn>) {
+    if asks(answer) || spoken_to(done, queue) {
         return;
     }
-    // A server about to stop loses what waits in the queue, so the chat is told instead.
-    let draining = *app.draining.borrow();
-    let Some(times) = (if draining { None } else { done.went_on.next() }) else {
-        let bot = app.hub.bot(&done.bot).await.ok().flatten().map(|(_, b)| b.name.trim().to_owned()).unwrap_or_default();
-        let note = if draining {
-            i18n::Text::with(i18n::Key::GroupBotCutOff, [("bot", bot)])
+    let Some(times) = again else {
+        // A server about to stop loses what waits in the queue, so the chat is told instead.
+        if *app.draining.borrow() {
+            tell(app, room, done, i18n::Key::GroupBotCutOff).await;
         } else {
-            i18n::Text::with(i18n::Key::GroupBotWorkLeft, [("bot", bot), ("max", MOST.to_string())])
-        };
-        if let Err(e) = app.hub.add_system_message(&room.id, &note.render(app.locale_of(&room.owner))).await {
-            tracing::error!(chat = room.id, "cannot say that a bot stopped with work left: {e:#}");
+            tell_left(app, room, done).await;
         }
         return;
     };
@@ -116,6 +143,21 @@ pub(super) async fn after(app: &App, room: &ChatRow, done: &Turn, answer: &str, 
         went_on: done.went_on.clone(),
         budget: done.budget.clone(),
     });
+}
+
+/// Tells the chat, once for a run of turns, that its bots went on as often as they may.
+pub(super) async fn tell_left(app: &App, room: &ChatRow, done: &Turn) {
+    if done.went_on.to_tell() {
+        tell(app, room, done, i18n::Key::GroupBotWorkLeft).await;
+    }
+}
+
+async fn tell(app: &App, room: &ChatRow, done: &Turn, what: i18n::Key) {
+    let bot = app.hub.bot(&done.bot).await.ok().flatten().map(|(_, b)| b.name.trim().to_owned()).unwrap_or_default();
+    let note = i18n::Text::with(what, [("bot", bot), ("max", MOST.to_string())]);
+    if let Err(e) = app.hub.add_system_message(&room.id, &note.render(app.locale_of(&room.owner))).await {
+        tracing::error!(chat = room.id, "cannot say that a bot stopped with work left: {e:#}");
+    }
 }
 
 #[cfg(test)]
@@ -149,6 +191,9 @@ mod tests {
         let step = Event::ToolStarted { id: "t".into(), name: "Read".into() };
         let went = answer().into_iter().chain([step, text("All done."), Event::Ended(End::Done)]).collect();
         assert_eq!(run(went), ("Two of five are done.All done.".into(), false));
+        // A step that ran meanwhile, told only once the words were complete, does not unsay it.
+        let late = [Event::ToolStarted { id: "t".into(), name: "Read".into() }, Event::ToolEnded { id: "t".into(), failed: false }, Event::Ended(End::Done)];
+        assert_eq!(run(answer().into_iter().chain(late).collect()), ("Two of five are done.".into(), true));
     }
 
     #[test]
@@ -164,6 +209,10 @@ mod tests {
         let taken: Vec<u32> = (0..MOST).filter_map(|i| if i % 2 == 0 { first.next() } else { handed.next() }).collect();
         assert_eq!(taken, (1..=MOST).collect::<Vec<_>>());
         assert!(first.next().is_none() && handed.next().is_none());
+        assert!(!first.hands_over() && first.to_tell() && !handed.to_tell(), "told once");
+        let fresh = Times::default();
+        assert!(fresh.hands_over() && fresh.next() == Some(1), "a hand-over before any bot went on is not one of them");
+        assert!(fresh.hands_over() && fresh.next() == Some(3));
     }
 
     #[test]

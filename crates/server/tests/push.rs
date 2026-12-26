@@ -177,6 +177,24 @@ async fn answers_cards_and_failures_reach_the_phone_sealed_for_it_alone() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(failures().get(before..), Some(&[group][..]));
 
+    // A bot that goes on by itself with work it left is told of with the answer it stops at, not with each part.
+    s.app.hub.add_imported_person("p-ada", "Ada", 0, None).await.unwrap();
+    s.app.hub.set_shares(&row.bot.id, &[("p-ada".into(), protocol::ShareLevel::Talk)]).await.unwrap();
+    let new = json!({ "title": "Birlikte", "bots": [row.bot.id], "people": ["p-ada"] }).to_string();
+    let (_, text) = s.http("POST", "/api/group-chats", Some(&new), &[]).await;
+    let group = serde_json::from_str::<Value>(&text).unwrap()["id"].as_str().unwrap().to_owned();
+    let answers = || alerts(&seen).iter().filter(|d| d.payload["kind"] == "reply" && d.payload["chat"] == group.as_str()).count();
+    s.send(&group, "g-2", "say \"parça MORE_TO_DO\"").await;
+    until("three parts", async || {
+        let done: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM turns WHERE chat = ? AND status = 'done'").bind(&group).fetch_one(&s.app.hub.read).await.unwrap();
+        done >= 3
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(answers(), 0, "no notice for a part");
+    s.send(&group, "g-3", "say \"tamam\"").await;
+    until("the notice of the last answer", async || answers() > 0).await;
+
     // "Only what needs me": answers stop, cards still come.
     let (status, _) = call(&base, "PATCH", &format!("/api/push/devices/{}", device.id), key, Some(json!({ "level": "needsYou" }))).await;
     assert_eq!(status, 204);
