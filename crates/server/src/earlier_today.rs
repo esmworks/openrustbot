@@ -46,7 +46,7 @@ pub(crate) struct Said {
 /// `text`, the person's words, with what came before them elsewhere; `text` as it is when nothing new did, when
 /// `asked` is false (a turn the person did not start) or in a chat that gets none.
 pub async fn with(app: &App, chat: &ChatRow, asked: bool, text: String) -> String {
-    if !asked || chat.group || chat.guest.is_some() || app.hub.is_together(&chat.id) {
+    if !asked || chat.group || chat.guest.is_some() || app.hub.read_together(&chat.id).await {
         return text;
     }
     match found(app, chat).await {

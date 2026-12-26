@@ -76,7 +76,7 @@ pub(crate) fn note(chat: &str, beside: Option<&str>) {
 /// there, `asked` is false (a turn the person did not start), or the chat is not one its owner may have read to their
 /// own bot here.
 pub async fn with(app: &App, chat: &ChatRow, asked: bool, text: String) -> String {
-    if !asked || chat.group || chat.guest.is_some() || app.hub.is_together(&chat.id) {
+    if !asked || chat.group || chat.guest.is_some() || app.hub.read_together(&chat.id).await {
         return text;
     }
     let Some(beside) = NOTED.lock().unwrap_or_else(PoisonError::into_inner).get(&chat.id).cloned() else { return text };

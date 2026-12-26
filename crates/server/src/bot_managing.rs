@@ -161,7 +161,7 @@ async fn may_change(app: &App, caller: &Caller, itself: bool) -> anyhow::Result<
     if !itself {
         others_are_its_persons(&chat)?;
     }
-    if app.hub.is_together(&chat.id) && !app.hub.owner_wrote_last(&chat.id).await? {
+    if app.hub.read_together(&chat.id).await && !app.hub.owner_wrote_last(&chat.id).await? {
         bail!("The person you work for shares this chat with others, and someone else wrote here last, so no bot is changed now. Do not try again until the person asks for it here themselves; they can also change it on the bot's page.");
     }
     Ok(shared)

@@ -351,8 +351,8 @@ pub(super) async fn chat_changed(tx: &mut SqliteConnection, id: &str, running_tu
 /// What the clients read of a chat, from [`CHAT_COLUMNS`]; the group is added by the caller.
 const CHAT_COLUMNS: &str = "id, title, bot, from_bot, routine, task, pinned, meeting, thread_of, (SELECT status FROM threads t WHERE t.chat = chats.id), group_chat, icon, on_top, snoozed_until, archived_at, owner, together, \
     CASE WHEN COALESCE(together, 1) = 1 AND group_chat = 0 AND owner = (SELECT b.owner FROM bots b WHERE b.id = chats.bot) THEN (SELECT json_group_array(person) FROM ( \
-        SELECT person FROM bot_shares s WHERE s.bot = chats.bot \
-        UNION SELECT m.person FROM space_members m JOIN bots b ON b.group_id = m.space WHERE b.id = chats.bot AND m.person <> chats.owner)) END";
+        SELECT s.person FROM bot_shares s WHERE s.bot = chats.bot AND EXISTS (SELECT 1 FROM people p WHERE p.removed_at IS NULL AND p.id <> chats.owner AND s.person IN (p.id, '*')) \
+        UNION SELECT m.person FROM space_members m JOIN bots b ON b.group_id = m.space JOIN people p ON p.id = m.person AND p.removed_at IS NULL WHERE b.id = chats.bot AND m.person <> chats.owner)) END";
 
 /// Of the chats `c` of a person with a bot, the main one: the first plain one, one not in the archive while there is one.
 pub(super) const MAIN: &str = "c.routine IS NULL AND c.task IS NULL AND c.meeting IS NULL AND c.thread_of IS NULL AND c.from_bot IS NULL AND c.group_chat = 0

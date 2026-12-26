@@ -42,6 +42,25 @@ impl Hub {
         self.owners.read().unwrap_or_else(std::sync::PoisonError::into_inner).together.contains_key(chat)
     }
 
+    /// Whether someone besides its owner reads the chat now, as its bot's shared one. An open chat stays open when the
+    /// last of those the bot was shared with goes, and "everyone" may be the owner alone; then nobody does. Who is on
+    /// the server is read each time, so someone who comes counts from their first moment. Not knowing counts as
+    /// someone reading.
+    pub async fn read_together(&self, chat: &str) -> bool {
+        if !self.is_together(chat) {
+            return false;
+        }
+        let people: Vec<String> = match sqlx::query_scalar("SELECT id FROM people WHERE removed_at IS NULL").fetch_all(&self.read).await {
+            Ok(people) => people,
+            Err(e) => {
+                tracing::warn!(chat, "cannot read who reads a shared chat: {e:#}");
+                return true;
+            }
+        };
+        let owners = self.owners.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        people.iter().any(|p| owners.chats.get(chat) != Some(p) && owners.reads_together(p, chat))
+    }
+
     /// Whether the last words a person wrote in the chat are its owner's: what they ask for is then theirs, though
     /// others write there too, also into a turn the owner started.
     pub async fn owner_wrote_last(&self, chat: &str) -> anyhow::Result<bool> {
