@@ -660,8 +660,15 @@ impl Codex {
             // is, and what would need leaving the sandbox is refused.
             "approvalPolicy": if self.setup.permissions.is_some() { "untrusted" } else { "never" },
             "sandbox": sandbox,
-            // The folders beside the working one are written in like it.
-            "config": { "mcp_servers": mcp, "sandbox_workspace_write": { "network_access": true, "writable_roots": roots } },
+            "config": {
+                "mcp_servers": mcp,
+                // The folders beside the working one are written in like it.
+                "sandbox_workspace_write": { "network_access": true, "writable_roots": roots },
+                // A goal the model sets itself makes Codex start turns of its own: as a thread is opened again, before
+                // the chat's turn and without what that says of the sandbox, so no command runs in a container, and
+                // after a turn, where no one sees it. The server itself lets a bot go on with its work.
+                "features.goals": false,
+            },
         });
         // A folder the person keeps as it is would be written in like the rest; Codex's sandbox keeps it read-only.
         self.keep_locked(&mut params);

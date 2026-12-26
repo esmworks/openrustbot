@@ -234,6 +234,7 @@ async fn a_turn_streams_text_and_usage_and_the_thread_is_resumed_by_the_next_pro
     assert!(wire.contains(r#""developerInstructions":"You are a test bot.""#) && wire.contains(r#""model":"gpt-x""#), "{wire}");
     assert!(wire.contains(r#""approvalPolicy":"never""#) && wire.contains(r#""sandbox":"workspace-write""#), "{wire}");
     assert!(wire.contains(r#""effort":"low""#), "{wire}");
+    assert!(wire.contains(r#""features.goals":false"#), "Codex starts no turns of its own: {wire}");
     // Only the person's own skills are switched off, not the bot's.
     assert!(wire.contains("/home/person/.agents/skills/mine/SKILL.md") && !wire.contains("bots/SKILL.md"), "{wire}");
     // Nothing of the server's secrets or the person's environment reaches it.
