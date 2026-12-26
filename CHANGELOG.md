@@ -10,6 +10,8 @@ start.
 
 ### Fixed
 
+- A press on the line of a message between two bots opens it in place again in the desktop app. The press was taken, but
+  the line kept its old picture until it had been scrolled out of sight and back.
 - A press on the picture of an item on a card opens it large, in the desktop app and on the phone. The card shows only
   the part of it that fits, and there was no way to see the rest.
 - Phones stay quiet while you work in the OpenRustBot window on a computer whose system settings refuse the app's

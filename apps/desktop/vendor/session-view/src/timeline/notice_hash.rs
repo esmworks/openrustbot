@@ -39,7 +39,8 @@ pub(super) fn notice_memo_ver<S: TimelineHost>(s: &S, t: &Transcript, ctx: &Time
         NoticeKind::Instructions { sources } => (3u8, sources.as_slice(), pt.to_bits()).hash(&mut h),
         NoticeKind::Restart => (4u8, pt.to_bits()).hash(&mut h),
         NoticeKind::Job { id, description, script: None, required, .. } => (5u8, id.as_str(), description.as_str(), *required, pt.to_bits()).hash(&mut h),
-        NoticeKind::Text(body) => (6u8, body.as_str(), pt.to_bits()).hash(&mut h),
+        // A line the host draws changes with the host while its words stay, such as one that opens in place.
+        NoticeKind::Text(body) => (6u8, body.as_str(), pt.to_bits(), body.starts_with(crate::HOST_PART).then(|| s.host_part_version())).hash(&mut h),
         NoticeKind::Finished(_) | NoticeKind::Job { script: Some(_), .. } => return None,
     }
     Some(stamp_cache::hash_content_ver(TAG_NOTICE, h.finish()))
