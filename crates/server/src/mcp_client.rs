@@ -6,6 +6,7 @@
 
 use crate::outbound;
 use serde_json::{Value, json};
+use std::time::Duration;
 
 /// The version asked for in `initialize`; the server answers with the one it speaks.
 pub const VERSION: &str = "2025-06-18";
@@ -37,6 +38,9 @@ pub enum Failure {
     SessionGone,
     /// The server answered the request with a JSON-RPC error.
     Rpc(String),
+    /// The server takes no more requests for now (429), so it did nothing of this one; `after` is how long it asks to
+    /// be left alone, where it says so in seconds.
+    Busy { after: Option<Duration>, why: String },
     /// The link broke after the request went out, before its answer came: the server may have done it or not.
     Dropped(String),
     Other(String),
@@ -48,7 +52,7 @@ impl std::fmt::Display for Failure {
             Failure::Unauthorized { insufficient_scope: true, .. } => f.write_str("the server wants more permissions; sign in again"),
             Failure::Unauthorized { .. } => f.write_str("the server refused the sign-in or token"),
             Failure::SessionGone => f.write_str("the server ended the session"),
-            Failure::Rpc(m) | Failure::Other(m) | Failure::Dropped(m) => f.write_str(m),
+            Failure::Rpc(m) | Failure::Other(m) | Failure::Dropped(m) | Failure::Busy { why: m, .. } => f.write_str(m),
         }
     }
 }
@@ -160,10 +164,12 @@ async fn post(
         return if status.is_success() { Ok((None, None)) } else { Err(Failure::Other(format!("the server answered {status}"))) };
     }
     if !status.is_success() {
+        let after = resp.headers().get("retry-after").and_then(|h| h.to_str().ok()).and_then(|s| s.trim().parse().ok()).map(Duration::from_secs);
         let text = read_text(resp, 2000).await.unwrap_or_default();
         // Named by its host, as a bot may hold several connections and the person must know which one failed.
         let host = remote.url.host_str().unwrap_or("the server").to_owned();
-        return Err(Failure::Other(format!("{host} answered {status}{}", if text.trim().is_empty() { String::new() } else { format!(": {}", text.trim()) })));
+        let why = format!("{host} answered {status}{}", if text.trim().is_empty() { String::new() } else { format!(": {}", text.trim()) });
+        return Err(if status == reqwest::StatusCode::TOO_MANY_REQUESTS { Failure::Busy { after, why } } else { Failure::Other(why) });
     }
     let session_id = resp.headers().get("mcp-session-id").and_then(|h| h.to_str().ok()).map(str::to_owned);
     let stream = resp.headers().get("content-type").and_then(|h| h.to_str().ok()).is_some_and(|c| c.starts_with("text/event-stream"));

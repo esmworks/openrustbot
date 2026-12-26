@@ -937,6 +937,9 @@ pub async fn call(app: &App, caller: &Caller, slug: &str, name: &str, args: Valu
             anyhow::bail!("{} refused the call: {why} The person signs in again in Settings › Connections.", row.name)
         }
         Err(mcp_client::Failure::Rpc(m)) => anyhow::bail!("{} refused the call: {}", row.name, mask(&m)),
+        Err(mcp_client::Failure::Busy { why, .. }) => {
+            anyhow::bail!("{} takes no more calls for now and did nothing of this one; ask it for less at once, or later: {}", row.name, mask(&why))
+        }
         Err(e) => anyhow::bail!("{} cannot be reached: {}", row.name, mask(&e.to_string())),
     }
 }

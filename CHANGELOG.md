@@ -23,6 +23,11 @@ start.
   the whole of what it was asked, and when it ends a turn with work left it goes on by itself, up to 30 times after a
   message; the chat is told when it stops there. What someone writes goes first, and Stop ends it. Before, a long work
   waited for someone to write "go on" after every part.
+- A Codex bot no longer loses its commands and file changes for a whole answer after the server restarts. A goal the
+  model had set in Codex made it start a turn of its own, in a sandbox that cannot run in a container, and could go on
+  after an answer where no one saw it. Codex's own goals are off in chats; the server lets a bot go on with its work.
+- A call to a connected service that answers "too many requests" waits as long as the service asks, up to a minute, and
+  is made again. Before, the bot was told of each refusal and asked again at once.
 
 ## 0.69.0 — 2026-12-25
 

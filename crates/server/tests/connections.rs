@@ -54,6 +54,9 @@ struct Fake {
     paid: bool,
     /// The next tool calls whose answer stream ends before the answer, as a link that breaks does.
     drop_next: usize,
+    /// The next tool calls refused as too many, and the seconds the server asks to be left alone.
+    busy_next: usize,
+    busy_for: u64,
     /// A scope the tools want that the sign-in lacks: calls are refused for it.
     lacks: Option<String>,
     /// Every request is refused for it, the first of a session too.
@@ -125,6 +128,10 @@ async fn mcp(State(f): State<Shared>, headers: HeaderMap, body: String) -> Respo
                 return (StatusCode::FORBIDDEN, [("www-authenticate", header)]).into_response();
             }
             f.lock().unwrap().calls.push(msg["params"].clone());
+            let busy = { let mut f = f.lock().unwrap(); let b = f.busy_next > 0; f.busy_next = f.busy_next.saturating_sub(1); b.then_some(f.busy_for) };
+            if let Some(secs) = busy {
+                return (StatusCode::TOO_MANY_REQUESTS, [("retry-after", secs.to_string())], "too many").into_response();
+            }
             let dropped = { let mut f = f.lock().unwrap(); let d = f.drop_next > 0; f.drop_next = f.drop_next.saturating_sub(1); d };
             if dropped {
                 let note = json!({ "jsonrpc": "2.0", "method": "notifications/progress", "params": { "progress": 1 } });
@@ -723,6 +730,32 @@ async fn a_token_connection_is_used_through_the_server_and_only_by_its_person() 
     assert_eq!(s.http("DELETE", &format!("/api/connections/{}", c.id), None, &[]).await.0, 204);
     assert!(server::connections::for_chat(&s.app, &row.owner, &row.bot.id).await.is_empty());
     assert!(!kept[0].exists(), "what the connection answered goes with it");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_call_waits_for_a_server_that_is_asked_too_much() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (f, base) = fake().await;
+    f.lock().unwrap().valid = vec!["tok-123456".into()];
+    made(&s, json!({ "url": format!("{base}/mcp"), "name": "Team Tools", "auth": "token", "token": "tok-123456" })).await;
+    let (_row, key) = running_turn(&s).await;
+
+    // Refused twice, then done: the server did nothing of a refused call, so one that changes something is asked again
+    // too, and the bot sees one step that worked.
+    { let mut f = f.lock().unwrap(); f.busy_next = 2; f.busy_for = 1; }
+    let began = std::time::Instant::now();
+    let got = call_tool(&s, &key, "/mcp/c/team_tools", "send_message", json!({ "text": "hi" })).await.unwrap();
+    assert!(got.as_str().is_some_and(|t| t.starts_with("hi via")), "{got}");
+    assert_eq!(f.lock().unwrap().calls.len(), 3);
+    assert!(began.elapsed() >= std::time::Duration::from_secs(2), "it waited as long as it was asked to");
+
+    // A server that wants longer than a step may wait is told to the bot at once, and not as one out of reach.
+    { let mut f = f.lock().unwrap(); f.busy_next = 1; f.busy_for = 3600; }
+    let got = call_tool(&s, &key, "/mcp/c/team_tools", "echo", json!({ "text": "x" })).await.unwrap();
+    assert!(got["error"].as_str().is_some_and(|t| t.contains("takes no more calls for now") && !t.contains("cannot be reached")), "{got}");
+    assert_eq!(f.lock().unwrap().calls.len(), 4);
     s.shutdown().await;
 }
 
