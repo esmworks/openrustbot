@@ -343,8 +343,10 @@ struct Turn {
     ask: Ask,
     /// Run again in a new session after its own could not go on, which happens once.
     renewed: bool,
-    /// How many times the bot went on by itself with this message since it first answered it ([`go_on`]).
-    went_on: u32,
+    /// Which time this is that a bot goes on by itself ([`go_on`]); none for a turn someone's words started.
+    again: Option<u32>,
+    /// How many times the bots of the whole run of turns went on by themselves.
+    went_on: go_on::Times,
     /// The messages to other bots the whole run of turns may still send, from the bots' desks.
     budget: Budget,
 }
@@ -436,7 +438,7 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                     // The person speaking takes the floor: a bot still waiting only to see whether it has something
                     // to say about an earlier message reads it with this one instead, and one that was to go on by
                     // itself with an earlier one answers this first.
-                    queue.retain(|t| t.ask != Ask::Open && t.went_on == 0);
+                    queue.retain(|t| t.ask != Ask::Open && t.again.is_none());
                     let bots = bots_of(&app, &room.id).await;
                     let text = text_of(&message);
                     let replied = match &message.reply_to {
@@ -458,13 +460,13 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                     // some bot still answers it.
                     let usable = |bot: Option<String>| bot.filter(|b| app.hub.use_of(author, b).is_some());
                     let (replied, asked) = (usable(replied), usable(asked.take()));
-                    let budget = Budget::new(crate::tools::SENDS_IN_ALL.into());
+                    let (budget, went_on) = (Budget::new(crate::tools::SENDS_IN_ALL.into()), go_on::Times::default());
                     for (bot, ask) in addressed(&text, &bots, replied.as_deref(), asked.as_deref()) {
                         // A share taken back since the person joined: that bot no longer answers them.
                         if app.hub.use_of(author, &bot).is_none() {
                             continue;
                         }
-                        if !enqueue(&app, &room, &mut queue, Turn { bot, chain: message.id.clone(), message: (*message).clone(), depth: 0, author: author.clone(), ask, renewed: false, went_on: 0, budget: budget.clone() }).await {
+                        if !enqueue(&app, &room, &mut queue, Turn { bot, chain: message.id.clone(), message: (*message).clone(), depth: 0, author: author.clone(), ask, renewed: false, again: None, went_on: went_on.clone(), budget: budget.clone() }).await {
                             break;
                         }
                     }
@@ -665,7 +667,7 @@ async fn hand_over(app: &App, room: &ChatRow, done: &Turn, answer: &ChatMessage,
             continue;
         }
         let ask = if everyone { Ask::Everyone } else { Ask::Named };
-        if !enqueue(app, room, queue, Turn { bot, message: answer.clone(), depth: done.depth + 1, chain: done.chain.clone(), author: done.author.clone(), ask, renewed: false, went_on: 0, budget: done.budget.clone() }).await {
+        if !enqueue(app, room, queue, Turn { bot, message: answer.clone(), depth: done.depth + 1, chain: done.chain.clone(), author: done.author.clone(), ask, renewed: false, again: None, went_on: done.went_on.clone(), budget: done.budget.clone() }).await {
             return;
         }
     }
@@ -848,12 +850,12 @@ async fn prompt(app: &App, room: &ChatRow, seat: &Seat, seats: &[Seat], turn: &T
     let from = label(&turn.message.author).unwrap_or_else(|| "Someone".into());
     let said = told(&text_of(&turn.message));
     let replying = replying_to(app, seat, turn).await;
-    out.push_str(&match turn.ask {
-        _ if turn.went_on > 0 => go_on::asked(turn.went_on, &from, &said),
-        Ask::Named => format!("{from} writes to you{replying}: {said}"),
-        Ask::Everyone => format!("{from} writes to every bot of the chat, you too{replying}: {said}"),
+    out.push_str(&match (turn.again, turn.ask) {
+        (Some(times), _) => go_on::asked(times, &from, &said),
+        (None, Ask::Named) => format!("{from} writes to you{replying}: {said}"),
+        (None, Ask::Everyone) => format!("{from} writes to every bot of the chat, you too{replying}: {said}"),
         // One paragraph with the message: an agent reads the last paragraph as what it is asked.
-        Ask::Open => format!(
+        (None, Ask::Open) => format!(
             "{from} writes to the chat, naming no one{replying} (answer only if it concerns you or you have something to add that was not said yet; otherwise answer with only {QUIET}): {said}"
         ),
     });

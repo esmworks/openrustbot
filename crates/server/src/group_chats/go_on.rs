@@ -13,11 +13,24 @@ use crate::hub::ChatRow;
 use crate::quiet_hold::{Pass, QuietHold, is_word};
 use engine::{End, Event};
 use std::collections::VecDeque;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// What a bot writes last when work it can do is left.
 pub(super) const MORE: &str = "MORE_TO_DO";
-/// Turns a bot goes on by itself after one message.
+/// Turns the bots go on by themselves after one message, all of them together.
 pub const MOST: u32 = 10;
+
+/// How many of them a run of turns took, shared by its turns: a bot handed the work does not begin the count again.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Times(Arc<AtomicU32>);
+
+impl Times {
+    /// The next time, when one is left.
+    fn next(&self) -> Option<u32> {
+        self.0.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < MOST).then_some(n + 1)).ok().map(|n| n + 1)
+    }
+}
 
 /// What a bot is told of finishing its work, with the rules of the chat.
 pub(crate) const RULES: &str = "Do the whole of what you were asked before you answer: your answer ends your turn, and then nothing \
@@ -78,7 +91,7 @@ pub(super) async fn after(app: &App, room: &ChatRow, done: &Turn, answer: &str, 
     }
     // A server about to stop loses what waits in the queue, so the chat is told instead.
     let draining = *app.draining.borrow();
-    if draining || done.went_on >= MOST {
+    let Some(times) = (if draining { None } else { done.went_on.next() }) else {
         let bot = app.hub.bot(&done.bot).await.ok().flatten().map(|(_, b)| b.name.trim().to_owned()).unwrap_or_default();
         let note = if draining {
             i18n::Text::with(i18n::Key::GroupBotCutOff, [("bot", bot)])
@@ -89,8 +102,8 @@ pub(super) async fn after(app: &App, room: &ChatRow, done: &Turn, answer: &str, 
             tracing::error!(chat = room.id, "cannot say that a bot stopped with work left: {e:#}");
         }
         return;
-    }
-    tracing::info!(chat = room.id, bot = done.bot, times = done.went_on + 1, "a bot goes on with work it left");
+    };
+    tracing::info!(chat = room.id, bot = done.bot, times, "a bot goes on with work it left");
     queue.push_back(Turn {
         bot: done.bot.clone(),
         message: done.message.clone(),
@@ -99,7 +112,8 @@ pub(super) async fn after(app: &App, room: &ChatRow, done: &Turn, answer: &str, 
         author: done.author.clone(),
         ask: Ask::Named,
         renewed: false,
-        went_on: done.went_on + 1,
+        again: Some(times),
+        went_on: done.went_on.clone(),
         budget: done.budget.clone(),
     });
 }
@@ -141,6 +155,15 @@ mod tests {
     fn words_that_only_begin_like_it_are_shown() {
         assert_eq!(run(vec![text("Say MORE"), Event::Ended(End::Done)]), ("Say MORE".into(), false));
         assert_eq!(run(vec![text("MORE_TO_DO is a word"), Event::Ended(End::Done)]), ("MORE_TO_DO is a word".into(), false));
+    }
+
+    #[test]
+    fn the_bots_of_a_run_share_the_times_they_go_on() {
+        let first = Times::default();
+        let handed = first.clone();
+        let taken: Vec<u32> = (0..MOST).filter_map(|i| if i % 2 == 0 { first.next() } else { handed.next() }).collect();
+        assert_eq!(taken, (1..=MOST).collect::<Vec<_>>());
+        assert!(first.next().is_none() && handed.next().is_none());
     }
 
     #[test]
