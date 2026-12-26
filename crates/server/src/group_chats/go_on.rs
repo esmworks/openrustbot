@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 /// What a bot writes last when work it can do is left.
 pub(super) const MORE: &str = "MORE_TO_DO";
 /// Turns the bots go on by themselves after one message, all of them together.
-pub const MOST: u32 = 10;
+pub const MOST: u32 = 30;
 
 /// How many of them a run of turns took, shared by its turns: a bot handed the work does not begin the count again.
 #[derive(Debug, Clone, Default)]
