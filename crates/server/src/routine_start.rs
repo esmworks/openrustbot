@@ -358,8 +358,8 @@ pub(crate) async fn run_words(app: &App, routine: &Routine, filled: &str, this_r
 }
 
 /// What the bot of a routine that only looks is told, so it reports what it would do rather than trying.
-const REPORT_ONLY_NOTE: &str = "This routine only looks and reports: change nothing. A step that would change something \
-    is refused; write in your report what you would have done instead.";
+const REPORT_ONLY_NOTE: &str = "This routine only looks and reports: change nothing. Reading is allowed, also in the person's \
+    connected services. A step that would change something is refused; write in your report what you would have done instead.";
 
 /// What the last run that ended with something to say reported, cut to [`CARRIED_MAX`].
 async fn last_report(app: &App, routine: &str, this_run: &str) -> anyhow::Result<Option<String>> {

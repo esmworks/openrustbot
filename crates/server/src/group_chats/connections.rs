@@ -100,7 +100,7 @@ pub(crate) async fn asks(app: &App, caller: &Caller, tool: &str) -> bool {
         return false;
     }
     let Some((slug, _)) = tool.strip_prefix("mcp__").and_then(|t| t.split_once("__")).filter(|(slug, _)| *slug != engine::MCP_SERVER_NAME) else { return false };
-    crate::connections::for_caller(app, caller, slug).await.is_ok() && !crate::approvals::connection_reads(app, &caller.person, &caller.bot, tool).await.unwrap_or(false)
+    crate::connections::for_caller(app, caller, slug).await.is_ok() && !crate::connection_tools::connection_reads(app, &caller.person, &caller.bot, tool).await.unwrap_or(false)
 }
 
 /// Holds a connection's call until the owner allowed it, when it needs that: in a group chat one that may change

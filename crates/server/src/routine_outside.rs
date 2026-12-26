@@ -24,6 +24,11 @@ pub fn asks(own: &str) -> bool {
     ASKS.contains(&own) || OPENS.contains(&own)
 }
 
+/// Whether `own` (by the same names) opens an address the run names.
+pub fn opens(own: &str) -> bool {
+    OPENS.contains(&own)
+}
+
 /// Has the agent of `chat` started again with a gate once no turn runs, for a run that outside words started or took
 /// further: a bot with full access has none, and the hold is decided there. One that asks first has one already.
 pub async fn hold_agent(app: &App, chat: &str) {

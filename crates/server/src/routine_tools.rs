@@ -68,7 +68,8 @@ fn model_schema() -> Value {
 fn report_only_schema() -> Value {
     json!({
         "type": "boolean",
-        "description": "true: its runs only look and report, and every step that would change something is refused. \
+        "description": "true: its runs only look and report: they read, also in the person's connections, and every step that would \
+                        change something is refused. \
                         Such a routine runs in its own chat."
     })
 }

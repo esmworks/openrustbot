@@ -214,7 +214,7 @@ async fn apps_can_always_tell_it_from_the_routines_the_person_made() {
 }
 
 #[tokio::test]
-async fn its_runs_read_connections_and_change_nothing_while_other_routines_that_look_do_not_reach_them() {
+async fn its_runs_read_connections_change_nothing_and_open_no_address_while_other_routines_that_look_may_open_one_first() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
     let chat = s.chat().await;
@@ -259,8 +259,12 @@ async fn its_runs_read_connections_and_change_nothing_while_other_routines_that_
     let (status, text) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&new), &[]).await;
     assert_eq!(status, 200, "{text}");
     let other: Routine = serde_json::from_str(&text).unwrap();
-    let said = run(&s, &other.id, &reads).await;
-    assert!(!said.contains("permit: allowed"), "{said}");
+    // A routine the person made to look reads them too. It may watch a page, which this one may not, but only as long
+    // as it has read no connection (`look_reads`).
+    for step in [reads.as_str(), "say \".\" permit WebFetch {\"url\": \"https://a.example/\"}"] {
+        let said = run(&s, &other.id, step).await;
+        assert!(said.contains("permit: allowed"), "{step}: {said}");
+    }
     s.shutdown().await;
 }
 

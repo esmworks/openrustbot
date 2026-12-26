@@ -25,7 +25,7 @@ pub(crate) async fn passed_on(app: &App, chat: &str) -> Marks {
 /// shared chat, and in work that began in one, whose answer goes back there. A thread's chat and a task's are known by
 /// where they came from, so that work woken in them later is held the same.
 pub(crate) async fn others_read(app: &App, chat: &str) -> bool {
-    if app.hub.is_together(chat) || app.runners.marks(chat).shared {
+    if app.runners.marks(chat).shared || app.hub.read_together(chat).await {
         return true;
     }
     let from: Result<Vec<String>, sqlx::Error> =
@@ -34,7 +34,14 @@ pub(crate) async fn others_read(app: &App, chat: &str) -> bool {
             .fetch_all(&app.hub.read)
             .await;
     match from {
-        Ok(from) => from.iter().any(|c| app.hub.is_together(c)),
+        Ok(from) => {
+            for c in &from {
+                if app.hub.read_together(c).await {
+                    return true;
+                }
+            }
+            false
+        }
         // Not known, so held as if they did.
         Err(e) => {
             tracing::warn!(chat, "cannot read where a chat's work came from: {e:#}");

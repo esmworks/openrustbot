@@ -28,6 +28,7 @@ pub mod turn_files;
 pub mod turn_goal;
 pub mod turn_proof;
 pub mod canary;
+mod look_reads;
 pub mod lookalike;
 pub mod memory_tidy;
 pub mod note_history;

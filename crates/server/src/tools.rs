@@ -471,14 +471,7 @@ async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::
         bail!("A group chat's bots have no tools.");
     }
     // A chat that may only look is held here too: not every engine asks its gate before the server's own tools.
-    if let Some(look) = crate::routine_trials::look_of_chat(app, &caller.chat).await?
-        && !crate::approvals::look_allows_own(look, name)
-    {
-        if look == crate::routine_trials::Look::Trial {
-            crate::routine_trials::note_trial_step(app, &caller.chat, name, &args.to_string(), false).await;
-        }
-        bail!("{}", crate::approvals::look_refusal(look));
-    }
+    crate::look_reads::guard(app, &caller.chat, name, args).await?;
     // The server's own tools run in every mode, so the private line is checked here before one does (`canary`).
     if crate::canary::leaks(app, &caller.bot, &args.to_string()).await {
         crate::canary::trip(app, &caller.chat, &caller.bot, crate::canary::Tripped::Step(name)).await;

@@ -120,6 +120,26 @@ pub(crate) async fn resume_waiting(app: &App, now: i64) -> anyhow::Result<Option
     Ok(sqlx::query_scalar("SELECT MIN(resume_at) FROM routine_runs WHERE status = 'waiting'").fetch_one(&app.hub.read).await?)
 }
 
+/// Ends the run of `routine` that waits for an answer when the one due now would otherwise be left out for it and the
+/// question would run out unanswered before `next`, the time after this one, anyway. A question asked for one day by a
+/// daily routine runs out moments after the next day's time, so every other day was left out. One that may still be
+/// answered at `next` keeps its place, and so does a wait for a time or an event.
+pub(crate) async fn give_way(app: &App, routine: &str, next: Option<i64>) -> anyhow::Result<()> {
+    let Some(next) = next else { return Ok(()) };
+    let held = sqlx::query("SELECT id, steps, position FROM routine_runs WHERE routine = ? AND status = 'waiting' AND resume_at <= ?")
+        .bind(routine)
+        .bind(next)
+        .fetch_optional(&app.hub.read)
+        .await?;
+    let Some(r) = held else { return Ok(()) };
+    let steps: Vec<RoutineStep> = serde_json::from_str(r.get::<&str, _>(1)).unwrap_or_default();
+    let at = r.get::<i64, _>(2) as usize;
+    if at.checked_sub(1).and_then(|i| steps.get(i)).is_some_and(|s| s.kind == StepKind::Approval) {
+        stop_waiting(app, r.get(0), &format!("{UNANSWERED_WORDS} the time to the next run.")).await?;
+    }
+    Ok(())
+}
+
 /// Stops a run that waits at a wait or approval step, without taking the way a "no" would. False when it no longer
 /// waits.
 pub async fn stop_waiting(app: &App, run: &str, why: &str) -> anyhow::Result<bool> {

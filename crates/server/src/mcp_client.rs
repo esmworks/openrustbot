@@ -10,8 +10,9 @@ use std::time::Duration;
 
 /// The version asked for in `initialize`; the server answers with the one it speaks.
 pub const VERSION: &str = "2025-06-18";
-/// The most read of one answer.
-const ANSWER_MAX: usize = 8 * 1024 * 1024;
+/// The most read of one answer. A file comes base64-encoded, a third longer than it is, and a server may give it twice
+/// in one answer, as text and as structured content: a file of 10 MB, the most some services hand over, is 27 MB so.
+const ANSWER_MAX: usize = 32 * 1024 * 1024;
 
 /// Where a remote server is and what goes with every request to it.
 #[derive(Clone)]

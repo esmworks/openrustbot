@@ -376,7 +376,7 @@ pub fn blocked_by(block: &[String], request: &PermissionRequest, here: Option<&P
 }
 
 /// Whether a rule on the always-ask list covers a request.
-fn asked_by(ask: &[String], request: &PermissionRequest, here: Option<&Path>) -> bool {
+pub(crate) fn asked_by(ask: &[String], request: &PermissionRequest, here: Option<&Path>) -> bool {
     ask.iter().filter_map(|r| parse_rule(r, false).ok()).any(|r| covers(&r, request, false, here))
 }
 
@@ -540,20 +540,12 @@ pub fn look_allows_own(look: Look, name: &str) -> bool {
     }
 }
 
-/// Whether an engine's request runs in a chat held by `look`. The person's connections are refused: whether one of
-/// their tools only reads is not known here ([`connection_reads`]).
+/// Whether an engine's request runs in a chat held by `look`. The person's connections are refused here, where it is
+/// not known whether one of their tools only reads; [`look_decide`] asks that of [`crate::look_reads`].
 pub fn look_allows(look: Look, request: &PermissionRequest) -> bool {
     match request.tool.strip_prefix(&format!("mcp__{}__", engine::MCP_SERVER_NAME)) {
         Some(own) => look_allows_own(look, own),
         None => READING_TOOLS.contains(&request.tool.as_str()) && !(look == Look::Assist && crate::routine_outside::asks(&request.tool)),
-    }
-}
-
-/// Whether `tool` (`mcp__<slug>__<name>`) is one of `owner`'s connections' that `bot` sees and that only reads.
-pub(crate) async fn connection_reads(app: &App, owner: &str, bot: &str, tool: &str) -> anyhow::Result<bool> {
-    match tool.strip_prefix("mcp__").and_then(|t| t.split_once("__")) {
-        Some((slug, name)) if slug != engine::MCP_SERVER_NAME => crate::connections::watchable(app, owner, bot, slug, name).await,
-        _ => Ok(false),
     }
 }
 
@@ -578,7 +570,10 @@ pub fn look_refusal(look: Look) -> String {
 /// The decision for a chat held by `look`, with no card: what only reads runs, the rest is refused, and a trial
 /// writes each step down.
 async fn look_decide(app: &App, chat: &str, (bot, owner): (&str, &str), look: Look, secrets: &[String], request: &PermissionRequest) -> anyhow::Result<Decision> {
-    let allowed = look_allows(look, request) || (look == Look::Assist && connection_reads(app, owner, bot, &request.tool).await?);
+    if let Some(why) = crate::look_reads::shut(app, chat, &request.tool).await? {
+        return Ok(Decision::Deny(why));
+    }
+    let allowed = look_allows(look, request) || crate::look_reads::allows(app, chat, (bot, owner), look, request).await?;
     if look == Look::Trial {
         let (what, _) = describe(request, secrets);
         crate::routine_trials::note_trial_step(app, chat, &request.tool, &what, allowed).await;

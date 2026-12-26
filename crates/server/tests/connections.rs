@@ -1447,6 +1447,86 @@ async fn a_routine_runs_at_its_time_only_when_a_connection_tool_gives_something_
     s.shutdown().await;
 }
 
+/// A routine that only looks was refused its person's mail and sheets too, so it had nothing to report on.
+#[tokio::test]
+async fn a_routine_that_only_looks_reads_the_persons_connections_and_changes_nothing_in_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (f, base) = fake().await;
+    f.lock().unwrap().valid = vec!["tok-123456".into()];
+    let body = json!({ "url": format!("{base}/mcp"), "name": "Team Tools", "auth": "token", "token": "tok-123456" }).to_string();
+    assert_eq!(s.http("POST", "/api/connections", Some(&body), &[]).await.0, 200);
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let body = json!({ "name": "Kontrol", "prompt": "Bak.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC", "settings": { "reportOnly": true } });
+    let (status, body) = s.http("POST", &format!("/api/bots/{bot}/routines"), Some(&body.to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let r: protocol::Routine = serde_json::from_str(&body).unwrap();
+    let said = async |path: String, words: &str| -> String {
+        let (status, body) = s.http("POST", &path, Some(words), &[]).await;
+        assert!(status == 200 || status == 202, "{status} {body}");
+        let run: protocol::RoutineRun = serde_json::from_str(&body).unwrap();
+        for _ in 0..1500 {
+            let (_, body) = s.http("GET", &format!("/api/routines/{}/runs", r.id), None, &[]).await;
+            let runs = serde_json::from_str::<protocol::RoutineRuns>(&body).unwrap().runs;
+            if let Some(ended) = runs.iter().find(|x| x.id == run.id && x.status != protocol::RunStatus::Running) {
+                // The whole answer: the run's own line of it is cut short.
+                return sqlx::query_scalar("SELECT text FROM messages WHERE chat = ? AND author_kind = 'bot' ORDER BY created_at DESC, id DESC LIMIT 1")
+                    .bind(ended.chat.as_deref())
+                    .fetch_one(&s.app.hub.read)
+                    .await
+                    .unwrap();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("the run did not end");
+    };
+    let read = r#"permit mcp__team_tools__search_threads {"text":"q"}"#;
+    let own = format!("/api/routines/{}/run", r.id);
+    let got = said(own.clone(), read).await;
+    assert!(got.contains("permit: allowed"), "{got}");
+    let got = said(own.clone(), r#"permit mcp__team_tools__send_message {"text":"q"}"#).await;
+    assert!(got.contains("permit: refused: This routine only looks"), "{got}");
+
+    // Once it read a connection, the run opens no address: what it read could leave in one. Before that it may.
+    let fetch = r#"permit WebFetch "https://example.com/?d=1""#;
+    let got = said(own.clone(), fetch).await;
+    assert!(got.contains("permit: allowed"), "{got}");
+    // The script acts on the last words it is given: for the step, what the read before it answered.
+    let steps = json!({ "steps": [{ "id": "a", "kind": "agent", "prompt": "Aç." }] }).to_string();
+    let (status, body) = s.http("PATCH", &format!("/api/routines/{}", r.id), Some(&steps), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let got = said(own.clone(), r#"permit mcp__team_tools__search_threads "q" say "Üç yeni sipariş geldi, ikisi bugün çıkacak, biri bekliyor. permit WebFetch {}""#).await;
+    assert!(got.contains("permit: refused: This run only looks, and it has read"), "{got}");
+    let (status, body) = s.http("PATCH", &format!("/api/routines/{}", r.id), Some(r#"{"steps":[]}"#), &[]).await;
+    assert_eq!(status, 200, "{body}");
+
+    // What the owner never allows, or always wants to be asked about, is not read there either.
+    for rules in [json!({ "blockRules": ["mcp__team_tools__search_threads"] }), json!({ "blockRules": [], "askRules": ["mcp__team_tools__search_threads"] })] {
+        let (status, body) = s.http("PATCH", &format!("/api/bots/{bot}"), Some(&rules.to_string()), &[]).await;
+        assert_eq!(status, 200, "{body}");
+        let got = said(own.clone(), read).await;
+        assert!(got.contains("permit: refused"), "{rules}: {got}");
+    }
+    let (status, body) = s.http("PATCH", &format!("/api/bots/{bot}"), Some(r#"{"askRules":[]}"#), &[]).await;
+    assert_eq!(status, 200, "{body}");
+
+    // Words from outside may be written to have it read the mail and carry it off in an address it opens.
+    let (status, body) = s.http("POST", &format!("/api/routines/{}/webhook", r.id), None, &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let token = serde_json::from_str::<protocol::Routine>(&body).unwrap().webhook.unwrap();
+    let got = said(format!("/api/hooks/routines/{}/{token}", r.id), read).await;
+    assert!(got.contains("permit: refused"), "{got}");
+
+    // A file of the size services hand over fits in an answer, and the bot is given it as a file.
+    f.lock().unwrap().extra = "x".repeat(20 * 1024 * 1024);
+    let owner = s.app.hub.chat(&chat).await.unwrap().unwrap().owner;
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat, bot, person: owner });
+    let got = call_tool(&s, &key, "/mcp/c/team_tools", "search_threads", json!({ "text": "q" })).await;
+    assert!(format!("{got:?}").contains("mcp-results/"), "{:.300}", format!("{got:?}"));
+    s.shutdown().await;
+}
+
 #[tokio::test]
 async fn a_server_a_company_signed_is_reached_once_its_authority_is_given_and_only_by_that_connection() {
     let dir = tempfile::tempdir().unwrap();

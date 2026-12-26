@@ -34,6 +34,20 @@ start.
   after an answer where no one saw it. Codex's own goals are off in chats; the server lets a bot go on with its work.
 - A call to a connected service that answers "too many requests" waits as long as the service asks, up to a minute, and
   is made again. Before, the bot was told of each refusal and asked again at once.
+- A routine that only looks and reports can read your connected services, such as mail and sheets, with the tools that
+  only read. It was refused those too, and could only report that it had seen nothing. Your rules
+  for the bot hold there as well, a run that words from outside started keeps out of them, and once a run has read one
+  it opens no web address any more.
+- A daily routine that asks a question no longer leaves out every other day. The question of the day before, still
+  unanswered, held the next run back when it was about to run out anyway; now it makes way for that run.
+- A connected service may answer with up to 32 MB, where 8 MB was the most: files of a few megabytes from Drive could
+  not be read.
+- A Claude bot with full access on a server without the command sandbox can go through the long tool results of its own
+  session, and its own notes, with commands. They were refused as part of the server's data.
+- The question whether to open a chat to those its bot is shared with no longer comes when there is nobody to open it
+  to, and such a chat is not held to a shared one's limits.
+- A file given to a connection's tool by its path arrives as it is where the tool encodes it itself, as GitHub's does.
+  It was encoded twice, and nobody could read it.
 
 ## 0.69.0 — 2026-12-25
 
