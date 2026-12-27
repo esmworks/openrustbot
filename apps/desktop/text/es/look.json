@@ -1,9 +1,11 @@
 {
   "look_section": "Apariencia",
-  "look_words": "tema oscuro claro sistema aspecto apariencia color acento icono dock texto tamaño fondo imagen diseño ancho",
+  "look_words": "tema oscuro claro sistema aspecto apariencia color acento icono dock texto tamaño fondo imagen diseño ancho negro panel derecho",
   "look_theme": "Tema",
   "look_surface_graphite": "Grafito",
   "look_surface_graphite_hint": "Grises neutros",
+  "look_surface_black": "Negro puro",
+  "look_surface_black_hint": "Fondo totalmente negro",
   "look_surface_harbor": "Puerto",
   "look_surface_harbor_hint": "Pizarra fría",
   "look_surface_umber": "Tierra",
@@ -24,6 +26,8 @@
   "look_icon_forest": "Bosque",
   "look_icon_lavender": "Lavanda",
   "look_icon_graphite": "Grafito",
+  "look_panel": "Panel derecho del color de la barra lateral",
+  "look_panel_hint": "Si está desactivado, el panel derecho conserva el color del chat.",
   "look_text": "Texto",
   "look_layout": "Diseño"
 }

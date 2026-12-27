@@ -1,9 +1,11 @@
 {
   "look_section": "Giao diện",
-  "look_words": "giao diện chủ đề tối sáng hệ thống màu nhấn biểu tượng chữ cỡ hình nền ảnh bố cục độ rộng theme dark light system look appearance color icon dock",
+  "look_words": "giao diện chủ đề tối sáng hệ thống màu nhấn biểu tượng chữ cỡ hình nền ảnh bố cục độ rộng theme dark light system look appearance color icon dock đen bảng bên phải",
   "look_theme": "Chủ đề",
   "look_surface_graphite": "Than chì",
   "look_surface_graphite_hint": "Xám trung tính",
+  "look_surface_black": "Đen tuyền",
+  "look_surface_black_hint": "Nền đen hoàn toàn",
   "look_surface_harbor": "Bến cảng",
   "look_surface_harbor_hint": "Xám đá lạnh",
   "look_surface_umber": "Nâu đất",
@@ -24,6 +26,8 @@
   "look_icon_forest": "Rừng",
   "look_icon_lavender": "Oải hương",
   "look_icon_graphite": "Than chì",
+  "look_panel": "Bảng bên phải cùng màu thanh bên",
+  "look_panel_hint": "Khi tắt, bảng bên phải giữ màu của cuộc trò chuyện.",
   "look_text": "Chữ",
   "look_layout": "Bố cục"
 }

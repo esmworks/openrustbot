@@ -1,9 +1,11 @@
 {
   "look_section": "Aspetto",
-  "look_words": "tema scuro chiaro sistema aspetto colore accento icona dock testo dimensione sfondo immagine disposizione larghezza",
+  "look_words": "tema scuro chiaro sistema aspetto colore accento icona dock testo dimensione sfondo immagine disposizione larghezza nero pannello destro",
   "look_theme": "Tema",
   "look_surface_graphite": "Grafite",
   "look_surface_graphite_hint": "Grigi neutri",
+  "look_surface_black": "Nero puro",
+  "look_surface_black_hint": "Sfondo del tutto nero",
   "look_surface_harbor": "Porto",
   "look_surface_harbor_hint": "Ardesia fredda",
   "look_surface_umber": "Terra d’ombra",
@@ -24,6 +26,8 @@
   "look_icon_forest": "Foresta",
   "look_icon_lavender": "Lavanda",
   "look_icon_graphite": "Grafite",
+  "look_panel": "Pannello destro del colore della barra laterale",
+  "look_panel_hint": "Se disattivato, il pannello destro mantiene il colore della chat.",
   "look_text": "Testo",
   "look_layout": "Disposizione"
 }

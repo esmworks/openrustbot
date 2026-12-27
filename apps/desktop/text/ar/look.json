@@ -1,9 +1,11 @@
 {
   "look_section": "المظهر",
-  "look_words": "سمة مظهر داكن فاتح نظام شكل لون تمييز أيقونة خط حجم خلفية صورة تخطيط عرض",
+  "look_words": "سمة مظهر داكن فاتح نظام شكل لون تمييز أيقونة خط حجم خلفية صورة تخطيط عرض أسود لوحة يمنى",
   "look_theme": "السمة",
   "look_surface_graphite": "غرافيت",
   "look_surface_graphite_hint": "رماديات محايدة",
+  "look_surface_black": "أسود خالص",
+  "look_surface_black_hint": "خلفية سوداء بالكامل",
   "look_surface_harbor": "مرفأ",
   "look_surface_harbor_hint": "أردوازي بارد",
   "look_surface_umber": "بنّي ترابي",
@@ -24,6 +26,8 @@
   "look_icon_forest": "غابة",
   "look_icon_lavender": "خزامى",
   "look_icon_graphite": "غرافيت",
+  "look_panel": "اللوحة اليمنى بلون الشريط الجانبي",
+  "look_panel_hint": "عند الإيقاف تبقى اللوحة اليمنى بلون الدردشة.",
   "look_text": "النص",
   "look_layout": "التخطيط"
 }

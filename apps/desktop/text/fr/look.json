@@ -1,9 +1,11 @@
 {
   "look_section": "Apparence",
-  "look_words": "thème sombre clair système apparence couleur accent icône dock texte taille fond image disposition largeur",
+  "look_words": "thème sombre clair système apparence couleur accent icône dock texte taille fond image disposition largeur noir panneau droit",
   "look_theme": "Thème",
   "look_surface_graphite": "Graphite",
   "look_surface_graphite_hint": "Gris neutres",
+  "look_surface_black": "Noir pur",
+  "look_surface_black_hint": "Fond entièrement noir",
   "look_surface_harbor": "Port",
   "look_surface_harbor_hint": "Ardoise froide",
   "look_surface_umber": "Terre d’ombre",
@@ -24,6 +26,8 @@
   "look_icon_forest": "Forêt",
   "look_icon_lavender": "Lavande",
   "look_icon_graphite": "Graphite",
+  "look_panel": "Panneau droit de la couleur de la barre latérale",
+  "look_panel_hint": "Désactivé, le panneau droit garde la couleur de la discussion.",
   "look_text": "Texte",
   "look_layout": "Disposition"
 }

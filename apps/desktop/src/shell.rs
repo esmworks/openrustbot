@@ -42,7 +42,7 @@ pub const THEME: &str = "openrustbot";
 /// Registers `THEME` in the person's shade and accent. One theme whose colours are replaced when the choice changes,
 /// rather than one for every pairing, which would keep dozens of full colour tables for the one shown.
 pub fn register_theme(tone: crate::accent::Accent, shade: crate::surface::Surface) {
-    use crate::surface::{ground, ink as words, light};
+    use crate::surface::{ink as words, light};
     static SHOWN: Mutex<Option<(crate::accent::Accent, crate::surface::Surface)>> = Mutex::new(None);
     let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
     if *shown == Some((tone, shade)) {
@@ -50,21 +50,22 @@ pub fn register_theme(tone: crate::accent::Accent, shade: crate::surface::Surfac
     }
     *shown = Some((tone, shade));
     let (fill, on_dark, on_light) = tone.colors();
+    let ground = shade.grounds();
     let g = |l: f32| shade.ground(l).hex();
     let ink = |l: f32| shade.ink(l).hex();
     let c = |l: f32| rune::oklch(l, 0.0, 0.0).hex();
     let a = |l: f32, alpha: f32| rune::oklch(l, 0.0, 0.0).alpha(alpha).hex();
     let map = |pairs: Vec<(&str, String)>| pairs.into_iter().map(|(k, v)| (k.to_owned(), serde_json::Value::String(v))).collect();
     let dark = map(vec![
-        ("background-bg-deep", g(ground::SIDE)),
-        ("background-bg-base", g(ground::BASE)),
-        ("background-bg-layer-01", g(ground::LAYER_1)),
-        ("background-bg-layer-02", g(ground::LAYER_2)),
-        ("background-bg-layer-03", g(ground::LAYER_3)),
-        ("background-bg-layer-04", g(ground::LAYER_4)),
-        ("background-bg-contrast", g(ground::LAYER_4)),
+        ("background-bg-deep", g(ground.side)),
+        ("background-bg-base", g(ground.base)),
+        ("background-bg-layer-01", g(ground.layer_1)),
+        ("background-bg-layer-02", g(ground.layer_2)),
+        ("background-bg-layer-03", g(ground.layer_3)),
+        ("background-bg-layer-04", g(ground.layer_4)),
+        ("background-bg-contrast", g(ground.layer_4)),
         // Code blocks: between the page and the card, so they are set into the card without a hole in it.
-        ("background-stronger", g(ground::SIDE)),
+        ("background-stronger", g(ground.side)),
         ("border-border-base", a(1.0, 0.1)),
         ("border-border-muted", a(1.0, 0.08)),
         ("border-border-strong", a(1.0, 0.18)),
@@ -144,6 +145,12 @@ pub(crate) fn chosen(p: &Pal) -> Color {
     }
     let [_, a, b, _] = p.bg_accent.to_oklab();
     Color::from_oklab([0.905, a * 0.24, b * 0.24, 1.0])
+}
+
+/// The ground of the panel at the window's right: the chat's own, so the two read as one page, or the list's when the
+/// person wants the chat between two columns alike.
+pub(crate) fn beside(s: &crate::Host, p: &Pal) -> Color {
+    if s.prefs.panel_as_list { p.bg_deep } else { p.bg_base }
 }
 
 /// The fill of a row of the list under the pointer. On the light look the layers are lighter than the list's column,

@@ -1,9 +1,11 @@
 {
   "look_section": "Aparência",
-  "look_words": "tema escuro claro sistema aparência cor destaque ícone dock texto tamanho plano de fundo imagem layout largura",
+  "look_words": "tema escuro claro sistema aparência cor destaque ícone dock texto tamanho plano de fundo imagem layout largura preto painel direito",
   "look_theme": "Tema",
   "look_surface_graphite": "Grafite",
   "look_surface_graphite_hint": "Cinzas neutros",
+  "look_surface_black": "Preto puro",
+  "look_surface_black_hint": "Fundo totalmente preto",
   "look_surface_harbor": "Porto",
   "look_surface_harbor_hint": "Ardósia fria",
   "look_surface_umber": "Terra",
@@ -24,6 +26,8 @@
   "look_icon_forest": "Floresta",
   "look_icon_lavender": "Lavanda",
   "look_icon_graphite": "Grafite",
+  "look_panel": "Painel direito na cor da barra lateral",
+  "look_panel_hint": "Desativado, o painel direito mantém a cor da conversa.",
   "look_text": "Texto",
   "look_layout": "Layout"
 }

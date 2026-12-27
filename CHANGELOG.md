@@ -41,6 +41,8 @@ start.
   is the base, and the other three shades are made from the same steps.
 - The desktop's light look has a white page, bot panel and message box, with replies on a light grey and the list's
   column a grey beside them. What is open takes a pale tint of the accent colour there too.
+- The desktop has a pure black look beside the dark greys, and Settings › Appearance can give the right panel the
+  sidebar's colour instead of the chat's.
 
 ### Fixed
 

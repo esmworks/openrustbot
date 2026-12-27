@@ -1,9 +1,11 @@
 {
   "look_section": "Tampilan",
-  "look_words": "tema gelap terang sistem tampilan warna aksen ikon dock teks ukuran latar belakang gambar tata letak lebar",
+  "look_words": "tema gelap terang sistem tampilan warna aksen ikon dock teks ukuran latar belakang gambar tata letak lebar hitam panel kanan",
   "look_theme": "Tema",
   "look_surface_graphite": "Grafit",
   "look_surface_graphite_hint": "Abu-abu netral",
+  "look_surface_black": "Hitam pekat",
+  "look_surface_black_hint": "Latar sepenuhnya hitam",
   "look_surface_harbor": "Pelabuhan",
   "look_surface_harbor_hint": "Abu-abu batu sejuk",
   "look_surface_umber": "Umber",
@@ -24,6 +26,8 @@
   "look_icon_forest": "Hutan",
   "look_icon_lavender": "Lavender",
   "look_icon_graphite": "Grafit",
+  "look_panel": "Panel kanan sewarna bilah samping",
+  "look_panel_hint": "Saat nonaktif, panel kanan tetap sewarna obrolan.",
   "look_text": "Teks",
   "look_layout": "Tata letak"
 }

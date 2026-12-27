@@ -1,9 +1,11 @@
 {
   "look_section": "Appearance",
-  "look_words": "theme dark light system colour color accent icon dock text size background wallpaper picture layout width graphite harbor umber dusk",
+  "look_words": "theme dark light system colour color accent icon dock text size background wallpaper picture layout width graphite harbor umber dusk black right panel",
   "look_theme": "Theme",
   "look_surface_graphite": "Graphite",
   "look_surface_graphite_hint": "Neutral greys",
+  "look_surface_black": "Pure black",
+  "look_surface_black_hint": "A fully black page",
   "look_surface_harbor": "Harbor",
   "look_surface_harbor_hint": "Cool slate",
   "look_surface_umber": "Umber",
@@ -24,6 +26,8 @@
   "look_icon_forest": "Forest",
   "look_icon_lavender": "Lavender",
   "look_icon_graphite": "Graphite",
+  "look_panel": "Right panel in the sidebar's colour",
+  "look_panel_hint": "While off, the right panel keeps the chat's colour.",
   "look_text": "Text",
   "look_layout": "Layout"
 }

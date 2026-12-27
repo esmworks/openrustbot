@@ -1,9 +1,11 @@
 {
   "look_section": "Erscheinungsbild",
-  "look_words": "design dunkel hell system aussehen erscheinungsbild farbe akzent symbol dock text größe hintergrund bild layout breite",
+  "look_words": "design dunkel hell system aussehen erscheinungsbild farbe akzent symbol dock text größe hintergrund bild layout breite schwarz rechter bereich",
   "look_theme": "Design",
   "look_surface_graphite": "Graphit",
   "look_surface_graphite_hint": "Neutrale Grautöne",
+  "look_surface_black": "Reines Schwarz",
+  "look_surface_black_hint": "Ganz schwarzer Grund",
   "look_surface_harbor": "Hafen",
   "look_surface_harbor_hint": "Kühler Schiefer",
   "look_surface_umber": "Umbra",
@@ -24,6 +26,8 @@
   "look_icon_forest": "Wald",
   "look_icon_lavender": "Lavendel",
   "look_icon_graphite": "Graphit",
+  "look_panel": "Rechter Bereich in der Farbe der Seitenleiste",
+  "look_panel_hint": "Ausgeschaltet behält der rechte Bereich die Farbe des Chats.",
   "look_text": "Text",
   "look_layout": "Layout"
 }

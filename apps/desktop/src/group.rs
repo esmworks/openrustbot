@@ -416,7 +416,7 @@ pub(crate) fn panel(s: &Host, p: &Pal) -> Option<El> {
             .key("right-panel")
             .w(shell::PANEL_W)
             .h_full()
-            .fill(p.bg_base)
+            .fill(shell::beside(s, p))
             .border_sides([0.0, 0.0, 0.0, 1.0], p.border_muted)
             .child(
                 col()

@@ -1,9 +1,11 @@
 {
   "look_section": "Внешний вид",
-  "look_words": "тема тёмная светлая системная вид оформление цвет акцент значок иконка dock текст размер фон картинка расположение ширина",
+  "look_words": "тема тёмная светлая системная вид оформление цвет акцент значок иконка dock текст размер фон картинка расположение ширина чёрный правая панель",
   "look_theme": "Тема",
   "look_surface_graphite": "Графит",
   "look_surface_graphite_hint": "Нейтральные серые",
+  "look_surface_black": "Чистый чёрный",
+  "look_surface_black_hint": "Полностью чёрный фон",
   "look_surface_harbor": "Гавань",
   "look_surface_harbor_hint": "Холодный сланец",
   "look_surface_umber": "Умбра",
@@ -24,6 +26,8 @@
   "look_icon_forest": "Лес",
   "look_icon_lavender": "Лаванда",
   "look_icon_graphite": "Графит",
+  "look_panel": "Правая панель в цвет боковой",
+  "look_panel_hint": "Если выключено, правая панель остаётся в цвет чата.",
   "look_text": "Текст",
   "look_layout": "Расположение"
 }

@@ -5,7 +5,7 @@
 
 use crate::prefs::{ChatWidth, Density, ZOOMS};
 use crate::settings::{card, choose, item, label_at};
-use crate::surface::{Surface, ground, ink, light};
+use crate::surface::{Surface, ink, light};
 use crate::text::t;
 use crate::wallpaper::{DIM_DEFAULT, DIMS};
 use crate::{Host, shell};
@@ -14,8 +14,9 @@ use rune::{Color, El, Tx, col, el, row, text};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
-/// A look's card: its least width, so five sit in a row on the page and fewer wrap on a narrow window.
-const TILE_MIN: f32 = 112.0;
+/// A look's card: its least width, so the six sit in two even rows of three on the page. Six in one row leave no room
+/// for their names, and five leave the last on a row alone.
+const TILE_MIN: f32 = 180.0;
 
 pub(crate) fn view(s: &Host, p: &Pal) -> Vec<El> {
     vec![theme(s, p), color(s, p), words(s, p), background(s, p), layout(s, p)]
@@ -31,7 +32,8 @@ struct Sample {
 
 impl Sample {
     fn dark(shade: Surface) -> Sample {
-        Sample { window: shade.ground(ground::SIDE), column: shade.ground(ground::BASE), text: shade.ink(ink::BASE), faint: shade.ink(ink::FAINT) }
+        let ground = shade.grounds();
+        Sample { window: shade.ground(ground.side), column: shade.ground(ground.base), text: shade.ink(ink::BASE), faint: shade.ink(ink::FAINT) }
     }
 
     fn light() -> Sample {
@@ -129,13 +131,20 @@ fn tile(p: &Pal, key: &str, name: &str, hint: &str, sample: Sample, accent: Colo
         .child(text(hint.to_owned()).font(type_::LABEL).color(p.muted).truncate())
 }
 
-/// The accent and the Dock's icon.
+/// The accent, the Dock's icon and the right panel's ground.
 fn color(s: &Host, p: &Pal) -> El {
     let mut rows = vec![item(p, "accent", None, t!("accent_label"), Some(t!("accent_hint").into()), vec![crate::accent::swatches(s, p)])];
     // Only the Mac's Dock takes another icon while the app runs.
     if cfg!(target_os = "macos") {
         rows.push(item(p, "app-icon", None, t!("look_icon"), Some(t!("look_icon_hint").into()), vec![crate::app_icon::swatches(s, p)]));
     }
+    let as_list = s.prefs.panel_as_list;
+    rows.push(item(p, "panel-as-list", None, t!("look_panel"), Some(t!("look_panel_hint").into()), vec![
+        shell::switch(p, "panel-as-list-switch", as_list).on_press(move |s: &mut Host| {
+            s.prefs.panel_as_list = !as_list;
+            s.save_prefs();
+        }),
+    ]));
     card(p, "look-color", Some(t!("look_color")), None, rows)
 }
 

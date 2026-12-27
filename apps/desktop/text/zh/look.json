@@ -1,9 +1,11 @@
 {
   "look_section": "外观",
-  "look_words": "主题 深色 浅色 系统 外观 颜色 强调色 图标 文字 大小 背景 图片 布局 宽度 theme dark light system look appearance color icon dock",
+  "look_words": "主题 深色 浅色 系统 外观 颜色 强调色 图标 文字 大小 背景 图片 布局 宽度 theme dark light system look appearance color icon dock 黑色 右侧面板",
   "look_theme": "主题",
   "look_surface_graphite": "石墨",
   "look_surface_graphite_hint": "中性灰",
+  "look_surface_black": "纯黑",
+  "look_surface_black_hint": "全黑背景",
   "look_surface_harbor": "港湾",
   "look_surface_harbor_hint": "冷调石板灰",
   "look_surface_umber": "棕褐",
@@ -24,6 +26,8 @@
   "look_icon_forest": "森林",
   "look_icon_lavender": "薰衣草",
   "look_icon_graphite": "石墨",
+  "look_panel": "右侧面板与侧边栏同色",
+  "look_panel_hint": "关闭时，右侧面板保持聊天的颜色。",
   "look_text": "文字",
   "look_layout": "布局"
 }

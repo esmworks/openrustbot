@@ -1,9 +1,11 @@
 {
   "look_section": "Wygląd",
-  "look_words": "motyw ciemny jasny system wygląd kolor akcent ikona dock tekst rozmiar tło obraz układ szerokość",
+  "look_words": "motyw ciemny jasny system wygląd kolor akcent ikona dock tekst rozmiar tło obraz układ szerokość czarny prawy panel",
   "look_theme": "Motyw",
   "look_surface_graphite": "Grafit",
   "look_surface_graphite_hint": "Neutralne szarości",
+  "look_surface_black": "Czysta czerń",
+  "look_surface_black_hint": "Całkiem czarne tło",
   "look_surface_harbor": "Port",
   "look_surface_harbor_hint": "Chłodny łupek",
   "look_surface_umber": "Umbra",
@@ -24,6 +26,8 @@
   "look_icon_forest": "Las",
   "look_icon_lavender": "Lawenda",
   "look_icon_graphite": "Grafit",
+  "look_panel": "Prawy panel w kolorze panelu bocznego",
+  "look_panel_hint": "Gdy wyłączone, prawy panel zachowuje kolor czatu.",
   "look_text": "Tekst",
   "look_layout": "Układ"
 }

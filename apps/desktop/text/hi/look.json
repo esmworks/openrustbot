@@ -1,9 +1,11 @@
 {
   "look_section": "रूप-रंग",
-  "look_words": "थीम डार्क लाइट गहरा हल्का सिस्टम रूप-रंग रंग एक्सेंट आइकन लिखावट आकार बैकग्राउंड तस्वीर लेआउट चौड़ाई",
+  "look_words": "थीम डार्क लाइट गहरा हल्का सिस्टम रूप-रंग रंग एक्सेंट आइकन लिखावट आकार बैकग्राउंड तस्वीर लेआउट चौड़ाई काला दायाँ पैनल",
   "look_theme": "थीम",
   "look_surface_graphite": "ग्रेफ़ाइट",
   "look_surface_graphite_hint": "सादे स्लेटी रंग",
+  "look_surface_black": "शुद्ध काला",
+  "look_surface_black_hint": "पूरी तरह काली पृष्ठभूमि",
   "look_surface_harbor": "बंदरगाह",
   "look_surface_harbor_hint": "ठंडा स्लेटी",
   "look_surface_umber": "अंबर",
@@ -24,6 +26,8 @@
   "look_icon_forest": "जंगल",
   "look_icon_lavender": "लैवेंडर",
   "look_icon_graphite": "ग्रेफ़ाइट",
+  "look_panel": "दायाँ पैनल साइडबार के रंग में",
+  "look_panel_hint": "बंद होने पर दायाँ पैनल चैट के रंग में रहता है।",
   "look_text": "लिखावट",
   "look_layout": "लेआउट"
 }
