@@ -542,7 +542,7 @@ mod tests {
         assert_eq!(s.pending("c").count(), 0);
         assert_eq!(s.messages("c").iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["m1"]);
         // The feed brings it later: one copy still.
-        s.apply(ServerMsg::Message { rev: 9, message: mine.clone(), about: None });
+        s.apply(ServerMsg::Message { rev: 9, message: mine.clone(), about: None, hushed: false });
         s.sent(mine);
         assert_eq!(s.messages("c").len(), 1);
     }
@@ -604,7 +604,7 @@ mod tests {
         assert_eq!(s.live("c").unwrap().parts.len(), 3);
         assert!(matches!(&s.live("c").unwrap().parts[1],
             Part::Tool { status: ToolStatus::Completed, title: Some(t), .. } if t == "Checking the disk space"));
-        s.apply(ServerMsg::Message { rev: 5, message: bot_msg("m", "t", "Merhaba", 1), about: None });
+        s.apply(ServerMsg::Message { rev: 5, message: bot_msg("m", "t", "Merhaba", 1), about: None, hushed: false });
         assert!(s.live("c").is_none());
         assert_eq!(s.messages("c").len(), 1);
         assert_eq!(s.last_rev, Some(5));
@@ -674,8 +674,8 @@ mod tests {
         assert_eq!(s.pending("c").count(), 1);
         let mut saved = mine.clone();
         saved.id = "m1".into();
-        s.apply(ServerMsg::Message { rev: 1, message: saved.clone(), about: None });
-        s.apply(ServerMsg::Message { rev: 1, message: saved, about: None });
+        s.apply(ServerMsg::Message { rev: 1, message: saved.clone(), about: None, hushed: false });
+        s.apply(ServerMsg::Message { rev: 1, message: saved, about: None, hushed: false });
         assert_eq!(s.pending("c").count(), 0);
         assert_eq!(s.messages("c").len(), 1);
     }
@@ -700,7 +700,7 @@ mod tests {
         let mut answer = bot_msg("a", "t", "Bora's answer", 1);
         answer.turn = None;
         answer.author = Author::Bot { id: "bora".into(), name: "Bora".into() };
-        s.apply(ServerMsg::Message { rev: 6, message: answer, about: None });
+        s.apply(ServerMsg::Message { rev: 6, message: answer, about: None, hushed: false });
         assert_eq!(s.live("c").unwrap().parts, vec![Part::Text { text: "Soruyorum".into() }]);
         assert_eq!(s.messages("c").len(), 1);
     }
@@ -737,7 +737,7 @@ mod tests {
         for id in ["c", "d"] {
             s.apply(ServerMsg::Chat { rev: 1, chat: Chat { id: id.into(), title: "Ada".into(), bot: "b".into(), ..Default::default() } });
         }
-        s.apply(ServerMsg::Message { rev: 2, message: bot_msg("m", "t", "Merhaba", 1), about: None });
+        s.apply(ServerMsg::Message { rev: 2, message: bot_msg("m", "t", "Merhaba", 1), about: None, hushed: false });
         s.apply(ServerMsg::TurnStarted { chat: "c".into(), turn: "u".into(), bot: "b".into() });
         s.apply(ServerMsg::Background { chat: "c".into(), work: vec![protocol::BackgroundWork { id: "w".into(), what: "make".into(), since: Some(1) }] });
         s.apply(ServerMsg::ChatsDeleted { rev: 3, person: "p".into(), chats: vec!["c".into()] });

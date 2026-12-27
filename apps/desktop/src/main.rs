@@ -1127,8 +1127,8 @@ mod tests {
             created_at,
             ..said(id, Author::Person { id: "p".into(), name: "Ada".into() }, MessageStatus::Done)
         };
-        store.apply(ServerMsg::Message { rev: 1, message: at("m1", "talked", 10), about: None });
-        store.apply(ServerMsg::Message { rev: 2, message: at("m2", "routine", 20), about: None });
+        store.apply(ServerMsg::Message { rev: 1, message: at("m1", "talked", 10), about: None, hushed: false });
+        store.apply(ServerMsg::Message { rev: 2, message: at("m2", "routine", 20), about: None, hushed: false });
         assert_eq!(latest_chat(&store).as_deref(), Some("talked"), "a routine's chat only when there is no other");
     }
 

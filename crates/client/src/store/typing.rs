@@ -150,7 +150,7 @@ mod tests {
 
     fn message(id: &str, by: Author) -> ServerMsg {
         let message = serde_json::json!({ "id": id, "chat": "c", "author": by, "parts": [], "createdAt": 1, "status": "done" });
-        ServerMsg::Message { rev: 1, message: serde_json::from_value(message).unwrap(), about: None }
+        ServerMsg::Message { rev: 1, message: serde_json::from_value(message).unwrap(), about: None, hushed: false }
     }
 
     #[test]

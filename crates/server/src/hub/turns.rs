@@ -26,7 +26,7 @@ impl Hub {
         .await?;
         inner.live.insert(
             chat.id.clone(),
-            Live { turn: turn.clone(), bot: chat.bot.clone(), parts: vec![], saved_at: Instant::now() },
+            Live { turn: turn.clone(), bot: chat.bot.clone(), parts: vec![], saved_at: Instant::now(), hushed: false },
         );
         let _ = self.tx.send(Arc::new(ServerMsg::TurnStarted { chat: chat.id.clone(), turn: turn.clone(), bot: chat.bot.id.clone() }));
         Ok(turn)
@@ -49,6 +49,14 @@ impl Hub {
     /// The id of the chat's running turn, if one runs.
     pub async fn running_turn(&self, chat: &str) -> Option<String> {
         self.inner.lock().await.live.get(chat).map(|l| l.turn.clone())
+    }
+
+    /// Keeps the person's phones and computers from telling of the answer the chat's running turn writes: it is for
+    /// another bot, leaves the chat, or is not yet the end of the work.
+    pub(crate) async fn hush(&self, chat: &str) {
+        if let Some(live) = self.inner.lock().await.live.get_mut(chat) {
+            live.hushed = true;
+        }
     }
 
     pub async fn text(&self, chat: &str, text: &str) -> anyhow::Result<()> {
@@ -198,8 +206,8 @@ impl Hub {
         };
         let message = bot_message(chat, &live.turn, &live.bot, live.parts, status, error);
         self.save_unsaved(&mut inner).await;
-        if let Err(e) = self.close_turn(&mut inner, &live.turn, &message).await {
-            inner.unsaved.push((live.turn, message, 1));
+        if let Err(e) = self.close_turn(&mut inner, &live.turn, &message, live.hushed).await {
+            inner.unsaved.push((live.turn, message, 1, live.hushed));
             return Err(e.context("the end of the turn is kept to be saved again"));
         }
         // Nobody waits for an answer once the turn is over. The turn is saved by now, so a failure here is only
@@ -227,13 +235,13 @@ impl Hub {
     /// [`UNSAVED_TRIES`], and the next start closes its turn as interrupted.
     async fn save_unsaved(&self, inner: &mut Inner) {
         let mut left = vec![];
-        for (turn, message, tries) in std::mem::take(&mut inner.unsaved) {
-            match self.close_turn(inner, &turn, &message).await {
+        for (turn, message, tries, hushed) in std::mem::take(&mut inner.unsaved) {
+            match self.close_turn(inner, &turn, &message, hushed).await {
                 Ok(()) => tracing::info!(turn, "saved the end of a turn that could not be saved before"),
                 Err(e) if tries + 1 >= UNSAVED_TRIES => tracing::error!(turn, "giving up saving the end of a turn: {e:#}"),
                 Err(e) => {
                     tracing::warn!(turn, "the end of a turn still cannot be saved: {e:#}");
-                    left.push((turn, message, tries + 1));
+                    left.push((turn, message, tries + 1, hushed));
                 }
             }
         }
@@ -254,7 +262,7 @@ impl Hub {
             let parts: Vec<Part> = serde_json::from_str(row.get::<&str, _>(2)).unwrap_or_default();
             let bot = protocol::Bot { id: row.get(3), name: row.get(4), ..Default::default() };
             let message = bot_message(&chat, &turn, &bot, parts, MessageStatus::Interrupted, None);
-            self.close_turn(&mut inner, &turn, &message).await?;
+            self.close_turn(&mut inner, &turn, &message, false).await?;
         }
         for event in expire_cards(&mut inner.conn, None).await? {
             let _ = self.tx.send(Arc::new(event));
@@ -277,7 +285,7 @@ impl Hub {
     }
 
     /// Ends a turn with its bot message in one transaction, so a turn is never closed without its message.
-    pub(super) async fn close_turn(&self, inner: &mut Inner, turn: &str, message: &ChatMessage) -> anyhow::Result<()> {
+    pub(super) async fn close_turn(&self, inner: &mut Inner, turn: &str, message: &ChatMessage, hushed: bool) -> anyhow::Result<()> {
         let mut tx = sqlx::Connection::begin(&mut inner.conn).await?;
         let mut message = message.clone();
         after_last(&mut tx, &mut message).await?;
@@ -290,7 +298,7 @@ impl Hub {
             .bind(turn)
             .execute(&mut *tx)
             .await?;
-        let (_, event) = write_message(&mut tx, message).await?;
+        let (_, event) = write_message(&mut tx, message, hushed).await?;
         tx.commit().await?;
         let _ = self.tx.send(Arc::new(event));
         Ok(())
