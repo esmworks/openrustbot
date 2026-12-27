@@ -1,14 +1,14 @@
 //! The real `claude` CLI behind the server's walls, as in the Docker image: with a made-up login and an API of the test's
 //! own, so it spends nothing. It shows what a stand-in cannot: that the CLI finds the login in the folder it is given,
 //! goes on with a session begun without walls, and runs its tools in there. Run it when the pinned CLI version changes,
-//! on Linux too, with a home that is empty:
+//! on Linux (on macOS the CLI looks in the keychain, which no made-up home stands in for), with a home that is empty:
 //!
 //! ```sh
 //! HOME=$(mktemp -d) ORB_CLAUDE_BIN=/path/to/claude cargo test -p engine --test real_claude_walls -- --ignored --nocapture
 //! ```
 // A test crate: a panic here is a failed test, which is what it should be.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
-#![cfg(unix)]
+#![cfg(target_os = "linux")]
 
 use engine::claude::{Claude, ClaudeConfig, Sandbox};
 use engine::{ChatSetup, End, Event};
@@ -118,7 +118,7 @@ async fn turn(claude: &mut Claude, text: &str) -> End {
 async fn the_real_cli_goes_on_behind_walls_with_its_login_its_session_and_its_tools() {
     // The home is the server's data, as in the image.
     let data = std::fs::canonicalize(std::env::var_os("HOME").unwrap()).unwrap();
-    assert!(!data.join(".claude").exists() && !data.join("Library/Keychains").exists(), "{} is somebody's home", data.display());
+    assert!(!data.join(".claude").exists(), "{} is somebody's home", data.display());
     let put = |rel: &str, text: &str| {
         let p = data.join(rel);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -130,9 +130,10 @@ async fn the_real_cli_goes_on_behind_walls_with_its_login_its_session_and_its_to
     let login = json!({ "claudeAiOauth": { "accessToken": "made-up", "refreshToken": "made-up", "expiresAt": 4_000_000_000_000u64, "scopes": ["user:inference", "user:profile"], "subscriptionType": "max" } });
     let usual = put(".claude/.credentials.json", &login.to_string());
     let (url, seen) = api(commands(&data)).await;
-    // The CLI as the server has it, in its data, told of the test's API: the engine passes it no such setting.
+    // The CLI as the server has it, in its data, told of the test's API: the engine passes it no such setting. Every
+    // other address is out of its reach: the real one would refuse the made-up login, and the CLI would drop it.
     let real = PathBuf::from(std::env::var_os("ORB_CLAUDE_BIN").expect("set ORB_CLAUDE_BIN"));
-    let bin = put("runtimes/claude/claude", &format!("#!/bin/sh\nANTHROPIC_BASE_URL={url} exec '{}' \"$@\"\n", real.display()));
+    let bin = put("runtimes/claude/claude", &format!("#!/bin/sh\nexport HTTPS_PROXY=http://127.0.0.1:1 NO_PROXY=127.0.0.1\nANTHROPIC_BASE_URL={url} exec '{}' \"$@\"\n", real.display()));
     std::fs::set_permissions(&bin, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
 
     let open = ClaudeConfig { bin, model: None, config_dir: None, scrub_env: false, transcript: None, sandbox: None };
