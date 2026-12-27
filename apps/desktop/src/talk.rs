@@ -64,7 +64,7 @@ impl Host {
     /// running turns' news, so the rows before a running turn are kept when nothing else they come from moved.
     pub(crate) fn rebuild_talk(&mut self, only_live: bool) {
         let chat = self.chat.clone().unwrap_or_default();
-        let first_new = self.first_new.as_ref().filter(|(c, _)| *c == chat).map(|(_, m)| m.clone());
+        let first_new = self.new_messages.over(&chat).map(str::to_owned);
         let marks = Marks { now: self.now_ms, first_new: first_new.clone() };
         let me = self.me.as_ref().map(|m| m.id.clone());
         let (all, turns) = (self.prefs.all, &self.actions);
@@ -159,13 +159,14 @@ fn build(store: &ChatStore, chat: &str, notes: &[String], me: Option<&str>, mark
     let live_words = live_words(store, chat);
     for (at, m) in saved.iter().enumerate() {
         if let Some(marks) = marks {
+            // Over the day too, which belongs to the message under it.
+            if marks.first_new.as_deref() == Some(m.id.as_str()) {
+                let words = format!("{}new", session_view::HOST_PART);
+                messages.push(Message::Notice(Notice { id: crate::new_messages::LINE.into(), kind: NoticeKind::Text(words) }));
+            }
             if needs_day(before, m.created_at) {
                 let words = format!("{}day:{}", session_view::HOST_PART, shell::day_label(m.created_at, marks.now));
                 messages.push(Message::Notice(Notice { id: format!("day-{}", m.id), kind: NoticeKind::Text(words) }));
-            }
-            if marks.first_new.as_deref() == Some(m.id.as_str()) {
-                let words = format!("{}new", session_view::HOST_PART);
-                messages.push(Message::Notice(Notice { id: "first-new".into(), kind: NoticeKind::Text(words) }));
             }
         }
         before = Some(m.created_at);

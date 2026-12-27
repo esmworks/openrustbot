@@ -43,6 +43,9 @@ start.
   worked. It now leaves out IPv6 on a server without it and TURN addresses it cannot use, its tries are not kept as
   problems, and the server says so itself when a device really found no way to it. The relay being away for a moment,
   as during an update, is no problem either; two minutes is.
+- With the narrow reading width, a message's buttons stand at the middle of its height rather than by its last line. Of
+  an answer longer than the window they stay in view at the top while it is read from its end. The other widths keep
+  them under the message.
 - A bot is told the full path of the file a connection's long answer is kept in, beside its place in the working folder.
   A search from the root does not find that file behind the system's walls, so a bot could go on without the rest.
 - A bot with full access is no longer stopped by the paths written in its commands. Its own files named from a folder
@@ -55,6 +58,9 @@ start.
   its keys and is the same account's. A renewed login that cannot be read at that moment is kept for the next try.
 - Command rules and hooks written into a chat's Codex home are removed at each start, so a bot cannot let its own commands
   past the check.
+- On the computer a chat with new messages opens on the first of them, under the "New messages" line, and not at its
+  end, where a long answer had to be scrolled back to its start. The chat already open does the same when you come back
+  to the window. With nothing new it opens at its end as before.
 - The computer's notifications come only for what is meant for you, as the phone's do. They came as well for a bot with
   nothing to tell (`NO_REPLY`), for what bots write to each other, for an answer you stopped, for each part of a long
   work in a group chat and for a routine's trial. The last two need the server updated too.
