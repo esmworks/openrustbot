@@ -10,6 +10,7 @@ use super::super::row_height::{
     FLAG_UI, FLAG_VIDEO, TextScan, reply_facts, text_scan, text_scan_prefix, text_scan_prose,
 };
 use super::super::stamp_cache::{self, CacheWrite, TimelineRowCtx};
+use super::super::tail::beside;
 use super::super::{Projection, RowSpec, footer_text, markdown_view_top, parts, prompt_dir, reply_hover};
 use crate::TimelineHost;
 use crate::palette::Pal;
@@ -62,7 +63,7 @@ impl RowSpec {
             return None;
         }
         let own = s.host_part(p, whole)?;
-        let row = self.wrap(s, col().w_full().pt(pt).child(own));
+        let row = self.wrap(s, col().w_full().pt(pt).child(col().key(beside::card_key(t.messages[mi].id(), part)).w_full().child(own)));
         Some(match reply_hover(t, mi, part, live, footer) {
             Some(group) => row.hover_group_shared(group).hover_motion(crate::style::INSTANT, crate::style::INSTANT),
             None => row,
@@ -120,7 +121,7 @@ impl RowSpec {
         // streaming height floor at the close, even before text.ended. The same live
         // tail GrowTrack keeps its velocity and the row's landing callback.
         let card = col()
-            .key("reply-card")
+            .key(beside::card_key(message, part))
             .max_w(reply_max)
             .px(parts::REPLY_PX)
             .py(parts::REPLY_PY)

@@ -38,6 +38,9 @@ start.
 
 ### Fixed
 
+- With the narrow reading width, a message's buttons stand at the middle of its height rather than by its last line. Of
+  an answer longer than the window they stay in view at the top while it is read from its end. The other widths keep
+  them under the message.
 - A bot is told the full path of the file a connection's long answer is kept in, beside its place in the working folder.
   A search from the root does not find that file behind the system's walls, so a bot could go on without the rest.
 - A bot with full access is no longer stopped by the paths written in its commands. Its own files named from a folder
