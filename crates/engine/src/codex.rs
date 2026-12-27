@@ -17,9 +17,8 @@
 //! **Tools without asking.** Threads run with the `workspace-write` sandbox on the bot's folder (network on) and
 //! approval policy `never`: what fits in the sandbox runs, what would need leaving it is refused by Codex itself.
 //! Folders the person keeps as they are stay read-only in that sandbox, through a permission profile of the thread's.
-//! A chat that reaches the whole computer ([`crate::reach`]) runs with no sandbox, and the steps Codex asks about
-//! (commands it does not know to be harmless, changes to files) are refused when they name the server's own data or
-//! are never run. Commands Codex knows only read (`cat`, `ls`) run unasked, as they read anywhere in its sandbox too.
+//! A chat that reaches the whole computer ([`crate::reach`]) runs with no sandbox; of the steps Codex asks about, a
+//! command that is never run and a change to a file of the server's own data are refused.
 //! The server's MCP tools are approved in their server's configuration. Whatever still asks (a command that wants
 //! out of the sandbox, a patch outside the folder, a permission grant, a question) is answered with a refusal,
 //! since nobody is there to answer; the turn then goes on without it and never waits on a request.
@@ -27,8 +26,7 @@
 //! **Commands never run.** Where the container rather than Codex is the sandbox, a bot with full access would run
 //! whatever it is told unseen, beside the server's own data. Its turns ask before every command Codex does not know to
 //! be harmless, and the driver answers at once: yes, except to a command no access lets run (`safety::catastrophic`).
-//! The process is kept out of the server's data there by walls ([`crate::codex_home`]), with a copy of the login, so a
-//! command that names that data is not refused by its words: it runs, and finds the data closed.
+//! The process is kept out of the server's data there by walls ([`crate::codex_home`]), with a copy of the login.
 //!
 //! **MCP and its key.** The server's tools (and the person's connections) are given in the thread's `config` as
 //! HTTP servers whose bearer token Codex reads from the `ORB_MCP_KEY` environment variable of the process: the

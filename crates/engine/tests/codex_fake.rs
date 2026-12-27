@@ -530,7 +530,7 @@ async fn with_only_the_container_around_it_a_bots_commands_run_unasked_but_one_n
 }
 
 #[tokio::test]
-async fn a_chat_that_reaches_the_whole_computer_runs_without_a_sandbox_but_is_kept_from_the_server_s_data() {
+async fn a_chat_that_reaches_the_whole_computer_runs_without_a_sandbox_and_its_commands_are_not_judged_by_the_paths_they_name() {
     let mut rig = rig();
     (rig.setup.whole_computer, rig.setup.server_dir) = (true, "/srv/orb-data".into());
     let mut codex = rig.driver();
@@ -543,32 +543,11 @@ async fn a_chat_that_reaches_the_whole_computer_runs_without_a_sandbox_but_is_ke
     assert!(line.contains(r#""sandboxPolicy":{"type":"dangerFullAccess"}"#) && line.contains(r#""approvalPolicy":"untrusted""#), "{line}");
     codex.close().await;
 
-    for words in ["approve please, wipe it", "approve please, read the secret"] {
+    for (words, answer) in [("approve please, wipe it", "declined"), ("approve please, read the secret", "accepted")] {
         let _ = std::fs::remove_file(rig.setup.private_dir.join("codex-home/fake.log"));
         let mut codex = rig.driver();
         let events = turn(&mut codex, words).await;
-        assert_eq!(said(&events), "declined", "{words}");
-        codex.close().await;
-    }
-}
-
-#[tokio::test]
-async fn behind_walls_a_command_is_not_refused_for_words_that_name_the_server_s_data() {
-    let mut rig = rig();
-    (rig.setup.whole_computer, rig.setup.server_dir, rig.config.own_sandbox) = (true, "/srv/orb-data".into(), false);
-    for (hidden, words, answer) in [
-        (vec![], "approve please, read the secret", "declined"),
-        // The system keeps the data closed (`codex_walls`), so the words are not judged.
-        (vec!["/srv/orb-data".into()], "approve please, read the secret", "accepted"),
-        (vec!["/srv/orb-data".into()], "approve please, wipe it", "declined"),
-        // Walls around something else hold nothing here.
-        (vec!["/srv/elsewhere".into()], "approve please, read the secret", "declined"),
-    ] {
-        rig.config.hidden = hidden.clone();
-        let _ = std::fs::remove_file(rig.setup.private_dir.join("codex-home/fake.log"));
-        let mut codex = rig.driver();
-        let events = turn(&mut codex, words).await;
-        assert_eq!(said(&events), answer, "{hidden:?} {words}");
+        assert_eq!(said(&events), answer, "{words}");
         codex.close().await;
     }
 }

@@ -10,10 +10,12 @@ start.
 
 ### Fixed
 
-- A bot is no longer refused its own files when it names them from a folder inside its own (`cd site && cat ../notes`).
-  A Codex bot on a server in Docker was stopped by the words of its commands and scripts, in the middle of long work;
-  there the system itself keeps the server's data and the other bots' folders closed, and the words are not judged any
-  more. For the other bots a path is read from where the command's first `cd` leads.
+- A bot with full access is no longer stopped by the paths written in its commands. Its own files named from a folder
+  inside its own (`cd site; cat ../notes`), a pattern or a script it wrote were taken for the server's data and the step
+  was refused, which left long work halfway. The file tools are still refused that data, the commands that wipe a disk
+  are still never run, and the system's walls around Codex in Docker and around codezal stay. A Claude bot in Docker has
+  no such walls, so nothing but the container holds its commands there (docs/sandbox.md).
+- A file that is no login, left in a chat's Codex home, no longer replaces the login of every Codex bot.
 
 ## 0.70.0 — 2026-12-26
 

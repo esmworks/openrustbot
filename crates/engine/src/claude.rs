@@ -889,7 +889,7 @@ fn refused(v: &Value) -> Option<Output> {
 }
 
 impl Parser {
-    /// A tool request that names the server's own data, refused in a chat that reaches the whole computer.
+    /// A file tool's request that names the server's own data, refused in a chat that reaches the whole computer.
     fn closed(&self, v: &Value) -> Option<Output> {
         let data = self.server_data.as_ref()?;
         let r = v.get("request")?;

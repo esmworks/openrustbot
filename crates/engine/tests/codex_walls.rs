@@ -75,7 +75,7 @@ async fn run(rig: &Rig, hidden: Vec<PathBuf>) -> HashMap<String, bool> {
         private_dir: rig.data.join("private/chat"),
         session_id: "s".into(),
         model: Some("gpt-x".into()),
-        // The widest a chat reaches: its commands are not judged by their words behind walls, so these alone hold it.
+        // The widest a chat reaches: its commands are not judged by their words, so the walls alone hold it.
         whole_computer: true,
         server_dir: rig.data.clone(),
         ..Default::default()

@@ -1,7 +1,6 @@
 # What a bot can reach
 
-A bot works either in **its own folders** or on **the whole computer**. Either way, the server's own data stays
-closed to it.
+A bot works either in **its own folders** or on **the whole computer**.
 
 ## Its own folders or the whole computer
 
@@ -12,8 +11,8 @@ closed to it.
 
 Even with the whole computer:
 
-- the server's own data folder (its database, keys and every other person's chats) stays closed, except the chat's
-  own folders in it;
+- the server's own data folder (its database, keys and every other person's chats) stays closed to the file tools, and
+  to commands where the system walls them off (below), except the chat's own folders in it;
 - the folders the person keeps as they are stay unchanged;
 - commands that wipe a disk or a home folder, or stop the machine, are refused;
 - a connected app's tool that says it spends credits is asked about first, until the person allows it always.
@@ -42,12 +41,14 @@ lead down to the chat's own. What is there already stays closed.
 With the whole computer, Codex runs without its sandbox, and an agent that speaks the Agent Client Protocol, or
 codezal, is let through outside its folder. Then:
 
-- a step they ask about that names the server's data is refused;
-- a command Codex knows only reads (`cat`, `ls`) runs unasked, as it could read anywhere in its sandbox before;
-- a command that builds a path as it runs is not seen.
+- a file tool that names a path in the server's data is refused;
+- a command is not judged by the paths in its text. Its text does not tell what it reaches: a script goes unseen, while
+  a bot naming its own files was refused and its work stopped.
 
-So for these engines the data stays out of reach of the file tools and of the commands that name it, not of every
-command.
+What keeps commands out of the data is the system around them: Claude's sandbox outside a container, the walls codezal
+has everywhere, and those Codex has in the Docker image. An agent that speaks the Agent Client Protocol, Codex outside
+a container and Claude in the Docker image have none, in any chat: their commands can read the data folder, and there
+the container or the computer is the boundary. Give such a bot, and a chat with it, only to people you trust with that.
 
 ## codezal's own walls
 

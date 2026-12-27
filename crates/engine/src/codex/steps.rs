@@ -18,9 +18,10 @@ impl Codex {
             self.send(json!({ "jsonrpc": "2.0", "id": id, "result": { "decision": "decline" } }));
             return;
         }
-        // A chat that reaches the whole computer is still kept from the server's own data (`crate::reach`).
-        if self.reaches_data(method, params) {
-            tracing::info!(method, "codex asked to reach the server's own data; refused");
+        // The file tools of a chat that reaches the whole computer are still kept from the server's own data
+        // (`crate::reach`).
+        if self.changes_data(method, params) {
+            tracing::info!(method, "codex asked to change the server's own data; refused");
             self.send(json!({ "jsonrpc": "2.0", "id": id, "result": { "decision": "decline" } }));
             return;
         }
@@ -79,7 +80,7 @@ impl Codex {
     /// are answered below as without one. Whether this was one of them.
     /// Whether this bot's commands have nothing around them but the container or the whole computer and nobody to
     /// ask: full access, no sandbox of Codex's own or one that reaches everywhere. Its commands are asked about so the
-    /// ones never run, and those naming the server's own data, can be refused (see the module).
+    /// ones never run can be refused (see the module).
     pub(super) fn floor_only(&self) -> bool {
         (!self.config.own_sandbox || self.setup.whole_computer) && !self.setup.read_only && self.setup.permissions.is_none()
     }
@@ -130,24 +131,16 @@ impl Codex {
         true
     }
 
-    /// Whether a step of a chat that reaches the whole computer would reach the server's own data: a change to a
-    /// file there, or a command naming it. One that does not say what it changes or runs is taken to. Behind walls
-    /// nothing is read out of its words: the system itself refuses what is hidden, while the words of a command in the
-    /// bot's own folder (`cd sub; cat ../notes`, a script it writes) were taken for a way out, and its work stopped.
-    fn reaches_data(&self, method: &str, params: &Value) -> bool {
-        let Some(data) = crate::reach::ServerData::of(&self.setup) else { return false };
-        if crate::codex_home::walled_from(&self.config, &self.setup.server_dir) {
+    /// Whether a file change of a chat that reaches the whole computer would change the server's own data. One that does
+    /// not say what it changes is taken to. A command is not judged by its words ([`crate::reach`]).
+    fn changes_data(&self, method: &str, params: &Value) -> bool {
+        if method != "item/fileChange/requestApproval" {
             return false;
         }
-        match method {
-            "item/fileChange/requestApproval" => {
-                let Some(files) = self.edited(params) else { return true };
-                let cwd = params["cwd"].as_str().map(std::path::PathBuf::from).unwrap_or_else(|| self.setup.workdir.clone());
-                files.iter().map(|f| cwd.join(f)).chain(params["grantRoot"].as_str().map(std::path::PathBuf::from)).any(|f| data.closes(&f.display().to_string()))
-            }
-            "item/commandExecution/requestApproval" => crate::locked::command_text(&params["command"]).is_none_or(|c| data.closes_command(&c)) || data.closes_input(&params["cwd"]),
-            _ => false,
-        }
+        let Some(data) = crate::reach::ServerData::of(&self.setup) else { return false };
+        let Some(files) = self.edited(params) else { return true };
+        let cwd = params["cwd"].as_str().map(std::path::PathBuf::from).unwrap_or_else(|| self.setup.workdir.clone());
+        files.iter().map(|f| cwd.join(f)).chain(params["grantRoot"].as_str().map(std::path::PathBuf::from)).any(|f| data.closes(&f.display().to_string()))
     }
 
     /// Whether a step would change a folder the person keeps as it is. One that does not say what it changes or runs

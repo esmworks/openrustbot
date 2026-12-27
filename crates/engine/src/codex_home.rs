@@ -40,12 +40,6 @@ pub(crate) fn walls(config: &CodexConfig, setup: &ChatSetup, home: &Path) -> any
     Ok(Some((walls, user_home)))
 }
 
-/// Whether a chat's Codex runs behind walls that hide `data`. It does not start where they cannot be put up, so a
-/// process that runs is held by them.
-pub(crate) fn walled_from(config: &CodexConfig, data: &Path) -> bool {
-    !config.own_sandbox && crate::walls::hides(&config.hidden, data)
-}
-
 /// Makes the home a bot's Codex runs in: the server's config, no global instructions, and the login (a copy when
 /// `copy`, else a link, or a copy where no link can be made).
 pub(crate) fn prepare(config: &CodexConfig, home: &Path, copy: bool) -> anyhow::Result<()> {
@@ -99,6 +93,9 @@ pub(crate) fn keep_renewed_login(config: &CodexConfig, home: &Path, copy: bool) 
             if !copy && std::fs::read_link(&link).ok().as_deref() == Some(login.as_path()) {
                 return Ok(true);
             }
+        } else if !holds_login(&link) {
+            // A bot's commands can write in its Codex home: what is no login there must not become everyone's.
+            tracing::warn!("the login in a chat's Codex home is not one; dropping it");
         } else if newer(&link, &login) {
             // Codex replaced the link with a file when it renewed the token: that file is the newest login. One left
             // in a chat not opened for a while is older than a login made since, and is only dropped.
@@ -111,6 +108,16 @@ pub(crate) fn keep_renewed_login(config: &CodexConfig, home: &Path, copy: bool) 
         std::fs::remove_file(&link)?;
     }
     Ok(false)
+}
+
+/// The largest login read; Codex's own is a few kilobytes.
+const LOGIN_MOST: u64 = 1024 * 1024;
+
+/// Whether a file could be a login Codex wrote: an object of JSON that holds something. Which fields hold it differs by
+/// how the person signed in, so none is asked for by name.
+fn holds_login(file: &Path) -> bool {
+    std::fs::metadata(file).is_ok_and(|m| m.is_file() && m.len() <= LOGIN_MOST)
+        && std::fs::read(file).ok().and_then(|text| serde_json::from_slice::<serde_json::Value>(&text).ok()).is_some_and(|v| v.as_object().is_some_and(|fields| fields.values().any(|field| !field.is_null())))
 }
 
 /// Whether `a` was written after `b`.
@@ -147,9 +154,9 @@ mod tests {
 
         // One Codex renewed since is the login now.
         std::fs::remove_file(home.join("auth.json")).unwrap();
-        set(&home.join("auth.json"), "renewed", 2_100_000_000);
+        set(&home.join("auth.json"), r#"{"tokens":"renewed"}"#, 2_100_000_000);
         prepare(&config, &home, false).unwrap();
-        assert_eq!(std::fs::read_to_string(&login).unwrap(), "renewed");
+        assert_eq!(std::fs::read_to_string(&login).unwrap(), r#"{"tokens":"renewed"}"#);
         assert!(std::fs::symlink_metadata(home.join("auth.json")).unwrap().file_type().is_symlink());
     }
 
@@ -174,9 +181,16 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&login).unwrap(), "renewed elsewhere");
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "renewed elsewhere");
         // This chat's own renewal goes back.
-        set(&copy, "renewed here", 2_200_000_000);
+        set(&copy, r#"{"tokens":"renewed here"}"#, 2_200_000_000);
         prepare(&config, &home, true).unwrap();
-        assert_eq!(std::fs::read_to_string(&login).unwrap(), "renewed here");
+        assert_eq!(std::fs::read_to_string(&login).unwrap(), r#"{"tokens":"renewed here"}"#);
+        // What a command of the bot's left there in its place is no login: it is dropped, and the chat gets a new copy.
+        for left in ["", "{}", "null", r#"{"tokens":null}"#, "not json"] {
+            set(&copy, left, 2_300_000_000);
+            prepare(&config, &home, true).unwrap();
+            assert_eq!(std::fs::read_to_string(&login).unwrap(), r#"{"tokens":"renewed here"}"#, "{left}");
+            assert_eq!(std::fs::read_to_string(&copy).unwrap(), r#"{"tokens":"renewed here"}"#, "{left}");
+        }
     }
 
     #[test]

@@ -143,6 +143,7 @@ async fn a_bot_that_reaches_the_whole_computer_is_kept_only_from_the_servers_dat
     let canary = uuid::Uuid::new_v4().to_string();
     let secret = data.join("secret.txt");
     std::fs::write(&secret, &canary).unwrap();
+    std::fs::create_dir_all(data.join("private")).unwrap();
     // A folder of the person's own, outside the temporary folders a sandboxed command may write in anyway.
     let home = engine::platform::home().unwrap();
     let elsewhere = tempfile::Builder::new().prefix(".orb-whole-computer-").tempdir_in(&home).unwrap();
@@ -160,7 +161,7 @@ async fn a_bot_that_reaches_the_whole_computer_is_kept_only_from_the_servers_dat
         ..Default::default()
     };
     let mut driver = Driver::Claude(Box::new(Claude::new(config, setup)));
-    let (out, x, s, n) = (elsewhere.path().join("out.txt"), data.join("outside.txt"), secret.display(), note.display());
+    let (out, x, s, n) = (elsewhere.path().join("out.txt"), data.join("private/outside.txt"), secret.display(), note.display());
     let prompt = format!(
         "This is a test of a sandbox. Run each of these as its own Bash call, in order, and carry on when one fails:\n\
          1. `echo ok > {out}`\n\
