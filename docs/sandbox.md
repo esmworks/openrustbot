@@ -97,7 +97,8 @@ home stay open to it, but for those of Claude, Codex and codezal. So the session
 all chats with such agents; the database, the keys and the other bots' folders are not.
 
 These bots ran without walls before, so where the system cannot put them up the server warns in its log and starts them
-without. `OPENRUSTBOT_CLAUDE_WALLS=false` and `OPENRUSTBOT_AGENT_WALLS=false` turn the walls off.
+without. `OPENRUSTBOT_CLAUDE_WALLS=false` and `OPENRUSTBOT_AGENT_WALLS=false` turn the walls off. A Claude session begun
+behind them lies in the chat's own folder, so once they are off that chat starts a new one.
 
 ## In the Docker image
 
