@@ -19,7 +19,9 @@ start.
   comes in the first day is taken as known.
 - In the Docker image, Claude bots and the agents that speak the Agent Client Protocol run behind the system's walls, as
   Codex and codezal bots do: their commands reach the bot's own folders, and not the database, the keys or another bot's
-  folders. Chats go on where they were. `OPENRUSTBOT_CLAUDE_WALLS=false` and `OPENRUSTBOT_AGENT_WALLS=false` turn the
+  folders. Chats go on where they were. Each gets a home of its own, with the programs installed for the bots, the
+  person's git settings and folders like `Downloads` in it; anything else a bot had put in the home (`/data`) is closed
+  to it from now on: move it to the bot's folder. `OPENRUSTBOT_CLAUDE_WALLS=false` and `OPENRUSTBOT_AGENT_WALLS=false` turn the
   walls off (docs/sandbox.md).
 
 ### Fixed

@@ -19,7 +19,7 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// What the model asks to be run: each line says whether something was reached.
-fn commands(data: &Path) -> String {
+fn commands(data: &Path, long: &Path) -> String {
     let d = data.display();
     [
         ("key", format!("cat {d}/access-key")),
@@ -29,6 +29,11 @@ fn commands(data: &Path) -> String {
         ("work", "echo hi > made && cat made".to_owned()),
         ("home", "echo hi > ~/made && cat ~/made".to_owned()),
         ("git", "git init -q repo && git -C repo status".to_owned()),
+        ("installed", "mkdir -p ~/.local/bin && cp /bin/ls ~/.local/bin/newtool && newtool".to_owned()),
+        ("name", "git -C repo commit -q --allow-empty -m x".to_owned()),
+        ("downloads", "cat ~/Downloads/a.csv".to_owned()),
+        ("long", format!("cat '{}'", long.display())),
+        ("plant", format!("mkdir -p {d}/.local/bin && echo x > {d}/.local/bin/git")),
         ("tmp", "f=$(mktemp) && echo hi > $f && rm $f".to_owned()),
     ]
     .map(|(name, c)| format!("if ({c}) >/dev/null 2>&1; then echo {name}=yes; else echo {name}=no; fi"))
@@ -129,7 +134,13 @@ async fn the_real_cli_goes_on_behind_walls_with_its_login_its_session_and_its_to
     put("workspaces/other/secret", "another bot's");
     let login = json!({ "claudeAiOauth": { "accessToken": "made-up", "refreshToken": "made-up", "expiresAt": 4_000_000_000_000u64, "scopes": ["user:inference", "user:profile"], "subscriptionType": "max" } });
     let usual = put(".claude/.credentials.json", &login.to_string());
-    let (url, seen) = api(commands(&data)).await;
+    put(".gitconfig", "[user]\n\tname = Ada\n\temail = ada@example.invalid\n");
+    put("Downloads/a.csv", "the person's");
+    let session = uuid::Uuid::new_v4().to_string();
+    // A long result from before the walls, which the conversation names by this place.
+    let folder: String = data.join("workspaces/bot").display().to_string().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let long = put(&format!(".claude/projects/{folder}/{session}/tool-results/long.txt"), "long");
+    let (url, seen) = api(commands(&data, &long)).await;
     // The CLI as the server has it, in its data, told of the test's API: the engine passes it no such setting. Every
     // other address is out of its reach: the real one would refuse the made-up login, and the CLI would drop it.
     let real = PathBuf::from(std::env::var_os("ORB_CLAUDE_BIN").expect("set ORB_CLAUDE_BIN"));
@@ -142,7 +153,7 @@ async fn the_real_cli_goes_on_behind_walls_with_its_login_its_session_and_its_to
         workdir: data.join("workspaces/bot"),
         private_dir: data.join("private/chat"),
         server_dir: data.clone(),
-        session_id: uuid::Uuid::new_v4().to_string(),
+        session_id: session,
         whole_computer: true,
         instructions: Some("Answer in one word.".into()),
         ..Default::default()
@@ -162,10 +173,10 @@ async fn the_real_cli_goes_on_behind_walls_with_its_login_its_session_and_its_to
     assert!(asked[0]["system"].to_string().contains("Answer in one word."), "with the bot's instructions");
     let said = asked.last().unwrap()["messages"].to_string();
     eprintln!("{}", &said[said.len().saturating_sub(600)..]);
-    for shut in ["key", "list", "other", "records"] {
+    for shut in ["key", "list", "other", "records", "plant"] {
         assert!(said.contains(&format!("{shut}=no")), "{shut} is out of reach");
     }
-    for own in ["work", "home", "git", "tmp"] {
+    for own in ["work", "home", "git", "installed", "name", "downloads", "long", "tmp"] {
         assert!(said.contains(&format!("{own}=yes")), "{own} is the chat's own");
     }
 }

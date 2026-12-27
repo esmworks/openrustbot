@@ -83,21 +83,32 @@ inside them.
 
 ## Walls around Claude Code and the other agents
 
-Where Claude Code's own sandbox is off, as in the Docker image, the server puts its whole process behind the same walls.
-In the data folder it reads and writes the chat's own folders, the notes Claude keeps for the bot's working folder, and
-the login, and reads its own install and the programs in the home's `.local`. Each chat gets a config folder and a home
-of its own, so it does not see another chat's records. A chat begun before the walls goes on with its session.
+Where Claude Code's own sandbox is off on Linux, as in the Docker image, the server puts its whole process behind the
+same walls. In the data folder it reads and writes the chat's own folders, the notes Claude keeps for the bot's working
+folder, and the login, and reads its own install. Each chat gets a config folder of its own, so it does not see another
+chat's records. A chat begun before the walls goes on with its session, and can read the long results saved in it.
 
 The login is one for all chats, because a renewal makes the one before it stale. It lies in `login` in Claude's config
 folder, and its usual place holds a link to it. So a Claude bot's commands can read that login, as they could before.
 
-An agent that speaks the Agent Client Protocol keeps its sign-in, settings and sessions in the home, which in the image
-is the data folder. Behind its walls (`OPENRUSTBOT_AGENT_WALLS=true`, set in the image) the dot files and folders of the
-home stay open to it, but for those of Claude, Codex and codezal. So the sessions such an agent keeps there are open to
-all chats with such agents; the database, the keys and the other bots' folders are not.
+An agent that speaks the Agent Client Protocol keeps its sign-in, settings and sessions in folders of the home. Behind
+its walls (`OPENRUSTBOT_AGENT_WALLS=true`, set in the image) those folders stay open to it. So what such an agent keeps
+there is open to all chats with the same agent; another agent's folders, the database, the keys and the other bots'
+folders are not. The server lists the agent's models behind the same walls, as a chat can change the agent's settings.
 
-These bots ran without walls before, so where the system cannot put them up the server warns in its log and starts them
-without. `OPENRUSTBOT_CLAUDE_WALLS=false` and `OPENRUSTBOT_AGENT_WALLS=false` turn the walls off. A Claude session begun
+In the image the home is the data folder itself, so a chat with any of these bots gets a home of its own in its private
+folder. Of the server's home it gets there:
+
+- the programs and Python packages installed for the bots in `.local`, to run and not to change. What a bot installs
+  goes to its own home, which comes first on its `PATH`;
+- the person's git settings (`.gitconfig`, `.config/git`), under the bot's own;
+- `Desktop`, `Documents`, `Downloads`, `Music`, `Pictures` and `Videos`, in chats that reach the whole computer.
+
+Anything else a bot had put in the home before the walls is closed to it: move it to the bot's folder. So are the keys
+kept there (`.ssh`, `.git-credentials`): connect the service to the bot instead.
+
+On a Mac neither is put up: Claude's login lies in the keychain there, and macOS starts no sandbox inside another. These
+bots ran without walls before, so where the system cannot put them up the server warns in its log and starts them without. `OPENRUSTBOT_CLAUDE_WALLS=false` and `OPENRUSTBOT_AGENT_WALLS=false` turn the walls off. A Claude session begun
 behind them lies in the chat's own folder, so once they are off that chat starts a new one.
 
 ## In the Docker image

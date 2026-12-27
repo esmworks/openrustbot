@@ -116,9 +116,7 @@ impl Claude {
         let gated = setup.permissions.is_some();
         // Where a sandbox hides the data from the commands, it hides these too, and naming them open would mislead.
         let own = if config.sandbox.as_ref().is_none_or(|s| s.around) {
-            let walled = home::config_dir(&config, &setup);
-            let notes = walled.as_ref().and_then(|_| home::notes(&config, &setup));
-            settings::own_records(walled.as_deref().or(config.config_dir.as_deref()), &setup).into_iter().chain(notes).collect()
+            home::own_records(&config, &setup)
         } else {
             vec![]
         };

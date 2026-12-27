@@ -166,9 +166,8 @@ fn agent_env(spec: &AgentSpec, asks: bool) -> Vec<(&'static str, OsString)> {
         // OpenCode lets every step through unless its settings say to ask. What reaches outside the bot's folder
         // is made to ask, so the check in `allowed` sees it and refuses it; a person's own settings that allow it
         // do not apply when OpenCode is started with these. (OpenCode 2 reads `permissions`, 1 reads `permission`;
-        // each ignores the other's spelling.) OpenCode 2 runs one background service for every client, and these
-        // settings reach it only when this process is the one that starts it (and then they apply to the person's
-        // own OpenCode as well); a service that already runs keeps the settings it has.
+        // each ignores the other's spelling.) OpenCode 2 runs one background service for its other clients, but
+        // `opencode acp` documents a private server of its own, so these settings, and the walls, are this chat's alone.
         let (old, new): (&[&str], &[&str]) = if asks {
             (&["external_directory", "bash", "edit", "webfetch"], &["external_directory", "shell", "edit", "webfetch"])
         } else {
@@ -862,8 +861,9 @@ impl Agent {
     fn spawn(&self) -> anyhow::Result<Link> {
         std::fs::create_dir_all(&self.setup.workdir)?;
         let bin = self.config.find(self.spec).ok_or_else(|| anyhow::anyhow!("{} is not installed on the server", self.spec.name))?;
-        let walls = walls::walls(&self.config, self.spec.id, &bin, &self.setup)?;
-        let env = agent_env(self.spec, self.setup.permissions.is_some());
+        let (walls, home) = walls::walls(&self.config, self.spec.id, &bin, &self.setup)?.unzip();
+        let mut env = agent_env(self.spec, self.setup.permissions.is_some());
+        env.extend(home.into_iter().flatten());
         let args = agent_args(self.spec);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let (bin, args) = crate::seatbelt::wrap(self.spec.id, &bin, &args, &self.setup);
@@ -920,10 +920,14 @@ pub struct AgentModels {
 pub async fn models(config: &AgentsConfig, spec: &'static AgentSpec, scratch: &Path) -> anyhow::Result<AgentModels> {
     std::fs::create_dir_all(scratch)?;
     let bin = config.find(spec).ok_or_else(|| anyhow::anyhow!("{} is not installed on the server", spec.name))?;
-    let env = agent_env(spec, false);
+    // Behind the walls its chats have: it reads settings that a chat's commands can change.
+    let setup = ChatSetup { workdir: scratch.to_path_buf(), private_dir: scratch.join("private"), ..Default::default() };
+    let (walls, home) = walls::walls(config, spec.id, &bin, &setup)?.unzip();
+    let mut env = agent_env(spec, false);
+    env.extend(home.into_iter().flatten());
     let args = agent_args(spec);
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let mut link = Link::spawn(Launch { bin: &bin, args: &args, cwd: scratch, env: &env, transcript: None, hide: None, walls: None })?;
+    let mut link = Link::spawn(Launch { bin: &bin, args: &args, cwd: scratch, env: &env, transcript: None, hide: None, walls: walls.as_ref() })?;
     let result = read_models(&mut link, spec, scratch).await;
     link.close().await;
     result

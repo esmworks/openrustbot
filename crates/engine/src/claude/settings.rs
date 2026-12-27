@@ -26,16 +26,9 @@ pub(super) fn walls(config: &ClaudeConfig, setup: &ChatSetup) -> Option<Walls> {
         return Some(Walls { hidden: sandbox.hidden.clone(), readable: vec![], anywhere: true });
     }
     let home = std::env::var_os("HOME").map(PathBuf::from);
-    let git = home.iter().flat_map(|h| git_files(h)).collect();
+    let git = home.iter().flat_map(|h| crate::user_home::git_files(h)).collect();
     let hidden = home.into_iter().chain(config.config_dir.clone()).chain(sandbox.hidden.iter().cloned()).collect();
     Some(Walls { hidden, readable: git, anywhere: false })
-}
-
-/// The person's git settings in `home`, which git stops at when it may not read them: their name for commits, their
-/// aliases, what it ignores. The files alone, not the folder: git's credential store keeps its `credentials` there.
-fn git_files(home: &Path) -> Vec<PathBuf> {
-    let own = home.join(".config").join("git");
-    vec![home.join(".gitconfig"), own.join("config"), own.join("ignore"), own.join("attributes")]
 }
 
 /// What the CLI is told of its shell. A chat with a gate has its commands judged by where they run, which the CLI does
@@ -206,7 +199,7 @@ mod tests {
 
     #[test]
     fn git_s_settings_are_opened_again_but_not_its_credential_store() {
-        let files = git_files(Path::new("/home/me"));
+        let files = crate::user_home::git_files(Path::new("/home/me"));
         assert!(files.contains(&PathBuf::from("/home/me/.gitconfig")));
         assert!(files.contains(&PathBuf::from("/home/me/.config/git/config")));
         assert!(!files.contains(&PathBuf::from("/home/me/.config/git")), "the folder holds the credential store");

@@ -29,11 +29,12 @@ pub struct Walls {
 impl Walls {
     /// The walls with every path as the system names it once links are followed, which is what both sandboxes
     /// compare against. A folder that is not there is dropped from `open` and `readable`; a hidden one that is not
-    /// there yet is kept as written, so it is hidden when it comes.
+    /// there yet is kept as written, so it is hidden when it comes. A folder with a hidden one in it is dropped too:
+    /// opened, it would open that one, and the rest of it is open as it is.
     fn real(&self) -> Walls {
-        let real = |paths: &[PathBuf]| paths.iter().filter_map(|p| std::fs::canonicalize(p).ok()).collect();
-        let hidden = self.hidden.iter().map(|p| std::fs::canonicalize(p).unwrap_or_else(|_| std::path::absolute(p).unwrap_or_else(|_| p.clone()))).collect();
-        Walls { hidden, open: real(&self.open), readable: real(&self.readable) }
+        let hidden: Vec<PathBuf> = self.hidden.iter().map(|p| std::fs::canonicalize(p).unwrap_or_else(|_| std::path::absolute(p).unwrap_or_else(|_| p.clone()))).collect();
+        let real = |paths: &[PathBuf]| paths.iter().filter_map(|p| std::fs::canonicalize(p).ok()).filter(|p| !hidden.iter().any(|h| h.starts_with(p))).collect();
+        Walls { open: real(&self.open), readable: real(&self.readable), hidden }
     }
 }
 
@@ -313,6 +314,16 @@ mod tests {
         assert_eq!(moved_home(&hidden, Some("/home/me".as_ref()), private), None);
         assert_eq!(moved_home(&[], Some("/data".as_ref()), private), None);
         assert!(hides(&hidden, Path::new("/data/.codex/auth.json")) && !hides(&hidden, Path::new("/home/me/.codex")));
+    }
+
+    #[test]
+    fn a_folder_around_a_hidden_one_is_never_opened() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        let (data, own) = (root.join("share/data"), root.join("share/data/own"));
+        std::fs::create_dir_all(&own).unwrap();
+        let walls = Walls { hidden: vec![data.clone()], open: vec![root.clone(), own.clone()], readable: vec![root.join("share"), data] }.real();
+        assert_eq!((walls.open, walls.readable), (vec![own], vec![]));
     }
 
     #[cfg(target_os = "linux")]

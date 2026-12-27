@@ -167,13 +167,15 @@ struct Args {
     #[arg(long, env = "OPENRUSTBOT_CLAUDE_SANDBOX", default_value_t = true, action = clap::ArgAction::Set)]
     claude_sandbox: bool,
     /// Whether a Claude bot whose commands run outside the CLI's own sandbox (`--claude-sandbox false`, as in the Docker
-    /// image) is kept out of the data folder but for its own folders, as a Codex bot is. Where the system cannot put
-    /// those walls up the server says so, and such a bot runs without them.
+    /// image) is kept out of the data folder but for its own folders, as a Codex bot is. Only on Linux: on a Mac the CLI
+    /// keeps its login in the keychain, which these walls do not lead it to. Where the system cannot put them up the
+    /// server says so, and such a bot runs without them.
     #[arg(long, env = "OPENRUSTBOT_CLAUDE_WALLS", default_value_t = true, action = clap::ArgAction::Set)]
     claude_walls: bool,
     /// Whether the other coding agents (`--agent-bin`) are kept out of the data folder but for the chat's folders and
     /// their own settings. On in the Docker image; elsewhere some of them put their commands in a sandbox of their own,
-    /// which cannot start inside these walls.
+    /// which cannot start inside these walls. Only on Linux: on a Mac the server puts agents that ask first in a sandbox
+    /// already, and macOS starts none inside another.
     #[arg(long, env = "OPENRUSTBOT_AGENT_WALLS", default_value_t = false, action = clap::ArgAction::Set)]
     agent_walls: bool,
     /// Another host name clients may use, e.g. the Mac's address on the local network. Repeatable.
@@ -385,7 +387,11 @@ async fn serve(args: Args, heard: tokio::sync::mpsc::Receiver<server::problems::
     agent_bins.insert("antigravity".into(), antigravity);
     // These bots ran without walls before there were any: on a kernel that cannot put them up they go on so, and the
     // owner is told, rather than stop at an update.
-    let walled = (!args.claude_sandbox && args.claude_walls) || args.agent_walls;
+    let linux = cfg!(target_os = "linux");
+    if args.agent_walls && !linux {
+        tracing::warn!("OPENRUSTBOT_AGENT_WALLS puts up walls on Linux only: the other coding agents run without them here");
+    }
+    let walled = linux && ((!args.claude_sandbox && args.claude_walls) || args.agent_walls);
     let walls_up = walled
         && engine::walls::available()
             .inspect_err(|e| tracing::warn!("this system cannot keep the commands of Claude bots and other agents out of the server's data folder: {e}"))

@@ -10,9 +10,12 @@
 //! - **The chat's records from before.** A chat begun without walls goes on with its session: its files are linked into
 //!   the new folder, not moved, so a server without walls still finds them.
 //! - **The bot's notes.** The CLI keeps those by working folder; they stay where they are, open to the bot's chats.
+//!
+//! What a chat gets of the user's own home, when that is hidden too, is [`crate::user_home`]'s.
 
 use super::ClaudeConfig;
 use crate::ChatSetup;
+use crate::user_home::{Env, Kept, UserHome};
 use crate::walls::Walls;
 use serde_json::{Value, json};
 use std::io;
@@ -29,8 +32,8 @@ pub(super) struct Home {
     pub(super) walls: Walls,
     /// The CLI's config folder for this chat.
     config: PathBuf,
-    /// The home in place of the server user's own, when that is hidden.
-    user_home: Option<PathBuf>,
+    /// What tells programs of the home in place of the server user's own, when that is hidden.
+    env: Env,
     /// The bot's notes, shared by its chats in the same working folder.
     pub(super) notes: PathBuf,
 }
@@ -46,8 +49,16 @@ pub(super) fn config_dir(config: &ClaudeConfig, setup: &ChatSetup) -> Option<Pat
     (config.walled() && !setup.server_dir.as_os_str().is_empty()).then(|| absolute(&setup.private_dir).join("claude-home"))
 }
 
+/// What of the chat's records its file tools may open: its long results and the bot's notes, and where walls gave it a
+/// folder of its own, also those from before it, which its conversation names by their old place.
+pub(super) fn own_records(config: &ClaudeConfig, setup: &ChatSetup) -> Vec<PathBuf> {
+    let shared = super::settings::own_records(config.config_dir.as_deref(), setup);
+    let own = config_dir(config, setup).map(|dir| super::settings::own_records(Some(&dir), setup)).unwrap_or_default();
+    own.into_iter().chain(shared).collect()
+}
+
 /// The folder of the bot's notes in the server user's config folder.
-pub(super) fn notes(config: &ClaudeConfig, setup: &ChatSetup) -> Option<PathBuf> {
+fn notes(config: &ClaudeConfig, setup: &ChatSetup) -> Option<PathBuf> {
     Some(super::settings::records(&base(config)?, setup).join("memory"))
 }
 
@@ -73,10 +84,12 @@ impl Home {
         }
         carry_session(&base, &dir, setup)?;
         same_account(config, &base, &dir)?;
-        let user_home = crate::walls::moved_home(&sandbox.hidden, crate::platform::home().as_deref(), &absolute(&setup.private_dir));
+        let kept = Kept { persons: setup.whole_computer, ..Kept::default() };
+        let user_home = crate::user_home::prepare(&sandbox.hidden, crate::platform::home().as_deref(), &absolute(&setup.private_dir), kept)?.unwrap_or_default();
+        let UserHome { open: home_open, readable: home_readable, env } = user_home;
         let mut open: Vec<PathBuf> = std::iter::once(&setup.workdir).chain(&setup.extra_dirs).cloned().collect();
         open.extend([dir.clone(), login_folder(&base)?, notes.clone()]);
-        open.extend(user_home.clone());
+        open.extend(home_open);
         // A folder made later inside a hidden one could not be reached.
         for dir in &open {
             std::fs::create_dir_all(dir)?;
@@ -84,17 +97,15 @@ impl Home {
         let program = crate::walls::program(&config.bin).ok_or_else(|| crate::cannot_start(&config.bin, io::ErrorKind::NotFound.into()))?;
         let mut readable = files;
         readable.extend(program.parent().map(Path::to_path_buf));
-        // Programs the person installed for the bots, which are on their PATH.
-        readable.extend(crate::platform::home().map(|h| h.join(".local")));
-        Ok(Some(Home { walls: Walls { hidden: sandbox.hidden.clone(), open, readable }, config: dir, user_home, notes }))
+        // What was too long for the conversation before the walls, which it names by its old place.
+        readable.push(super::settings::records(&base, setup).join(&setup.session_id).join("tool-results"));
+        readable.extend(home_readable);
+        Ok(Some(Home { walls: Walls { hidden: sandbox.hidden.clone(), open, readable }, config: dir, env, notes }))
     }
 
     /// Points the CLI at the chat's folders, over what [`folders`] gave.
     pub(super) fn env(&self, cmd: &mut tokio::process::Command) {
-        cmd.env("CLAUDE_CONFIG_DIR", &self.config);
-        if let Some(home) = &self.user_home {
-            cmd.env("HOME", home);
-        }
+        cmd.env("CLAUDE_CONFIG_DIR", &self.config).envs(self.env.iter().map(|(name, value)| (*name, value)));
     }
 }
 
@@ -274,6 +285,8 @@ mod tests {
         assert!(!own.join("s-2.jsonl").exists(), "another chat's records stay out");
         assert_eq!(read!(&home.config.join(".claude.json")), r#"{"hasCompletedOnboarding":true,"oauthAccount":{"id":"me"}}"#);
         assert_eq!(home.notes, old.join("memory"));
+        let long = old.join("s-1/tool-results");
+        assert!(home.walls.readable.contains(&long) && own_records(&config, &setup).contains(&long), "its conversation names the old place");
         assert!(home.walls.open.contains(&home.notes) && !home.walls.open.contains(&old) && !home.walls.open.contains(&base));
         // What the chat did since is not undone at the next start.
         std::fs::remove_file(own.join("s-1.jsonl")).unwrap();

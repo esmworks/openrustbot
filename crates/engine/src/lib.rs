@@ -34,6 +34,7 @@ pub use claude::unasked::Woke;
 pub use step_error::step_error;
 pub mod trouble;
 pub mod unseen;
+mod user_home;
 pub mod voice_notes;
 
 /// A turn that ended because the agent took as many steps as it may in one turn.

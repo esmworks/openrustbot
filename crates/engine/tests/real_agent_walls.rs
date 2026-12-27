@@ -37,6 +37,7 @@ async fn a_real_agent_starts_behind_walls_as_it_does_without() {
         agent.close().await;
         came.push(result.map_err(|e| e.to_string()));
     }
-    println!("{id}: {came:?}");
+    let kept: Vec<_> = std::fs::read_dir(data.join("private/1/home")).unwrap().map(|e| e.unwrap().file_name()).collect();
+    println!("{id}: {came:?}, its own home holds {kept:?}");
     assert_eq!(came[0], came[1]);
 }
