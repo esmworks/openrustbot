@@ -30,6 +30,8 @@ start.
 - "Check for Updates…" in the app's menu, in the menu bar icon's menu and in the finder opens Settings › About, where
   the answer is shown, and not the page of Settings that was open last.
 - Settings › About shows the app's own icon, in the colour picked for it, and not a green bot's face.
+- In the desktop app the line of a message between two bots opens when pressed and shows what they wrote, and its count
+  follows their messages. The line stayed as it was first drawn.
 
 ## 0.71.0 — 2026-12-27
 

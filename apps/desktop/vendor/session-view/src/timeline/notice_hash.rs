@@ -39,8 +39,28 @@ pub(super) fn notice_memo_ver<S: TimelineHost>(s: &S, t: &Transcript, ctx: &Time
         NoticeKind::Instructions { sources } => (3u8, sources.as_slice(), pt.to_bits()).hash(&mut h),
         NoticeKind::Restart => (4u8, pt.to_bits()).hash(&mut h),
         NoticeKind::Job { id, description, script: None, required, .. } => (5u8, id.as_str(), description.as_str(), *required, pt.to_bits()).hash(&mut h),
-        NoticeKind::Text(body) => (6u8, body.as_str(), pt.to_bits()).hash(&mut h),
+        NoticeKind::Text(body) => (6u8, text_stamp(body.as_str(), s.host_part_version()), pt.to_bits()).hash(&mut h),
         NoticeKind::Finished(_) | NoticeKind::Job { script: Some(_), .. } => return None,
     }
     Some(stamp_cache::hash_content_ver(TAG_NOTICE, h.finish()))
+}
+
+/// What a text notice's row is drawn from. A line the host draws itself shows more than its words tell (whether it is
+/// opened, what it counts), so it is drawn anew with the host's version; plain words are not.
+fn text_stamp(body: &str, host_version: u64) -> (&str, Option<u64>) {
+    (body, body.starts_with(crate::HOST_PART).then_some(host_version))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::text_stamp;
+
+    #[test]
+    fn a_line_the_host_draws_is_drawn_anew_when_the_host_moves() {
+        let own = format!("{}mark:c:m", crate::HOST_PART);
+        assert_ne!(text_stamp(&own, 1), text_stamp(&own, 2), "pressed open, its words stay the same");
+        let footer = format!("{}c:m", crate::HOST_FOOTER);
+        assert_ne!(text_stamp(&footer, 1), text_stamp(&footer, 2));
+        assert_eq!(text_stamp("Continued", 1), text_stamp("Continued", 2), "plain words are kept");
+    }
 }
