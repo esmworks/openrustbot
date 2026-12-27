@@ -31,7 +31,7 @@ impl Hub {
             let parts: Vec<Part> = serde_json::from_str(&parts).unwrap_or_default();
             let bot = protocol::Bot { id: bot_id, name: bot_name, ..Default::default() };
             let message = bot_message(&chat, &turn, &bot, parts, MessageStatus::Interrupted, None);
-            self.close_turn(&mut inner, &turn, &message).await?;
+            self.close_turn(&mut inner, &turn, &message, false).await?;
         }
         let mut tx = sqlx::Connection::begin(&mut inner.conn).await?;
         let mut events = vec![];

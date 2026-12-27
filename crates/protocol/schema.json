@@ -51,6 +51,9 @@
                 }
               ]
             },
+            "hushed": {
+              "type": "boolean"
+            },
             "type": {
               "type": "string",
               "const": "message"
@@ -61,7 +64,7 @@
             "rev",
             "message"
           ],
-          "description": "A saved message, new or changed. `about` says what the answer that ends a turn is news of, a routine's run or\nthe person's own words: the chat alone does not tell, as they may write in it while a run goes on."
+          "description": "A saved message, new or changed. `about` says what the answer that ends a turn is news of, a routine's run or\nthe person's own words: the chat alone does not tell, as they may write in it while a run goes on. `hushed` says\na bot's message is no news for the person, so no notice is made of it: it is for another bot, a trial's, or not\nyet the end of the work."
         },
         {
           "type": "object",
@@ -6695,6 +6698,23 @@
         "text"
       ],
       "description": "`POST /api/problems/report`, for the owner: the words they read and agreed to send, unchanged."
+    },
+    "TurnReport": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "sends": {
+          "type": "boolean",
+          "description": "Whether it can be sent (`POST /api/problems/report`), or only read and copied."
+        }
+      },
+      "required": [
+        "text",
+        "sends"
+      ],
+      "description": "`GET /api/messages/{message}/report`, for the owner: a failed answer in the words a report of it would go in."
     },
     "DoctorRepair": {
       "type": "object",

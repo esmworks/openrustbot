@@ -69,7 +69,7 @@ impl Hub {
         let mut message = load_message(&mut inner.conn, id).await?;
         message.reaction = emoji.map(str::to_owned);
         let mut tx = sqlx::Connection::begin(&mut inner.conn).await?;
-        let event = write_event(&mut tx, Some(&message.chat), None, |rev| ServerMsg::Message { rev, message: message.clone(), about: None }).await?;
+        let event = write_event(&mut tx, Some(&message.chat), None, |rev| ServerMsg::Message { rev, message: message.clone(), about: None, hushed: false }).await?;
         let ServerMsg::Message { rev, .. } = event else { unreachable!() };
         // The message's earlier entries in the change log go: a client catching up gets it once, as it is now.
         sqlx::query(
@@ -310,7 +310,7 @@ impl Hub {
     pub(super) async fn commit_message(&self, inner: &mut Inner, message: &mut ChatMessage) -> anyhow::Result<u64> {
         let mut tx = sqlx::Connection::begin(&mut inner.conn).await?;
         after_last(&mut tx, message).await?;
-        let (rev, event) = write_message(&mut tx, message).await?;
+        let (rev, event) = write_message(&mut tx, message, false).await?;
         tx.commit().await?;
         let _ = self.tx.send(Arc::new(event));
         Ok(rev)
@@ -327,8 +327,30 @@ pub(super) async fn after_last(tx: &mut SqliteConnection, message: &mut ChatMess
     Ok(())
 }
 
-/// Writes a message, its change-log entry and its search row. The caller commits and broadcasts.
-pub(super) async fn write_message(tx: &mut SqliteConnection, message: &ChatMessage) -> anyhow::Result<(u64, ServerMsg)> {
+/// Whether a bot's message is no news for the person, whose apps then make no notice of it. What a bot writes to another
+/// is not: the person hears of what comes of it. Nor is what is said at a desk, which is told of where the person reads
+/// it, in the group chat, or a trial's answer, which is read on the routine's page. The answer of a turn that was
+/// `hushed` is not either, though its failure is: a bot that only sent its message hears nothing of it.
+async fn is_hushed(tx: &mut SqliteConnection, message: &ChatMessage, hushed: bool) -> anyhow::Result<bool> {
+    let Author::Bot { id: bot, .. } = &message.author else { return Ok(false) };
+    if hushed && message.status == MessageStatus::Done {
+        return Ok(true);
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM chats WHERE id = ?1 AND from_bot = ?2)
+             OR EXISTS (SELECT 1 FROM group_chat_bots WHERE desk = ?1)
+             OR EXISTS (SELECT 1 FROM routines WHERE trial_chat = ?1)",
+    )
+    .bind(&message.chat)
+    .bind(bot)
+    .fetch_one(&mut *tx)
+    .await?)
+}
+
+/// Writes a message, its change-log entry and its search row; `hushed` when it ends a turn that was ([`Hub::hush`]).
+/// The caller commits and broadcasts.
+pub(super) async fn write_message(tx: &mut SqliteConnection, message: &ChatMessage, hushed: bool) -> anyhow::Result<(u64, ServerMsg)> {
+    let hushed = is_hushed(tx, message, hushed).await?;
     let about = match &message.turn {
         Some(turn) if matches!(message.author, Author::Bot { .. }) => {
             let routine: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM routine_run_turns WHERE turn = ?)").bind(turn).fetch_one(&mut *tx).await?;
@@ -336,7 +358,7 @@ pub(super) async fn write_message(tx: &mut SqliteConnection, message: &ChatMessa
         }
         _ => None,
     };
-    let event = write_event(tx, Some(&message.chat), None, |rev| ServerMsg::Message { rev, message: message.clone(), about }).await?;
+    let event = write_event(tx, Some(&message.chat), None, |rev| ServerMsg::Message { rev, message: message.clone(), about, hushed }).await?;
     let ServerMsg::Message { rev, .. } = event else { unreachable!() };
     let rev = rev as i64;
     let text = plain_text(&message.parts);

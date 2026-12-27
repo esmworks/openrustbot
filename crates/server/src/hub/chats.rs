@@ -245,7 +245,7 @@ impl Hub {
         let mut events = vec![write_event(&mut tx, Some(&made.id), Some(owner), |rev| ServerMsg::Chat { rev, chat: made.clone() }).await?];
         for mut m in copies {
             m.chat = made.id.clone();
-            events.push(write_message(&mut tx, &m).await?.1);
+            events.push(write_message(&mut tx, &m, false).await?.1);
         }
         tx.commit().await?;
         self.owners.write().unwrap_or_else(std::sync::PoisonError::into_inner).chats.insert(made.id.clone(), owner.into());

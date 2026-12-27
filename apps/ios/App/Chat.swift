@@ -192,6 +192,7 @@ struct ChatView: View {
                             MessageRow(message: m, me: me.id, group: store.openGroup, tint: tintHex, store: store, api: api, opened: $opened, showAll: showAll,
                                        namesBot: by.map { Marks.namesBot(chat: chat, bot: $0, speakers: speakers) } ?? false,
                                        pinned: chat?.pinned?.id,
+                                       ownsServer: ownsServer,
                                        reply: { replying = $0; writing = true },
                                        failed: { error = $0 })
                                 .id(m.id)

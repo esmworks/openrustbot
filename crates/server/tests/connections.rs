@@ -692,10 +692,11 @@ async fn a_token_connection_is_used_through_the_server_and_only_by_its_person() 
     let long = "ü".repeat(server::big_results::LIMIT);
     let got = call_tool(&s, &key, "/mcp/c/team_tools", "echo", json!({ "text": long })).await.unwrap();
     let said = got.as_str().unwrap();
-    assert!(said.len() < server::big_results::SHOWN + 500 && said.contains("mcp-results"), "{said}");
+    assert!(said.len() < server::big_results::SHOWN + 1000 && said.contains(" mcp-results/"), "{said}");
     let folder = server::project_dir::bot_dir(&s.app.config.data_dir, &row.bot.id).join("mcp-results").join(&row.owner);
     let kept: Vec<_> = std::fs::read_dir(&folder).unwrap().map(|e| e.unwrap().path()).collect();
     assert_eq!(kept.len(), 1);
+    assert!(said.contains(&format!("full path {}.", kept[0].display())), "found from any folder: {said}");
     let whole = std::fs::read_to_string(&kept[0]).unwrap();
     assert!(whole.starts_with(&long) && whole.ends_with("via blue with Bearer [secret]"), "the file holds the masked answer whole");
 

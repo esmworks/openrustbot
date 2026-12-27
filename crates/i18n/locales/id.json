@@ -666,5 +666,6 @@
   "problems_push_body": "Jenis masalah baru: {count}. Lihat di aplikasi desktop, Pengaturan › Masalah.",
   "problems_push_crash": "Sebagian server mengalami crash. Rinciannya ada di aplikasi desktop, Pengaturan › Masalah.",
   "problems_push_app_crash": "Aplikasi seseorang di server Anda mogok. Apa yang terjadi ada di aplikasi desktop, di Pengaturan › Masalah.",
-  "problems_report_length": "Laporan kosong atau terlalu panjang untuk dikirim."
+  "problems_report_length": "Laporan kosong atau terlalu panjang untuk dikirim.",
+  "problems_not_failed": "Hanya jawaban yang gagal yang dapat dilaporkan."
 }

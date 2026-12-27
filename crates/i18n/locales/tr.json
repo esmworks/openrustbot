@@ -791,5 +791,6 @@
   "problems_push_body": "Yeni sorun türü: {count}. Masaüstü uygulamasında Ayarlar › Sorunlar'da görebilirsin.",
   "problems_push_crash": "Sunucunun bir parçası çöktü. Ne olduğu masaüstü uygulamasında Ayarlar › Sorunlar'da.",
   "problems_push_app_crash": "Sunucundaki birinin uygulaması çöktü. Ne olduğu masaüstü uygulamasında Ayarlar › Sorunlar'da.",
-  "problems_report_length": "Rapor boş ya da gönderilemeyecek kadar uzun."
+  "problems_report_length": "Rapor boş ya da gönderilemeyecek kadar uzun.",
+  "problems_not_failed": "Yalnızca başarısız olan bir yanıt raporlanabilir."
 }

@@ -30,7 +30,7 @@ pub async fn spill(app: &App, caller: &Caller, slug: &str, tool: &str, result: V
     let result = crate::mcp::without_unseen(result);
     let Some(text) = long_text(&result) else { return result };
     match write(app, caller, slug, tool, &text).await {
-        Ok(path) => replaced(result, &text, &path),
+        Ok(place) => replaced(result, &text, &place),
         Err(e) => {
             // Without the file the answer goes as it came, which is what the agent got before.
             tracing::warn!(chat = caller.chat, slug, tool, "cannot keep a long tool answer in a file: {e:#}");
@@ -70,7 +70,7 @@ fn long_text(result: &Value) -> Option<String> {
     Some(texts.join("\n"))
 }
 
-async fn write(app: &App, caller: &Caller, slug: &str, tool: &str, text: &str) -> anyhow::Result<PathBuf> {
+async fn write(app: &App, caller: &Caller, slug: &str, tool: &str, text: &str) -> anyhow::Result<String> {
     use anyhow::Context;
     let chat = app.hub.chat(&caller.chat).await?.context("this chat is gone")?;
     let (home, working) = crate::project_dir::attachments_home(&app.config.data_dir, &chat);
@@ -84,9 +84,11 @@ async fn write(app: &App, caller: &Caller, slug: &str, tool: &str, text: &str) -
     tokio::fs::write(home.join(&rel), text).await?;
     prune(&dir, &name).await;
     remove_loose(&home.join(FOLDER)).await;
-    // Said as the files handed to the agent are (`files::hand_to_agent`): from its working folder when it works there,
-    // which holds wherever that folder is for the agent, as on a computer of its own.
-    Ok(if working { rel } else { home.join(rel) })
+    // Said from the working folder when the agent works there, as the files handed to it are (`files::hand_to_agent`),
+    // and by the full path too: a command may run in another folder, and behind the walls a search from the root does
+    // not come through the data folder, which cannot be listed.
+    let full = std::path::absolute(home.join(&rel))?;
+    Ok(if working { format!("{} in your working folder, by its full path {}", rel.display(), full.display()) } else { full.display().to_string() })
 }
 
 /// A name's letters, digits, dashes and underscores, so a server's tool name cannot lead out of the folder. A dot is
@@ -160,13 +162,12 @@ async fn forget_in(folder: &Path, person: &str, slug: &str) {
     }
 }
 
-/// `result` with its text parts replaced by the start of `text` and where the whole is; its other parts kept.
-fn replaced(mut result: Value, text: &str, path: &std::path::Path) -> Value {
+/// `result` with its text parts replaced by the start of `text` and `place`, where the whole is; its other parts kept.
+fn replaced(mut result: Value, text: &str, place: &str) -> Value {
     let start: String = text.char_indices().take_while(|(i, c)| i + c.len_utf8() <= SHOWN).map(|(_, c)| c).collect();
     let note = format!(
-        "{start}\n\n[The answer is {} KB, too long to give here whole: this is its start. All of it is in the file {}. Read it in parts with your file tools (search it, or read a range of lines), not whole.]",
-        text.len().div_ceil(1024),
-        path.display()
+        "{start}\n\n[The answer is {} KB, too long to give here whole: this is its start. All of it is in the file {place}. Read it in parts with your file tools (search it, or read a range of lines), not whole.]",
+        text.len().div_ceil(1024)
     );
     let mut parts: Vec<Value> = result.get("content").and_then(Value::as_array).cloned().unwrap_or_default();
     parts.retain(|p| part_text(p).is_none());
@@ -198,7 +199,7 @@ mod tests {
             "content": [{ "type": "text", "text": text }, { "type": "image", "data": "AAAA", "mimeType": "image/png" }],
             "structuredContent": { "rows": [1, 2, 3] },
         });
-        let out = replaced(result, &text, std::path::Path::new("/bots/b/mcp-results/x.txt"));
+        let out = replaced(result, &text, "/bots/b/mcp-results/x.txt");
         let parts = out["content"].as_array().unwrap();
         assert_eq!(parts.len(), 2);
         let said = parts[0]["text"].as_str().unwrap();
@@ -216,7 +217,7 @@ mod tests {
         ] });
         let text = long_text(&resource).unwrap();
         assert!(text.starts_with("a log:\n[file:///log]\nlll"), "{text:.40}");
-        let out = replaced(resource, &text, std::path::Path::new("x.txt"));
+        let out = replaced(resource, &text, "x.txt");
         assert_eq!(out["content"].as_array().unwrap().len(), 1, "the resource's text went to the file");
 
         let rows: Vec<u32> = (0..20_000).collect();

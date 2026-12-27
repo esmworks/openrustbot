@@ -31,13 +31,17 @@ pub enum ServerMsg {
     #[serde(rename = "hello")]
     Hello { rev: u64, min_app: String, server_version: String },
     /// A saved message, new or changed. `about` says what the answer that ends a turn is news of, a routine's run or
-    /// the person's own words: the chat alone does not tell, as they may write in it while a run goes on.
+    /// the person's own words: the chat alone does not tell, as they may write in it while a run goes on. `hushed` says
+    /// a bot's message is no news for the person, so no notice is made of it: it is for another bot, a trial's, or not
+    /// yet the end of the work.
     #[serde(rename = "message")]
     Message {
         rev: u64,
         message: ChatMessage,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         about: Option<NoticeKind>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        hushed: bool,
     },
     /// A turn started; carries no `rev`.
     #[serde(rename = "turn.started")]
@@ -316,6 +320,7 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<ProblemSwitch>();
     generator.subschema_for::<AppCrashes>();
     generator.subschema_for::<ProblemReport>();
+    generator.subschema_for::<TurnReport>();
     generator.subschema_for::<DoctorRepair>();
     generator.subschema_for::<PersonRules>();
     generator.subschema_for::<MemoryFlags>();
@@ -550,6 +555,7 @@ pub mod today;
 pub mod models;
 pub mod notes;
 pub mod plan;
+pub mod quiet;
 pub mod hook_apps;
 pub mod routine_parts;
 pub mod spaces;
@@ -624,6 +630,7 @@ mod tests {
                 event: None,
             },
             about: None,
+            hushed: false,
         };
         let json = serde_json::to_string(&msg).unwrap();
         assert!(json.contains(r#""clientNonce":"n1""#), "{json}");

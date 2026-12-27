@@ -666,5 +666,6 @@
   "problems_push_body": "Tipos de problema nuevos: {count}. Están en la app de escritorio, en Ajustes › Problemas.",
   "problems_push_crash": "Una parte del servidor falló. Lo ocurrido está en la app de escritorio, en Ajustes › Problemas.",
   "problems_push_app_crash": "La app de alguien en tu servidor se cerró por un fallo. Lo ocurrido está en la app de escritorio, en Ajustes › Problemas.",
-  "problems_report_length": "El informe está vacío o es demasiado largo para enviarlo."
+  "problems_report_length": "El informe está vacío o es demasiado largo para enviarlo.",
+  "problems_not_failed": "Solo se puede informar de una respuesta que falló."
 }

@@ -666,5 +666,6 @@
   "problems_push_body": "Neue Arten von Problemen: {count}. Sie stehen in der Desktop-App unter Einstellungen › Probleme.",
   "problems_push_crash": "Ein Teil des Servers ist abgestürzt. Was passiert ist, steht in der Desktop-App unter Einstellungen › Probleme.",
   "problems_push_app_crash": "Die App von jemandem auf deinem Server ist abgestürzt. Was passiert ist, steht in der Desktop-App unter Einstellungen › Probleme.",
-  "problems_report_length": "Der Bericht ist leer oder zu lang zum Senden."
+  "problems_report_length": "Der Bericht ist leer oder zu lang zum Senden.",
+  "problems_not_failed": "Nur eine fehlgeschlagene Antwort lässt sich melden."
 }

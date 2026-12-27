@@ -61,15 +61,6 @@ struct Activity {
 
 impl Push {
     /// True the first time `id` is seen.
-    /// Keeps the phone from hearing of the answer turn `turn` writes: it answers another bot.
-    pub(crate) fn hush(&self, turn: &str) {
-        self.first(&format!("hushed:{turn}"));
-    }
-
-    fn hushed(&self, turn: &str) -> bool {
-        self.told.lock().unwrap_or_else(std::sync::PoisonError::into_inner).0.contains(&format!("hushed:{turn}"))
-    }
-
     fn first(&self, id: &str) -> bool {
         let mut told = self.told.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if !told.0.insert(id.to_owned()) {
@@ -684,7 +675,7 @@ pub fn spawn(app: Arc<App>) -> tokio::task::JoinHandle<()> {
 async fn on_event(app: &App, msg: &ServerMsg) {
     match msg {
         ServerMsg::TurnStarted { chat, .. } => move_activities(app, chat, ActivityPhase::Working, false).await,
-        ServerMsg::Message { message, .. } => on_message(app, message).await,
+        ServerMsg::Message { message, hushed, .. } => on_message(app, message, *hushed).await,
         ServerMsg::Card { card, .. } if card.state == CardState::Pending => {
             move_activities(app, &card.chat, ActivityPhase::Waiting, false).await;
             if !app.push.first(&format!("card:{}", card.id)) {
@@ -718,7 +709,7 @@ async fn on_event(app: &App, msg: &ServerMsg) {
     }
 }
 
-async fn on_message(app: &App, m: &ChatMessage) {
+async fn on_message(app: &App, m: &ChatMessage, hushed: bool) {
     let Author::Bot { id: bot, name } = &m.author else { return };
     let (kind, phase) = match m.status {
         MessageStatus::Done => (Some(PushKind::Reply), ActivityPhase::Done),
@@ -733,22 +724,7 @@ async fn on_message(app: &App, m: &ChatMessage) {
     if now_ms() - m.created_at > NEW_FOR_MS || !app.push.first(&format!("message:{}", m.id)) {
         return;
     }
-    // What is said at a desk is told of where the person reads it, in the group chat; the desk itself is in no list.
-    if crate::group_chats::desks::room_of(app, &m.chat).await.is_some() {
-        return;
-    }
-    // A trial's answer is read on the routine's page; it is not news for the phone.
-    if crate::routine_trials::is_trial_chat(app, &m.chat).await {
-        return;
-    }
-    // An answer to another bot's message goes back to that bot, which tells the person what came of it. A failure
-    // is still told: a bot that only sent its message hears nothing of it.
-    if kind == PushKind::Reply && m.turn.as_deref().is_some_and(|t| app.push.hushed(t)) {
-        return;
-    }
-    // Nor is the message one bot writes to another news for the phone: the person hears of what comes of it.
-    let asker: Option<String> = sqlx::query_scalar("SELECT from_bot FROM chats WHERE id = ?").bind(&m.chat).fetch_optional(&app.hub.read).await.ok().flatten().flatten();
-    if asker.as_deref() == Some(bot.as_str()) {
+    if hushed {
         return;
     }
     let Ok(Some(chat)) = app.hub.chat(&m.chat).await else { return };

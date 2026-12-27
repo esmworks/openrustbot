@@ -666,5 +666,6 @@
   "problems_push_body": "Novos tipos de problema: {count}. Estão na app de computador, em Configurações › Problemas.",
   "problems_push_crash": "Uma parte do servidor falhou. O que aconteceu está na app de computador, em Configurações › Problemas.",
   "problems_push_app_crash": "O app de alguém no seu servidor travou. O que aconteceu está no app de computador, em Ajustes › Problemas.",
-  "problems_report_length": "O relatório está vazio ou é longo demais para enviar."
+  "problems_report_length": "O relatório está vazio ou é longo demais para enviar.",
+  "problems_not_failed": "Só é possível relatar uma resposta que falhou."
 }

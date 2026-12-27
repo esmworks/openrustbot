@@ -139,6 +139,21 @@ impl Server {
     }
 }
 
+/// The words of each bot's message in `chat`, with whether the apps are told it is no news for the person.
+#[allow(dead_code)]
+pub async fn told_as_no_news(s: &Server, chat: &str) -> Vec<(String, bool)> {
+    let (events, _) = s.app.hub.subscribe(Some(0)).await.unwrap();
+    events
+        .iter()
+        .filter_map(|e| match e {
+            ServerMsg::Message { message, hushed, .. } if message.chat == chat && matches!(message.author, protocol::Author::Bot { .. }) => {
+                Some((server::runner::answer_text(message).trim().to_owned(), *hushed))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 pub struct Feed {
     pub ws: tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>,
 }

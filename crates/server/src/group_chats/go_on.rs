@@ -106,12 +106,12 @@ fn spoken_to(done: &Turn, queue: &VecDeque<Turn>) -> bool {
 /// As a turn that left work is about to end: which time its bot goes on with it, if it does. The phones are not told of
 /// such an answer, only of the one the work ends with.
 pub(super) async fn next(app: &App, room: &ChatRow, done: &Turn, queue: &VecDeque<Turn>) -> Option<u32> {
-    let (turn, parts) = app.hub.live_parts(&room.id).await?;
+    let (_, parts) = app.hub.live_parts(&room.id).await?;
     if asks(&words_of(&parts)) || spoken_to(done, queue) || *app.draining.borrow() {
         return None;
     }
     let times = done.went_on.next()?;
-    app.push.hush(&turn);
+    app.hub.hush(&room.id).await;
     Some(times)
 }
 

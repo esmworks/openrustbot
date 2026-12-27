@@ -238,6 +238,9 @@ async fn a_message_that_wants_no_answer_is_answered_where_the_person_reads() {
     assert!(texts_by(&s, &exchange.id, &cem.id).await.is_empty(), "nothing is written where nobody reads");
     let came = protocol::ChatEvent::BotMessage { bot: me.id.clone(), chat: exchange.id.clone(), sent: false };
     assert!(events(&s, &cem_main).await.contains(&came));
+    // What one bot wrote to the other is no news for the person; the answer written to them is.
+    assert_eq!(common::told_as_no_news(&s, &exchange.id).await, [("Bugünkü taslak hazır.".to_owned(), true)]);
+    assert!(common::told_as_no_news(&s, &cem_main).await.iter().all(|(_, hushed)| !hushed));
 
     // An answer of only the quiet word, when there is nothing for the person, is taken out again.
     let (failed, said) = call(&s, &key, "bot_send", json!({ "bot": "Cem", "message": "hush", "expect_reply": false })).await;

@@ -181,6 +181,15 @@ fn titled(p: &Pal, message: &str) -> El {
     readable(p, t.wrap().grow(1.0).shrink().min_w(0.0))
 }
 
+/// The error as its card shows it: a provider's answer can run to pages, which would push the chat out of sight. What is
+/// left out is in the host's details.
+fn shortened(message: &str) -> String {
+    const LINES: usize = 6;
+    const CHARS: usize = 400;
+    let kept: String = message.lines().take(LINES).collect::<Vec<_>>().join("\n").chars().take(CHARS).collect();
+    if kept.len() < message.trim_end().len() { format!("{}…", kept.trim_end()) } else { kept }
+}
+
 fn mark(p: &Pal) -> El {
     // On the first line's middle, beside the card's 24 pt lines.
     icon(&rune_theme_opencode::icons::OUTLINE_HEXAGONAL_WARNING, 20.0).key("mark").color(p.danger).mt(2.0)
@@ -472,7 +481,7 @@ pub fn error<S: TimelineHost>(s: &S, p: &Pal, a: &Assistant) -> El {
         .grow(1.0)
         .min_w(0.0)
         .gap(12.0)
-        .child(titled(p, &message).font(crate::timeline::parts::CHAT_FONT))
+        .child(titled(p, &shortened(&message)).font(crate::timeline::parts::CHAT_FONT))
         .children((!actions.is_empty()).then(|| row().key("error-actions").gap(8.0).children(actions)));
     row()
         .key("error")
@@ -729,4 +738,16 @@ fn switched_divider<S: TimelineHost>(
 /// The session a notice row draws in: the open one.
 fn session_of<S: TimelineHost>(s: &S) -> &str {
     s.active_session_id().unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shortened;
+
+    #[test]
+    fn a_long_error_is_cut_on_its_card_and_a_short_one_is_whole() {
+        assert_eq!(shortened("Error: no model\nTry again."), "Error: no model\nTry again.");
+        assert_eq!(shortened(&"line\n".repeat(40)), format!("{}…", ["line"; 6].join("\n")));
+        assert_eq!(shortened(&"ş".repeat(900)).chars().count(), 401);
+    }
 }
