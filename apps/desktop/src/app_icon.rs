@@ -164,16 +164,21 @@ fn rgb(h: f32, s: f32, v: f32) -> [f32; 3] {
 
 /// A small picture of the icon in `tone` for the settings, made once.
 pub(crate) fn thumb(tone: AppIcon) -> Option<Pixels> {
+    picture(tone, THUMB)
+}
+
+/// The icon in `tone`, `side` pixels square, made once for each size the app draws.
+pub(crate) fn picture(tone: AppIcon, side: u32) -> Option<Pixels> {
     thread_local! {
-        static MADE: RefCell<HashMap<&'static str, Option<Pixels>>> = RefCell::new(HashMap::new());
+        static MADE: RefCell<HashMap<(&'static str, u32), Option<Pixels>>> = RefCell::new(HashMap::new());
     }
     MADE.with(|m| {
         m.borrow_mut()
-            .entry(tone.key())
+            .entry((tone.key(), side))
             .or_insert_with(|| {
                 let full = recoloured(tone)?;
-                let small = image::imageops::resize(&full, THUMB, THUMB, image::imageops::FilterType::Triangle);
-                Some(Pixels::from_rgba(THUMB, THUMB, small.into_raw()))
+                let small = image::imageops::resize(&full, side, side, image::imageops::FilterType::Triangle);
+                Some(Pixels::from_rgba(side, side, small.into_raw()))
             })
             .clone()
     })

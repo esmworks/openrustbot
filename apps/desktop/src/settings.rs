@@ -783,13 +783,10 @@ fn connection(s: &Host, p: &Pal) -> Vec<El> {
 }
 
 fn about(s: &Host, p: &Pal) -> Vec<El> {
-    let logo = protocol::Bot {
-        avatar: Some("object:circle".into()),
-        color: Some(shell::COLORS[0].into()),
-        ..Default::default()
-    };
+    // The icon in the colour picked for it, as the Dock shows it; sharp at twice the size it is drawn.
+    let logo = crate::app_icon::picture(s.prefs.app_icon, 128).map(|px| el().key("about-icon").w(64.0).h(64.0).pixels(&px));
     vec![
-        row().key("about-head").w_full().gap(16.0).center_y().child(shell::avatar(&logo, 56.0)).child(
+        row().key("about-head").w_full().gap(16.0).center_y().children(logo).child(
             col()
                 .key("about-words")
                 .gap(2.0)
