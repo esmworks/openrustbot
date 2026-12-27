@@ -50,7 +50,9 @@ fn rig(own: &[(&str, String)]) -> Rig {
         ("work", format!("mkdir -p '{w}/sub' && echo hi > '{w}/sub/made' && cd '{w}/sub' && cat ../sub/made")),
     ];
     checks.extend(own.iter().cloned());
-    let mut script = String::from("#!/bin/sh\ncheck() { if sh -c \"$2\" >/dev/null 2>&1; then echo \"$1 yes\"; else echo \"$1 no\"; fi; }\n{\n");
+    // The files it is given on its command line, for the checks to read.
+    let given = "last=\nfor a; do case $last in --settings) export SETTINGS=$a;; --mcp-config) export MCP=$a;; --append-system-prompt-file) export INSTRUCTIONS=$a;; esac; last=$a; done\n";
+    let mut script = format!("#!/bin/sh\n{given}check() {{ if sh -c \"$2\" >/dev/null 2>&1; then echo \"$1 yes\"; else echo \"$1 no\"; fi; }}\n{{\n");
     for (name, command) in &checks {
         script += &format!("check {name} '{}'\n", command.replace('\'', r"'\''"));
     }
@@ -97,9 +99,12 @@ async fn a_claude_bot_behind_the_server_s_walls_reaches_its_own_folders_its_logi
         ("login", "grep -q person \"$CLAUDE_SECURESTORAGE_CONFIG_DIR/.credentials.json\"".to_owned()),
         // The CLI takes its locks beside the login, and writes a renewed one there.
         ("renew", "echo x > \"$CLAUDE_SECURESTORAGE_CONFIG_DIR/.lock\"".to_owned()),
+        // What the server wrote for the CLI: its settings, our tools with their key, and the bot's instructions.
+        ("given", "cat \"$SETTINGS\" \"$MCP\" \"$INSTRUCTIONS\"".to_owned()),
         ("records", "mkdir -p \"$CLAUDE_CONFIG_DIR/projects/x\" && echo x > \"$CLAUDE_CONFIG_DIR/projects/x/s.jsonl\"".to_owned()),
     ];
-    let rig = rig(&own);
+    let mut rig = rig(&own);
+    rig.setup.instructions = Some("be kind".into());
     for walled in [false, true] {
         let hidden = if walled { vec![rig.data.clone()] } else { vec![] };
         let config = ClaudeConfig {
@@ -119,7 +124,7 @@ async fn a_claude_bot_behind_the_server_s_walls_reaches_its_own_folders_its_logi
             }
         }
         claude.close().await;
-        check(&rig, walled, if walled { &["login", "renew", "records"] } else { &[] });
+        check(&rig, walled, if walled { &["login", "renew", "given", "records"] } else { &[] });
     }
 }
 

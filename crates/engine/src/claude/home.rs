@@ -67,16 +67,11 @@ impl Home {
     /// CLI in the private folder, which is closed but for these.
     pub(super) fn prepare(config: &ClaudeConfig, setup: &ChatSetup, files: Vec<PathBuf>) -> anyhow::Result<Option<Home>> {
         let (Some(sandbox), Some(dir), Some(base), Some(notes)) = (&config.sandbox, config_dir(config, setup), base(config), notes(config, setup)) else { return Ok(None) };
-        // Made whole before it has its name. Once the bot's commands can write in it nothing is put there but the state
-        // file, which is made anew, so a link left there leads the server nowhere.
         if !dir.exists() {
-            let new = dir.with_extension("new");
-            clear(&new)?;
-            std::fs::create_dir_all(&new)?;
-            crate::platform::set_mode(&new, 0o700)?;
-            carry_session(&base, &new, setup)?;
-            std::fs::rename(&new, &dir)?;
+            std::fs::create_dir_all(&dir)?;
+            crate::platform::set_mode(&dir, 0o700)?;
         }
+        carry_session(&base, &dir, setup)?;
         same_account(config, &base, &dir)?;
         let user_home = crate::walls::moved_home(&sandbox.hidden, crate::platform::home().as_deref(), &absolute(&setup.private_dir));
         let mut open: Vec<PathBuf> = std::iter::once(&setup.workdir).chain(&setup.extra_dirs).cloned().collect();
@@ -138,15 +133,23 @@ fn login_folder(base: &Path) -> io::Result<PathBuf> {
     Ok(folder)
 }
 
-/// Links the chat's session, when it had one, from the server user's config folder into `new`.
-fn carry_session(base: &Path, new: &Path, setup: &ChatSetup) -> io::Result<()> {
-    if setup.session_id.is_empty() {
+/// Links the session to go on with, when the chat's folder lacks it, from the server user's config folder. Looked at on
+/// every start: a routine's runs share a private folder, and one that waited for an answer goes on in its own session.
+fn carry_session(base: &Path, dir: &Path, setup: &ChatSetup) -> io::Result<()> {
+    let (from, to) = (super::settings::records(base, setup), super::settings::records(dir, setup));
+    let record = format!("{}.jsonl", setup.session_id);
+    if !setup.resume || setup.session_id.is_empty() || !from.join(&record).is_file() {
         return Ok(());
     }
-    let (from, to) = (super::settings::records(base, setup), super::settings::records(new, setup));
     std::fs::create_dir_all(&to)?;
-    for name in [format!("{}.jsonl", setup.session_id), setup.session_id.clone()] {
-        link_all(&from.join(&name), &to.join(&name))?;
+    // The bot's commands can write here: a link they left must not lead the server elsewhere.
+    if std::fs::canonicalize(&to)? != std::fs::canonicalize(dir)?.join(to.strip_prefix(dir).unwrap_or(&to)) || std::fs::symlink_metadata(to.join(&record)).is_ok() {
+        return Ok(());
+    }
+    // The session's folder first: its record there says the session is whole.
+    clear(&to.join(&setup.session_id))?;
+    for name in [&setup.session_id, &record] {
+        link_all(&from.join(name), &to.join(name))?;
     }
     Ok(())
 }
@@ -246,7 +249,7 @@ mod tests {
         let data = dir.path().join("data");
         let base = data.join(".claude");
         let bin = data.join("runtimes/claude/1/claude");
-        let setup = ChatSetup { workdir: data.join("workspaces/b"), private_dir: data.join("private/c"), server_dir: data.clone(), session_id: "s-1".into(), ..Default::default() };
+        let setup = ChatSetup { workdir: data.join("workspaces/b"), private_dir: data.join("private/c"), server_dir: data.clone(), session_id: "s-1".into(), resume: true, ..Default::default() };
         std::fs::create_dir_all(&setup.workdir).unwrap();
         let old = super::super::settings::records(&base, &setup);
         for (rel, text) in [("s-1.jsonl", "mine"), ("s-1/tool-results/a.txt", "long"), ("s-2.jsonl", "another chat's")] {
@@ -277,6 +280,17 @@ mod tests {
         std::fs::write(own.join("s-1.jsonl"), "later").unwrap();
         Home::prepare(&config, &setup, vec![]).unwrap();
         assert_eq!((read!(&own.join("s-1.jsonl")), read!(&old.join("s-1.jsonl"))), ("later".into(), "mine".into()));
+        // A routine's run that waited goes on in another session of the same private folder.
+        let other = ChatSetup { session_id: "s-2".into(), ..setup.clone() };
+        Home::prepare(&config, &other, vec![]).unwrap();
+        assert_eq!(read!(&own.join("s-2.jsonl")), "another chat's");
+        // Where a bot's command left a link in the folder's place, nothing is put behind it.
+        let elsewhere = dir.path().join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::remove_dir_all(&own).unwrap();
+        crate::platform::symlink(&elsewhere, &own).unwrap();
+        Home::prepare(&config, &setup, vec![]).unwrap();
+        assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0);
         // A CLI the server asks something of its own has no chat and no walls.
         assert!(Home::prepare(&config, &ChatSetup { server_dir: PathBuf::new(), ..setup }, vec![]).unwrap().is_none());
     }
