@@ -6,6 +6,15 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Fixed
+
+- A bot is no longer refused its own files when it names them from a folder inside its own (`cd site && cat ../notes`).
+  A Codex bot on a server in Docker was stopped by the words of its commands and scripts, in the middle of long work;
+  there the system itself keeps the server's data and the other bots' folders closed, and the words are not judged any
+  more. For the other bots a path is read from where the command's first `cd` leads.
+
 ## 0.70.0 — 2026-12-26
 
 ### Added

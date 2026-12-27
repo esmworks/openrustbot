@@ -40,6 +40,12 @@ pub(crate) fn walls(config: &CodexConfig, setup: &ChatSetup, home: &Path) -> any
     Ok(Some((walls, user_home)))
 }
 
+/// Whether a chat's Codex runs behind walls that hide `data`. It does not start where they cannot be put up, so a
+/// process that runs is held by them.
+pub(crate) fn walled_from(config: &CodexConfig, data: &Path) -> bool {
+    !config.own_sandbox && crate::walls::hides(&config.hidden, data)
+}
+
 /// Makes the home a bot's Codex runs in: the server's config, no global instructions, and the login (a copy when
 /// `copy`, else a link, or a copy where no link can be made).
 pub(crate) fn prepare(config: &CodexConfig, home: &Path, copy: bool) -> anyhow::Result<()> {

@@ -131,9 +131,14 @@ impl Codex {
     }
 
     /// Whether a step of a chat that reaches the whole computer would reach the server's own data: a change to a
-    /// file there, or a command naming it. One that does not say what it changes or runs is taken to.
+    /// file there, or a command naming it. One that does not say what it changes or runs is taken to. Behind walls
+    /// nothing is read out of its words: the system itself refuses what is hidden, while the words of a command in the
+    /// bot's own folder (`cd sub; cat ../notes`, a script it writes) were taken for a way out, and its work stopped.
     fn reaches_data(&self, method: &str, params: &Value) -> bool {
         let Some(data) = crate::reach::ServerData::of(&self.setup) else { return false };
+        if crate::codex_home::walled_from(&self.config, &self.setup.server_dir) {
+            return false;
+        }
         match method {
             "item/fileChange/requestApproval" => {
                 let Some(files) = self.edited(params) else { return true };

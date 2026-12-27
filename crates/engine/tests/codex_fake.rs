@@ -553,6 +553,27 @@ async fn a_chat_that_reaches_the_whole_computer_runs_without_a_sandbox_but_is_ke
 }
 
 #[tokio::test]
+async fn behind_walls_a_command_is_not_refused_for_words_that_name_the_server_s_data() {
+    let mut rig = rig();
+    (rig.setup.whole_computer, rig.setup.server_dir, rig.config.own_sandbox) = (true, "/srv/orb-data".into(), false);
+    for (hidden, words, answer) in [
+        (vec![], "approve please, read the secret", "declined"),
+        // The system keeps the data closed (`codex_walls`), so the words are not judged.
+        (vec!["/srv/orb-data".into()], "approve please, read the secret", "accepted"),
+        (vec!["/srv/orb-data".into()], "approve please, wipe it", "declined"),
+        // Walls around something else hold nothing here.
+        (vec!["/srv/elsewhere".into()], "approve please, read the secret", "declined"),
+    ] {
+        rig.config.hidden = hidden.clone();
+        let _ = std::fs::remove_file(rig.setup.private_dir.join("codex-home/fake.log"));
+        let mut codex = rig.driver();
+        let events = turn(&mut codex, words).await;
+        assert_eq!(said(&events), answer, "{hidden:?} {words}");
+        codex.close().await;
+    }
+}
+
+#[tokio::test]
 async fn a_command_codex_does_not_name_is_not_let_through_unchecked() {
     let mut rig = rig();
     rig.config.own_sandbox = false;
