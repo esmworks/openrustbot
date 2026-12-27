@@ -659,5 +659,9 @@
   "canary_not_moved": "No se pudo configurar {bot} para que pregunte antes de cada paso, así que sigue teniendo acceso completo. Configúralo tú para que pregunte antes de que dé otro paso.",
   "canary_key_tripped": "{bot} intentó usar {key}, una clave trampa que no protege nada; nada de lo que pides la necesita. Un texto que leyó puede estar guiándolo, así que se detuvo. {then} Revisa lo que leyó en este chat antes de dejarlo seguir.",
   "note_changed_since": "La nota cambió desde entonces; este cambio no se puede deshacer.",
-  "voice_note": "Cómo escribe a los demás, aprendido de lo que envió por su cuenta, para los mensajes que salen en su nombre:"
+  "voice_note": "Cómo escribe a los demás, aprendido de lo que envió por su cuenta, para los mensajes que salen en su nombre:",
+  "problems_owner_only": "Solo el propietario del servidor ve sus problemas.",
+  "problems_push_title": "Un problema en tu servidor",
+  "problems_push_body": "Tipos de problema nuevos: {count}. Están en la app de escritorio, en Ajustes › Problemas.",
+  "problems_push_crash": "Una parte del servidor falló. Lo ocurrido está en la app de escritorio, en Ajustes › Problemas."
 }

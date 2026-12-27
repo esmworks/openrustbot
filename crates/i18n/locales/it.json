@@ -659,5 +659,9 @@
   "canary_not_moved": "Non è stato possibile impostare {bot} perché chieda prima di ogni passo, quindi ha ancora accesso completo. Impostalo tu perché chieda prima di fare un altro passo.",
   "canary_key_tripped": "{bot} ha cercato di usare {key}, una chiave trappola che non protegge nulla; niente di ciò che chiedi ne ha bisogno. Un testo che ha letto potrebbe guidarlo, quindi è stato fermato. {then} Controlla cosa ha letto in questa chat prima di lasciarlo continuare.",
   "note_changed_since": "La nota è cambiata da allora; questa modifica non si può annullare.",
-  "voice_note": "Come scrive agli altri, imparato da ciò che ha inviato di persona, per i messaggi che partono a suo nome:"
+  "voice_note": "Come scrive agli altri, imparato da ciò che ha inviato di persona, per i messaggi che partono a suo nome:",
+  "problems_owner_only": "Solo il proprietario del server vede i suoi problemi.",
+  "problems_push_title": "Un problema sul tuo server",
+  "problems_push_body": "Nuovi tipi di problema: {count}. Sono nell'app desktop, in Impostazioni › Problemi.",
+  "problems_push_crash": "Una parte del server si è arrestata. I dettagli sono nell'app desktop, in Impostazioni › Problemi."
 }

@@ -24,7 +24,7 @@
 //! its effort's choices open. `--servers <file>` gives the list of servers (a headless run has none without it);
 //! `--open group-new`, `group-edit` and `group-members` show the page that makes a group chat, the one that changes
 //! who is in the open one, and its members beside it; `--open computer` the open bot's computer filling the window;
-//! `--open server:<name>` (or `server:here`) moves to that server and `--open server-add:<link>` adds one;
+//! `--open problem:<id>` the server's problems with that one open; `--open server:<name>` (or `server:here`) moves to that server and `--open server-add:<link>` adds one;
 //! `--setup` decides the server's setup as for a person (`setup`), and `--setup ai`, `model` or `bots` shows it on that step;
 //! `--open connection-add:gmail`, `connection-add:<address>`, `key-add`, `login-add`, `contact-add` and `card-add` open those forms, `login-import:<file>` the vault's import with that file read, `import:<backup>`
 //! the Leaf Bot import with that backup chosen, `link:<address>` opens a link as one from outside the app; `--open tool:meetings`,
@@ -166,6 +166,7 @@ mod mail_settings;
 mod memory_settings;
 mod work_finder;
 mod person_invite;
+mod problems;
 mod profile_page;
 mod ai_services;
 mod live_voices;

@@ -7,6 +7,9 @@ mod login;
 use clap::{Parser, Subcommand, ValueEnum};
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use tracing_subscriber::filter::LevelFilter;
+use tracing_subscriber::layer::{Layer, SubscriberExt};
+use tracing_subscriber::util::SubscriberInitExt;
 
 /// Tokio frees much of what one worker allocates on another, which glibc's malloc serialises on an arena lock.
 #[global_allocator]
@@ -233,14 +236,13 @@ enum EngineArg {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,sqlx=warn".into()),
-        )
-        .init();
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,sqlx=warn".into());
+    // The filter is for the log alone: the owner hears of a problem however quiet the log is set.
+    let (watch, heard) = server::problems::watch();
+    tracing_subscriber::registry().with(tracing_subscriber::fmt::layer().with_filter(filter)).with(watch.with_filter(LevelFilter::WARN)).init();
     let cli = Cli::parse();
     match cli.command {
-        None => serve(cli.serve).await,
+        None => serve(cli.serve, heard).await,
         Some(Command::Backup { data_dir, out, password, no_seal }) => {
             let seal = match (no_seal, password.get()?) {
                 (true, _) => server::backup::Seal::None,
@@ -326,9 +328,10 @@ async fn main() -> anyhow::Result<()> {
     }
 }
 
-async fn serve(args: Args) -> anyhow::Result<()> {
+async fn serve(args: Args, heard: tokio::sync::mpsc::Receiver<server::problems::Seen>) -> anyhow::Result<()> {
     // Before anything is written or installed in the folder.
     let _lock = server::lock_data_dir(&args.data_dir)?;
+    server::problems::keep_crashes(&args.data_dir);
     // The script engine is for trying the server out: it installs nothing.
     let real = matches!(args.engine, EngineArg::Claude);
     // Before a CLI installed on this computer is weighed against the versions known to break.
@@ -470,7 +473,10 @@ async fn serve(args: Args) -> anyhow::Result<()> {
     // Fetched by the server program only, so tests and imports never reach the network for it.
     server::prices::spawn_refresh(app.clone());
     tracing::info!(file = %args.data_dir.join("access-key").display(), "access key");
-    server::serve(app, std::time::Duration::from_secs(args.drain_secs)).await
+    let problems = server::problems::keep(app.clone(), heard);
+    let served = server::serve(app, std::time::Duration::from_secs(args.drain_secs)).await;
+    problems.finish().await;
+    served
 }
 
 /// On the desktop app's own server, the person's own install of a CLI, run while the data folder has no install of

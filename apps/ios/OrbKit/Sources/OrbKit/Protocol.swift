@@ -4380,6 +4380,92 @@ public enum DoctorStatus: Codable, Sendable, Equatable {
     }
 }
 
+/// `GET /api/problems`, for the owner: the worst first, then the latest.
+public struct Problems: Codable, Sendable, Equatable {
+    public var problems: [Problem]
+    /// Whether the owner's phones are told of new ones.
+    public var tells: Bool
+
+    public init(problems: [Problem], tells: Bool) {
+        self.problems = problems
+        self.tells = tells
+    }
+}
+
+/// One kind of problem: all that say the same from the same part of the server.
+public struct Problem: Codable, Sendable, Equatable {
+    public var id: Int64
+    public var level: ProblemLevel
+    /// The part of the server it comes from, as its code names it.
+    public var source: String
+    /// What the kind says, without what differs from one time to the next.
+    public var kind: String
+    /// The last of them as it was written, with what looks like a secret hidden.
+    public var sample: String
+    /// The server's version when it last came.
+    public var version: String
+    public var count: Int64
+    /// In milliseconds since 1970.
+    public var firstAt: Int64
+    public var lastAt: Int64
+    /// It comes from a library the server uses, not from the server's own code: the owner is never told of it.
+    public var outside: Bool?
+    /// The owner is not told of it.
+    public var muted: Bool?
+
+    public init(id: Int64, level: ProblemLevel, source: String, kind: String, sample: String, version: String, count: Int64, firstAt: Int64, lastAt: Int64, outside: Bool? = nil, muted: Bool? = nil) {
+        self.id = id
+        self.level = level
+        self.source = source
+        self.kind = kind
+        self.sample = sample
+        self.version = version
+        self.count = count
+        self.firstAt = firstAt
+        self.lastAt = lastAt
+        self.outside = outside
+        self.muted = muted
+    }
+}
+
+/// How bad a problem is.
+public enum ProblemLevel: Codable, Sendable, Equatable {
+    case crash
+    case error
+    case warning
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "crash": self = .crash
+        case "error": self = .error
+        case "warning": self = .warning
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .crash: try c.encode("crash")
+        case .error: try c.encode("error")
+        case .warning: try c.encode("warning")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// `PUT /api/problems/{id}/muted` and `PUT /api/problems/tells`.
+public struct ProblemSwitch: Codable, Sendable, Equatable {
+    public var on: Bool
+
+    public init(on: Bool) {
+        self.on = on
+    }
+}
+
 /// `POST /api/doctor/repair`: the checks to repair, by id.
 public struct DoctorRepair: Codable, Sendable, Equatable {
     public var checks: [String]

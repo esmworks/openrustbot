@@ -659,5 +659,9 @@
   "canary_not_moved": "Không thể đặt {bot} hỏi trước mỗi bước, nên nó vẫn có toàn quyền. Hãy tự đặt nó hỏi trước khi nó làm bước tiếp theo.",
   "canary_key_tripped": "{bot} đã cố dùng {key}, một khóa bẫy không bảo vệ gì cả; không việc nào bạn yêu cầu cần đến nó. Một văn bản nó đọc có thể đang điều khiển nó, nên nó đã bị dừng. {then} Hãy xem nó đã đọc gì trong cuộc trò chuyện này trước khi cho nó tiếp tục.",
   "note_changed_since": "Ghi chú đã thay đổi kể từ đó; không thể hoàn tác thay đổi này.",
-  "voice_note": "Cách người này viết cho người khác, học từ những gì họ tự gửi, dùng cho tin nhắn gửi đi dưới tên họ:"
+  "voice_note": "Cách người này viết cho người khác, học từ những gì họ tự gửi, dùng cho tin nhắn gửi đi dưới tên họ:",
+  "problems_owner_only": "Chỉ chủ máy chủ thấy các sự cố của nó.",
+  "problems_push_title": "Máy chủ của bạn có sự cố",
+  "problems_push_body": "Loại sự cố mới: {count}. Xem trong ứng dụng máy tính, Cài đặt › Sự cố.",
+  "problems_push_crash": "Một phần của máy chủ đã sập. Xem chi tiết trong ứng dụng máy tính, Cài đặt › Sự cố."
 }

@@ -254,6 +254,7 @@ pub fn router(app: AppState) -> Router {
         .route(protocol::WS_PATH, get(ws))
         .merge(crate::password_managers::routes())
         .merge(crate::db_seal::routes())
+        .merge(crate::problems::routes())
         .merge(crate::ask_api::routes())
         .merge(crate::turn_skill::routes())
         .merge(crate::routine_pause::routes())

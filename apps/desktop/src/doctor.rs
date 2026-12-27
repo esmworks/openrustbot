@@ -11,6 +11,30 @@ use rune::El;
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
+#[derive(Default)]
+pub struct Doctor {
+    /// Once a manager asked for it.
+    report: Option<protocol::DoctorReport>,
+    busy: bool,
+    /// Why the last check did not come back (an older server has none).
+    error: Option<String>,
+}
+
+impl Doctor {
+    /// As the settings open: the last report is old, but a check that still runs is still waited for.
+    pub(crate) fn forget(&mut self) {
+        (self.report, self.error) = (None, None);
+    }
+
+    pub(crate) fn loaded(&mut self, report: Result<protocol::DoctorReport, String>) {
+        self.busy = false;
+        match report {
+            Ok(r) => (self.report, self.error) = (Some(r), None),
+            Err(why) => self.error = Some(why),
+        }
+    }
+}
+
 fn size(bytes: u64) -> String {
     const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
     let mut v = bytes as f64 / 1024.0;
@@ -49,10 +73,10 @@ pub(crate) fn card(s: &Host, p: &Pal) -> Option<El> {
     if !s.manages() {
         return None;
     }
-    let busy = s.settings.doctor_busy;
+    let busy = s.settings.doctor.busy;
     let check = button(p, "doctor-check", if busy { t!("doctor_checking") } else { t!("doctor_check") }, Variant::Neutral, None, !busy).on_press(|s: &mut Host| s.run_doctor(None));
-    let mut rows = vec![item(p, "doctor-run", None, t!("doctor_run"), s.settings.doctor_error.as_ref().map(|why| t!("doctor_failed", why = why)), vec![check])];
-    if let Some(report) = &s.settings.doctor {
+    let mut rows = vec![item(p, "doctor-run", None, t!("doctor_run"), s.settings.doctor.error.as_ref().map(|why| t!("doctor_failed", why = why)), vec![check])];
+    if let Some(report) = &s.settings.doctor.report {
         for c in &report.checks {
             let (title, hint) = words(c);
             let controls = if c.repairable {
@@ -73,7 +97,7 @@ pub(crate) fn card(s: &Host, p: &Pal) -> Option<El> {
 impl Host {
     /// Checks again, after repairing `repair` when given.
     fn run_doctor(&mut self, repair: Option<String>) {
-        self.settings.doctor_busy = true;
+        self.settings.doctor.busy = true;
         let api = self.api.clone();
         self.job(async move {
             let report = match repair {
@@ -82,5 +106,19 @@ impl Host {
             };
             Ok(Loaded::Doctor(report.map_err(|e| format!("{e:#}"))))
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Doctor;
+
+    #[test]
+    fn a_check_that_runs_is_still_waited_for_when_the_settings_open_again() {
+        let mut d = Doctor { report: Some(Default::default()), busy: true, error: Some("x".into()) };
+        d.forget();
+        assert!(d.busy && d.report.is_none() && d.error.is_none());
+        d.loaded(Ok(Default::default()));
+        assert!(!d.busy && d.report.is_some());
     }
 }

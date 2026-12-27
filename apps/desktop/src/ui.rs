@@ -818,6 +818,12 @@ pub(crate) fn open_for_snapshot(s: &mut Host, what: &str) {
         }
         // `server:here` or `server:<name>` moves to that server; the capture waits for its window.
         "whats-new" => s.whats_new_since(arg),
+        // `problem:<id>`: Settings › Problems with that line open.
+        "problem" => {
+            s.open_settings();
+            s.open_tab(crate::panels::Tab::Problems);
+            s.settings.problems.open = arg.parse().ok();
+        }
         "server" => {
             let to = match arg {
                 "here" => Some(crate::servers::Open::Here),

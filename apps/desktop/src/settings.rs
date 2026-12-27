@@ -83,7 +83,7 @@ fn nav(s: &Host, p: &Pal, leading: f32) -> El {
     let find = f.find.text.as_str();
     let mut list = col().key("settings-sections").w_full().px(12.0).pb(12.0).gap(4.0);
     let mut last_group = "";
-    for x in SECTIONS.iter().filter(|x| matches(x, find)) {
+    for x in SECTIONS.iter().filter(|x| matches(x, find) && (x.tab != Tab::Problems || s.owns_server())) {
         if !x.group.is_empty() && x.group != last_group {
             list = list.child(
                 el().key(format!("settings-group-{}", x.group))
@@ -190,6 +190,7 @@ fn page(s: &Host, p: &Pal, leading: f32) -> El {
         Tab::Groups => groups(s, p),
         Tab::People => people(s, p),
         Tab::Usage => crate::usage::section(s, p),
+        Tab::Problems => crate::problems::section(s, p),
         Tab::Connection => connection(s, p),
         Tab::Import => crate::leafbot_import::view(s, p).into_iter().chain(std::iter::once(crate::assistant_import::card_of(s, p))).collect(),
         Tab::About => about(s, p),
@@ -870,6 +871,7 @@ impl Host {
         self.said = None;
         match tab {
             Tab::Usage => self.load_usage(),
+            Tab::Problems => self.load_problems(),
             Tab::Providers => {
                 self.load_subscriptions_quietly();
                 self.load_accounts();

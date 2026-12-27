@@ -8,6 +8,16 @@ start.
 
 ## Unreleased
 
+### Added
+
+- Settings › Problems, for the server's owner, in the desktop app: what went wrong on the server, a line for each kind
+  with how often and when it last came. Errors and crashes come first; warnings and trouble in the network or a library
+  are kept apart. A line opens to its words, which can be copied as a report, taken as dealt with or silenced. What
+  looks like a password or a key is hidden before it is kept, and nothing is sent to anyone.
+- The owner's phones are told when something new goes wrong on the server, or a known problem suddenly comes far more
+  often: at most every three hours, and only that there is a problem. It can be turned off on the same page. What
+  comes in the first day is taken as known.
+
 ### Fixed
 
 - A bot with full access is no longer stopped by the paths written in its commands. Its own files named from a folder

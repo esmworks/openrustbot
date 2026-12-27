@@ -33,6 +33,7 @@ pub mod lookalike;
 pub mod memory_tidy;
 pub mod note_history;
 pub mod doctor;
+pub mod problems;
 pub mod person_hours;
 pub mod person_rules;
 pub mod memory_flags;
@@ -416,6 +417,8 @@ pub struct App {
     pub models: models::Kept,
     /// What models cost, for turns their engine did not price.
     pub prices: prices::Prices,
+    /// The server's own problems heard and not yet written down.
+    pub problems: tokio::sync::Mutex<problems::Unwritten>,
     /// The Telegram pollers and "typing" signs running now.
     pub telegram: telegram::Telegram,
     /// The people's linked WhatsApp devices running now.
@@ -545,6 +548,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         http,
         port: Default::default(),
         models: Default::default(),
+        problems: Default::default(),
         prices,
         telegram: Default::default(),
         whatsapp: Default::default(),
@@ -669,6 +673,9 @@ pub async fn serve_on(
         stop.await;
         flag.stopping.send_replace(true);
     };
+    if app.config.data_dir.join(protocol::LOCAL_SERVER_FILE).exists() {
+        tracing::warn!("the server ended last time without stopping: it crashed, was killed or the computer went off");
+    }
     let mark = LocalMark::write(&app.config.data_dir, port);
     axum::serve(listener, router).with_graceful_shutdown(stop).await?;
     locales::flush(&app).await;

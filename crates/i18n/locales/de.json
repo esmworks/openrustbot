@@ -659,5 +659,9 @@
   "canary_not_moved": "{bot} konnte nicht so eingestellt werden, dass er vor jedem Schritt fragt, und hat daher weiterhin vollen Zugriff. Stelle ihn selbst auf Nachfragen um, bevor er einen weiteren Schritt macht.",
   "canary_key_tripped": "{bot} hat nach {key} gegriffen, einem Fallen-Schlüssel, der nichts schützt; nichts, worum du bittest, braucht ihn. Ein gelesener Text könnte ihn steuern, daher wurde er gestoppt. {then} Prüfe, was er in diesem Chat gelesen hat, bevor du ihn weitermachen lässt.",
   "note_changed_since": "Die Notiz hat sich seitdem geändert; diese Änderung lässt sich nicht zurücknehmen.",
-  "voice_note": "Wie die Person anderen schreibt, gelernt aus dem, was sie selbst gesendet hat, für Nachrichten in ihrem Namen:"
+  "voice_note": "Wie die Person anderen schreibt, gelernt aus dem, was sie selbst gesendet hat, für Nachrichten in ihrem Namen:",
+  "problems_owner_only": "Nur der Besitzer des Servers sieht dessen Probleme.",
+  "problems_push_title": "Ein Problem auf deinem Server",
+  "problems_push_body": "Neue Arten von Problemen: {count}. Sie stehen in der Desktop-App unter Einstellungen › Probleme.",
+  "problems_push_crash": "Ein Teil des Servers ist abgestürzt. Was passiert ist, steht in der Desktop-App unter Einstellungen › Probleme."
 }

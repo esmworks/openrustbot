@@ -784,5 +784,9 @@
   "assistant_name": "Asistan",
   "assistant_description": "Sohbetlerini ve uygulamalarını bilir.",
   "assistant_stays": "Asistanın hep yanında durur, arşivlenmez. İstersen duraklatabilir ya da ayarlardan iş takibini kapatabilirsin.",
-  "assistant_private": "Asistanın yalnızca sana ait: paylaşılmaz, klasöre ya da alana taşınmaz."
+  "assistant_private": "Asistanın yalnızca sana ait: paylaşılmaz, klasöre ya da alana taşınmaz.",
+  "problems_owner_only": "Sunucunun sorunlarını yalnızca sahibi görür.",
+  "problems_push_title": "Sunucunda bir sorun var",
+  "problems_push_body": "Yeni sorun türü: {count}. Masaüstü uygulamasında Ayarlar › Sorunlar'da görebilirsin.",
+  "problems_push_crash": "Sunucunun bir parçası çöktü. Ne olduğu masaüstü uygulamasında Ayarlar › Sorunlar'da."
 }
