@@ -11,6 +11,7 @@ use rune::{Color, El, Icon, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, 
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
+mod archived;
 mod choose;
 pub(crate) mod memory_page;
 pub(crate) mod note_rows;
@@ -538,8 +539,6 @@ fn routine_feed(s: &Host, p: &Pal) -> El {
 
 /// The person's folders, a new one, and the bots they archived.
 fn groups(s: &Host, p: &Pal) -> Vec<El> {
-    let me = s.me.as_ref().map(|m| m.id.as_str());
-    let mine = |b: &&protocol::Bot| b.owner.as_deref().is_none_or(|o| Some(o) == me);
     let mut rows = vec![
         row()
             .key("group-new")
@@ -591,27 +590,6 @@ fn groups(s: &Host, p: &Pal) -> Vec<El> {
     if folders.is_empty() {
         rows.push(empty(p, "groups-none", t!("settings_groups_none")));
     }
-    // An archived bot is out of the list but keeps everything; here it comes back.
-    let archived: Vec<&protocol::Bot> =
-        s.store.bots().iter().filter(|b| b.archived == Some(true)).filter(mine).collect();
-    let mut gone = Vec::new();
-    for b in &archived {
-        let id = b.id.clone();
-        gone.push(item(
-            p,
-            &format!("archived-{}", b.id),
-            Some(el().key("face").w(28.0).h(28.0).child(shell::avatar(b, 28.0))),
-            b.name.clone(),
-            None,
-            vec![
-                button(p, &format!("restore-{}", b.id), t!("settings_restore"), Variant::Neutral, None, true)
-                    .on_press(move |s: &mut Host| s.restore_bot(id.clone())),
-            ],
-        ));
-    }
-    if gone.is_empty() {
-        gone.push(empty(p, "archived-none", t!("settings_archived_none")));
-    }
     vec![
         crate::spaces::settings_card(s, p),
         card(
@@ -621,7 +599,7 @@ fn groups(s: &Host, p: &Pal) -> Vec<El> {
             Some(t!("settings_groups_hint").into()),
             rows,
         ),
-        card(p, "archived", Some(t!("settings_archived_title")), None, gone),
+        archived::card_of(s, p),
     ]
 }
 
@@ -702,6 +680,7 @@ fn access_words(action: &str) -> &'static str {
     match action {
         "bot.access" => t!("settings_access_bot_access"),
         "bot.sharing" => t!("settings_access_bot_sharing"),
+        "bot.deleted" => t!("settings_access_bot_deleted"),
         "person.role" => t!("settings_access_person_role"),
         "person.removed" => t!("settings_access_person_removed"),
         "person.invited" => t!("settings_access_person_invited"),

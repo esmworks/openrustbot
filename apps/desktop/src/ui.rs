@@ -106,6 +106,8 @@ pub(crate) enum YesFor {
     /// Delete a group chat for everyone (its owner), or leave it (a member).
     LeaveGroupChat(String),
     DeleteGroup(String),
+    /// An archived bot, for good.
+    DeleteBot(String),
     /// Move a bot into a space or out of one, which opens it to people or closes it to them.
     MoveBot(String, Option<String>),
     /// Leave a team space.
@@ -427,6 +429,7 @@ impl Host {
                 api.delete_group(&id).await?;
                 Ok(Loaded::GroupGone(id))
             }),
+            YesFor::DeleteBot(id) => self.delete_bot(id),
             YesFor::DeleteRoutine(id) => self.act(async move {
                 api.delete_routine(&id).await?;
                 Ok(Loaded::RoutineGone(id))

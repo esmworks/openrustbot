@@ -12,6 +12,7 @@
   "bot_color": "颜色的写法为 #rrggbb。",
   "description_length": "描述最多 500 个字符。",
   "bot_archived": "该机器人已归档。",
+  "bot_delete_archived_only": "只能删除已归档的机器人。请先将其归档。",
   "bot_paused": "该机器人已暂停；请先恢复它。",
   "bot_name_length": "机器人名称需为 1 到 {max} 个字符。",
   "bot_yours": "该机器人已经是你的了。",

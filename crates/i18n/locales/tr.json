@@ -16,6 +16,7 @@
   "bot_color": "Renk #rrggbb biçiminde yazılır.",
   "description_length": "Kısa açıklama en çok 500 karakter olabilir.",
   "bot_archived": "Bot arşivlendi.",
+  "bot_delete_archived_only": "Yalnızca arşivlenmiş bir bot silinebilir. Önce arşivle.",
   "bot_paused": "Bot duraklatıldı; önce sürdür.",
   "library_folder_name": "Klasör adı 1 ile {max} karakter arasında olmalı.",
   "library_folder_unknown": "Bu klasör artık bu kütüphanede yok.",

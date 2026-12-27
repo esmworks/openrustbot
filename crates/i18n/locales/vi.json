@@ -12,6 +12,7 @@
   "bot_color": "Màu được viết dạng #rrggbb.",
   "description_length": "Mô tả tối đa 500 ký tự.",
   "bot_archived": "Bot đã được lưu trữ.",
+  "bot_delete_archived_only": "Chỉ có thể xóa bot đã lưu trữ. Hãy lưu trữ bot trước.",
   "bot_paused": "Bot đang tạm dừng; hãy tiếp tục nó trước.",
   "bot_name_length": "Tên bot cần từ 1 đến {max} ký tự.",
   "bot_yours": "Bot này đã là của bạn.",
