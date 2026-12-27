@@ -46,6 +46,8 @@ struct Account {
     ticket_desktop: Vec<bool>,
     /// The notices the server asked the account to send, as it sent them.
     pushes: Vec<Value>,
+    /// The reports of problems the server passed on.
+    reports: Vec<Value>,
 }
 
 struct Stand {
@@ -163,6 +165,16 @@ async fn host_push(State((state, _)): State<Shared>, headers: HeaderMap, Json(bo
     (StatusCode::OK, Json(json!({ "configured": true, "sent": { user: phones } })))
 }
 
+/// `/v1/host/reports`: whether reports are taken, and taking one.
+async fn reports(State((state, _)): State<Shared>, headers: HeaderMap, body: Option<Json<Value>>) -> StatusCode {
+    let mut state = state.lock().unwrap();
+    if !host_of(&state, &headers) {
+        return StatusCode::UNAUTHORIZED;
+    }
+    state.reports.extend(body.map(|Json(b)| b));
+    StatusCode::NO_CONTENT
+}
+
 impl Stand {
     async fn start() -> Stand {
         let state = Arc::new(Mutex::new(Account { codes: vec![CODE.into(), SECOND_CODE.into()], ..Default::default() }));
@@ -176,6 +188,7 @@ impl Stand {
             .route("/v1/host/members/{account}", patch(member).delete(member))
             .route("/v1/servers/{id}/ticket", post(client_ticket))
             .route("/v1/host/push", post(host_push))
+            .route("/v1/host/reports", get(reports).post(reports))
             .with_state((state.clone(), signer.clone()));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
@@ -665,4 +678,30 @@ async fn a_linked_server_is_reached_through_the_relay_with_the_accounts_tickets(
 fn a_link_token_is_not_taken_for_an_install_code() {
     assert!(server::hosted::is_install_code(CODE));
     assert!(!server::hosted::is_install_code(&B64.encode([3u8; 32])));
+}
+
+#[tokio::test]
+async fn a_report_of_a_problem_reaches_the_account_service_as_the_owner_read_it() {
+    let a = Stand::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    // Linked to an account service that is not the one reports go to: nothing is offered, and nothing goes there.
+    let s = Server::start(dir.path()).await;
+    let link = Some(json!({ "service": a.url, "token": CODE }));
+    assert_eq!(as_(&s, KEY, "POST", "/api/link", link).await.0, 200);
+    let text = "Crash: src/a.rs\nno step 3 of 2";
+    assert!(as_(&s, KEY, "GET", "/api/problems", None).await.1.contains("\"reports\":false"));
+    assert_eq!(as_(&s, KEY, "POST", "/api/problems/report", Some(json!({ "text": text }))).await.0, 400);
+    assert!(a.state.lock().unwrap().reports.is_empty());
+    s.shutdown().await;
+
+    let url = a.url.clone();
+    let s = Server::start_with(dir.path(), |c| c.reports = Some(url)).await;
+    assert!(as_(&s, KEY, "GET", "/api/problems", None).await.1.contains("\"reports\":true"));
+    assert_eq!(as_(&s, KEY, "POST", "/api/problems/report", Some(json!({ "text": text }))).await.0, 204);
+    assert_eq!(a.state.lock().unwrap().reports, [json!({ "text": text })]);
+    for text in ["  ".to_owned(), "x".repeat(4001)] {
+        assert_eq!(as_(&s, KEY, "POST", "/api/problems/report", Some(json!({ "text": text }))).await.0, 400);
+    }
+    assert_eq!(a.state.lock().unwrap().reports.len(), 1);
+    s.shutdown().await;
 }

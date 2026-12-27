@@ -6,7 +6,7 @@
 mod common;
 
 use common::*;
-use protocol::{ProblemLevel, Problems};
+use protocol::{ProblemApp, ProblemLevel, Problems};
 use serde_json::json;
 use sha2::Digest;
 use sqlx::Connection;
@@ -88,6 +88,7 @@ async fn only_the_owner_reads_or_clears_them() {
             ("DELETE", "/api/problems/1", None),
             ("PUT", "/api/problems/1/muted", Some(r#"{"on":true}"#)),
             ("PUT", "/api/problems/tells", Some(r#"{"on":false}"#)),
+            ("POST", "/api/problems/report", Some(r#"{"text":"x"}"#)),
         ] {
             assert_eq!(s.http(method, path, body, &[("Authorization", &auth)]).await.0, 403, "{id}: {method} {path}");
         }
@@ -223,5 +224,52 @@ async fn trouble_with_the_crashes_file_does_not_keep_the_rest_from_being_kept() 
     std::fs::create_dir_all(dir.path().join("crashes.jsonl.taken/x")).unwrap();
     logged(&s, || tracing::error!(target: "server::a", "cannot do this: x")).await;
     assert_eq!(ask(&s, "GET", "/api/problems", None).await.problems.len(), 1);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn anyones_app_sends_its_crashes_and_they_stand_apart_from_the_servers() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let mut db = database(dir.path()).await;
+    let now = server::now_ms();
+    // A part of the code that is in the server and in an app, where both crash the same way.
+    sqlx::query("INSERT INTO problems (source, kind, level, sample, version, count, first_at, last_at, hour, hour_count) VALUES ('crates/relay/src/a.rs', 'gone too soon', 'crash', 'x', '1', 1, ?1, ?1, 1, 1)")
+        .bind(now)
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let crash = json!({ "at": now - 5, "place": "crates/relay/src/a.rs:9", "words": "gone too soon", "version": "0.71.0", "system": "macos aarch64" });
+    let sent = json!({ "app": "desktop", "crashes": [crash] }).to_string();
+    let hash: String = sha2::Sha256::digest(b"secret").iter().map(|b| format!("{b:02x}")).collect();
+    s.app.hub.add_imported_person("bo", "bo", 0, None).await.unwrap();
+    sqlx::query("INSERT INTO device_sessions (id, person, secret_hash, device, created_at, last_seen_at) VALUES ('d', 'bo', ?, 'Mac', 0, 0)").bind(&hash).execute(&mut db).await.unwrap();
+    // A member's, and sent again as its answer got lost.
+    for _ in 0..2 {
+        assert_eq!(s.http("POST", "/api/problems/crashes", Some(&sent), &[("Authorization", "Bearer d.secret")]).await.0, 204);
+    }
+    // One of a phone from before, and an app this server does not know.
+    let phone = json!({ "app": "phone", "crashes": [{ "at": now - 9, "place": "OrbPhone+812", "words": "The phone app stopped on EXC_BREAKPOINT (SIGTRAP): x", "version": "0.71.0" }] });
+    assert_eq!(s.http("POST", "/api/problems/crashes", Some(&phone.to_string()), &[]).await.0, 204);
+    assert_eq!(s.http("POST", "/api/problems/crashes", Some(&sent.replace("desktop", "watch")), &[]).await.0, 204);
+    logged(&s, || {}).await;
+    let mut all = ask(&s, "GET", "/api/problems", None).await.problems;
+    all.sort_by_key(|p| p.last_at);
+    let seen: Vec<_> = all.iter().map(|p| (p.app, p.source.as_str(), p.kind.as_str(), p.version.as_str(), p.count, p.level)).collect();
+    assert_eq!(seen, [
+        (ProblemApp::Phone, "OrbPhone+812", "The phone app stopped on EXC_BREAKPOINT (SIGTRAP)", "0.71.0", 1, ProblemLevel::Crash),
+        (ProblemApp::Desktop, "crates/relay/src/a.rs", "gone too soon", "0.71.0", 1, ProblemLevel::Crash),
+        (ProblemApp::Server, "crates/relay/src/a.rs", "gone too soon", "1", 1, ProblemLevel::Crash),
+    ]);
+    assert_eq!(all[1].sample, "crates/relay/src/a.rs:9: gone too soon (macos aarch64)");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_report_is_offered_only_where_it_can_go() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    assert!(!ask(&s, "GET", "/api/problems", None).await.reports, "a server without a link");
+    assert_eq!(s.http("POST", "/api/problems/report", Some(r#"{"text":"what went wrong"}"#), &[]).await.0, 400);
     s.shutdown().await;
 }

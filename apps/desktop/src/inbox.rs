@@ -82,6 +82,7 @@ impl Host {
                     self.arrived();
                     // This computer's server goes on the account the app is signed in to, once it answers.
                     self.openrustbot_link_here();
+                    self.send_crashes();
                     self.load_push();
                     match arg("--open").as_deref() {
                         Some("settings") => self.open_settings(),

@@ -167,6 +167,8 @@ mod memory_settings;
 mod work_finder;
 mod person_invite;
 mod problems;
+mod problem_report;
+mod crash_reports;
 mod profile_page;
 mod ai_services;
 mod live_voices;
@@ -866,6 +868,7 @@ fn main() {
     }
     // Before the first HTTP client is built: see `relay::install_default_crypto`.
     relay::install_default_crypto();
+    crash_reports::keep();
     let headless = rune::is_headless();
     let spec = AppSpec {
         fonts: rune_theme_opencode::FONTS,

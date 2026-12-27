@@ -6500,6 +6500,11 @@
         "tells": {
           "type": "boolean",
           "description": "Whether the owner's phones are told of new ones."
+        },
+        "reports": {
+          "type": "boolean",
+          "description": "Whether one can be sent to those who make OpenRustBot (`POST /api/problems/report`).",
+          "default": false
         }
       },
       "required": [
@@ -6532,7 +6537,7 @@
         },
         "version": {
           "type": "string",
-          "description": "The server's version when it last came."
+          "description": "The version, of the server or the app it is from, when it last came."
         },
         "count": {
           "type": "integer",
@@ -6556,6 +6561,10 @@
           "type": "boolean",
           "description": "The owner is not told of it.",
           "default": false
+        },
+        "app": {
+          "$ref": "#/$defs/ProblemApp",
+          "default": "server"
         }
       },
       "required": [
@@ -6595,6 +6604,23 @@
       ],
       "description": "How bad a problem is."
     },
+    "ProblemApp": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "desktop",
+            "phone"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "server",
+          "description": "Also of a server from before the apps sent their crashes."
+        }
+      ],
+      "description": "Whose a problem is."
+    },
     "ProblemSwitch": {
       "type": "object",
       "properties": {
@@ -6606,6 +6632,69 @@
         "on"
       ],
       "description": "`PUT /api/problems/{id}/muted` and `PUT /api/problems/tells`."
+    },
+    "AppCrashes": {
+      "type": "object",
+      "properties": {
+        "app": {
+          "$ref": "#/$defs/ProblemApp"
+        },
+        "crashes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AppCrash"
+          }
+        }
+      },
+      "required": [
+        "app",
+        "crashes"
+      ],
+      "description": "`POST /api/problems/crashes`: an app's crashes since it last sent them, from anyone signed in. An app that got no\nanswer sends them again, and the server counts each once."
+    },
+    "AppCrash": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "integer",
+          "format": "int64",
+          "description": "In milliseconds since 1970."
+        },
+        "place": {
+          "type": "string",
+          "description": "Where in the app's code it stopped."
+        },
+        "words": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string",
+          "description": "The app's version when it crashed."
+        },
+        "system": {
+          "type": "string",
+          "description": "The device's system, such as `iOS 27.1, iPhone17,1`.",
+          "default": ""
+        }
+      },
+      "required": [
+        "at",
+        "place",
+        "words",
+        "version"
+      ]
+    },
+    "ProblemReport": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "description": "`POST /api/problems/report`, for the owner: the words they read and agreed to send, unchanged."
     },
     "DoctorRepair": {
       "type": "object",

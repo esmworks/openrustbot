@@ -788,5 +788,7 @@
   "problems_owner_only": "Only the server's owner sees its problems.",
   "problems_push_title": "A problem on your server",
   "problems_push_body": "New kinds of problem: {count}. They are in the desktop app, in Settings › Problems.",
-  "problems_push_crash": "A part of the server crashed. What happened is in the desktop app, in Settings › Problems."
+  "problems_push_crash": "A part of the server crashed. What happened is in the desktop app, in Settings › Problems.",
+  "problems_push_app_crash": "An app of someone on your server crashed. What happened is in the desktop app, in Settings › Problems.",
+  "problems_report_length": "The report is empty or too long to send."
 }

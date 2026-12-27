@@ -17,6 +17,8 @@ path = "src/main.rs"
 client = { path = "../../crates/client" }
 # The bots' browsers reaching the web through this computer, and only the public web from here.
 egress = { path = "../../crates/egress" }
+# This app's own crashes, kept until the server it opens next has them.
+crashes = { path = "../../crates/crashes" }
 # Servers with no address of their own, reached through the openrustbot.com relay, and the account that lets this
 # computer in.
 relay = { path = "../../crates/relay" }

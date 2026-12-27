@@ -663,5 +663,7 @@
   "problems_owner_only": "Só o proprietário do servidor vê os problemas dele.",
   "problems_push_title": "Um problema no seu servidor",
   "problems_push_body": "Novos tipos de problema: {count}. Estão na app de computador, em Configurações › Problemas.",
-  "problems_push_crash": "Uma parte do servidor falhou. O que aconteceu está na app de computador, em Configurações › Problemas."
+  "problems_push_crash": "Uma parte do servidor falhou. O que aconteceu está na app de computador, em Configurações › Problemas.",
+  "problems_push_app_crash": "O app de alguém no seu servidor travou. O que aconteceu está no app de computador, em Ajustes › Problemas.",
+  "problems_report_length": "O relatório está vazio ou é longo demais para enviar."
 }

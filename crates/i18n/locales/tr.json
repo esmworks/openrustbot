@@ -788,5 +788,7 @@
   "problems_owner_only": "Sunucunun sorunlarını yalnızca sahibi görür.",
   "problems_push_title": "Sunucunda bir sorun var",
   "problems_push_body": "Yeni sorun türü: {count}. Masaüstü uygulamasında Ayarlar › Sorunlar'da görebilirsin.",
-  "problems_push_crash": "Sunucunun bir parçası çöktü. Ne olduğu masaüstü uygulamasında Ayarlar › Sorunlar'da."
+  "problems_push_crash": "Sunucunun bir parçası çöktü. Ne olduğu masaüstü uygulamasında Ayarlar › Sorunlar'da.",
+  "problems_push_app_crash": "Sunucundaki birinin uygulaması çöktü. Ne olduğu masaüstü uygulamasında Ayarlar › Sorunlar'da.",
+  "problems_report_length": "Rapor boş ya da gönderilemeyecek kadar uzun."
 }

@@ -29,6 +29,7 @@ fn config(dir: &std::path::Path) -> server::Config {
         assistants: false,
         local: false,
         relay: None,
+        reports: None,
     }
 }
 

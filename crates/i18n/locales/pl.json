@@ -663,5 +663,7 @@
   "problems_owner_only": "Problemy serwera widzi tylko jego właściciel.",
   "problems_push_title": "Problem na twoim serwerze",
   "problems_push_body": "Nowe rodzaje problemów: {count}. Są w aplikacji na komputer, w Ustawienia › Problemy.",
-  "problems_push_crash": "Część serwera uległa awarii. Szczegóły są w aplikacji na komputer, w Ustawienia › Problemy."
+  "problems_push_crash": "Część serwera uległa awarii. Szczegóły są w aplikacji na komputer, w Ustawienia › Problemy.",
+  "problems_push_app_crash": "Aplikacja kogoś na twoim serwerze uległa awarii. Co się stało, znajdziesz w aplikacji na komputer, w Ustawienia › Problemy.",
+  "problems_report_length": "Raport jest pusty albo za długi, by go wysłać."
 }

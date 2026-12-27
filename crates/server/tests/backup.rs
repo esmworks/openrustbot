@@ -29,6 +29,7 @@ async fn open(dir: &Path, key: Option<&str>) -> std::sync::Arc<server::App> {
             assistants: false,
             local: false,
             relay: None,
+            reports: None,
     })
     .await
     .unwrap()

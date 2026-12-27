@@ -4385,10 +4385,13 @@ public struct Problems: Codable, Sendable, Equatable {
     public var problems: [Problem]
     /// Whether the owner's phones are told of new ones.
     public var tells: Bool
+    /// Whether one can be sent to those who make OpenRustBot (`POST /api/problems/report`).
+    public var reports: Bool?
 
-    public init(problems: [Problem], tells: Bool) {
+    public init(problems: [Problem], tells: Bool, reports: Bool? = nil) {
         self.problems = problems
         self.tells = tells
+        self.reports = reports
     }
 }
 
@@ -4402,7 +4405,7 @@ public struct Problem: Codable, Sendable, Equatable {
     public var kind: String
     /// The last of them as it was written, with what looks like a secret hidden.
     public var sample: String
-    /// The server's version when it last came.
+    /// The version, of the server or the app it is from, when it last came.
     public var version: String
     public var count: Int64
     /// In milliseconds since 1970.
@@ -4412,8 +4415,9 @@ public struct Problem: Codable, Sendable, Equatable {
     public var outside: Bool?
     /// The owner is not told of it.
     public var muted: Bool?
+    public var app: ProblemApp?
 
-    public init(id: Int64, level: ProblemLevel, source: String, kind: String, sample: String, version: String, count: Int64, firstAt: Int64, lastAt: Int64, outside: Bool? = nil, muted: Bool? = nil) {
+    public init(id: Int64, level: ProblemLevel, source: String, kind: String, sample: String, version: String, count: Int64, firstAt: Int64, lastAt: Int64, outside: Bool? = nil, muted: Bool? = nil, app: ProblemApp? = nil) {
         self.id = id
         self.level = level
         self.source = source
@@ -4425,6 +4429,7 @@ public struct Problem: Codable, Sendable, Equatable {
         self.lastAt = lastAt
         self.outside = outside
         self.muted = muted
+        self.app = app
     }
 }
 
@@ -4457,12 +4462,82 @@ public enum ProblemLevel: Codable, Sendable, Equatable {
     }
 }
 
+/// Whose a problem is.
+public enum ProblemApp: Codable, Sendable, Equatable {
+    case desktop
+    case phone
+    case server
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "desktop": self = .desktop
+        case "phone": self = .phone
+        case "server": self = .server
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .desktop: try c.encode("desktop")
+        case .phone: try c.encode("phone")
+        case .server: try c.encode("server")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
 /// `PUT /api/problems/{id}/muted` and `PUT /api/problems/tells`.
 public struct ProblemSwitch: Codable, Sendable, Equatable {
     public var on: Bool
 
     public init(on: Bool) {
         self.on = on
+    }
+}
+
+/// `POST /api/problems/crashes`: an app's crashes since it last sent them, from anyone signed in. An app that got no
+/// answer sends them again, and the server counts each once.
+public struct AppCrashes: Codable, Sendable, Equatable {
+    public var app: ProblemApp
+    public var crashes: [AppCrash]
+
+    public init(app: ProblemApp, crashes: [AppCrash]) {
+        self.app = app
+        self.crashes = crashes
+    }
+}
+
+public struct AppCrash: Codable, Sendable, Equatable {
+    /// In milliseconds since 1970.
+    public var at: Int64
+    /// Where in the app's code it stopped.
+    public var place: String
+    public var words: String
+    /// The app's version when it crashed.
+    public var version: String
+    /// The device's system, such as `iOS 27.1, iPhone17,1`.
+    public var system: String?
+
+    public init(at: Int64, place: String, words: String, version: String, system: String? = nil) {
+        self.at = at
+        self.place = place
+        self.words = words
+        self.version = version
+        self.system = system
+    }
+}
+
+/// `POST /api/problems/report`, for the owner: the words they read and agreed to send, unchanged.
+public struct ProblemReport: Codable, Sendable, Equatable {
+    public var text: String
+
+    public init(text: String) {
+        self.text = text
     }
 }
 

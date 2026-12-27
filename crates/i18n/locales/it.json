@@ -663,5 +663,7 @@
   "problems_owner_only": "Solo il proprietario del server vede i suoi problemi.",
   "problems_push_title": "Un problema sul tuo server",
   "problems_push_body": "Nuovi tipi di problema: {count}. Sono nell'app desktop, in Impostazioni › Problemi.",
-  "problems_push_crash": "Una parte del server si è arrestata. I dettagli sono nell'app desktop, in Impostazioni › Problemi."
+  "problems_push_crash": "Una parte del server si è arrestata. I dettagli sono nell'app desktop, in Impostazioni › Problemi.",
+  "problems_push_app_crash": "L'app di qualcuno sul tuo server si è bloccata. Cosa è successo è nell'app desktop, in Impostazioni › Problemi.",
+  "problems_report_length": "Il rapporto è vuoto o troppo lungo per essere inviato."
 }

@@ -12,7 +12,30 @@ fn named(name: &str) -> bool {
 
 /// Whether a word has the shape of a well-known key.
 fn shaped(word: &str) -> bool {
-    ["sk-", "ghp_", "gho_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "AIza"].iter().any(|p| word.starts_with(p)) || engine::output::looks_like_key(word)
+    ["sk-", "ghp_", "gho_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "AIza"].iter().any(|p| word.starts_with(p)) || looks_like_key(word)
+}
+
+/// Whether `word` has the shape of a key or token: a provider's key prefix, an AWS access key id, or a JSON web token
+/// (three base64url parts, the first a JSON header).
+pub fn looks_like_key(word: &str) -> bool {
+    let word = word.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_' && c != '.');
+    let word = word.trim_end_matches('.');
+    // OpenAI, Anthropic and Stripe, GitHub, Slack, Google, GitLab, SendGrid (`SG.`), PyPI, Notion (`ntn_`) and Shopify.
+    let prefixed = ["sk-", "sk_", "ghp_", "gho_", "ghs_", "github_pat_", "xox", "xapp-", "AIza", "glpat-", "SG.", "pypi-", "ntn_", "shpat_"]
+        .iter()
+        .any(|p| word.starts_with(p));
+    // Stripe's restricted keys, Hugging Face's and npm's tokens: prefixes a name in code may also start with, so only
+    // with letters and digits after them.
+    let strict = ["rk_live_", "rk_test_", "hf_", "npm_"]
+        .iter()
+        .any(|p| word.strip_prefix(p).is_some_and(|t| t.len() >= 20 && t.chars().all(|c| c.is_ascii_alphanumeric())));
+    // Notion's older tokens: a common word as a prefix, so only with the length and letters of one.
+    let notion = word.len() >= 46 && word.strip_prefix("secret_").is_some_and(|t| t.chars().all(|c| c.is_ascii_alphanumeric()));
+    let aws = word.len() == 20 && (word.starts_with("AKIA") || word.starts_with("ASIA")) && word.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
+    let base64url = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    let parts: Vec<&str> = word.split('.').collect();
+    let jwt = word.starts_with("eyJ") && word.len() >= 30 && parts.len() == 3 && parts.iter().all(|p| base64url(p));
+    prefixed && word.len() >= 16 || strict || notion || aws || jwt
 }
 
 /// Hides what looks like a secret in `text`: the given secrets, a token after `Bearer`, the value of a `NAME=value`,
