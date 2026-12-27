@@ -27,7 +27,7 @@ while IFS= read -r line; do
   case "$line" in
     *'"method":"initialize"'*)
       resume='{}'; [ "$RESUME" = 1 ] && resume='{"resume":{}}'
-      out '{"jsonrpc":"2.0","id":'$id',"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":'$([ "$LOAD" = 1 ] && echo true || echo false)',"mcpCapabilities":{"http":'$([ "$HTTP" = 1 ] && echo true || echo false)'},"promptCapabilities":{"audio":'$([ -f "$DIR/hears" ] && echo true || echo false)'},"sessionCapabilities":'$resume'},"authMethods":[{"id":"fake-login","name":"Login"}],"agentInfo":{"name":"Fake"}}}' ;;
+      out '{"jsonrpc":"2.0","id":'$id',"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":'$([ "$LOAD" = 1 ] && echo true || echo false)',"mcpCapabilities":{"http":'$([ "$HTTP" = 1 ] && echo true || echo false)'},"promptCapabilities":{"audio":'$([ -f "$DIR/hears" ] && echo true || echo false)'},"sessionCapabilities":'$resume'},"authMethods":[{"id":"fake-login","name":"Login"}],"agentInfo":{"name":"Fake","version":"'$([ -f "$DIR/old" ] && echo 2.4.3 || echo 2.4.4)'"}}}' ;;
     *'"method":"authenticate"'*)
       out '{"jsonrpc":"2.0","id":'$id',"error":{"code":-32000,"message":"Authentication required"}}' ;;
     *'"method":"session/new"'*)
@@ -44,14 +44,18 @@ while IFS= read -r line; do
     *'"method":"session/prompt"'*)
       case "$line" in
         *login*) out '{"jsonrpc":"2.0","id":'$id',"error":{"code":-32000,"message":"Authentication required"}}' ;;
-        *perm-in*|*perm-out*|*perm-cmd*)
+        *"was refused and did not run"*)
+          chunk went-on
+          out '{"jsonrpc":"2.0","id":'$id',"result":{"stopReason":"end_turn","usage":{"inputTokens":20,"outputTokens":2}}}' ;;
+        *perm-in*|*perm-out*|*perm-cmd*|*perm-cancel*)
           case "$line" in *perm-in*) file=notes/a.md ;; *) file=/etc/passwd ;; esac
           call='{"toolCallId":"t1","kind":"edit","title":"edit","rawInput":{"filePath":"'$file'"}}'
-          case "$line" in *perm-cmd*) call='{"toolCallId":"t1","kind":"execute","title":"Show the status","rawInput":{"command":"git status"}}' ;; esac
+          case "$line" in *perm-cmd*|*perm-cancel*) call='{"toolCallId":"t1","kind":"execute","title":"Show the status","rawInput":{"command":"git status"}}' ;; esac
           out '{"jsonrpc":"2.0","id":900,"method":"session/request_permission","params":{"sessionId":"fake-ses","toolCall":'"$call"',"options":[{"optionId":"always","name":"Always","kind":"allow_always"},{"optionId":"once","name":"Once","kind":"allow_once"},{"optionId":"no","name":"No","kind":"reject_once"}]}}'
           IFS= read -r answer
           printf '%s\n' "$answer" >> "$LOG"
           case "$answer" in *'"optionId":"once"'*) chunk allowed ;; *'"optionId":"no"'*) chunk refused ;; *) chunk other ;; esac
+          case "$line" in *perm-cancel*) out '{"jsonrpc":"2.0","id":'$id',"result":{"stopReason":"cancelled","usage":{"inputTokens":100,"outputTokens":3}}}'; continue ;; esac
           out '{"jsonrpc":"2.0","id":'$id',"result":{"stopReason":"end_turn"}}' ;;
         *slow*|*stubborn*)
           chunk working
@@ -424,4 +428,42 @@ async fn an_agent_that_takes_sound_is_given_a_voice_note_and_another_is_not() {
         assert_eq!(sound, hears.then_some(given));
         agent.close().await;
     }
+}
+
+#[tokio::test]
+async fn a_turn_the_agent_ends_at_a_refusal_goes_on_with_the_reason_and_counts_as_one() {
+    let mut rig = rig(true, true, true, false);
+    let gate = std::sync::Arc::new(Answers { decision: Decision::Deny("not on a Sunday".into()), asked: Default::default() });
+    rig.setup.permissions = Some(Gate(gate));
+    let mut agent = rig.driver();
+    let events = turn(&mut agent, "perm-cancel").await;
+    assert!(said(&events).ends_with("went-on"), "{events:?}");
+    assert_eq!(events.last(), Some(&Event::Ended(End::Done)));
+    let used: Vec<_> = events.iter().filter_map(|e| if let Event::Usage(u) = e { Some(&u.models[0]) } else { None }).collect();
+    assert_eq!(used.iter().map(|m| (m.input_tokens, m.output_tokens)).collect::<Vec<_>>(), [(120, 5)], "both prompts, told once");
+    assert!(rig.log().lines().any(|l| l.contains("session/prompt") && l.contains("not on a Sunday")), "{}", rig.log());
+    agent.close().await;
+}
+
+#[tokio::test]
+async fn a_bot_that_asks_first_is_stopped_at_a_step_taken_without_asking_and_not_run_on_an_older_version() {
+    let mut rig = rig(true, true, true, false);
+    let gate = std::sync::Arc::new(Answers { decision: Decision::Allow, asked: Default::default() });
+    rig.setup.permissions = Some(Gate(gate));
+    let mut agent = rig.driver();
+    let why = failure(&turn(&mut agent, "hello").await);
+    assert!(why.contains("took a step without asking"), "{why}");
+    assert!(!agent.is_open(), "its process is ended, so no step follows");
+    agent.close().await;
+
+    std::fs::write(rig.dir.path().join("old"), "").unwrap();
+    let mut agent = rig.driver();
+    let why = failure(&turn(&mut agent, "hello").await);
+    assert!(why.contains("2.4.4 or later") && why.contains("2.4.3"), "{why}");
+    agent.close().await;
+    // Without a gate the older one runs as before.
+    rig.setup.permissions = None;
+    let mut agent = rig.driver();
+    assert_eq!(turn(&mut agent, "echo hi").await.last(), Some(&Event::Ended(End::Done)));
+    agent.close().await;
 }

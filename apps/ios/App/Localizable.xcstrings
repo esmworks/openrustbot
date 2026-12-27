@@ -96682,13 +96682,13 @@
         }
       }
     },
-    "codezal model key api openai anthropic openrouter claude chatgpt codex gemini google antigravity sign in login subscription default fallback advisor new bots" : {
+    "codezal model key api openai anthropic openrouter claude chatgpt codex gemini google antigravity opencode sign in login subscription default fallback advisor new bots" : {
       "extractionState" : "manual",
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "codezal model anahtar api openai anthropic openrouter claude chatgpt codex gemini google antigravity giriş oturum abonelik varsayılan yedek danışman yeni bot"
+            "value" : "codezal model anahtar api openai anthropic openrouter claude chatgpt codex gemini google antigravity opencode giriş oturum abonelik varsayılan yedek danışman yeni bot"
           }
         },
         "de" : {

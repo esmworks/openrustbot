@@ -2,7 +2,7 @@
 //! home, never the person's own. Ignored by default because they need the CLIs and reach the vendors:
 //!
 //! ```sh
-//! ORB_CLAUDE_BIN=… ORB_CODEX_BIN=… ORB_ANTIGRAVITY_BIN=… cargo test -p engine --test real_sign_in -- --ignored --nocapture
+//! ORB_CLAUDE_BIN=… ORB_CODEX_BIN=… ORB_ANTIGRAVITY_BIN=… ORB_OPENCODE_BIN=… cargo test -p engine --test real_sign_in -- --ignored --nocapture
 //! ```
 // A test crate: a panic here is a failed test, which is what it should be.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -90,4 +90,27 @@ async fn antigravity_runs_as_an_agent_and_says_when_it_is_not_signed_in() {
     let got = engine::agents::models(&config, spec, &scratch).await;
     eprintln!("antigravity without a login: {:?}", got.as_ref().map(|m| format!("{m:?}")).map_err(|e| format!("{e:#}")));
     assert!(home.path().join(".gemini/antigravity-acp").is_dir(), "it ran in the home's folders");
+}
+
+/// Behind the walls first, as in the Docker image, where the home is the server's data.
+#[cfg(unix)]
+#[tokio::test]
+#[ignore]
+async fn opencode_gives_a_device_code_and_says_that_no_account_is_kept() {
+    let home = tempfile::tempdir().unwrap();
+    let data = std::fs::canonicalize(home.path()).unwrap();
+    // OpenCode finds its folders from the home folder; this one is new and empty.
+    unsafe { std::env::set_var("HOME", &data) };
+    for hidden in [vec![data.clone()], vec![]] {
+        let mut config = engine::agents::AgentsConfig { hidden, ..Default::default() };
+        config.bins.insert("opencode".into(), bin("ORB_OPENCODE_BIN"));
+        assert!(!sign_in::opencode_signed_in(&config, &data).await.unwrap());
+        sign_in::opencode_sign_out(&config, &data).await.unwrap();
+        let s = sign_in::opencode(&config, &data).await.unwrap();
+        let Prompt::Code { url, code } = &s.prompt else { panic!("{:?}", s.prompt) };
+        assert!(url.starts_with("https://opencode.ai/") && !code.is_empty(), "{url}");
+        assert_eq!(s.state(), State::Waiting);
+        assert!(s.submit("x").is_err(), "a device code takes nothing back");
+        assert_eq!(std::fs::read_dir(data.join("agent-settings/opencode")).unwrap().count(), 0, "nothing is written among the server's settings");
+    }
 }

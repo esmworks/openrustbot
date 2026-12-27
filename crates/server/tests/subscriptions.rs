@@ -1,5 +1,6 @@
 //! The server's sign-ins to the subscriptions, against scripts that sign in the way the CLIs do: Codex with a device
-//! code over its app-server, Claude Code with a link and a pasted code, and their sign-outs. Only the owner and the
+//! code over its app-server, OpenCode with one it prints, Claude Code with a link and a pasted code, and their
+//! sign-outs. Only the owner and the
 //! admins reach them.
 // A test crate: a panic here is a failed test, which is what it should be.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -37,6 +38,25 @@ case "$1 $2" in
     read code
     if [ "$code" = "good-code" ]; then touch "$dir/signed-in"; echo "Login successful."; else echo "Invalid code"; exit 1; fi ;;
   "auth logout") rm -f "$dir/signed-in"; echo "Successfully logged out." ;;
+esac
+"#;
+
+/// Keeps two accounts of its own, one of them there before, and another provider's key; each command counted.
+const OPENCODE: &str = r#"#!/bin/sh
+dir="$(dirname "$0")"
+case "$*" in *--standalone*) ;; *) echo "would leave a service running"; exit 1 ;; esac
+[ -n "$OPENCODE_CONFIG_DIR" ] && [ "$OPENCODE_DISABLE_PROJECT_CONFIG" = 1 ] || exit 1
+case "$1 $2" in
+  "auth list")
+    echo asked >> "$dir/oc-asked"
+    own=""
+    for f in "$dir"/oc-cred_*; do [ -f "$f" ] && own="$own$(printf ',{"type":"credential","id":"%s"}' "${f##*/oc-}")"; done
+    printf '[{"id":"openai","connections":[{"type":"credential","id":"cred_theirs"}]},{"id":"opencode","connections":[%s]}]' "${own#,}" ;;
+  "auth login")
+    [ "$3 $4 $5" = "opencode --method device" ] || exit 1
+    printf 'Enter code: BCDF-GHJK\nhttps://opencode.ai/console/device?user_code=BCDF-GHJK\nWaiting for authorization...\n'
+    sleep 1; touch "$dir/oc-cred_1" "$dir/oc-cred_2" ;;
+  "auth logout") [ "$3" = opencode ] && rm "$dir/oc-$4" ;;
 esac
 "#;
 
@@ -89,9 +109,9 @@ async fn the_owner_signs_codex_in_with_a_device_code_and_claude_with_a_pasted_co
     .await;
 
     let all = list(&s).await;
-    assert_eq!(all.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["claude", "codex", "antigravity"]);
+    assert_eq!(all.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["claude", "codex", "antigravity", "opencode"]);
     assert!(all.iter().all(|x| !x.signed_in && x.sign_in.is_none()));
-    assert!(all[0].installed && all[1].installed && !all[2].installed, "Antigravity is not downloaded here");
+    assert!(all[0].installed && all[1].installed && !all[2].installed && !all[3].installed, "the last two are not downloaded here");
 
     // Codex: a device code to enter on OpenAI's page, and Codex hears back on its own.
     let (status, body) = s.http("POST", "/api/subscriptions/codex/sign-in", None, &[]).await;
@@ -150,6 +170,36 @@ async fn the_owner_signs_codex_in_with_a_device_code_and_claude_with_a_pasted_co
 }
 
 #[tokio::test]
+async fn opencode_is_signed_in_with_a_device_code_and_out_of_its_own_accounts_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = script(dir.path(), "opencode", OPENCODE);
+    let s = Server::start_with(&dir.path().join("data"), |c| {
+        c.agents.bins.insert("opencode".into(), bin);
+    })
+    .await;
+    let before = one(&s, "opencode").await;
+    assert!(before.installed && !before.signed_in, "another provider's key is no account of OpenCode's: {before:?}");
+    let (status, body) = s.http("POST", "/api/subscriptions/opencode/sign-in", None, &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let shown = serde_json::from_str::<Subscription>(&body).unwrap().sign_in.unwrap();
+    assert_eq!((shown.url.as_str(), shown.code.as_deref()), ("https://opencode.ai/console/device?user_code=BCDF-GHJK", Some("BCDF-GHJK")));
+    let done = ended(&s, "opencode").await;
+    assert_eq!(done.sign_in.unwrap().state, SignInState::Done);
+    assert!(done.signed_in);
+    let asked = || std::fs::read_to_string(dir.path().join("oc-asked")).unwrap().lines().count();
+    let before = asked();
+    for _ in 0..3 {
+        assert!(one(&s, "opencode").await.signed_in);
+    }
+    assert_eq!(asked(), before, "the answer is kept, as each starts a server");
+    let (status, body) = s.http("POST", "/api/subscriptions/opencode/sign-out", None, &[]).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(!serde_json::from_str::<Subscription>(&body).unwrap().signed_in);
+    assert!(!dir.path().join("oc-cred_1").exists() && !dir.path().join("oc-cred_2").exists(), "out of both");
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn claude_code_that_gives_no_status_once_is_asked_again_rather_than_counted_signed_out() {
     let dir = tempfile::tempdir().unwrap();
     // The first status call prints nothing, as a CLI busy updating itself may; the second answers.
@@ -203,7 +253,7 @@ async fn someone_who_is_not_the_owner_or_an_admin_sees_which_are_signed_in_and_n
     let (status, body) = s.http("GET", "/api/subscriptions", None, &ada).await;
     assert_eq!(status, 200, "{body}");
     let seen: Vec<Subscription> = serde_json::from_str(&body).unwrap();
-    assert_eq!(seen.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["claude", "codex", "antigravity"]);
+    assert_eq!(seen.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["claude", "codex", "antigravity", "opencode"]);
     assert!(seen.iter().all(|x| x.sign_in.is_none() && x.install_error.is_none()));
     assert_eq!(s.http("POST", "/api/subscriptions/codex/sign-in", None, &ada).await.0, 403);
     assert_eq!(s.http("POST", "/api/subscriptions/claude/code", Some(r#"{"code":"x"}"#), &ada).await.0, 403);

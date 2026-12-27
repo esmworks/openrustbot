@@ -309,9 +309,10 @@ fn effort_row(s: &Host, p: &Pal, bot: &Bot, open: bool) -> Option<El> {
 
 /// The connections a bot can be put on, as `(id, name)`: Claude, ChatGPT (Codex), the other coding agents the server
 /// has, the providers with a key, and `current`, the bot's own agent or provider, even without one, so its model shows.
-/// An agent the server lacks, or whose subscription is not signed in, could not answer, so it is left out.
+/// An agent the server lacks, or whose subscription is not signed in, could not answer, so it is left out; OpenCode
+/// stays without an account, as it also runs on the keys of other providers it was given.
 pub(crate) fn connections(s: &Host, current: &str) -> Vec<(String, String)> {
-    let signed_out = |id: &str| id != current && s.settings.subs.list.iter().flatten().any(|x| x.id == id && !x.signed_in);
+    let signed_out = |id: &str| id != current && id != "opencode" && s.settings.subs.list.iter().flatten().any(|x| x.id == id && !x.signed_in);
     let mut rail: Vec<(String, String)> =
         [(CLAUDE, "Claude"), (CODEX, "ChatGPT")].into_iter().filter(|(id, _)| !signed_out(id)).map(|(id, name)| (id.into(), name.into())).collect();
     for agent in s.settings.agents.iter().flatten().filter(|a| (a.installed || a.id == current) && !signed_out(&a.id)) {

@@ -6030,7 +6030,7 @@
         },
         "installed": {
           "type": "boolean",
-          "description": "Whether the agent is on the server. The server installs only Antigravity, the others are installed by hand."
+          "description": "Whether the agent is on the server. The server installs OpenCode and Antigravity, the others are installed by hand."
         }
       },
       "required": [

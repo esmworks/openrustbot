@@ -41,7 +41,7 @@ pub fn agent_name(engine: &str) -> Option<&'static str> {
 pub struct AgentInfo {
     pub id: String,
     pub name: String,
-    /// Whether the agent is on the server. The server installs only Antigravity, the others are installed by hand.
+    /// Whether the agent is on the server. The server installs OpenCode and Antigravity, the others are installed by hand.
     pub installed: bool,
 }
 

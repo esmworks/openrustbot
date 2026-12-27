@@ -42,7 +42,8 @@ impl Server {
             access_key: Some(KEY.into()),
             codezal: engine::codezal::CodezalConfig { bin: "/nonexistent/codezal".into(), transcript: None, hidden: vec![] },
             codex: engine::codex::CodexConfig { bin: "/nonexistent/codex".into(), login_home: None, transcript: None, own_sandbox: true, hidden: vec![] },
-            agents: engine::agents::AgentsConfig::default(),
+            // Not the one on the PATH, which holds the sign-ins of whoever runs the tests.
+            agents: engine::agents::AgentsConfig { bins: [("opencode".to_owned(), "/nonexistent/opencode".into())].into(), ..Default::default() },
             secret_key: None,
             public_url: None,
             access_poll: Duration::from_secs(60),

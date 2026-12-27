@@ -8,6 +8,20 @@ start.
 
 ## Unreleased
 
+### Added
+
+- The server downloads OpenCode itself, at a pinned version (2.4.4, about 130 MB), after the other agents. An `opencode`
+  on the server's PATH that is not older is run in its place.
+- OpenCode is signed in to an OpenCode account from Settings › Subscriptions, with a code to enter on opencode.ai, and
+  signed out there.
+- A bot on OpenCode can ask first, and run routines that only look. Every step but reading in its folders is asked
+  about, whatever its working folder's or the person's OpenCode settings say. The note under 0.22.0 said so already,
+  but the server refused such a bot until now.
+
+### Changed
+
+- A turn waits only for the download of its own agent, not for all of them.
+
 ### Fixed
 
 - On the phone too a chat with new messages opens on the first of them, under a "New messages" line, and not at its end.

@@ -387,9 +387,9 @@ pub struct App {
     /// Set when the server was told to stop and waits for the turns running to end ([`serve`]): no new turn starts
     /// but a bot's question to another bot.
     pub draining: tokio::sync::watch::Sender<bool>,
-    /// False while the server program installs the agents it pins ([`App::wait_for_installs`]); a turn started
+    /// The CLIs the server program is still installing, by name ([`App::wait_for_install`]); a turn started on one
     /// meanwhile would find no agent to run.
-    pub installed: tokio::sync::watch::Sender<bool>,
+    pub installing: tokio::sync::watch::Sender<std::collections::BTreeSet<String>>,
     /// Why a pinned CLI could not be installed, by its name, as the subscriptions show it.
     pub install_errors: std::sync::Mutex<std::collections::HashMap<String, String>>,
     /// The screen of this machine, offered by the desktop app to the bots chosen on it.
@@ -463,17 +463,18 @@ pub struct App {
 }
 
 impl App {
-    /// Waits, up to ten minutes, until the agents the server installs are in place: words left unanswered when the
-    /// server restarted after an update are answered at once, before the new version of an agent is downloaded.
-    pub async fn wait_for_installs(&self) {
-        let mut installed = self.installed.subscribe();
-        if *installed.borrow() {
+    /// Waits, up to ten minutes, until the agent of `engine` is in place when the server installs it: words left
+    /// unanswered when the server restarted after an update are answered at once, before the new version of an agent is
+    /// downloaded. The downloads come one after the other, so a turn waits for its own agent's alone.
+    pub async fn wait_for_install(&self, engine: &str) {
+        let mut installing = self.installing.subscribe();
+        if !installing.borrow().contains(engine) {
             return;
         }
-        tracing::info!("waiting for the agents being installed before starting a turn");
-        let wait = installed.wait_for(|done| *done);
+        tracing::info!(engine, "waiting for the agent being installed before starting a turn");
+        let wait = installing.wait_for(|left| !left.contains(engine));
         if tokio::time::timeout(std::time::Duration::from_secs(600), wait).await.is_err() {
-            tracing::warn!("the agents are still being installed; starting the turn anyway");
+            tracing::warn!("the agent is still being installed; starting the turn anyway");
         }
     }
 
@@ -536,7 +537,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         owner,
         stopping: tokio::sync::watch::Sender::new(false),
         draining: tokio::sync::watch::Sender::new(false),
-        installed: tokio::sync::watch::Sender::new(true),
+        installing: Default::default(),
         install_errors: Default::default(),
         this_mac: Default::default(),
         engine_link: Default::default(),

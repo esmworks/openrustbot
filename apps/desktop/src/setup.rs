@@ -192,7 +192,7 @@ fn first_bot_change(bot: &Bot, signed_in: &[&str], name: &str) -> Option<UpdateB
     if !untouched {
         return None;
     }
-    let engine = if signed_in.contains(&"claude") { None } else { ["codex", "antigravity"].into_iter().find(|e| signed_in.contains(e)) };
+    let engine = if signed_in.contains(&"claude") { None } else { ["codex", "antigravity", "opencode"].into_iter().find(|e| signed_in.contains(e)) };
     let change = UpdateBot { name: (!bot.assistant).then(|| name.to_owned()), engine: engine.map(str::to_owned), ..Default::default() };
     (change != UpdateBot::default()).then_some(change)
 }
@@ -619,6 +619,8 @@ mod tests {
         assert_eq!(moved.engine.as_deref(), Some("codex"));
         let google = first_bot_change(&first, &["antigravity"], "Asistan").expect("untouched");
         assert_eq!(google.engine.as_deref(), Some("antigravity"));
+        let opencode = first_bot_change(&first, &["opencode"], "Asistan").expect("untouched");
+        assert_eq!(opencode.engine.as_deref(), Some("opencode"));
         assert_eq!(first_bot_change(&first, &[], "Asistan").expect("untouched").engine, None, "nothing signed in: left on Claude");
         let named = Bot { name: "Ada".into(), ..first.clone() };
         assert!(first_bot_change(&named, &["codex"], "Asistan").is_none(), "a bot the person named");

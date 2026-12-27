@@ -1,6 +1,7 @@
 //! A CLI the person installed on their computer themselves, which the desktop app's own server runs instead of
 //! downloading the pinned one. On a computer that already has Claude Code or Codex, the server is then ready at once
-//! rather than after hundreds of megabytes, and runs the program the person keeps up to date.
+//! rather than after hundreds of megabytes, and runs the program the person keeps up to date. OpenCode is looked for on
+//! any server, as all its installs share one database.
 //!
 //! It is taken only once it starts and names its version, and only when that version is not known to break with the
 //! server and is not older than the pinned one, which the server's reading of the CLI's output was tested against: a
@@ -19,6 +20,7 @@ pub fn command(name: &str) -> Option<&'static str> {
     match name {
         "claude" => Some("claude"),
         "codex" => Some("codex"),
+        "opencode" => Some("opencode"),
         _ => None,
     }
 }
@@ -83,9 +85,10 @@ mod tests {
     }
 
     #[test]
-    fn only_claude_and_codex_are_looked_for() {
+    fn only_the_clis_that_are_the_same_program_are_looked_for() {
         assert_eq!(command("claude"), Some("claude"));
         assert_eq!(command("codex"), Some("codex"));
+        assert_eq!(command("opencode"), Some("opencode"));
         assert_eq!(command("antigravity"), None, "its installed command is agy, at another version line");
         assert_eq!(command("codezal"), None);
     }

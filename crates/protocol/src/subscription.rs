@@ -1,4 +1,4 @@
-//! The server's own sign-ins to the people's subscriptions (Claude, ChatGPT, Google) through the agent CLIs it runs.
+//! The server's own sign-ins to the people's subscriptions (Claude, ChatGPT, Google, OpenCode) through the agent CLIs it runs.
 //! One login per CLI serves every bot on it, so only the server's owner and admins see and change them.
 
 use crate::secrets::debug_without_secrets;
@@ -9,11 +9,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Subscription {
-    /// `claude`, `codex` or `antigravity`, the engine that uses it.
+    /// `claude`, `codex`, `antigravity` or `opencode`, the engine that uses it.
     pub id: String,
-    /// The subscription: Claude, ChatGPT, Google.
+    /// The subscription: Claude, ChatGPT, Google, OpenCode.
     pub name: String,
-    /// The CLI that signs in to it: Claude Code, Codex, Antigravity.
+    /// The CLI that signs in to it: Claude Code, Codex, Antigravity, OpenCode.
     pub cli: String,
     /// Whether the CLI is on the server; it is downloaded when the server starts, so it may not be there yet.
     pub installed: bool,

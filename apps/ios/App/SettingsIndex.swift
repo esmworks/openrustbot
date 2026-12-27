@@ -63,7 +63,7 @@ enum SettingsSection: String, CaseIterable, Hashable {
         switch self {
         case .profile: String(localized: "name role account")
         case .general: String(localized: "time zone clock language lock face id privacy assistant follow my work tasks")
-        case .providers: String(localized: "codezal model key api openai anthropic openrouter claude chatgpt codex gemini google antigravity sign in login subscription default fallback advisor new bots")
+        case .providers: String(localized: "codezal model key api openai anthropic openrouter claude chatgpt codex gemini google antigravity opencode sign in login subscription default fallback advisor new bots")
         case .services: String(localized: "embeddings meaning search speech text to speech transcription dictation voice tts stt whisper read aloud pictures images video generate draw gemini imagen")
         case .memory: String(localized: "note about me context")
         case .connections: String(localized: "mcp gmail email mail server tool oauth sign-in token integration")

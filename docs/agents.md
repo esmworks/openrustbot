@@ -7,11 +7,13 @@ takes the others from where they are installed.
 
 ### Pinned agents
 
-The server reads what the agent CLIs print, so it runs the versions it was tested with: Claude Code, Codex, codezal
-and Antigravity are pinned with their digests in `crates/runtimes/runtimes.lock.json`.
+The server reads what the agent CLIs print, so it runs the versions it was tested with: Claude Code, Codex, codezal,
+Antigravity and OpenCode are pinned with their digests in `crates/runtimes/runtimes.lock.json`.
 
 When it starts, the server downloads each into `<data>/runtimes/` in the background, checks the digest before
-unpacking anything, and keeps Claude Code from updating itself. A turn that comes before the download is done says so.
+unpacking anything, and keeps Claude Code and OpenCode from updating themselves. A turn that comes before its own
+agent's download is done waits for it, up to ten minutes; the other agents' downloads do not hold it up. OpenCode comes
+last: about 130 MB to download, 270 MB on the disk.
 It skips the download for a CLI it is given:
 
 | CLI | Flag | Environment variable |
@@ -20,6 +22,7 @@ It skips the download for a CLI it is given:
 | Codex | `--codex-bin` | `OPENRUSTBOT_CODEX_BIN` |
 | codezal | `--codezal-bin` | `OPENRUSTBOT_CODEZAL_BIN` |
 | Antigravity | `--agent-bin antigravity=<path>` | `OPENRUSTBOT_AGENT_BINS` (`antigravity=<path>`) |
+| OpenCode | `--agent-bin opencode=<path>` | `OPENRUSTBOT_AGENT_BINS` (`opencode=<path>`) |
 
 - Pinned builds exist for macOS and for Linux with the GNU C library (2.39 or newer for codezal), on arm64 and x64.
   Elsewhere, Windows included, give the CLIs.
@@ -39,10 +42,32 @@ needs no download before its bots answer, and they sign in with the logins those
   tested.
 - A server elsewhere (a VPS, Docker) downloads the pinned CLIs as before.
 
+### OpenCode
+
+A server anywhere first looks for an `opencode` on its PATH and runs it in place of the pinned one, when it starts and is
+not older. OpenCode keeps its sign-ins and chats in one database in the home folder whatever install runs it, so an
+earlier version is not run on what a later one wrote.
+
+The owner and the admins sign it in to an OpenCode account in Settings › Subscriptions, with a code to enter on
+opencode.ai. It also runs without an account, on OpenCode's free models and on the providers whose keys were given to it
+with `opencode auth login` on the server.
+
+A bot that asks first can run on OpenCode 2.4.4 or later. OpenCode decides by its own settings what it asks about, so
+for such a bot the server starts it with settings a bot cannot loosen:
+
+- Every step but reading inside the bot's folders is asked about, tools of connections included.
+- The settings in the working folder (`opencode.json`, `.opencode/`) and the person's own (`~/.config/opencode`) are not
+  read. Models and providers added there are missing for a bot that asks first; sign-ins stay.
+- It has no helpers (subagents), no automations, no tool that runs code calling other tools, and none of the tools that
+  manage OpenCode itself or take the chat to another folder.
+- OpenCode ends its turn at a refusal without telling the model why. The server tells it the reason and has it go on.
+- Should a step run without a question all the same, as settings that come with a signed-in account might allow, the
+  turn is stopped and says so.
+
 ### Other coding agents
 
-OpenCode, Gemini CLI, Kimi Code, Cursor and GitHub Copilot (as `opencode`, `gemini`, `kimi`, `cursor` and `copilot`)
-are not pinned. The server takes each from `--agent-bin <agent>=<path>` (repeatable, or `OPENRUSTBOT_AGENT_BINS`
+Gemini CLI, Kimi Code, Cursor and GitHub Copilot (as `gemini`, `kimi`, `cursor` and `copilot`) are not pinned, and a
+bot that asks first cannot run on them. The server takes each from `--agent-bin <agent>=<path>` (repeatable, or `OPENRUSTBOT_AGENT_BINS`
 separated by commas) or looks it up on the PATH, and reports one it finds in neither as not installed.
 
 ### How a new version is taken

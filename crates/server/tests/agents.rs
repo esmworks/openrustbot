@@ -198,3 +198,35 @@ async fn an_agent_that_cannot_open_a_session_again_is_told_the_chat_by_the_serve
     s.shutdown().await;
 }
 
+#[tokio::test]
+async fn a_turn_waits_for_the_install_of_its_own_agent_and_no_other() {
+    let dir = tempfile::tempdir().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    // One that shows it was started.
+    let config = fake_with(scratch.path(), &FAKE.replacen('\n', "\ntouch \"$(dirname \"$0\")/started\"\n", 1));
+    let started = scratch.path().join("started");
+    let s = Server::start_with(dir.path(), |c| c.agents = config).await;
+    let waiting = agent_bot(&s, Some("p/b")).await.chat.id;
+    let (status, body) = s.http("POST", "/api/bots", Some(&json!({ "name": "Ada" }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let ready = serde_json::from_str::<protocol::Created>(&body).unwrap().chat.id;
+    s.app.installing.send_replace(["opencode".to_owned()].into());
+    let mut feed = s.connect(None).await;
+    s.send(&waiting, "n1", "selam").await;
+    s.send(&ready, "n2", "selam").await;
+    let mut answered = async |chat: &str| {
+        loop {
+            let (_, m) = feed.until_bot_message().await;
+            if m.turn.is_some() {
+                assert_eq!(m.chat, chat);
+                return;
+            }
+        }
+    };
+    answered(&ready).await;
+    assert!(!started.exists(), "the agent being installed is not started");
+    s.app.installing.send_replace(Default::default());
+    answered(&waiting).await;
+    assert!(started.exists());
+    s.shutdown().await;
+}

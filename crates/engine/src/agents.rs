@@ -5,11 +5,12 @@
 //! **Trust.** These agents run their own commands and change files as the server's user. In the Docker image the server
 //! puts walls around them ([`walls`]); elsewhere they are held to the bot's folder by nothing but their own rules and
 //! the check below. So only a bot's owner can choose such an engine.
-//! The agents are not installed by the server, except Antigravity, which the server downloads at its pinned version
-//! and is given the path of; one that is not on the PATH (or at the path the server was given) is reported as not
-//! installed. Each uses its own login on the server, found where the agent keeps it.
+//! OpenCode and Antigravity are downloaded by the server at their pinned versions and it is given their paths; of the
+//! others, one that is not on the PATH (or at the path the server was given) is reported as not installed. Each uses
+//! its own login on the server, found where the agent keeps it.
 //!
-//! **Permissions.** Nobody is there to answer a card yet, so a request is answered at once: with the allow option
+//! **Permissions.** A bot that asks first has its requests decided by the server's gate; of these agents only OpenCode
+//! can be held to asking about every step ([`opencode`]). Without a gate a request is answered at once: with the allow option
 //! when every path it names is inside the bot's working folder, with the reject option when one is outside it,
 //! or when the request is for something else than a step (a change of mode). A chat that reaches the whole computer
 //! ([`crate::reach`]) is let through anywhere but the server's own data. Only the one-time options are chosen, so no
@@ -18,29 +19,29 @@
 //! **Environment.** Only [`crate::PASSED_ENV`] from the server's environment reaches an agent, plus what its
 //! entry in the catalog adds (its auto-update turned off). The MCP key is given in the session's server
 //! description over the agent's standard input, never on its command line. An agent that keeps its settings in a
-//! folder of its own that can be moved would get one per chat; none of these can be moved without losing its
-//! login or starting another background copy (OpenCode 2 talks to one shared background service), so the
-//! person's own settings for it can still apply to bots. With OpenCode this weakens the check above: the rules the
-//! driver gives it reach the service only when its own process is the one that starts it, so a service the person
-//! started first lets steps outside the folder through without asking, and a service started for a bot keeps
-//! running after the chat and the server stop. Accepted, because such a bot already has the trust of a Claude bot
-//! (it runs shell commands, which name no path); the folder check is a guard against mistakes, not a sandbox.
+//! folder of its own that can be moved would get one per chat; none of these can be moved without losing its login, so
+//! the person's own settings for it still apply to a bot with full access. Accepted, because such a bot already has
+//! the trust of a Claude bot (it runs shell commands, which name no path); the folder check is a guard against
+//! mistakes, not a sandbox. OpenCode for a bot that asks first is started without them ([`opencode`]).
 //!
 //! **Sessions.** The agent names a session; the chat keeps that name in its private folder and resumes the
 //! session in the next process (`session/resume`, else `session/load`). An agent that can do neither loses it:
 //! the next session is told the recent exchange, like any session that started again. Instructions have no place
 //! in the protocol, so they go in an `<instructions>` block before the first message of a new session.
 
+mod models;
+pub(crate) mod opencode;
 mod walls;
 
 use crate::acp::{self, Launch, Link, Msg, Recv, Spend, Stream};
 use crate::{ChatSetup, End, Event, ModelUsage, Usage, write_private};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+pub use models::{AgentModels, models};
 pub use crate::step_paths::{allowed, changes_locked, reaches};
 pub(crate) use crate::step_paths::{inside, request_paths};
 use serde_json::{Value, json};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -68,7 +69,7 @@ pub struct AgentSpec {
 /// were not run (they are not installed where this was written): their commands, variables and sign-in commands
 /// are taken from each tool's published documentation as an index of it returned them, and are unverified.
 pub const AGENTS: &[AgentSpec] = &[
-    AgentSpec { id: "opencode", name: "OpenCode", bin: "opencode", args: &["acp"], env: &[("OPENCODE_DISABLE_AUTOUPDATE", "1")], login: "opencode auth login", on_path: true },
+    AgentSpec { id: "opencode", name: "OpenCode", bin: "opencode", args: &["acp"], env: &[("OPENCODE_DISABLE_AUTOUPDATE", "1")], login: "opencode auth login opencode", on_path: true },
     // Unverified: `--acp` is Gemini CLI's switch for the protocol (older releases: `--experimental-acp`). Its sign-in
     // has no command of its own that was documented; it asks on the first interactive start, so `gemini` is the
     // login given, which is a guess.
@@ -156,28 +157,12 @@ fn agent_args(spec: &AgentSpec) -> Vec<String> {
     }
 }
 
-/// What an agent is started with besides the passed environment.
-///
-/// A bot that asks first has its steps decided by the server's gate, which hears only of the steps the agent asks
-/// about: OpenCode is then made to ask about its commands, edits and fetches too, or it would run them unasked.
-fn agent_env(spec: &AgentSpec, asks: bool) -> Vec<(&'static str, OsString)> {
+/// What an agent is started with besides the passed environment; `asking` is OpenCode's settings folder for a bot that
+/// asks first.
+fn agent_env(spec: &AgentSpec, asking: Option<&Path>) -> Vec<(&'static str, OsString)> {
     let mut env: Vec<_> = spec.env.iter().map(|(k, v)| (*k, OsString::from(v))).collect();
     if spec.id == "opencode" {
-        // OpenCode lets every step through unless its settings say to ask. What reaches outside the bot's folder
-        // is made to ask, so the check in `allowed` sees it and refuses it; a person's own settings that allow it
-        // do not apply when OpenCode is started with these. (OpenCode 2 reads `permissions`, 1 reads `permission`;
-        // each ignores the other's spelling.) OpenCode 2 runs one background service for its other clients, but
-        // `opencode acp` documents a private server of its own, so these settings, and the walls, are this chat's alone.
-        let (old, new): (&[&str], &[&str]) = if asks {
-            (&["external_directory", "bash", "edit", "webfetch"], &["external_directory", "shell", "edit", "webfetch"])
-        } else {
-            (&["external_directory"], &["external_directory"])
-        };
-        let rules = json!({
-            "permission": old.iter().map(|k| ((*k).to_owned(), json!("ask"))).collect::<serde_json::Map<_, _>>(),
-            "permissions": new.iter().map(|a| json!({ "action": a, "resource": "*", "effect": "ask" })).collect::<Vec<_>>(),
-        });
-        env.push(("OPENCODE_CONFIG_CONTENT", rules.to_string().into()));
+        env.extend(opencode::env(asking));
     }
     env
 }
@@ -265,6 +250,10 @@ pub struct Agent {
     stream: Stream,
     /// The turn's tool calls, which a permission request may name by id alone.
     calls: acp::Calls,
+    /// The calls of the turn that were asked about, for an agent whose every step must be.
+    asked: HashSet<String>,
+    /// The steps of the turn that were refused, for an agent that ends its turn at one.
+    refused: opencode::Refused,
     spend: Spend,
     caps: Caps,
     /// The session's options as the agent last listed them: its model, its thinking level.
@@ -298,6 +287,8 @@ impl Agent {
             waiting: None,
             stream: Stream::default(),
             calls: acp::Calls::default(),
+            asked: HashSet::new(),
+            refused: opencode::Refused::default(),
             spend: Spend::default(),
             caps: Caps::default(),
             options: vec![],
@@ -329,6 +320,8 @@ impl Agent {
         self.stop_requested = false;
         self.stream.reset();
         self.calls.clear();
+        self.asked.clear();
+        self.refused = opencode::Refused::default();
         self.forget_exited();
         if self.link.is_none() {
             self.link = Some(self.spawn()?);
@@ -414,7 +407,10 @@ impl Agent {
                 if params.get("sessionId").and_then(Value::as_str) != self.session.as_deref() {
                     return;
                 }
-                let u = params.get("update").unwrap_or(&Value::Null);
+                let mut named = params.get("update").cloned().unwrap_or_default();
+                acp::name_by_server(&mut named, &self.servers());
+                opencode::name_search(&mut named);
+                let u = &named;
                 if u["sessionUpdate"].as_str() == Some("usage_update") {
                     // Also sent when a session is opened again, so the total is known before a turn starts.
                     self.spend.update(u);
@@ -427,6 +423,14 @@ impl Agent {
                     }
                 } else if matches!(self.phase, Phase::Ready { prompt: Some(_) }) {
                     self.calls.update(u);
+                    if self.asks_every_step()
+                        && u["status"].as_str() == Some("completed")
+                        && let Some(id) = u["toolCallId"].as_str()
+                        && !self.asked.contains(id)
+                        && opencode::ran_unasked(&self.calls.of(id))
+                    {
+                        return self.stopped_unasked().await;
+                    }
                     self.stream.update(u, &mut self.queue);
                 }
             }
@@ -436,10 +440,23 @@ impl Agent {
         }
     }
 
+    /// The names of the tool servers the session is given.
+    fn servers(&self) -> Vec<String> {
+        self.setup.mcp.as_ref().map(|m| m.servers().into_iter().map(|(name, _)| name).collect()).unwrap_or_default()
+    }
+
     /// A request of the agent's. A permission request is decided here; nothing else is implemented.
     fn answer(&mut self, method: &str, id: Value, params: &Value) {
         let reply = if method == "session/request_permission" {
-            let params = &self.calls.complete(params);
+            let mut params = self.calls.complete(params);
+            if let Some(call) = params.get_mut("toolCall") {
+                acp::name_by_server(call, &self.servers());
+                opencode::name_search(call);
+            }
+            let params = &params;
+            if let Some(call) = params.pointer("/toolCall/toolCallId").and_then(Value::as_str) {
+                self.asked.insert(call.to_owned());
+            }
             // Inside the folders, and not a command no access lets run (one that names no path, `sh -c "rm -rf /"`, is
             // not caught by the folders alone).
             let command = params.pointer("/toolCall/rawInput/command").and_then(crate::locked::command_text);
@@ -450,8 +467,12 @@ impl Agent {
             tracing::info!(agent = self.spec.id, title = %title, allow, "asked for permission");
             // What it may not reach stays refused. What it may is the gate's to decide when the chat has one.
             if allow && let (Some(gate), Some(link)) = (&self.setup.permissions, &self.link) {
+                let gate = if self.asks_every_step() { &self.refused.heard_by(gate) } else { gate };
                 acp::ask_gate(gate, link.sender(), id, params);
                 return;
+            }
+            if !allow {
+                self.refused.add(if never { crate::safety::REFUSED } else { "It is outside the folders you may work in, or changes one that is kept as it is." });
             }
             acp::permission_answer(id, acp::pick_option(params, if allow { "allow" } else { "reject" }))
         } else {
@@ -485,6 +506,11 @@ impl Agent {
                     if e["code"].as_i64() == Some(INTERNAL_ERROR) && self.retry_setup(&why).await {
                         return;
                     }
+                    return self.fail_setup(&why).await;
+                }
+                if self.asks_every_step()
+                    && let Some(why) = opencode::cannot_ask(&v["result"])
+                {
                     return self.fail_setup(&why).await;
                 }
                 self.caps = Caps::read(&v["result"]);
@@ -557,6 +583,9 @@ impl Agent {
                 self.phase = Phase::Ready { prompt: None };
                 self.deadline = None;
                 let reason = v.pointer("/result/stopReason").and_then(Value::as_str);
+                if error.is_none() && reason == Some("cancelled") && self.goes_on(v.pointer("/result/usage").unwrap_or(&Value::Null)) {
+                    return;
+                }
                 let end = acp::end_of(error, reason, self.stop_requested);
                 if let Some(usage) = self.usage(v.pointer("/result/usage").unwrap_or(&Value::Null)) {
                     self.queue.push_back(Event::Usage(usage));
@@ -757,7 +786,7 @@ impl Agent {
     /// The turn's tokens from the prompt's answer and its cost from the session's totals. An agent counts cached
     /// input inside `inputTokens`; here it is taken out, as the other engines report it.
     fn usage(&self, u: &Value) -> Option<Usage> {
-        let n = |k: &str| u[k].as_u64().unwrap_or(0);
+        let n = |k: &str| u[k].as_u64().unwrap_or(0) + self.refused.used(k);
         let (cache_read, cache_write) = (n("cachedReadTokens"), n("cachedWriteTokens"));
         let m = ModelUsage {
             model: self.model(),
@@ -861,8 +890,14 @@ impl Agent {
     fn spawn(&self) -> anyhow::Result<Link> {
         std::fs::create_dir_all(&self.setup.workdir)?;
         let bin = self.config.find(self.spec).ok_or_else(|| anyhow::anyhow!("{} is not installed on the server", self.spec.name))?;
-        let (walls, home) = walls::walls(&self.config, self.spec.id, &bin, &self.setup)?.unzip();
-        let mut env = agent_env(self.spec, self.setup.permissions.is_some());
+        let (mut walls, home) = walls::walls(&self.config, self.spec.id, &bin, &self.setup)?.unzip();
+        let asking = if self.asks_every_step() { opencode::asking_dir(&self.setup)? } else { None };
+        match (&mut walls, crate::platform::home()) {
+            (Some(walls), _) => walls.readable.extend(asking.clone()),
+            (None, Some(home)) if asking.is_some() => walls::make_folders(self.spec.id, &home)?,
+            _ => {}
+        }
+        let mut env = agent_env(self.spec, asking.as_deref());
         env.extend(home.into_iter().flatten());
         let args = agent_args(self.spec);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -907,72 +942,6 @@ fn thought_level<'a>(effort: &str, offered: &[&'a str]) -> Option<&'a str> {
     offered.iter().filter_map(|o| RANK.iter().position(|r| r == o).map(|i| (*o, (i as i32 - want).abs()))).min_by_key(|(_, d)| *d).map(|(o, _)| o)
 }
 
-/// What an agent reports of its models in a new session's options.
-#[derive(Debug, Clone, PartialEq)]
-pub struct AgentModels {
-    /// Each model's id and its name.
-    pub models: Vec<(String, String)>,
-    pub current: Option<String>,
-}
-
-/// The models an agent offers, read from the model option of a session opened in `scratch` (and deleted again where
-/// the agent can). Empty when the agent reports none.
-pub async fn models(config: &AgentsConfig, spec: &'static AgentSpec, scratch: &Path) -> anyhow::Result<AgentModels> {
-    std::fs::create_dir_all(scratch)?;
-    let bin = config.find(spec).ok_or_else(|| anyhow::anyhow!("{} is not installed on the server", spec.name))?;
-    // Behind the walls its chats have: it reads settings that a chat's commands can change.
-    let setup = ChatSetup { workdir: scratch.to_path_buf(), private_dir: scratch.join("private"), ..Default::default() };
-    let (walls, home) = walls::walls(config, spec.id, &bin, &setup)?.unzip();
-    let mut env = agent_env(spec, false);
-    env.extend(home.into_iter().flatten());
-    let args = agent_args(spec);
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let mut link = Link::spawn(Launch { bin: &bin, args: &args, cwd: scratch, env: &env, transcript: None, hide: None, walls: walls.as_ref() })?;
-    let result = read_models(&mut link, spec, scratch).await;
-    link.close().await;
-    result
-}
-
-async fn read_models(link: &mut Link, spec: &AgentSpec, scratch: &Path) -> anyhow::Result<AgentModels> {
-    let deadline = Instant::now() + Duration::from_secs(40);
-    let init = call(link, spec, "initialize", json!({ "protocolVersion": 1, "clientCapabilities": { "fs": { "readTextFile": false, "writeTextFile": false }, "terminal": false } }), deadline).await?;
-    let made = call(link, spec, "session/new", json!({ "cwd": scratch.display().to_string(), "mcpServers": [] }), deadline).await?;
-    let options = made.get("configOptions").and_then(Value::as_array).cloned().unwrap_or_default();
-    let option = options.iter().find(|o| o["category"].as_str() == Some("model") || o["id"].as_str() == Some("model"));
-    let read = AgentModels { models: option.map(values).unwrap_or_default(), current: option.and_then(|o| o["currentValue"].as_str().map(str::to_owned)) };
-    // The session was only for reading: it is deleted, or closed, where the agent can, so models listed again do
-    // not fill the agent's session list.
-    let caps = init.pointer("/agentCapabilities/sessionCapabilities").unwrap_or(&Value::Null);
-    if let (Some(method), Some(session)) = (["delete", "close"].into_iter().find(|m| caps.get(m).is_some_and(Value::is_object)), made.get("sessionId").and_then(Value::as_str)) {
-        let _ = call(link, spec, &format!("session/{method}"), json!({ "sessionId": session }), Instant::now() + Duration::from_secs(3)).await;
-    }
-    Ok(read)
-}
-
-/// One request and its answer, outside a chat: what the agent asks meanwhile is declined.
-async fn call(link: &mut Link, spec: &AgentSpec, method: &str, params: Value, deadline: Instant) -> anyhow::Result<Value> {
-    let want = link.request(method, params);
-    loop {
-        match link.recv(Some(deadline)).await {
-            Recv::Line(line) => match Msg::parse(&line) {
-                Some(Msg::Request { method, id, .. }) => link.send(acp::method_not_found(id, &method)),
-                Some(Msg::Response { id, value }) if id == want => {
-                    if let Some(e) = acp::error_of(&value) {
-                        if e["code"].as_i64() == Some(AUTH_REQUIRED) {
-                            anyhow::bail!("{} is not signed in on the server; sign it in with `{}`", spec.name, spec.login);
-                        }
-                        anyhow::bail!("{}", acp::error_text(e));
-                    }
-                    return Ok(value.get("result").cloned().unwrap_or_default());
-                }
-                _ => {}
-            },
-            Recv::Closed => anyhow::bail!("{} ended before it answered", spec.name),
-            Recv::Timeout => anyhow::bail!("{} did not answer {method} in time", spec.name),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1000,24 +969,6 @@ mod tests {
         assert!(inside(&work, &work, "sub/../notes.txt"));
         assert!(inside(&work, &work, "new/deeper/file.txt"));
         std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn opencode_asks_about_its_commands_and_edits_only_for_a_bot_that_asks_first() {
-        let opencode = AGENTS.iter().find(|s| s.id == "opencode").expect("opencode is an agent");
-        let rules = |asks| {
-            let env = agent_env(opencode, asks);
-            let (_, v) = env.iter().find(|(k, _)| *k == "OPENCODE_CONFIG_CONTENT").expect("rules are given").clone();
-            serde_json::from_str::<Value>(v.to_str().unwrap()).unwrap()
-        };
-        let asking = rules(true);
-        assert_eq!(asking["permission"], json!({ "external_directory": "ask", "bash": "ask", "edit": "ask", "webfetch": "ask" }));
-        let actions: Vec<&str> = asking["permissions"].as_array().unwrap().iter().map(|r| r["action"].as_str().unwrap()).collect();
-        assert_eq!(actions, ["external_directory", "shell", "edit", "webfetch"]);
-        assert!(asking["permissions"].as_array().unwrap().iter().all(|r| r["effect"] == "ask" && r["resource"] == "*"));
-        let free = rules(false);
-        assert_eq!(free["permission"], json!({ "external_directory": "ask" }));
-        assert_eq!(free["permissions"].as_array().unwrap().len(), 1);
     }
 
     #[test]

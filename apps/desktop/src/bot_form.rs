@@ -53,7 +53,7 @@ pub(crate) fn model_source(engine: Option<&str>) -> Option<&str> {
 
 /// Whether a bot on `engine` can ask before a step; the server's default engine is Claude.
 pub(crate) fn can_ask(engine: Option<&str>) -> bool {
-    matches!(engine, None | Some("claude" | "codex" | "codezal" | "script"))
+    matches!(engine, None | Some("claude" | "codex" | "codezal" | "opencode" | "script"))
 }
 
 /// Whether the engine makes a plan to approve first: Claude alone.
@@ -715,7 +715,7 @@ mod tests {
     fn asking_first_is_not_sent_for_an_engine_that_cannot_ask() {
         let f = BotPanel { first: Some("ask"), engine: Some("gemini".into()), ..Default::default() };
         assert!(after_making(&f).is_empty());
-        assert!(can_ask(None) && can_ask(Some("codex")) && can_ask(Some("codezal")) && !can_ask(Some("gemini")));
+        assert!(can_ask(None) && can_ask(Some("codex")) && can_ask(Some("codezal")) && can_ask(Some("opencode")) && !can_ask(Some("gemini")));
     }
 
     #[test]

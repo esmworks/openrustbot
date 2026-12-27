@@ -347,6 +347,11 @@ impl Calls {
         }
     }
 
+    /// All that was said of the call `id` so far.
+    pub fn of(&self, id: &str) -> Value {
+        self.0.get(id).cloned().map(Value::Object).unwrap_or_default()
+    }
+
     /// The permission request with its tool call completed from what the agent said of that call before; what the
     /// request itself says comes first.
     pub fn complete(&self, params: &Value) -> Value {
@@ -464,6 +469,22 @@ impl Stream {
                 queue.push_back(Event::SkillLoaded { skill, path: Some(path) });
             }
         }
+    }
+}
+
+/// Titles a call to a tool of one of `servers` as `server: tool`, which [`tool_name`] reads, where the agent joins the
+/// two as `server_tool`: rules, spending and what only reads go by the server and the tool apart. Of two servers that
+/// fit the longer name is the one meant.
+pub fn name_by_server(call: &mut Value, servers: &[String]) {
+    if !matches!(call.get("kind").and_then(Value::as_str), None | Some("other")) {
+        return;
+    }
+    let Some(title) = call.get("title").and_then(Value::as_str).filter(|t| !t.contains(' ')) else { return };
+    let of = |server: &String| Some((server.len(), title.strip_prefix(server.as_str())?.strip_prefix('_').filter(|t| !t.is_empty())?));
+    let Some((len, tool)) = servers.iter().filter_map(of).max_by_key(|(len, _)| *len) else { return };
+    let named = format!("{}: {tool}", title.get(..len).unwrap_or_default());
+    if let Some(call) = call.as_object_mut() {
+        call.insert("title".into(), named.into());
     }
 }
 
@@ -611,6 +632,25 @@ fn unkeyed(v: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tool_joined_to_its_server_s_name_goes_by_both() {
+        let servers = ["openrustbot", "crm", "crm_eu"].map(str::to_owned);
+        let asked = |kind: &str, title: &str| {
+            let mut call = json!({ "kind": kind, "title": title, "rawInput": { "id": 7 } });
+            name_by_server(&mut call, &servers);
+            permission_request(&json!({ "toolCall": call })).tool
+        };
+        assert_eq!(asked("other", "crm_deal_delete"), "mcp__crm__deal_delete");
+        assert_eq!(asked("other", "crm_eu_deal_delete"), "mcp__crm_eu__deal_delete", "the longer name is the server meant");
+        assert_eq!(asked("other", "openrustbot_remember"), "mcp__openrustbot__remember");
+        // What runs code, or is the agent's own, never passes for a tool of a server or for a read.
+        for own in ["execute", "opencode_worktree_create", "crm_", "crm"] {
+            assert_eq!(asked("other", own), own);
+        }
+        assert_eq!(asked("think", "subagent"), "subagent");
+        assert_eq!(asked("execute", "crm_x"), "Bash", "a command is a command whatever its title");
+    }
 
     #[test]
     fn a_recorded_line_keeps_no_key_from_its_headers() {

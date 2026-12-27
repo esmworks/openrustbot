@@ -25,6 +25,12 @@ fn folders(agent: &str) -> Kept<'static> {
     Kept { own, read, persons: false }
 }
 
+/// Makes the folders the agent `id` keeps in `home`. Inside the macOS profile ([`crate::seatbelt`]) it cannot make the
+/// ones above them itself, as programs lie in those too, and it does not start without its own.
+pub(super) fn make_folders(id: &str, home: &Path) -> std::io::Result<()> {
+    folders(id).own.iter().try_for_each(|rel| std::fs::create_dir_all(home.join(rel)))
+}
+
 /// What a chat's agent `id`, started from `bin`, is kept from, with what its environment tells of its home; `None` when
 /// the server hides nothing.
 pub(super) fn walls(config: &AgentsConfig, id: &str, bin: &Path, setup: &ChatSetup) -> anyhow::Result<Option<(Walls, Env)>> {

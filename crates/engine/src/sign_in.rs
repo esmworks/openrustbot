@@ -1,6 +1,6 @@
-//! Signs the server's agent CLIs in to the person's own subscriptions: Claude Code to Claude, Codex to ChatGPT and
-//! Antigravity to Google. The server may have no browser and the person may be on another device, so each sign-in
-//! is one the vendor's CLI offers for that: Codex gives a device code to enter on OpenAI's page; Claude Code and
+//! Signs the server's agent CLIs in to the person's own subscriptions: Claude Code to Claude, Codex to ChatGPT,
+//! Antigravity to Google and OpenCode to an OpenCode account. The server may have no browser and the person may be on another device, so each sign-in
+//! is one the vendor's CLI offers for that: Codex and OpenCode give a device code to enter on the vendor's page; Claude Code and
 //! Antigravity print a link and read back the code the page shows after signing in.
 //!
 //! The CLI does the sign-in and keeps the login where it always does, and it renews the token itself; the server
@@ -8,7 +8,10 @@
 //! removes the login file the CLI is known to keep. It only shows the link (when it is on the vendor's
 //! own host) and passes the pasted code to the CLI's standard input.
 
+mod opencode;
+
 use crate::claude::ClaudeConfig;
+pub use opencode::{opencode, opencode_sign_out, opencode_signed_in};
 use crate::PASSED_ENV;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};

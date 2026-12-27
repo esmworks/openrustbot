@@ -4092,7 +4092,7 @@ public struct ModelChoice: Codable, Sendable, Equatable {
 public struct AgentInfo: Codable, Sendable, Equatable {
     public var id: String
     public var name: String
-    /// Whether the agent is on the server. The server installs only Antigravity, the others are installed by hand.
+    /// Whether the agent is on the server. The server installs OpenCode and Antigravity, the others are installed by hand.
     public var installed: Bool
 
     public init(id: String, name: String, installed: Bool) {

@@ -448,13 +448,13 @@ mod tests {
     #[test]
     fn the_lock_pins_https_archives_with_one_digest_each() {
         assert_eq!(LOCK.schema, 1);
-        assert_eq!(LOCK.runtimes.keys().map(String::as_str).collect::<Vec<_>>(), ["antigravity", "claude", "codex", "codezal"]);
+        assert_eq!(LOCK.runtimes.keys().map(String::as_str).collect::<Vec<_>>(), ["antigravity", "claude", "codex", "codezal", "opencode"]);
         for (name, runtime) in &LOCK.runtimes {
             assert!(parse_version(&runtime.version).as_deref() == Some(runtime.version.as_str()), "{name}");
             assert!(!blocked(name, &runtime.version), "{name} is pinned at a blocked version");
             for platform in ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"] {
                 let a = &runtime.artifacts[platform];
-                assert!(a.url.starts_with("https://") && (a.url.ends_with(".tgz") || a.url.ends_with(".tar.gz")), "{}", a.url);
+                assert!(a.url.starts_with("https://") && [".tgz", ".tar.gz", ".zip"].iter().any(|end| a.url.ends_with(end)), "{}", a.url);
                 match (&a.sha256, &a.sha512) {
                     (Some(h), None) => assert!(h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit()), "{h}"),
                     (None, Some(b)) => assert_eq!(base64::engine::general_purpose::STANDARD.decode(b).unwrap().len(), 64),
@@ -470,6 +470,7 @@ mod tests {
     fn versions_read_from_cli_output() {
         assert_eq!(parse_version("2.1.336 (Claude Code)").as_deref(), Some("2.1.336"));
         assert_eq!(parse_version("codezal 0.2.0\n").as_deref(), Some("0.2.0"));
+        assert_eq!(parse_version("opencode v2.4.4\n").as_deref(), Some("2.4.4"));
         assert_eq!(parse_version("nothing here 2.1").as_deref(), None);
     }
 }

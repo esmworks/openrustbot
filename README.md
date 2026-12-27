@@ -32,9 +32,10 @@
 </p>
 
 OpenRustBot runs AI agents as bots, on a server of your own or on your own computer. Each bot works through an agent
-CLI (Claude Code, Codex, codezal with a model provider's key, Antigravity or another coding agent), keeps its own
-folder, notes, skills and routines, and can browse the web and use a desktop computer of its own. People reach their
-bots from the desktop app (macOS, Windows and Linux), the iPhone app, and Telegram, Slack, Discord and Microsoft Teams.
+CLI (Claude Code, Codex, codezal with a model provider's key, Antigravity, OpenCode or another coding agent), keeps
+its own folder, notes, skills and routines, and can browse the web and use a desktop computer of its own. People reach
+their bots from the desktop app (macOS, Windows and Linux), the iPhone app, and Telegram, Slack, Discord and Microsoft
+Teams.
 
 They run on the Claude, ChatGPT, Copilot or Gemini plan you already have, ask before they do anything that matters,
 and keep their data in a folder of yours.

@@ -356,6 +356,13 @@ async fn serve(args: Args, heard: tokio::sync::mpsc::Receiver<server::problems::
         claude_given = claude_given.or(installed_here(&args.data_dir, "claude").await);
         codex_given = codex_given.or(installed_here(&args.data_dir, "codex").await);
     }
+    let mut agent_bins: std::collections::HashMap<String, PathBuf> = args.agent_bins.into_iter().collect();
+    // OpenCode keeps its sign-ins and chats in one database for every install of it, which a later version changes: the
+    // person's own install runs here too, whatever this folder holds, so an earlier one never opens what theirs wrote.
+    let mut opencode_given = agent_bins.remove("opencode");
+    if real && opencode_given.is_none() {
+        opencode_given = on_this_computer(&args.data_dir, "opencode").await;
+    }
     // The CLIs given are used as they are; the others are installed in the background, one after the other, so the
     // server answers meanwhile and a turn that needs one says it is not there yet.
     let mut install = vec![];
@@ -383,9 +390,13 @@ async fn serve(args: Args, heard: tokio::sync::mpsc::Receiver<server::problems::
     let claude_bin = cli("claude", claude_given, real);
     let codezal_bin = cli("codezal", args.codezal_bin, real);
     let codex_bin = cli("codex", codex_given, real);
-    let mut agent_bins: std::collections::HashMap<String, PathBuf> = args.agent_bins.into_iter().collect();
     let antigravity = cli("antigravity", agent_bins.remove("antigravity"), real);
     agent_bins.insert("antigravity".into(), antigravity);
+    // Last, as the largest that the fewest use. The script engine leaves it to be looked up on the PATH.
+    if real {
+        let opencode = cli("opencode", opencode_given, real);
+        agent_bins.insert("opencode".into(), opencode);
+    }
     // These bots ran without walls before there were any: on a kernel that cannot put them up they go on so, and the
     // owner is told, rather than stop at an update.
     let linux = cfg!(target_os = "linux");
@@ -463,21 +474,18 @@ async fn serve(args: Args, heard: tokio::sync::mpsc::Receiver<server::problems::
     }
     // After the server has made its data folder, and only once it starts.
     if !install.is_empty() {
-        let mut ready = true;
+        // Turns wait for theirs, so one started at once does not find the new version of its agent missing.
+        let mut left = std::collections::BTreeSet::new();
         for pinned in &install {
-            match pinned.prepare() {
-                Ok(linked) => ready &= linked,
-                Err(e) => {
-                    tracing::error!(cli = %pinned.name, "{e:#}");
-                    ready = false;
-                }
+            let linked = pinned.prepare().unwrap_or_else(|e| {
+                tracing::error!(cli = %pinned.name, "{e:#}");
+                false
+            });
+            if !linked {
+                left.insert(pinned.name.clone());
             }
         }
-        // Turns wait for this, so one started at once does not find the new version of its agent missing.
-        if !ready {
-            app.installed.send_replace(false);
-        }
-        let installed = app.installed.clone();
+        app.installing.send_replace(left);
         let told = app.clone();
         let data_dir = args.data_dir.clone();
         tokio::spawn(async move {
@@ -485,13 +493,15 @@ async fn serve(args: Args, heard: tokio::sync::mpsc::Receiver<server::problems::
                 Ok(client) => {
                     for pinned in &install {
                         take(&client, &told, pinned).await;
+                        told.installing.send_modify(|left| {
+                            left.remove(&pinned.name);
+                        });
                     }
-                    installed.send_replace(true);
                     keep_off_blocked(client, data_dir, install).await;
                 }
                 Err(e) => {
                     tracing::error!("{e:#}");
-                    installed.send_replace(true);
+                    told.installing.send_modify(|left| left.clear());
                 }
             }
         });
@@ -513,6 +523,12 @@ async fn installed_here(data_dir: &std::path::Path, name: &str) -> Option<PathBu
     if pinned.current_executable().exists() {
         return None;
     }
+    on_this_computer(data_dir, name).await
+}
+
+/// The person's own install of a CLI, when it may run in place of the pinned one.
+async fn on_this_computer(data_dir: &std::path::Path, name: &str) -> Option<PathBuf> {
+    let pinned = runtimes::pinned(data_dir, name).ok()?;
     let (bin, version) = runtimes::system::find(&pinned).await?;
     tracing::info!(cli = name, %version, bin = %bin.display(), "using the one installed on this computer");
     Some(bin)

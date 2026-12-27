@@ -122,9 +122,10 @@ The CLIs then need a login to a subscription, kept in the volume:
 | Claude Code | Claude |
 | Codex | ChatGPT |
 | Antigravity | Google |
+| OpenCode | OpenCode |
 
 The owner or an admin signs each in from the desktop app (Settings › Subscriptions). The sign-in runs on the server,
-and the app shows the page to open, on any device, with the device code to enter there (ChatGPT) or a field for the
+and the app shows the page to open, on any device, with the device code to enter there (ChatGPT, OpenCode) or a field for the
 code the page gives back (Claude, Google).
 
 Claude Code can still be signed in by hand in the container once the server's log says `installed cli=claude`; type
