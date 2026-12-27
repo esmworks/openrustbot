@@ -107,8 +107,7 @@ impl Host {
         } else if id == "screen-ask" {
             self.ask_about_screen();
         } else if id == "check-updates" {
-            self.open_settings();
-            self.check_updates_now();
+            self.show_updates();
         } else if id == "server-log" {
             let _ = crate::system_open::reveal(&server_log());
         }

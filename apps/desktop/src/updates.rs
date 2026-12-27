@@ -451,6 +451,13 @@ impl Host {
         });
     }
 
+    /// Looks for an update from a menu, on the page that says what was found; Settings alone opens on the page left last.
+    pub(crate) fn show_updates(&mut self) {
+        self.open_settings();
+        self.open_tab(crate::panels::Tab::About);
+        self.check_updates_now();
+    }
+
     pub(crate) fn check_updates_now(&mut self) {
         self.check_updates(false);
         self.rebuild();

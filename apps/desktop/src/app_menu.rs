@@ -19,11 +19,7 @@ fn with_keys(item: MenuItem<Host>, chord: &str) -> MenuItem<Host> {
 pub fn items() -> Vec<MenuItem<Host>> {
     let view = "View";
     vec![
-        MenuItem::new(t!("menu_check_updates"), |s: &mut Host, _| {
-            s.open_settings();
-            s.check_updates_now();
-        })
-        .id("check-updates"),
+        MenuItem::new(t!("menu_check_updates"), |s: &mut Host, _| s.show_updates()).id("check-updates"),
         with_keys(MenuItem::new(t!("menu_zoom_in"), |s: &mut Host, _| s.zoom_by(1)).id("zoom-in").menu(view), "mod+equal"),
         with_keys(MenuItem::new(t!("menu_zoom_out"), |s: &mut Host, _| s.zoom_by(-1)).id("zoom-out").menu(view), "mod+minus"),
         with_keys(MenuItem::new(t!("menu_zoom_reset"), |s: &mut Host, _| s.zoom_by(0)).id("zoom-reset").menu(view), "mod+0"),

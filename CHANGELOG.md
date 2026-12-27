@@ -13,6 +13,8 @@ start.
 - On the phone too a chat with new messages opens on the first of them, under a "New messages" line, and not at its end.
   It does so when a notice opened the app and the messages come a moment later, and when you come back to the app on the
   chat you left. With nothing new it opens at its end as before.
+- "Check for Updates…" in the app's menu, in the menu bar icon's menu and in the finder opens Settings › About, where
+  the answer is shown, and not the page of Settings that was open last.
 
 ## 0.71.0 — 2026-12-27
 

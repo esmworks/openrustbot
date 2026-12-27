@@ -221,10 +221,7 @@ impl Host {
             Hit::Command(Command::Light) => self.set_theme(false),
             Hit::Command(Command::Dark) => self.set_theme(true),
             Hit::Command(Command::StopAll) => self.stop_all(),
-            Hit::Command(Command::CheckUpdates) => {
-                self.open_settings();
-                self.check_updates_now();
-            }
+            Hit::Command(Command::CheckUpdates) => self.show_updates(),
             Hit::Command(Command::Tool(tool)) => self.open_tool(tool),
             Hit::Command(Command::Settings(tab)) => {
                 self.open_settings();
