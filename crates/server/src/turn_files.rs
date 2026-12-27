@@ -94,7 +94,7 @@ pub fn folder_of(app: &App, chat: &ChatRow) -> Option<PathBuf> {
 }
 
 /// The repository that keeps a folder's looks.
-fn repo_of(app: &App, folder: &Path) -> PathBuf {
+pub(crate) fn repo_of(app: &App, folder: &Path) -> PathBuf {
     let hash = sha2::Sha256::digest(folder.to_string_lossy().as_bytes());
     let name: String = hash.iter().take(10).map(|b| format!("{b:02x}")).collect();
     app.config.data_dir.join("turn-files").join(format!("{name}.git"))

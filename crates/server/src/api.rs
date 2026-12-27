@@ -64,7 +64,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/messages/{message}/now", post(send_now))
         .route("/api/messages/{message}/fork", post(fork))
         .route("/api/bots", post(create_bot))
-        .route("/api/bots/{bot}", axum::routing::patch(update_bot))
+        .route("/api/bots/{bot}", axum::routing::patch(update_bot).delete(crate::bot_delete::delete_route))
         .route("/api/bots/{bot}/chats", post(create_chat).delete(delete_other_chats))
         .route("/api/bots/{bot}/shares", get(bot_shares).put(set_bot_shares))
         .route("/api/groups", post(create_group))

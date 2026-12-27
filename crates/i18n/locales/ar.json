@@ -12,6 +12,7 @@
   "bot_color": "يُكتب اللون بالصيغة #rrggbb.",
   "description_length": "الوصف 500 حرف على الأكثر.",
   "bot_archived": "البوت مؤرشف.",
+  "bot_delete_archived_only": "لا يمكن حذف سوى بوت مؤرشف. أرشفه أولًا.",
   "bot_paused": "البوت متوقف مؤقتًا؛ استأنفه أولًا.",
   "bot_name_length": "اسم البوت من 1 إلى {max} حرفًا.",
   "bot_yours": "البوت لك بالفعل.",

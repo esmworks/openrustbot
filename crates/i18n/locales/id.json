@@ -12,6 +12,7 @@
   "bot_color": "Warna ditulis #rrggbb.",
   "description_length": "Deskripsi paling banyak 500 karakter.",
   "bot_archived": "Bot ini diarsipkan.",
+  "bot_delete_archived_only": "Hanya bot yang diarsipkan yang bisa dihapus. Arsipkan dulu.",
   "bot_paused": "Bot ini dijeda; lanjutkan dulu.",
   "bot_name_length": "Nama bot harus 1 sampai {max} karakter.",
   "bot_yours": "Bot ini sudah milik Anda.",

@@ -142,6 +142,7 @@ fn inner_live_turn(live: &HashMap<String, Live>, chat: &str) -> Option<String> {
 /// The owner's name until they choose one.
 pub const DEFAULT_OWNER_NAME: &str = "Owner";
 
+mod bot_gone;
 mod bots;
 mod cards;
 mod chats;

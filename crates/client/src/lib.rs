@@ -6,6 +6,7 @@
 
 pub mod browser_view;
 mod background;
+mod bots;
 mod library;
 mod message_actions;
 mod link;
@@ -226,16 +227,6 @@ impl Api {
     /// Deletes a group chat the person made, or leaves one they were added to.
     pub async fn delete_group_chat(&self, chat: &str) -> anyhow::Result<()> {
         self.call_empty(self.http.delete(self.url(&format!("/api/chats/{chat}")))).await
-    }
-
-    /// Changes the fields given of a bot the person owns or may edit.
-    pub async fn update_bot(&self, bot: &str, change: &protocol::UpdateBot) -> anyhow::Result<protocol::Bot> {
-        self.call(self.http.patch(self.url(&format!("/api/bots/{bot}"))).json(change)).await
-    }
-
-    /// A new bot of the person's, with its first chat.
-    pub async fn create_bot(&self, bot: &protocol::CreateBot) -> anyhow::Result<protocol::Created> {
-        self.call(self.http.post(self.url("/api/bots")).json(bot)).await
     }
 
     /// A new group of the person's bots, placed last unless a position is given.

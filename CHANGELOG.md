@@ -32,6 +32,9 @@ start.
   person's git settings and folders like `Downloads` in it; anything else a bot had put in the home (`/data`) is closed
   to it from now on: move it to the bot's folder. `OPENRUSTBOT_CLAUDE_WALLS=false` and `OPENRUSTBOT_AGENT_WALLS=false` turn the
   walls off (docs/sandbox.md).
+- An archived bot can be deleted for good, by its owner, under Settings › Spaces and folders in the desktop app. Its
+  chats, routines, notes, files and computer go with it, and the chats of those it was shared with. A project folder it
+  worked in, the group chats other bots are in, the tasks on a board and what was spent stay.
 
 ### Fixed
 
