@@ -4,14 +4,14 @@
 use crate::App;
 use crate::hub::ChatRow;
 use protocol::PlanValue;
-use protocol::plan::CODEX_PLAN;
 
-/// Whether what `model` used in a turn of `chat` came out of a plan. A Claude account and the Codex login are known to
+/// Whether what `model` used in a turn of `chat` came out of a plan. A Claude or ChatGPT account is known to
 /// have one once they told how much of it is used, which one on an API key never does.
 pub(crate) fn pays(app: &App, chat: &ChatRow, model: &str) -> bool {
-    match chat.engine.as_str() {
-        "claude" | "script" => app.plan.of(&crate::turn_trouble::start_account(&app.runners.resting, &chat.bot, crate::now_ms())).is_some(),
-        "codex" => app.plan.of(CODEX_PLAN).is_some(),
+    let engine = chat.engine.as_str();
+    match engine {
+        "claude" | "script" | "codex" => app.plan.of(&crate::turn_trouble::start_account(&app.runners.resting, engine, &chat.bot, crate::now_ms())).is_some(),
+        "opencode" => crate::plan_gate::on_go(Some(model)),
         "codezal" => model.starts_with("opencode-go/"),
         "antigravity" => true,
         _ => false,

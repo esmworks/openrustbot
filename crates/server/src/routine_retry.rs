@@ -46,7 +46,7 @@ pub(crate) async fn after_failure(app: &App, owner: &str, routine: &str, bot: &s
         Kind::Overloaded | Kind::Network => Some(now + AGAIN_AFTER),
         Kind::Limit => {
             let rested = match app.hub.bot(bot).await.ok().flatten() {
-                Some((_, b)) => crate::turn_trouble::all_rest_until(&app.runners.resting, &b, now),
+                Some((_, b)) => crate::turn_trouble::all_rest_until(&app.runners.resting, b.engine.as_deref().unwrap_or("claude"), &b, now),
                 None => None,
             };
             Some(rested.unwrap_or_else(|| crate::turn_trouble::rest_until(now, trouble.resets_at))).filter(|at| *at - now <= LIMIT_WAIT_MAX)

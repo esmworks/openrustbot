@@ -4,7 +4,9 @@
 //! the next. Codex replaces the link with a file of its own when it renews the token; that file is moved back over
 //! the login before the link is made again. Where a link cannot be made (Windows without the right to make one) or
 //! cannot be read through (a walled process, whose login is in the hidden data), the home gets a copy, written with
-//! the login's own time so that only a renewal makes it newer.
+//! the login's own time so that only a renewal makes it newer. A chat may move between the server's ChatGPT accounts and
+//! keep its home, as its sessions are there; which login the home holds is noted beside it, out of the bot's reach, so a
+//! renewed one goes back to the account it is of.
 //!
 //! **Walls.** Where Codex's own sandbox is off (the Docker image), Codex runs a bot's commands as they are, as the
 //! server's user, beside the server's data. Then the whole process is put behind [`crate::walls`] when the server names
@@ -58,6 +60,10 @@ pub(crate) fn prepare(config: &CodexConfig, home: &Path, copy: bool) -> anyhow::
     for left in ["rules", "hooks.json"] {
         clear(&home.join(left))?;
     }
+    if let Some(was) = noted_login(home).filter(|was| *was != login) {
+        keep_renewed(&was, home, true)?;
+    }
+    crate::write_private(&login_note(home), &login.to_string_lossy())?;
     if keep_renewed_login(config, home, copy)? {
         return Ok(());
     }
@@ -92,16 +98,29 @@ fn copy_login(login: &Path, to: &Path) -> anyhow::Result<()> {
 /// Puts the login back in place when Codex replaced the home's link (or copy) with a file of its own, and leaves the
 /// home without one; whether the link is there and right, and kept (never when a copy is wanted).
 pub(crate) fn keep_renewed_login(config: &CodexConfig, home: &Path, copy: bool) -> anyhow::Result<bool> {
-    let login = config.login_home().join("auth.json");
+    keep_renewed(&config.login_home().join("auth.json"), home, copy)
+}
+
+/// Where the login a chat's Codex home was last given is written down: beside the home, which a bot's commands can
+/// write in.
+fn login_note(home: &Path) -> PathBuf {
+    home.with_file_name("codex-login")
+}
+
+fn noted_login(home: &Path) -> Option<PathBuf> {
+    std::fs::read_to_string(login_note(home)).ok().filter(|p| !p.is_empty()).map(PathBuf::from)
+}
+
+fn keep_renewed(login: &Path, home: &Path, copy: bool) -> anyhow::Result<bool> {
     let link = home.join("auth.json");
     if let Ok(meta) = std::fs::symlink_metadata(&link) {
         if meta.file_type().is_symlink() {
-            if !copy && std::fs::read_link(&link).ok().as_deref() == Some(login.as_path()) {
+            if !copy && std::fs::read_link(&link).ok().as_deref() == Some(login) {
                 return Ok(true);
             }
-        } else if !newer(&link, &login) {
+        } else if !newer(&link, login) {
             // Unrenewed, or older than a login made since.
-        } else if !renews(&link, &login)? {
+        } else if !renews(&link, login)? {
             // A bot's commands can write in its Codex home: what is no login there must not become everyone's.
             tracing::warn!("the login in a chat's Codex home does not renew the server's; dropping it");
         } else {
@@ -110,7 +129,7 @@ pub(crate) fn keep_renewed_login(config: &CodexConfig, home: &Path, copy: bool) 
             let temp = login.with_extension("json.tmp");
             std::fs::copy(&link, &temp)?;
             crate::platform::set_mode(&temp, 0o600)?;
-            std::fs::rename(&temp, &login)?;
+            std::fs::rename(&temp, login)?;
         }
         clear(&link)?;
     }
@@ -324,5 +343,39 @@ mod tests {
         assert_eq!(w.readable, vec![package], "the whole install, helpers beside `bin` too");
         assert!(walls(&CodexConfig { own_sandbox: true, ..off.clone() }, &setup, &home).unwrap().is_none());
         assert!(walls(&CodexConfig { hidden: vec![], ..off }, &setup, &home).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_chat_that_moves_to_another_account_gives_the_renewed_login_to_the_one_it_is_of() {
+        for copy in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let home = dir.path().join("codex-home");
+            std::fs::create_dir_all(&home).unwrap();
+            let account = |name: &str| {
+                let folder = dir.path().join(name);
+                std::fs::create_dir_all(&folder).unwrap();
+                set(&folder.join("auth.json"), &format!(r#"{{"tokens":"{name}"}}"#), 2_000_000_000);
+                CodexConfig { login_home: Some(folder), ..Default::default() }
+            };
+            let (first, second) = (account("first"), account("second"));
+            let login = |config: &CodexConfig| std::fs::read_to_string(config.login_home().join("auth.json")).unwrap();
+
+            prepare(&first, &home, copy).unwrap();
+            // Codex renews the login by putting a new file in its place.
+            std::fs::remove_file(home.join("auth.json")).unwrap();
+            set(&home.join("auth.json"), r#"{"tokens":"first renewed"}"#, 2_100_000_000);
+            prepare(&second, &home, copy).unwrap();
+            assert_eq!(login(&first), r#"{"tokens":"first renewed"}"#);
+            assert_eq!(login(&second), r#"{"tokens":"second"}"#, "the other account's is left as it is");
+            assert_eq!(std::fs::read_to_string(home.join("auth.json")).unwrap(), r#"{"tokens":"second"}"#, "the chat runs on the new one");
+
+            // An account removed meanwhile does not come back with the login a chat still held.
+            std::fs::remove_file(home.join("auth.json")).unwrap();
+            set(&home.join("auth.json"), r#"{"tokens":"second renewed"}"#, 2_200_000_000);
+            std::fs::remove_dir_all(second.login_home()).unwrap();
+            prepare(&first, &home, copy).unwrap();
+            assert!(!second.login_home().exists());
+            assert_eq!(std::fs::read_to_string(home.join("auth.json")).unwrap(), r#"{"tokens":"first renewed"}"#);
+        }
     }
 }

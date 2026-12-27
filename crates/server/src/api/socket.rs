@@ -64,7 +64,7 @@ pub(super) async fn stream(app: AppState, caller: Caller, mut socket: WebSocket)
             socket.send(WsMessage::Text(text(&msg)?.into())).await?;
         }
     }
-    // Nor do the accounts' plans: the last of each heard, and the sign-in's and Antigravity's asked for anew when stale.
+    // Nor do the accounts' plans: the last of each heard, and those of the server's own sign-ins asked for anew when stale.
     for (account, plan) in app.plan.all() {
         let msg = ServerMsg::Plan { account, plan };
         if shows(&msg) {
@@ -84,9 +84,11 @@ pub(super) async fn stream(app: AppState, caller: Caller, mut socket: WebSocket)
             socket.send(WsMessage::Text(text(&msg)?.into())).await?;
         }
     }
-    app.plan.refresh(&app, protocol::DEFAULT_ACCOUNT);
-    app.plan.refresh_antigravity(&app);
-    app.plan.refresh_codex(&app);
+    for engine in ["claude", "antigravity", "codex", "opencode"] {
+        if let Some(account) = protocol::plan::own_account(engine) {
+            app.plan.refresh_on(&app, engine, account);
+        }
+    }
     app.plan.refresh_opencode_go(&app, &me.id);
     // A session made from a ticket ends with its lease; the socket goes with it.
     let lease = caller.expires_at.map(|at| Duration::from_millis((at - crate::now_ms()).max(0) as u64));

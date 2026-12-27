@@ -1,7 +1,8 @@
-//! AI accounts besides the server's own sign-in, for the bots on Claude to move to when their account hits a limit.
-//! The server's own sign-in (the CLI's config folder) is the default account and has no row here. Each other account
-//! is a token (`claude setup-token`) or an API key, sealed like a provider key and given to the CLI through its
-//! environment for one process. Only the owner and the admins see or change them; the secret is never sent back.
+//! AI accounts besides the server's own sign-ins, for bots to move to when their account hits a limit. The server's own
+//! sign-in (the CLI's config folder) is the default account and has no row here. Each other Claude account is a token
+//! (`claude setup-token`) or an API key, sealed like a provider key and given to the CLI through its environment for one
+//! process; those of ChatGPT, Google and OpenCode are signed in on the server and keep that in a folder of their own
+//! (`account_logins`). Only the owner and the admins change them; a secret is never sent back.
 
 use crate::access::Caller;
 use crate::api::{Body, Failure, bad, body};
@@ -11,6 +12,8 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use i18n::{Key, Text};
 use protocol::{AiAccount, DEFAULT_ACCOUNT, EditAiAccount, ErrorCode, NewAiAccount};
+use protocol::plan::own_account;
+use crate::account_logins::{SIGN_IN, SIGNED_IN};
 use sqlx::Row;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -70,7 +73,7 @@ pub async fn credential(app: &App, id: &str) -> Option<(String, engine::Credenti
         tracing::warn!(account = id, "added accounts are not used here: the commands a bot runs could read their secret");
         return None;
     }
-    let row = sqlx::query("SELECT label, sealed, credential FROM ai_accounts WHERE id = ?").bind(id).fetch_optional(&app.hub.read).await.ok()??;
+    let row = sqlx::query("SELECT label, sealed, credential FROM ai_accounts WHERE id = ? AND credential <> 'sign_in'").bind(id).fetch_optional(&app.hub.read).await.ok()??;
     let (label, sealed, kind): (String, Vec<u8>, String) = (row.get(0), row.get(1), row.get(2));
     let Some(secret) = app.secrets.open(&sealed, &crate::secrets::ai_account_bound(id)) else {
         tracing::error!(account = id, "the secret of an AI account cannot be read with this server's key");
@@ -82,7 +85,7 @@ pub async fn credential(app: &App, id: &str) -> Option<(String, engine::Credenti
 
 /// The label a chat's line shows for an account.
 pub async fn label_of(app: &App, id: &str, locale: i18n::Locale) -> String {
-    if id == DEFAULT_ACCOUNT {
+    if id == DEFAULT_ACCOUNT || SIGNED_IN.iter().any(|engine| own_account(engine) == Some(id)) {
         return Text::from(Key::AccountDefaultLabel).render(locale);
     }
     match find(app, id).await {
@@ -108,7 +111,7 @@ fn managers_only(caller: &Caller) -> Result<(), Failure> {
     }
 }
 
-fn no_such() -> Failure {
+pub(crate) fn no_such() -> Failure {
     Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::AiAccountNone.into())
 }
 
@@ -143,39 +146,45 @@ pub(crate) fn secrets_hidden(app: &App) -> bool {
 /// `POST /api/accounts`
 pub async fn create_route(State(app): State<Arc<App>>, axum::Extension(caller): axum::Extension<Caller>, b: Body<NewAiAccount>) -> Result<Json<AiAccount>, Failure> {
     managers_only(&caller)?;
-    if !secrets_hidden(&app) {
-        return Err(bad(Key::AiAccountSecretsExposed));
-    }
     let new = body(b)?;
-    if new.kind.as_deref().is_some_and(|k| k != KIND_CLAUDE) {
+    let kind = new.kind.as_deref().unwrap_or(KIND_CLAUDE);
+    let signs_in = SIGNED_IN.contains(&kind);
+    if kind != KIND_CLAUDE && !signs_in {
         return Err(bad(Key::AiAccountKind));
     }
-    // Only a subscription's token is added: a model paid by API key runs on a provider's key through the Codex CLI,
-    // not as a Claude account. Accounts added with a key before this still run.
-    let credential = match new.credential.as_str() {
-        "token" => new.credential.clone(),
+    // A sign-in is in no environment a bot's commands could read it from; a token is.
+    if !signs_in && !secrets_hidden(&app) {
+        return Err(bad(Key::AiAccountSecretsExposed));
+    }
+    // Only a Claude subscription's token is added: a model paid by API key runs on a provider's key through the Codex
+    // CLI, not as a Claude account. Accounts added with a key before this still run.
+    let credential = match (signs_in, new.credential.as_str()) {
+        (true, SIGN_IN) if new.secret.is_empty() => SIGN_IN,
+        (false, "token") => "token",
         _ => return Err(bad(Key::AiAccountCredential)),
     };
     let label = clean_label(&new.label)?;
-    let secret = clean_secret(&new.secret)?;
     let id = new_id();
-    let sealed = app.secrets.seal(secret, &crate::secrets::ai_account_bound(&id));
+    let sealed = if signs_in { vec![] } else { app.secrets.seal(clean_secret(&new.secret)?, &crate::secrets::ai_account_bound(&id)) };
+    if signs_in {
+        crate::account_logins::make_folder(&app, &id).map_err(anyhow::Error::from)?;
+    }
     let at = now_ms();
     {
         let mut w = app.hub.writer().await;
         sqlx::query("INSERT INTO ai_accounts (id, kind, label, sealed, credential, created_at) VALUES (?, ?, ?, ?, ?, ?)")
             .bind(&id)
-            .bind(KIND_CLAUDE)
+            .bind(kind)
             .bind(&label)
             .bind(&sealed)
-            .bind(&credential)
+            .bind(credential)
             .bind(at)
             .execute(&mut *w)
             .await
             .map_err(anyhow::Error::from)?;
     }
     tracing::info!(account = id, "an AI account was added");
-    Ok(Json(AiAccount { id, kind: KIND_CLAUDE.into(), label, credential, created_at: at }))
+    Ok(Json(AiAccount { id, kind: kind.into(), label, credential: credential.into(), created_at: at }))
 }
 
 /// `PATCH /api/accounts/{id}`
@@ -187,8 +196,9 @@ pub async fn edit_route(
 ) -> Result<Json<AiAccount>, Failure> {
     managers_only(&caller)?;
     let edit = body(b)?;
-    if find(&app, &id).await?.is_none() {
-        return Err(no_such());
+    let stored = find(&app, &id).await?.ok_or_else(no_such)?;
+    if edit.secret.is_some() && stored.credential == SIGN_IN {
+        return Err(bad(Key::AiAccountCredential));
     }
     let label = edit.label.as_deref().map(clean_label).transpose()?;
     let sealed = edit.secret.as_deref().map(clean_secret).transpose()?.map(|s| app.secrets.seal(s, &crate::secrets::ai_account_bound(&id)));
@@ -211,6 +221,7 @@ pub async fn edit_route(
 /// `DELETE /api/accounts/{id}`: the account leaves every bot that used it, as its own or as a backup.
 pub async fn delete_route(State(app): State<Arc<App>>, axum::Extension(caller): axum::Extension<Caller>, Path(id): Path<String>) -> Result<StatusCode, Failure> {
     managers_only(&caller)?;
+    let stored = find(&app, &id).await?.ok_or_else(no_such)?;
     retire(&app, &id).await;
     let affected: Vec<String> = {
         let mut w = app.hub.writer().await;
@@ -240,17 +251,38 @@ pub async fn delete_route(State(app): State<Arc<App>>, axum::Extension(caller): 
     for bot in affected {
         app.hub.update_bot(&bot, &protocol::UpdateBot::default()).await?;
     }
+    if stored.credential == SIGN_IN {
+        crate::subscriptions::forget(&app, &stored.kind, &id).await;
+        crate::account_logins::remove(&app, &stored.kind, &id).await;
+    }
     tracing::info!(account = id, "an AI account was removed");
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Checks the account fields of a change to a bot and makes them consistent: `current` is the bot as it is, `engine`
-/// the engine it will have. Empty or `default` as the account means the server's own sign-in.
+/// the engine it will have. Empty or `default` as the account means the server's own sign-in. A bot that moves to
+/// another engine leaves the accounts of the one it had.
 pub async fn check_change(app: &App, current: &protocol::Bot, engine: &str, change: &mut protocol::UpdateBot) -> Result<(), Failure> {
+    if change.engine.is_some() && current.engine.as_deref().unwrap_or(KIND_CLAUDE) != engine {
+        if change.account.is_none() && current.account.is_some() {
+            change.account = Some(String::new());
+        }
+        if change.backup_accounts.is_none() && !current.backup_accounts.is_empty() {
+            change.backup_accounts = Some(vec![]);
+        }
+    }
     if change.account.is_none() && change.backup_accounts.is_none() {
         return Ok(());
     }
-    let known: Vec<String> = list(app).await?.into_iter().map(|a| a.id).collect();
+    // Bots the script engine answers for are Claude's.
+    let kind = if engine == "script" { KIND_CLAUDE } else { engine };
+    let all = list(app).await?;
+    let named = change.account.iter().chain(change.backup_accounts.iter().flatten());
+    let other = |id: &String| all.iter().any(|a| a.id == id.trim() && a.kind != kind);
+    if named.into_iter().any(other) {
+        return Err(bad(Key::BotAccountsOtherEngine));
+    }
+    let known: Vec<String> = all.into_iter().filter(|a| a.kind == kind).map(|a| a.id).collect();
     let exists = |id: &str| id == DEFAULT_ACCOUNT || known.iter().any(|k| k == id);
     if let Some(account) = &mut change.account {
         *account = account.trim().to_owned();
@@ -283,8 +315,8 @@ pub async fn check_change(app: &App, current: &protocol::Bot, engine: &str, chan
         change.backup_accounts = Some(current.backup_accounts.iter().filter(|b| **b != own).cloned().collect());
     }
     let uses = change.account.as_deref().is_some_and(|a| !a.is_empty()) || change.backup_accounts.as_ref().is_some_and(|b| !b.is_empty());
-    if uses && engine != "claude" {
-        return Err(bad(Key::BotAccountsClaudeOnly));
+    if uses && own_account(kind).is_none() {
+        return Err(bad(Key::BotAccountsNoneFor));
     }
     Ok(())
 }

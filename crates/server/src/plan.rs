@@ -1,16 +1,16 @@
-//! How much of each Claude account's usage limits is used, of the bots' Antigravity and Codex (ChatGPT) logins', and
-//! of each person's OpenCode Go key, kept in memory and sent to the apps as `plan`.
+//! How much of each AI account's usage limits is used, and of each person's OpenCode Go key, kept in memory and sent to
+//! the apps as `plan`.
 //!
-//! Every account the Claude bots run on (the server's own sign-in, `default`, and those added beside it) has its own
-//! plan. Every Claude turn tells its account's five-hour and weekly windows as it goes; the CLI is asked, as that
+//! Every account the bots run on (the server's own sign-ins, by `protocol::plan::own_account`, and those added beside
+//! them, by their ids) has its own plan. Every Claude turn tells its account's five-hour and weekly windows as it goes; the CLI is asked, as that
 //! account, at most once every few minutes: when an app connects (the sign-in) and after a turn on the account ends.
 //! Only the CLI tells a model's own weekly window. An Antigravity turn tells nothing of its limits, so its CLI is
-//! asked the same way, under [`ANTIGRAVITY_PLAN`]. A Codex turn tells its login's limits as they change, and the
-//! app-server is asked the same way, under [`CODEX_PLAN`]. OpenCode Go answers its own usage address with the person's
+//! asked the same way, and OpenCode for an account's Go subscription. A Codex turn tells its account's limits as they
+//! change, and the app-server is asked the same way. OpenCode Go answers its own usage address with the person's
 //! key; that plan is the person's alone and is sent to them only. Nothing is stored: after a restart it is asked again.
 
 use crate::{App, EngineChoice};
-use protocol::plan::{ANTIGRAVITY_PLAN, CODEX_PLAN, PlanUsage, PlanWindow};
+use protocol::plan::{PlanUsage, PlanWindow};
 use serde_json::Value;
 use protocol::{DEFAULT_ACCOUNT, ServerMsg};
 use std::collections::HashMap;
@@ -125,66 +125,64 @@ impl Plan {
         });
     }
 
-    /// Asks the Antigravity CLI for the bots' login's plan on a task of its own, unless it was asked for lately, is
-    /// being asked, or Antigravity is not installed or not signed in on the server.
-    pub fn refresh_antigravity(&self, app: &App) {
-        let Some(bin) = engine::agents::spec("antigravity").and_then(|spec| app.config.agents.find(spec)) else { return };
-        let Some(home) = engine::platform::home() else { return };
-        if !engine::sign_in::antigravity_login(&home).is_file() || !self.claim(ANTIGRAVITY_PLAN) {
+    /// Asks for the plan of `account`, one a bot on `engine` runs on, as [`Plan::refresh`] does. Nothing is asked for an
+    /// account that is not signed in or whose CLI is not on the server or is being installed.
+    pub fn refresh_on(&self, app: &App, engine: &str, account: &str) {
+        if app.installing.borrow().contains(engine) {
+            return;
+        }
+        let ask = match engine {
+            "claude" => return self.refresh(app, account),
+            "codex" => {
+                let config = crate::account_logins::codex(app, account);
+                config.login_home().join("auth.json").is_file().then_some(Ask::Codex(config))
+            }
+            "antigravity" => {
+                let bin = engine::agents::spec("antigravity").and_then(|spec| app.config.agents.find(spec));
+                let home = crate::account_logins::google_home(app, account).filter(|h| engine::sign_in::antigravity_login(h).is_file());
+                bin.zip(home).map(|(bin, home)| Ask::Antigravity(bin, home))
+            }
+            "opencode" => {
+                let config = crate::account_logins::agents(app, engine, account);
+                let there = engine::agents::spec("opencode").is_some_and(|spec| config.installed(spec));
+                // The sign-in of an added account makes its database; without one, asking would make an empty one.
+                let signed_in = config.account.as_ref().is_none_or(|folder| folder.join("opencode.db").is_file());
+                (there && signed_in).then_some(Ask::OpenCode(config))
+            }
+            _ => None,
+        };
+        let Some(ask) = ask else { return };
+        if !self.claim(account) {
             return;
         }
         let Some(app) = app.runners.app() else {
-            self.done(ANTIGRAVITY_PLAN, false);
+            self.done(account, false);
             return;
         };
+        let (engine, account) = (engine.to_owned(), account.to_owned());
         tokio::spawn(async move {
-            let scratch = app.config.data_dir.join("private").join(format!("plan-{}", uuid::Uuid::new_v4()));
-            let read = engine::antigravity_plan::usage(&bin, &home, &scratch).await;
-            let _ = tokio::fs::remove_dir_all(&scratch).await;
-            match read {
+            // A ChatGPT login of an OpenAI key has no plan, and asking again soon would say the same.
+            let quiet_on_error = matches!(ask, Ask::Codex(_));
+            match ask.windows(&app.config.data_dir).await {
                 Ok(windows) if windows.is_empty() => {
-                    tracing::debug!("Antigravity tells no plan; asking again later");
-                    app.plan.done(ANTIGRAVITY_PLAN, true);
+                    tracing::debug!(engine, account, "the account tells no plan; asking again later");
+                    app.plan.done(&account, true);
                 }
                 Ok(windows) => {
-                    app.plan.done(ANTIGRAVITY_PLAN, false);
-                    app.plan.take(&app, ANTIGRAVITY_PLAN, windows, true);
+                    app.plan.done(&account, false);
+                    app.plan.take(&app, &account, windows, true);
                 }
                 Err(e) => {
-                    app.plan.done(ANTIGRAVITY_PLAN, false);
-                    tracing::debug!("cannot ask Antigravity for the plan's usage: {e:#}");
+                    app.plan.done(&account, quiet_on_error);
+                    tracing::debug!(engine, account, "cannot ask for the plan's usage: {e:#}");
                 }
             }
         });
     }
 
-    /// Asks Codex for the bots' login's plan on a task of its own, unless it was asked for lately, is being asked, or
-    /// Codex is not signed in on the server.
-    pub fn refresh_codex(&self, app: &App) {
-        if !app.config.codex.login_home().join("auth.json").is_file() || !self.claim(CODEX_PLAN) {
-            return;
-        }
-        let Some(app) = app.runners.app() else {
-            self.done(CODEX_PLAN, false);
-            return;
-        };
-        tokio::spawn(async move {
-            let scratch = app.config.data_dir.join("private").join(format!("plan-{}", uuid::Uuid::new_v4()));
-            let read = engine::codex_plan::usage(&app.config.codex, &scratch).await;
-            let _ = tokio::fs::remove_dir_all(&scratch).await;
-            match read {
-                Ok(windows) if windows.is_empty() => app.plan.done(CODEX_PLAN, true),
-                Ok(windows) => {
-                    app.plan.done(CODEX_PLAN, false);
-                    app.plan.take(&app, CODEX_PLAN, windows, true);
-                }
-                // A login of an OpenAI key has no plan, and asking again soon would say the same.
-                Err(e) => {
-                    app.plan.done(CODEX_PLAN, true);
-                    tracing::debug!("cannot ask Codex for the plan's usage: {e:#}");
-                }
-            }
-        });
+    /// Forgets what is known of `account`: another login took its place, whose plan is asked for at once.
+    pub fn forget(&self, account: &str) {
+        self.lock().remove(account);
     }
 
     /// Asks OpenCode Go for the usage of `person`'s key on a task of its own, unless it was asked for lately or is
@@ -235,6 +233,27 @@ impl Plan {
         if quiet {
             entry.next_ask = Some(Instant::now() + ASK_QUIET);
         }
+    }
+}
+
+/// Whose plan is asked for, and how.
+enum Ask {
+    Codex(engine::codex::CodexConfig),
+    /// The CLI, and the home its sign-in is in.
+    Antigravity(std::path::PathBuf, std::path::PathBuf),
+    OpenCode(engine::agents::AgentsConfig),
+}
+
+impl Ask {
+    async fn windows(&self, data: &std::path::Path) -> anyhow::Result<Vec<engine::plan::PlanWindow>> {
+        let scratch = data.join("private").join(format!("plan-{}", uuid::Uuid::new_v4()));
+        let read = match self {
+            Ask::Codex(config) => engine::codex_plan::usage(config, &scratch).await,
+            Ask::Antigravity(bin, home) => engine::antigravity_plan::usage(bin, home, &scratch).await,
+            Ask::OpenCode(config) => return engine::opencode_plan::usage(config, data).await,
+        };
+        let _ = tokio::fs::remove_dir_all(&scratch).await;
+        read
     }
 }
 

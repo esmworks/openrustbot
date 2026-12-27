@@ -22,17 +22,29 @@ pub(super) async fn claude_models(State(app): State<AppState>, headers: HeaderMa
     Json(crate::models::claude(&app, locale_of(&headers)).await)
 }
 
-/// `GET /api/models/codex`: the models a Codex bot can be given.
-pub(super) async fn codex_models(State(app): State<AppState>, headers: HeaderMap) -> Json<protocol::ModelList> {
-    Json(crate::models::codex(&app, locale_of(&headers)).await)
+/// Whose models are asked for: an added account's id; without it the server's own sign-in's.
+#[derive(serde::Deserialize)]
+pub(super) struct OnAccount {
+    account: Option<String>,
 }
 
-/// `GET /api/models/{agent}`: the models of one of the other coding agents, as the agent lists them.
-pub(super) async fn agent_models(State(app): State<AppState>, headers: HeaderMap, Path(agent): Path<String>) -> Result<Json<protocol::ModelList>, Failure> {
+async fn account_of(app: &App, engine: &str, on: OnAccount) -> Result<String, Failure> {
+    crate::models::account_for(app, engine, on.account.as_deref()).await?.ok_or_else(crate::ai_accounts::no_such)
+}
+
+/// `GET /api/models/codex?account=`: the models a Codex bot can be given.
+pub(super) async fn codex_models(State(app): State<AppState>, headers: HeaderMap, axum::extract::Query(on): axum::extract::Query<OnAccount>) -> Result<Json<protocol::ModelList>, Failure> {
+    let account = account_of(&app, "codex", on).await?;
+    Ok(Json(crate::models::codex(&app, &account, locale_of(&headers)).await))
+}
+
+/// `GET /api/models/{agent}?account=`: the models of one of the other coding agents, as the agent lists them.
+pub(super) async fn agent_models(State(app): State<AppState>, headers: HeaderMap, Path(agent): Path<String>, axum::extract::Query(on): axum::extract::Query<OnAccount>) -> Result<Json<protocol::ModelList>, Failure> {
     let Some(spec) = engine::agents::spec(&agent) else {
         return Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Text::with(Key::UnknownEngine, [("engine", agent)])));
     };
-    Ok(Json(crate::models::agent(&app, spec, locale_of(&headers)).await))
+    let account = account_of(&app, spec.id, on).await?;
+    Ok(Json(crate::models::agent(&app, spec, &account, locale_of(&headers)).await))
 }
 
 /// `GET /api/agents`: the other coding agents this server can run, and which of them are installed on it.

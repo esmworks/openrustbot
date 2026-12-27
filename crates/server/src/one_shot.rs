@@ -100,10 +100,11 @@ pub async fn ask_up_to(
     Ok(answer)
 }
 
-/// Asks through the server's Codex login. Its light model answers the small jobs, with the least effort it takes: the
+/// Asks through the Codex account the bot runs on now. Its light model answers the small jobs, with the least effort it takes: the
 /// plan they are paid from is the one every Codex bot works on.
 async fn codex(app: &App, chat: &ChatRow, model: Model<'_>, system: &str, user: &str, wait: Duration) -> anyhow::Result<Completion> {
-    let listed = crate::models::codex(app, i18n::Locale::En).await.models;
+    let account = crate::turn_trouble::start_account(&app.runners.resting, "codex", &chat.bot, crate::now_ms());
+    let listed = crate::models::codex(app, &account, i18n::Locale::En).await.models;
     let own = chat.bot.model.clone().filter(|m| !m.is_empty() && !m.contains('/'));
     let named = match model {
         Model::Named(m) => Some(m.to_owned()),
@@ -114,7 +115,7 @@ async fn codex(app: &App, chat: &ChatRow, model: Model<'_>, system: &str, user: 
     let efforts = listed.iter().find(|m| m.id == named.as_deref().unwrap_or_default()).and_then(|m| m.efforts.as_ref());
     let effort = (matches!(model, Model::Small) && efforts.is_some_and(|e| e.iter().any(|e| e == "low"))).then_some("low");
     let scratch = Scratch(app.config.data_dir.join("private").join(format!("ask-{}", uuid::Uuid::new_v4())));
-    engine::codex::complete(&app.config.codex, &scratch.0, named.as_deref(), effort, system, user, wait).await
+    engine::codex::complete(&crate::account_logins::codex(app, &account), &scratch.0, named.as_deref(), effort, system, user, wait).await
 }
 
 /// The newest of the light models Codex lists. Codex says nothing that tells them apart but their names, which keep a

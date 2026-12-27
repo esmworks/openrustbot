@@ -24,9 +24,9 @@ pub async fn models(config: &AgentsConfig, spec: &'static AgentSpec, scratch: &P
     // Behind the walls its chats have: it reads settings that a chat's commands can change.
     let setup = ChatSetup { workdir: scratch.to_path_buf(), private_dir: scratch.join("private"), ..Default::default() };
     let (walls, home) = walls::walls(config, spec.id, &bin, &setup)?.unzip();
-    let mut env = agent_env(spec, None);
+    let mut env = agent_env(config, spec, None);
     env.extend(home.into_iter().flatten());
-    let args = agent_args(spec);
+    let args = agent_args(config, spec);
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let mut link = Link::spawn(Launch { bin: &bin, args: &args, cwd: scratch, env: &env, transcript: None, hide: None, walls: walls.as_ref() })?;
     let result = read_models(&mut link, spec, scratch).await;

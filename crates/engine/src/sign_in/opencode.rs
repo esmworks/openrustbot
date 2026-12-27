@@ -133,7 +133,7 @@ fn accounts(list: &Value) -> impl Iterator<Item = &Value> {
 }
 
 /// Runs a command to its end and gives what it wrote.
-async fn run(config: &AgentsConfig, server_dir: &Path, args: &[&str]) -> anyhow::Result<String> {
+pub(crate) async fn run(config: &AgentsConfig, server_dir: &Path, args: &[&str]) -> anyhow::Result<String> {
     let (mut cmd, bin) = command(config, server_dir, args)?;
     let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| crate::cannot_start(&bin, e))?;
     let (out, err) = (read_all(child.stdout.take()), read_all(child.stderr.take()));

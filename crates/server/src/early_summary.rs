@@ -125,7 +125,7 @@ async fn worth_it(app: &App, chat: &ChatRow, driver: &Driver, held: Held) -> boo
     let now = crate::now_ms();
     let enough = match held {
         Held::ForAnHour(tokens) => {
-            tokens >= crate::usage::agent_cache(app).await.1 / 2 && crate::turn_trouble::all_rest_until(&app.runners.resting, &chat.bot, now).is_none()
+            tokens >= crate::usage::agent_cache(app).await.1 / 2 && crate::turn_trouble::all_rest_until(&app.runners.resting, &chat.engine, &chat.bot, now).is_none()
         }
         Held::Of { tokens, window } => tokens >= window / 4 * 3 && crate::plan_gate::held_until(app, chat, now).is_none(),
     };

@@ -46,6 +46,10 @@ pub(super) fn walls(config: &AgentsConfig, id: &str, bin: &Path, setup: &ChatSet
     let home = crate::user_home::prepare(&config.hidden, crate::platform::home().as_deref(), &private, kept)?.unwrap_or_default();
     let UserHome { open: home_open, mut readable, env } = home;
     open.extend(home_open);
+    if let Some(account) = &config.account {
+        std::fs::create_dir_all(account)?;
+        open.push(account.clone());
+    }
     let program = crate::walls::program(bin).ok_or_else(|| crate::cannot_start(bin, std::io::ErrorKind::NotFound.into()))?;
     readable.extend(program.parent().map(Path::to_path_buf));
     Ok(Some((Walls { hidden: config.hidden.clone(), open, readable }, env)))

@@ -3,6 +3,7 @@
 pub mod access;
 mod advisor;
 mod agent_secrets;
+pub mod account_logins;
 pub mod ai_accounts;
 mod answer_pieces;
 mod code_fence;

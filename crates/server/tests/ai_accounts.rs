@@ -148,10 +148,14 @@ async fn a_bots_accounts_are_checked_and_leave_it_when_the_account_is_deleted() 
     let now: protocol::Bot = serde_json::from_str(&body).unwrap();
     assert_eq!((now.account, now.backup_accounts.len()), (None, 2));
 
-    // Only a Claude bot has accounts.
+    // A bot that moves to another service leaves this one's accounts, and takes none of them there.
     let (status, body) = set_bot(&s, &bot, json!({ "engine": "codex", "model": "gpt-5" })).await;
     assert_eq!(status, 200, "{body}");
+    let now: protocol::Bot = serde_json::from_str(&body).unwrap();
+    assert_eq!((now.account, now.backup_accounts.len()), (None, 0));
     assert_eq!(set_bot(&s, &bot, json!({ "backupAccounts": [a.id] })).await.0, 400);
+    let (status, body) = set_bot(&s, &bot, json!({ "engine": "claude", "model": "", "backupAccounts": [a.id, b.id] })).await;
+    assert_eq!(status, 200, "{body}");
 
     // Deleting an account takes it from every bot that named it.
     assert_eq!(s.http("DELETE", &format!("/api/accounts/{}", a.id), None, &[]).await.0, 204);

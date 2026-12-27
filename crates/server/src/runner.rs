@@ -305,7 +305,7 @@ fn boxed_run(app: Arc<App>, chat: ChatRow, rx: mpsc::UnboundedReceiver<Command>)
 
 async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<Command>) {
     let (mut driver, mut _key) = make_driver(&app, &chat).await;
-    // The account the chat's Claude agent runs on, so a turn that starts when another one is due starts that one.
+    // The account the chat's agent runs on, so a turn that starts when another one is due starts that one.
     let mut on = account_now(&app, &chat);
     // What is known of the running turn, for running it again when its account or model cannot answer.
     let mut attempt = crate::turn_trouble::Attempt::default();
@@ -466,7 +466,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             let context = if run_turn.is_none() { crate::turn_context::unsent(&app, &chat).await } else { None };
             let text = crate::memory_recall::with(&app, &chat, person && run_turn.is_none(), &plain, crate::turn_context::before(context.as_ref().map(|c| c.block.as_str()), &text)).await;
             // The account due now is not the one the agent runs on (the one it ran on rested, or has recovered): the
-            // same session goes on under the other, which the CLI reads from the same folder.
+            // same session goes on under the other where the CLI can read it, and else a new one is told the chat below.
             if let Some(want) = account_now(&app, &chat)
                 && on.as_deref() != Some(want.as_str())
             {
@@ -801,6 +801,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                                 }
                             }
                             on = Some(next);
+                            driver.set_recap(crate::turn_trouble::recap_elsewhere(&app, &chat, run_turn.as_ref().map(|run| run.recap.clone()), &attempt).await);
                             driver.set_person(attempt.person);
                             crate::turn_trouble::not_started(driver.start_turn(&text).await)
                         }
@@ -932,9 +933,10 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
     }
 }
 
-/// The account a chat's Claude agent should run on now: the first of the bot's accounts that does not rest.
+/// The account a chat's agent should run on now: the first of the bot's accounts that does not rest; none on an engine
+/// without accounts.
 fn account_now(app: &App, chat: &ChatRow) -> Option<String> {
-    (chat.engine == "claude").then(|| crate::turn_trouble::start_account(&app.runners.resting, &chat.bot, crate::now_ms()))
+    protocol::plan::own_account(&chat.engine).map(|_| crate::turn_trouble::start_account(&app.runners.resting, &chat.engine, &chat.bot, crate::now_ms()))
 }
 
 /// How often what waits for a resting account is weighed again.
@@ -1095,10 +1097,8 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
         // Looked at before they get here: the turn's limit, and the same call made again.
         Event::Spent(_) | Event::ToolAsked { .. } => Ok(()),
         // The turn runs on the account the runner starts it on: the bot's first that does not rest.
-        // A Codex turn tells its login's limits, which are the bots' one ChatGPT plan.
         Event::Plan(windows) => {
-            let account = if row.engine == "codex" { Some(protocol::plan::CODEX_PLAN.to_owned()) } else { account_now(app, row) };
-            if let Some(account) = account {
+            if let Some(account) = account_now(app, row) {
                 app.plan.take(app, &account, windows.clone(), false);
             }
             Ok(())
@@ -1147,11 +1147,7 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
         Event::Ended(end) => {
             // A turn tells only part of its account's plan; the rest is asked for when it is stale.
             if let Some(account) = account_now(app, row) {
-                app.plan.refresh(app, &account);
-            } else if row.engine == "antigravity" {
-                app.plan.refresh_antigravity(app);
-            } else if row.engine == "codex" {
-                app.plan.refresh_codex(app);
+                app.plan.refresh_on(app, &row.engine, &account);
             } else if row.engine == "codezal" && row.bot.model.as_deref().is_some_and(|m| m.starts_with("opencode-go/")) {
                 // The bot runs on its owner's key, so that is whose plan moved.
                 app.plan.refresh_opencode_go(app, row.bot.owner.as_deref().unwrap_or(&row.owner));
