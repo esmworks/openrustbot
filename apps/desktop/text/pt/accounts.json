@@ -7,6 +7,7 @@
   "accounts_signed_in": "Login feito",
   "accounts_signed_out": "Sem login",
   "accounts_add_sign_in": "Adicionar e entrar",
+  "accounts_sign_out_words": "O login de {{name}} é encerrado. Os bots que rodam nesta conta não conseguem responder até que se entre nela de novo ou que outra conta seja escolhida para eles.",
   "accounts_default": "Login padrão",
   "accounts_delete": "Excluir",
   "accounts_delete_title": "Excluir esta conta?",

@@ -218,6 +218,12 @@ pub async fn edit_route(
     Ok(Json(view(&after)))
 }
 
+/// The added accounts bots run on, each with its kind.
+pub async fn in_use(app: &App) -> anyhow::Result<Vec<(String, String)>> {
+    let used = "SELECT kind, id FROM ai_accounts WHERE id IN (SELECT account FROM bots WHERE account IS NOT NULL)";
+    Ok(sqlx::query_as(used).fetch_all(&app.hub.read).await?)
+}
+
 /// `DELETE /api/accounts/{id}`: the account leaves every bot that used it, as its own or as a backup.
 pub async fn delete_route(State(app): State<Arc<App>>, axum::Extension(caller): axum::Extension<Caller>, Path(id): Path<String>) -> Result<StatusCode, Failure> {
     managers_only(&caller)?;
@@ -261,11 +267,12 @@ pub async fn delete_route(State(app): State<Arc<App>>, axum::Extension(caller): 
 
 /// Checks the account fields of a change to a bot and makes them consistent: `current` is the bot as it is, `engine`
 /// the engine it will have. Empty or `default` as the account means the server's own sign-in. A bot that moves to
-/// another engine leaves the accounts of the one it had.
+/// another engine leaves the accounts of the one it had, for the new one's own sign-in or the account that stands in.
 pub async fn check_change(app: &App, current: &protocol::Bot, engine: &str, change: &mut protocol::UpdateBot) -> Result<(), Failure> {
     if change.engine.is_some() && current.engine.as_deref().unwrap_or(KIND_CLAUDE) != engine {
-        if change.account.is_none() && current.account.is_some() {
-            change.account = Some(String::new());
+        if change.account.as_deref().is_none_or(|a| a.trim().is_empty()) {
+            let stands_in = crate::account_logins::standing_in(app, engine).await?;
+            change.account = stands_in.or_else(|| current.account.is_some().then(String::new));
         }
         if change.backup_accounts.is_none() && !current.backup_accounts.is_empty() {
             change.backup_accounts = Some(vec![]);

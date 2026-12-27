@@ -7,6 +7,7 @@
   "accounts_signed_in": "Đã đăng nhập",
   "accounts_signed_out": "Chưa đăng nhập",
   "accounts_add_sign_in": "Thêm và đăng nhập",
+  "accounts_sign_out_words": "{{name}} sẽ được đăng xuất. Các bot chạy trên tài khoản này không thể trả lời cho đến khi tài khoản được đăng nhập lại hoặc bot được chọn tài khoản khác.",
   "accounts_default": "Đăng nhập mặc định",
   "accounts_delete": "Xóa",
   "accounts_delete_title": "Xóa tài khoản này?",

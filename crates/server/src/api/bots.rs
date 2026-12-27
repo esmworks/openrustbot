@@ -160,7 +160,12 @@ async fn make(app: &App, me: &Person, mut new: CreateBot, assistant: bool) -> Re
         Some(other) => return Err(bad(Text::with(Key::UnknownEngine, [("engine", other.to_owned())]))),
     };
     check_codezal_model(engine, &new.model)?;
-    Ok(app.hub.create_bot_as(&me.id, &new, engine, assistant).await?)
+    let mut made = app.hub.create_bot_as(&me.id, &new, engine, assistant).await?;
+    if let Some(account) = crate::account_logins::standing_in(app, engine).await? {
+        let on = protocol::UpdateBot { account: Some(account), ..Default::default() };
+        made.bot = app.hub.update_bot(&made.bot.id, &on).await?;
+    }
+    Ok(made)
 }
 
 /// `GET /api/catalog`: the ready-made bots and the catalog's skills, in the language the app asks in.

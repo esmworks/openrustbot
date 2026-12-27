@@ -429,6 +429,8 @@ struct Host {
     plan_menu: bool,
     model_query: TextEdit,
     model_lists: std::collections::HashMap<String, Option<protocol::ModelList>>,
+    /// The added account each of those lists was read on; none for the server's own sign-in.
+    model_accounts: std::collections::HashMap<String, Option<String>>,
     /// The menu over the person at the foot of the list: profile and settings.
     account_menu: bool,
     /// Takes the typing meant for a text box that closed before the typing reached it, which is then dropped: a box
@@ -664,6 +666,7 @@ impl Host {
             plan_menu: false,
             model_query: TextEdit::new(""),
             model_lists: Default::default(),
+            model_accounts: Default::default(),
             account_menu: false,
             stray_edit: TextEdit::new(""),
             seen: Default::default(),

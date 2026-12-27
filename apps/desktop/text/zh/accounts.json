@@ -7,6 +7,7 @@
   "accounts_signed_in": "已登录",
   "accounts_signed_out": "未登录",
   "accounts_add_sign_in": "添加并登录",
+  "accounts_sign_out_words": "将退出 {{name}}。使用它的机器人在重新登录或为其选择其他账号之前无法回答。",
   "accounts_default": "默认登录",
   "accounts_delete": "删除",
   "accounts_delete_title": "删除此账号？",

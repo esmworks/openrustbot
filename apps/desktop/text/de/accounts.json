@@ -7,6 +7,7 @@
   "accounts_signed_in": "Angemeldet",
   "accounts_signed_out": "Nicht angemeldet",
   "accounts_add_sign_in": "Hinzufügen und anmelden",
+  "accounts_sign_out_words": "{{name}} wird abgemeldet. Bots, die damit laufen, können erst wieder antworten, wenn es erneut angemeldet oder für sie ein anderes Konto gewählt ist.",
   "accounts_default": "Standard-Anmeldung",
   "accounts_delete": "Löschen",
   "accounts_delete_title": "Dieses Konto löschen?",

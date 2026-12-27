@@ -72,13 +72,14 @@ pub fn has_token(a: &AiAccount) -> bool {
 
 /// What an account runs on, or whether it is signed in, with how much of its plan is used when that was told.
 fn words(s: &Host, a: &AiAccount) -> String {
+    let out = a.credential == SIGN_IN && !crate::subscriptions::account_of(s, a).is_some_and(|x| x.signed_in);
     let state = match a.credential.as_str() {
         "api_key" => t!("accounts_credential_key"),
-        SIGN_IN if crate::subscriptions::account_of(s, a).is_some_and(|x| x.signed_in) => t!("accounts_signed_in"),
-        SIGN_IN => t!("accounts_signed_out"),
+        SIGN_IN if out => t!("accounts_signed_out"),
+        SIGN_IN => t!("accounts_signed_in"),
         _ => t!("accounts_credential_token"),
     };
-    match s.store.plan(&a.id).and_then(|plan| plan.headline(crate::now_ms())) {
+    match s.store.plan(&a.id).filter(|_| !out).and_then(|plan| plan.headline(crate::now_ms())) {
         Some(w) => format!("{state} · {}", t!("plan_meter_used", percent = w.percent())),
         None => state.to_owned(),
     }
@@ -215,6 +216,7 @@ pub fn bot_rows(s: &Host, p: &Pal, f: &BotPanel) -> Option<(El, El)> {
             // The account it runs on is no backup of itself.
             let own = id.unwrap_or_else(|| DEFAULT_ACCOUNT.to_owned());
             a.backups.retain(|b| *b != own);
+            s.read_form_models();
         });
     let account = item(p, "accounts", None, t!("bot_accounts_label"), Some(t!("bot_accounts_hint").to_owned()), vec![mounted(p, account)]);
 
@@ -316,6 +318,10 @@ impl Host {
         let f = &mut self.settings.accounts;
         let Some(kind) = f.managing.clone().filter(|_| !f.busy) else { return };
         let token = kind == CLAUDE;
+        // The button is only drawn faint while something is missing; a press on it still arrives.
+        if f.label.text.trim().is_empty() || (token && f.secret.text.trim().is_empty()) {
+            return;
+        }
         let new = NewAiAccount {
             kind: Some(kind),
             label: f.label.text.trim().to_owned(),

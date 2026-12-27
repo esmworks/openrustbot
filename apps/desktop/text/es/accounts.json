@@ -7,6 +7,7 @@
   "accounts_signed_in": "Sesión iniciada",
   "accounts_signed_out": "Sin sesión iniciada",
   "accounts_add_sign_in": "Añadir e iniciar sesión",
+  "accounts_sign_out_words": "Se cierra la sesión de {{name}}. Los bots que funcionan con esta cuenta no pueden responder hasta que se vuelva a iniciar sesión en ella o se elija otra para ellos.",
   "accounts_default": "Inicio de sesión predeterminado",
   "accounts_delete": "Eliminar",
   "accounts_delete_title": "¿Eliminar esta cuenta?",

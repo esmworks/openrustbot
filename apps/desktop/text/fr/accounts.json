@@ -7,6 +7,7 @@
   "accounts_signed_in": "Connecté",
   "accounts_signed_out": "Non connecté",
   "accounts_add_sign_in": "Ajouter et se connecter",
+  "accounts_sign_out_words": "{{name}} est déconnecté. Les bots qui fonctionnent avec ce compte ne peuvent plus répondre tant qu’il n’est pas reconnecté ou qu’un autre compte n’est pas choisi pour eux.",
   "accounts_default": "Connexion par défaut",
   "accounts_delete": "Supprimer",
   "accounts_delete_title": "Supprimer ce compte ?",

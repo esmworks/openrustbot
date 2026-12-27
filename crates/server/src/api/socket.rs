@@ -89,6 +89,10 @@ pub(super) async fn stream(app: AppState, caller: Caller, mut socket: WebSocket)
             app.plan.refresh_on(&app, engine, account);
         }
     }
+    // An added account is asked only while a bot runs on it: each question starts a CLI.
+    for (engine, account) in crate::ai_accounts::in_use(&app).await? {
+        app.plan.refresh_on(&app, &engine, &account);
+    }
     app.plan.refresh_opencode_go(&app, &me.id);
     // A session made from a ticket ends with its lease; the socket goes with it.
     let lease = caller.expires_at.map(|at| Duration::from_millis((at - crate::now_ms()).max(0) as u64));

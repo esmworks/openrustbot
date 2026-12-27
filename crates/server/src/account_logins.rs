@@ -80,3 +80,19 @@ async fn sign_out(app: &App, engine: &str, id: &str, dir: &Path) -> anyhow::Resu
         _ => Ok(()),
     }
 }
+
+/// The added account of `engine` a bot runs on when none was picked and the server's own sign-in is not there: the first
+/// one signed in. `None` while the server's own sign-in answers, or when no account does.
+pub async fn standing_in(app: &App, engine: &str) -> anyhow::Result<Option<String>> {
+    let added = crate::ai_accounts::list(app).await?.into_iter().filter(|a| a.kind == engine && a.credential == SIGN_IN);
+    let added: Vec<_> = added.collect();
+    if added.is_empty() || crate::subscriptions::is_signed_in(app, engine, None).await {
+        return Ok(None);
+    }
+    for a in added {
+        if crate::subscriptions::is_signed_in(app, engine, Some(&a)).await {
+            return Ok(Some(a.id));
+        }
+    }
+    Ok(None)
+}

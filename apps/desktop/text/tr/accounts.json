@@ -5,6 +5,7 @@
   "accounts_signed_in": "Giriş yapıldı",
   "accounts_signed_out": "Giriş yapılmadı",
   "accounts_add_sign_in": "Ekle ve giriş yap",
+  "accounts_sign_out_words": "{{name}} hesabından çıkılır. Bu hesapla çalışan botlar, hesaba yeniden giriş yapılana ya da onlara başka bir hesap seçilene kadar yanıt veremez.",
   "accounts_default": "Varsayılan oturum",
   "accounts_none": "Henüz başka hesap yok.",
   "accounts_credential_token": "Abonelik belirteci",

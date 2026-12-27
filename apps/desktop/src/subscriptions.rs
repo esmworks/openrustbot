@@ -90,7 +90,7 @@ pub fn account_controls(s: &Host, p: &Pal, a: &SignedAccount) -> Vec<El> {
             let label = if under_way(i) { t!("settings_cancel") } else { t!("subs_close") };
             vec![button(p, &format!("subs-cancel-{}", a.id), label, Variant::GhostMuted, None, true).on_press(move |s: &mut Host| s.cancel_sign_in(id.clone()))]
         }
-        None if a.signed_in => vec![sign_out(p, &a.id, &a.label, busy)],
+        None if a.signed_in => vec![sign_out(p, &a.id, &a.label, true, busy)],
         None => vec![
             button(p, &format!("subs-start-{}", a.id), t!("subs_sign_in"), Variant::Neutral, None, !busy).on_press(move |s: &mut Host| s.start_sign_in(id.clone())),
         ],
@@ -163,7 +163,7 @@ fn subscription(s: &Host, p: &Pal, x: &Subscription, on_its_page: bool) -> El {
         }
         // Signed in, the login can also be ended, after a word on what that stops.
         if x.signed_in {
-            controls.push(sign_out(p, &x.id, &x.name, busy));
+            controls.push(sign_out(p, &x.id, &x.name, false, busy));
         }
     }
     if x.sign_in.is_some() {
@@ -182,12 +182,14 @@ fn subscription(s: &Host, p: &Pal, x: &Subscription, on_its_page: bool) -> El {
 }
 
 /// The quiet button that ends the login `id`, once the person has said yes to what that stops.
-fn sign_out(p: &Pal, id: &str, name: &str, busy: bool) -> El {
+fn sign_out(p: &Pal, id: &str, name: &str, added: bool, busy: bool) -> El {
     let (key, id, name) = (format!("subs-out-{id}"), id.to_owned(), name.to_owned());
     button(p, &key, t!("subs_sign_out"), Variant::GhostMuted, None, !busy).on_press(move |s: &mut Host| {
         s.asking = Some(Ask::Yes {
             title: t!("subs_sign_out_title", name = name).into(),
-            words: if here(s) { t!("subs_sign_out_words_here", name = name) } else { t!("subs_sign_out_words", name = name) },
+            words: if added {
+                t!("accounts_sign_out_words", name = name)
+            } else if here(s) { t!("subs_sign_out_words_here", name = name) } else { t!("subs_sign_out_words", name = name) },
             yes: t!("subs_sign_out"),
             then: YesFor::SignOutSubscription(id.clone()),
         });

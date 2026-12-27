@@ -7,6 +7,7 @@
   "accounts_signed_in": "साइन इन है",
   "accounts_signed_out": "साइन इन नहीं है",
   "accounts_add_sign_in": "जोड़ें और साइन इन करें",
+  "accounts_sign_out_words": "{{name}} से साइन आउट हो जाता है। इस पर चलने वाले बॉट तब तक जवाब नहीं दे सकते जब तक इसमें दोबारा साइन इन न हो या उनके लिए कोई दूसरा अकाउंट न चुना जाए।",
   "accounts_default": "डिफ़ॉल्ट साइन-इन",
   "accounts_delete": "हटाएँ",
   "accounts_delete_title": "यह अकाउंट हटाएँ?",

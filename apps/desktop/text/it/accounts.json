@@ -7,6 +7,7 @@
   "accounts_signed_in": "Accesso effettuato",
   "accounts_signed_out": "Accesso non effettuato",
   "accounts_add_sign_in": "Aggiungi e accedi",
+  "accounts_sign_out_words": "L’accesso a {{name}} viene rimosso. I bot che girano su questo account non possono rispondere finché non vi si accede di nuovo o non ne viene scelto un altro per loro.",
   "accounts_default": "Accesso predefinito",
   "accounts_delete": "Elimina",
   "accounts_delete_title": "Eliminare questo account?",

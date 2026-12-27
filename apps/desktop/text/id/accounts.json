@@ -7,6 +7,7 @@
   "accounts_signed_in": "Sudah masuk",
   "accounts_signed_out": "Belum masuk",
   "accounts_add_sign_in": "Tambah dan masuk",
+  "accounts_sign_out_words": "{{name}} dikeluarkan. Bot yang berjalan di akun ini tidak bisa menjawab sampai akun ini masuk lagi atau akun lain dipilih untuk mereka.",
   "accounts_default": "Login default",
   "accounts_delete": "Hapus",
   "accounts_delete_title": "Hapus akun ini?",

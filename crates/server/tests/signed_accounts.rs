@@ -267,7 +267,7 @@ async fn an_opencode_bot_at_gos_limit_carries_its_work_to_the_backup_and_a_free_
 }
 
 #[tokio::test]
-async fn without_the_servers_own_sign_in_the_models_are_those_of_an_account_signed_in() {
+async fn without_the_servers_own_sign_in_a_bot_runs_on_an_account_signed_in() {
     let dir = tempfile::tempdir().unwrap();
     let s = server(dir.path()).await;
     std::fs::remove_file(dir.path().join("login/auth.json")).unwrap();
@@ -277,5 +277,16 @@ async fn without_the_servers_own_sign_in_the_models_are_those_of_an_account_sign
     let (status, body) = s.http("GET", "/api/models/codex", None, &[]).await;
     assert_eq!(status, 200, "{body}");
     assert!(body.contains("gpt-second"), "{body}");
+
+    let (_, body) = s.http("POST", "/api/bots", Some(&json!({ "name": "Kodcu", "engine": "codex" }).to_string()), &[]).await;
+    let made: protocol::Created = serde_json::from_str(&body).unwrap();
+    assert_eq!(made.bot.account.as_deref(), Some(second.id.as_str()));
+    let mut feed = s.connect(None).await;
+    assert_eq!(answer(&s, &mut feed, &made.chat.id, "n1", "hi").await, "ran on second");
+    let (_, body) = s.http("POST", "/api/bots", Some(&json!({ "name": "Yazar" }).to_string()), &[]).await;
+    let other: protocol::Created = serde_json::from_str(&body).unwrap();
+    let (status, body) = change(&s, &other.bot.id, json!({ "engine": "codex" })).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(serde_json::from_str::<protocol::Bot>(&body).unwrap().account.as_deref(), Some(second.id.as_str()));
     s.shutdown().await;
 }

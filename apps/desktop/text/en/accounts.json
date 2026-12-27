@@ -5,6 +5,7 @@
   "accounts_signed_in": "Signed in",
   "accounts_signed_out": "Not signed in",
   "accounts_add_sign_in": "Add and sign in",
+  "accounts_sign_out_words": "{{name}} is signed out. Bots that run on it cannot answer until it is signed in again or another account is picked for them.",
   "accounts_default": "Default sign-in",
   "accounts_none": "No other accounts yet.",
   "accounts_credential_token": "Subscription token",

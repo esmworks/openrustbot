@@ -7,6 +7,7 @@
   "accounts_signed_in": "Zalogowano",
   "accounts_signed_out": "Niezalogowano",
   "accounts_add_sign_in": "Dodaj i zaloguj się",
+  "accounts_sign_out_words": "Konto {{name}} zostanie wylogowane. Boty, które na nim działają, nie odpowiedzą, dopóki ktoś się na nie nie zaloguje ponownie albo nie wybierze dla nich innego konta.",
   "accounts_default": "Domyślne logowanie",
   "accounts_delete": "Usuń",
   "accounts_delete_title": "Usunąć to konto?",

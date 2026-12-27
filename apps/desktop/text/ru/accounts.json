@@ -7,6 +7,7 @@
   "accounts_signed_in": "Вход выполнен",
   "accounts_signed_out": "Вход не выполнен",
   "accounts_add_sign_in": "Добавить и войти",
+  "accounts_sign_out_words": "Вход в {{name}} будет удалён. Боты, которые на нём работают, не смогут отвечать, пока в него не войдут снова или не выберут для них другой аккаунт.",
   "accounts_default": "Вход по умолчанию",
   "accounts_delete": "Удалить",
   "accounts_delete_title": "Удалить этот аккаунт?",

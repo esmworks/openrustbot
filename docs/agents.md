@@ -54,8 +54,9 @@ whose account hits a limit moves to the next one in the middle of its answer:
   and what it had done of the work under way.
 - OpenCode Go's limit holds only for its own models; the account's free ones go on.
 
-A bot of another service cannot be given the account, and a bot moved to another agent goes back to that agent's own
-sign-in. Removing an account deletes its folder.
+A bot of another service cannot be given the account. A bot made on or moved to an agent starts on that agent's own
+sign-in; while the server is not signed in there, on the first added account that is, which its page then shows. Removing an
+account deletes its folder.
 
 ### OpenCode
 

@@ -7,6 +7,7 @@
   "accounts_signed_in": "تم تسجيل الدخول",
   "accounts_signed_out": "لم يتم تسجيل الدخول",
   "accounts_add_sign_in": "إضافة وتسجيل الدخول",
+  "accounts_sign_out_words": "يُسجَّل الخروج من {{name}}. لا تستطيع البوتات التي تعمل عليه الرد حتى يُسجَّل الدخول إليه مجددًا أو يُختار لها حساب آخر.",
   "accounts_default": "تسجيل الدخول الافتراضي",
   "accounts_delete": "حذف",
   "accounts_delete_title": "حذف هذا الحساب؟",

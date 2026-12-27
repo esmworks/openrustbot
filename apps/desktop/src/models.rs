@@ -141,7 +141,8 @@ impl Host {
     }
 
     pub(crate) fn read_models(&mut self, source: &str) {
-        if source.is_empty() || self.model_lists.contains_key(source) {
+        let known = self.model_lists.contains_key(source) && self.model_accounts.get(source) == Some(&self.account_on(source));
+        if source.is_empty() || known {
             return;
         }
         self.model_lists.insert(source.to_owned(), None);
@@ -149,7 +150,11 @@ impl Host {
     }
 
     /// The added account the bot whose model shows runs on, when it is on `source`: another account may have other models.
+    /// On the bot's page it is the one picked there, saved or not.
     fn account_on(&self, source: &str) -> Option<String> {
+        if self.model_menu.is_none() && matches!(&self.screen, crate::panels::Screen::Bot(id) if *id == self.bot_panel.bot) {
+            return self.bot_panel.accounts.account.clone().filter(|_| self.bot_panel.engine.as_deref().unwrap_or(CLAUDE) == source);
+        }
         let shown = match (&self.model_menu, &self.screen) {
             (Some(menu), _) => Some(menu.bot.as_str()),
             (None, crate::panels::Screen::Bot(id)) => Some(id.as_str()),
@@ -159,10 +164,11 @@ impl Host {
     }
 
     /// Asks the server for a source's models; what comes replaces the list kept for it.
-    fn fetch_models(&self, source: &str) {
+    fn fetch_models(&mut self, source: &str) {
         let api = self.api.clone();
         let source = source.to_owned();
         let account = self.account_on(&source);
+        self.model_accounts.insert(source.clone(), account.clone());
         self.spawn(async move {
             let list = match source.as_str() {
                 CLAUDE => api.claude_models().await,
