@@ -89,10 +89,10 @@ impl Owners {
 struct Inner {
     conn: SqliteConnection,
     live: HashMap<String, Live>,
-    /// Turns that ended while their end could not be saved (a full disk), with the message each ended with and how
-    /// often saving it failed, oldest first: saved again later, so the chat stops showing the turn as running once
-    /// the database takes writes.
-    unsaved: Vec<(String, ChatMessage, u32)>,
+    /// Turns that ended while their end could not be saved (a full disk), with the message each ended with, how often
+    /// saving it failed and whether the turn was hushed, oldest first: saved again later, so the chat stops showing the
+    /// turn as running once the database takes writes.
+    unsaved: Vec<(String, ChatMessage, u32, bool)>,
 }
 
 /// The turn a chat is running.
@@ -101,6 +101,8 @@ struct Live {
     bot: protocol::Bot,
     parts: Vec<Part>,
     saved_at: Instant,
+    /// Its answer is no news for the person ([`Hub::hush`]).
+    hushed: bool,
 }
 
 /// A chat with what a runner needs to start its agent.

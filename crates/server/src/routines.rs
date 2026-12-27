@@ -47,7 +47,7 @@ pub const STEPS_MAX: usize = 10;
 /// A notify step's words, and what a step keeps of what it gave.
 pub(crate) const TEXT_MAX: usize = 20_000;
 /// What a bot answers when a run has nothing worth reporting.
-pub const QUIET: &str = "NO_REPLY";
+pub use protocol::quiet::QUIET;
 /// Runs in a row that failed, after which a routine that is off is named as turned off by its failures. Routines no
 /// longer turn themselves off (`routine_backoff` spaces their times out instead); one an earlier version turned off
 /// still reads so.

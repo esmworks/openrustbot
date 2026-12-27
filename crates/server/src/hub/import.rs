@@ -259,7 +259,7 @@ impl Hub {
             if exists.is_some() {
                 continue;
             }
-            let (_, event) = write_message(&mut tx, m).await?;
+            let (_, event) = write_message(&mut tx, m, false).await?;
             written.messages += 1;
             events.push(event);
         }

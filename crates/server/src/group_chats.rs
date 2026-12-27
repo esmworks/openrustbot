@@ -34,6 +34,7 @@ use crate::hub::{ChatRow, Seat};
 use crate::runner::{Budget, Command, McpKey};
 use crate::{App, tools::MAX_DEPTH};
 use engine::Driver;
+use protocol::quiet::is_quiet;
 use protocol::{Author, ChatMessage, MessageStatus, Part};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -163,11 +164,6 @@ pub fn addressed(text: &str, bots: &[(String, String)], replied: Option<&str>, a
 /// Whether a bot's answer ends by asking something, so the person's next words most likely answer it.
 fn asks(text: &str) -> bool {
     text.trim_end().ends_with(['?', '？', '؟'])
-}
-
-/// True for an answer that is only [`QUIET`], give or take spaces and a full stop.
-pub fn is_quiet(text: &str) -> bool {
-    text.trim().trim_end_matches('.') == QUIET
 }
 
 /// True while text streaming in may still turn out to be [`QUIET`], so it is held back.
@@ -1046,8 +1042,6 @@ mod tests {
 
     #[test]
     fn only_the_quiet_word_is_a_quiet_answer() {
-        assert!(is_quiet("NO_REPLY") && is_quiet(" NO_REPLY.\n"));
-        assert!(!is_quiet("NO_REPLY ama") && !is_quiet("") && !is_quiet("no_reply"));
         assert!(may_be_quiet("") && may_be_quiet(" NO_") && may_be_quiet("NO_REPLY.") && !may_be_quiet("No,"));
     }
 

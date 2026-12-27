@@ -18,11 +18,13 @@ public struct ServerMsgMessage: Codable, Sendable, Equatable {
     public var rev: UInt64
     public var message: ChatMessage
     public var about: NoticeKind?
+    public var hushed: Bool?
 
-    public init(rev: UInt64, message: ChatMessage, about: NoticeKind? = nil) {
+    public init(rev: UInt64, message: ChatMessage, about: NoticeKind? = nil, hushed: Bool? = nil) {
         self.rev = rev
         self.message = message
         self.about = about
+        self.hushed = hushed
     }
 }
 
@@ -361,7 +363,9 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// client drops its live turn when it gets `hello`, since a snapshot follows.
     case hello(ServerMsgHello)
     /// A saved message, new or changed. `about` says what the answer that ends a turn is news of, a routine's run or
-    /// the person's own words: the chat alone does not tell, as they may write in it while a run goes on.
+    /// the person's own words: the chat alone does not tell, as they may write in it while a run goes on. `hushed` says
+    /// a bot's message is no news for the person, so no notice is made of it: it is for another bot, a trial's, or not
+    /// yet the end of the work.
     case message(ServerMsgMessage)
     /// A turn started; carries no `rev`.
     case turnStarted(ServerMsgTurnStarted)

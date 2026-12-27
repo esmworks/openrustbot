@@ -956,7 +956,7 @@ async fn failed_model(app: &App, chat: &ChatRow) -> String {
 pub(crate) async fn start(app: &App, chat: &ChatRow, driver: &mut Driver, text: &str, for_bot: bool, hushed: bool, took: &[String]) -> Result<(), Option<protocol::ChatMessage>> {
     app.browsers.readers.turn_begins(&chat.id, driver.works_in_background());
     match app.hub.start_turn(chat, took).await {
-        Ok(turn) if hushed => app.push.hush(&turn),
+        Ok(_) if hushed => app.hub.hush(&chat.id).await,
         Ok(_) => {}
         Err(e) => {
             tracing::error!(chat = chat.id, "cannot open a turn: {e:#}");

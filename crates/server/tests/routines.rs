@@ -1208,6 +1208,8 @@ async fn a_rehearsal_writes_down_what_it_would_change_and_advice_comes_from_the_
     let t = start_trial(&s, &r.id, json!({ "kind": "rehearsal", "prompt": "say \"taslak\"" })).await;
     assert_eq!(t.answer.as_deref(), Some("taslak"), "{t:?}");
     assert_ne!(session(&t.chat).await, before, "each trial has a session of its own");
+    let news = common::told_as_no_news(&s, &t.chat).await;
+    assert!(!news.is_empty() && news.iter().all(|(_, hushed)| *hushed), "a trial's answers are read on the routine's page: {news:?}");
     // Advice reads the runs and proposes the whole of new instructions. (Another routine: the script would act on
     // the `permit` in the first one's runs, which it reads.)
     let (plain, _) = run_with(&s, &bot, "Look", json!([])).await;

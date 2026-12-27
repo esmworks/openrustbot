@@ -301,6 +301,9 @@ async fn a_bot_with_work_left_goes_on_by_itself_until_the_limit_or_until_someone
     let all = quiet(&mut feed, &chat.id).await;
     let bots: Vec<String> = all.iter().filter(|m| matches!(m.author, Author::Bot { .. })).map(|m| text_of(m).trim().to_owned()).collect();
     assert_eq!(bots, vec!["bir parça"; most + 1], "its answer and the times it went on");
+    let news = common::told_as_no_news(&s, &chat.id).await;
+    let hushed: Vec<bool> = news.iter().map(|(_, hushed)| *hushed).collect();
+    assert_eq!(hushed, [vec![true; most], vec![false]].concat(), "only the answer the work ends with is news");
     let notes: Vec<String> = all.iter().filter(|m| matches!(m.author, Author::System)).map(text_of).collect();
     assert_eq!(notes.len(), 1, "{notes:?}");
     assert!(notes[0].contains(&format!("{most} times")), "{notes:?}");

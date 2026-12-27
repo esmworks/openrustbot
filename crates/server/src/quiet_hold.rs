@@ -5,10 +5,10 @@
 //! run, which may be all the person was to hear, only the word goes.
 
 use crate::chatapp_out::more_than_a_note;
-use crate::group_chats::is_quiet;
-use crate::routines::QUIET;
 use engine::{End, Event};
 use protocol::Part;
+use protocol::quiet::{QUIET, is_quiet, last_word};
+pub(crate) use protocol::quiet::{is_word, without_quiet};
 
 /// Whether an answer says there is nothing to report: its last words are only [`QUIET`], and before them it gave the
 /// person nothing but notes on the way.
@@ -38,7 +38,7 @@ fn gives(part: &Part) -> bool {
 /// word is kept unshown, for the turn's end to take the answer out by, and the phones are not told of it; under a real
 /// answer, a card that shows something or, outside a routine's `run`, any words, the word is left out.
 pub(crate) async fn end_quietly(app: &crate::App, chat: &str, text: &str, run: bool) {
-    let Some((turn, parts)) = app.hub.live_parts(chat).await else { return };
+    let Some((_, parts)) = app.hub.live_parts(chat).await else { return };
     let spoke = parts.iter().any(|p| matches!(p, Part::Text { text } if !text.trim().is_empty()));
     if !quiet_after(&parts) || (spoke && !run) {
         return;
@@ -50,31 +50,10 @@ pub(crate) async fn end_quietly(app: &crate::App, chat: &str, text: &str, run: b
             return;
         }
     }
-    app.push.hush(&turn);
+    app.hub.hush(chat).await;
     if let Err(e) = app.hub.unshown_text(chat, text).await {
         tracing::error!(chat, "cannot save a turn event: {e:#}");
     }
-}
-
-/// An answer's words without a [`QUIET`] under them.
-pub(crate) fn without_quiet(text: &str) -> &str {
-    let at = last_word(text);
-    match (text.get(..at), text.get(at..)) {
-        (Some(before), Some(word)) if is_quiet(word) => before.trim_end(),
-        _ => text,
-    }
-}
-
-/// Where the last word of `text` starts, with the space before it.
-fn last_word(text: &str) -> usize {
-    let words = text.trim_end();
-    let start = words.char_indices().rev().find(|(_, c)| c.is_whitespace()).map_or(0, |(i, c)| i + c.len_utf8());
-    words.get(..start).map_or(0, |before| before.trim_end().len())
-}
-
-/// Whether `text` is only `word`, give or take spaces and a full stop.
-pub(crate) fn is_word(text: &str, word: &str) -> bool {
-    text.trim().trim_end_matches('.') == word
 }
 
 /// What a turn whose answer may end with a word nobody is to see holds back: [`QUIET`], or another ([`QuietHold::of`]).
@@ -231,9 +210,5 @@ mod tests {
         assert!(quiet_after(&[]) && quiet_after(&[say("Looking."), step()]) && quiet_after(&[say("Looking."), step(), say("\n\n")]));
         assert!(!quiet_after(&[Part::Replies { options: vec!["Yes".into()] }]), "answers to pick from are for the person");
         assert!(!quiet_after(&[step(), say("Nothing new.")]) && !quiet_after(&[say(&"long ".repeat(60)), step()]));
-
-        assert_eq!(without_quiet("The report.\n\nNO_REPLY."), "The report.");
-        assert_eq!(without_quiet("The report. "), "The report. ");
-        assert_eq!(without_quiet("NO_REPLY"), "");
     }
 }

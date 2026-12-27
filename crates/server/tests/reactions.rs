@@ -77,7 +77,15 @@ async fn a_quiet_answer_to_an_emoji_leaves_the_chat() {
     assert_eq!(text_of(&reply), "hush now");
 
     react(&s, &reply.id, "👍").await;
-    let quiet = next_answer(&mut feed, &reply.id).await;
+    let quiet = loop {
+        if let ServerMsg::Message { message, hushed, .. } = feed.next().await
+            && matches!(message.author, Author::Bot { .. })
+            && message.id != reply.id
+        {
+            assert!(hushed, "the apps are told not to make a notice of it");
+            break message;
+        }
+    };
     assert_eq!(text_of(&quiet).trim(), "NO_REPLY");
     loop {
         if let ServerMsg::MessagesDeleted { ids, .. } = feed.next().await
