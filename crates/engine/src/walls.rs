@@ -40,6 +40,11 @@ impl Walls {
 /// Whether this system can put walls around a process at all.
 pub const SUPPORTED: bool = cfg!(any(target_os = "linux", target_os = "macos"));
 
+/// Whether walls can be put up here and now: a kernel may lack what [`SUPPORTED`] says its system has.
+pub fn available() -> io::Result<()> {
+    imp::available()
+}
+
 /// A command that starts `bin` inside `walls`. It fails when the walls cannot be put up, rather than start the
 /// program without them.
 pub fn command(bin: &Path, walls: &Walls) -> io::Result<tokio::process::Command> {
@@ -109,6 +114,10 @@ mod imp {
         p
     }
 
+    pub(super) fn available() -> io::Result<()> {
+        std::fs::metadata(SANDBOX_EXEC).map(drop)
+    }
+
     pub(super) fn command(bin: &Path, walls: &Walls) -> io::Result<tokio::process::Command> {
         let program = super::program(bin).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("{} was not found", bin.display())))?;
         let mut cmd = tokio::process::Command::new(SANDBOX_EXEC);
@@ -172,7 +181,7 @@ mod imp {
         let abi = unsafe { libc::syscall(libc::SYS_landlock_create_ruleset, std::ptr::null::<RulesetAttr>(), 0usize, CREATE_RULESET_VERSION) };
         if abi < 1 {
             let e = io::Error::last_os_error();
-            return Err(io::Error::new(e.kind(), format!("Landlock is not available on this system ({e}); a codezal bot is not started without it")));
+            return Err(io::Error::new(e.kind(), format!("Landlock is not available on this system ({e}); an agent the walls are for is not started without it")));
         }
         Ok(match abi {
             1 => ABI_1,
@@ -239,6 +248,10 @@ mod imp {
         out
     }
 
+    pub(super) fn available() -> io::Result<()> {
+        handled().map(drop)
+    }
+
     pub(super) fn command(bin: &Path, walls: &Walls) -> io::Result<tokio::process::Command> {
         let handled = handled()?;
         let ruleset = create(handled)?;
@@ -278,6 +291,10 @@ mod imp {
     use super::Walls;
     use std::io;
     use std::path::Path;
+
+    pub(super) fn available() -> io::Result<()> {
+        Err(io::Error::new(io::ErrorKind::Unsupported, "this system has no sandbox of its own for an agent"))
+    }
 
     pub(super) fn command(_: &Path, _: &Walls) -> io::Result<tokio::process::Command> {
         Err(io::Error::new(io::ErrorKind::Unsupported, "this system has no sandbox to keep an agent out of the server's data"))

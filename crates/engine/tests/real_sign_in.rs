@@ -24,11 +24,19 @@ fn url_of(prompt: &Prompt) -> &str {
 #[ignore]
 async fn claude_shows_its_link_and_waits_for_the_code() {
     let home = tempfile::tempdir().unwrap();
-    let s = sign_in::claude(&bin("ORB_CLAUDE_BIN"), Some(home.path())).await.unwrap();
+    let config = engine::claude::ClaudeConfig {
+        bin: bin("ORB_CLAUDE_BIN"),
+        model: None,
+        config_dir: Some(home.path().to_owned()),
+        scrub_env: true,
+        transcript: None,
+        sandbox: None,
+    };
+    let s = sign_in::claude(&config).await.unwrap();
     assert!(matches!(s.prompt, Prompt::Paste { .. }), "{:?}", s.prompt);
     assert!(url_of(&s.prompt).starts_with("https://claude"), "a claude page");
     assert_eq!(s.state(), State::Waiting);
-    assert!(!sign_in::claude_signed_in(&bin("ORB_CLAUDE_BIN"), Some(home.path())).await.unwrap());
+    assert!(!sign_in::claude_signed_in(&config).await.unwrap());
     // The code reaches it over a plain pipe (no terminal), and a wrong one is refused with its reason.
     s.submit("not-a-real-code#state").unwrap();
     let started = tokio::time::Instant::now();

@@ -19,7 +19,7 @@ pub(super) struct Walls {
 /// What the sandbox hides from the chat's commands, or `None` when they run without it: the home, which holds the
 /// person's keys and sign-ins, the CLI's own folder, wherever it is, and the server's own.
 pub(super) fn walls(config: &ClaudeConfig, setup: &ChatSetup) -> Option<Walls> {
-    let sandbox = config.sandbox.as_ref()?;
+    let sandbox = config.sandbox.as_ref().filter(|s| !s.around)?;
     // The whole computer: only the server's own data is kept from them; the home and the CLI's folder are the
     // owner's, as the bot is.
     if setup.whole_computer {
@@ -120,15 +120,20 @@ pub(super) fn settings_for(setup: &ChatSetup, walls: Option<&Walls>) -> Value {
 /// though they lie in the server's data. The records beside them stay closed: they hold other chats' words.
 pub(super) fn own_records(config_dir: Option<&Path>, setup: &ChatSetup) -> Vec<PathBuf> {
     let Some(config) = config_dir.map(Path::to_path_buf).or_else(|| crate::platform::home().map(|h| h.join(".claude"))) else { return vec![] };
-    let workdir = std::fs::canonicalize(&setup.workdir).or_else(|_| std::path::absolute(&setup.workdir)).unwrap_or_else(|_| setup.workdir.clone());
-    // The CLI's name for a folder: every sign that is no letter or digit of ASCII is a dash.
-    let name: String = workdir.display().to_string().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
-    let of_folder = config.join("projects").join(name);
+    let of_folder = records(&config, setup);
     let mut own = vec![of_folder.join("memory")];
     if !setup.session_id.is_empty() {
         own.push(of_folder.join(&setup.session_id).join("tool-results"));
     }
     own
+}
+
+/// The folder in the CLI's config folder `config` with the records of every session in the chat's working folder.
+pub(super) fn records(config: &Path, setup: &ChatSetup) -> PathBuf {
+    let workdir = std::fs::canonicalize(&setup.workdir).or_else(|_| std::path::absolute(&setup.workdir)).unwrap_or_else(|_| setup.workdir.clone());
+    // The CLI's name for a folder: every sign that is no letter or digit of ASCII is a dash.
+    let name: String = workdir.display().to_string().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    config.join("projects").join(name)
 }
 
 /// The working folder's settings file, which the CLI reads as the project's.

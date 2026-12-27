@@ -30,9 +30,7 @@ pub async fn claude(config: &ClaudeConfig, scratch: &Path, model: &str, system: 
     }
     cmd.env("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", if config.scrub_env { "1" } else { "0" });
     cmd.env("DISABLE_AUTOUPDATER", "1");
-    if let Some(dir) = &config.config_dir {
-        cmd.env("CLAUDE_CONFIG_DIR", dir);
-    }
+    crate::claude::home::folders(&mut cmd, config)?;
     cmd.args([
         "-p",
         "--model",

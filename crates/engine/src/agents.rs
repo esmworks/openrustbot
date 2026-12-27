@@ -2,9 +2,9 @@
 //! CLI, Kimi Code, Cursor, GitHub Copilot and Google's Antigravity, each an engine of its own (`opencode`, `gemini`,
 //! `kimi`, `cursor`, `copilot`, `antigravity`).
 //!
-//! **Trust.** These agents run their own commands and change files as the server's user, without a sandbox: the
-//! server cannot put them in one, and they are not held to the bot's folder by anything but their own rules and
-//! the check below. That is the same trust as a Claude bot's, so only a bot's owner can choose such an engine.
+//! **Trust.** These agents run their own commands and change files as the server's user. In the Docker image the server
+//! puts walls around them ([`walls`]); elsewhere they are held to the bot's folder by nothing but their own rules and
+//! the check below. So only a bot's owner can choose such an engine.
 //! The agents are not installed by the server, except Antigravity, which the server downloads at its pinned version
 //! and is given the path of; one that is not on the PATH (or at the path the server was given) is reported as not
 //! installed. Each uses its own login on the server, found where the agent keeps it.
@@ -30,6 +30,8 @@
 //! session in the next process (`session/resume`, else `session/load`). An agent that can do neither loses it:
 //! the next session is told the recent exchange, like any session that started again. Instructions have no place
 //! in the protocol, so they go in an `<instructions>` block before the first message of a new session.
+
+mod walls;
 
 use crate::acp::{self, Launch, Link, Msg, Recv, Spend, Stream};
 use crate::{ChatSetup, End, Event, ModelUsage, Usage, write_private};
@@ -114,6 +116,9 @@ pub struct AgentsConfig {
     pub transcript: Option<PathBuf>,
     /// How long an agent has to end a turn it was told to cancel before its process is ended; 15 seconds when not set.
     pub cancel_grace: Option<Duration>,
+    /// Folders an agent's process may neither read nor write, but for the chat's own inside them and what the agent
+    /// keeps in the home (see [`walls`]); empty puts no walls around it.
+    pub hidden: Vec<PathBuf>,
 }
 
 impl AgentsConfig {
@@ -857,6 +862,7 @@ impl Agent {
     fn spawn(&self) -> anyhow::Result<Link> {
         std::fs::create_dir_all(&self.setup.workdir)?;
         let bin = self.config.find(self.spec).ok_or_else(|| anyhow::anyhow!("{} is not installed on the server", self.spec.name))?;
+        let walls = walls::walls(&self.config, self.spec.id, &bin, &self.setup)?;
         let env = agent_env(self.spec, self.setup.permissions.is_some());
         let args = agent_args(self.spec);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -869,9 +875,9 @@ impl Agent {
             env: &env,
             transcript: self.config.transcript.as_deref(),
             hide: None,
-            walls: None,
+            walls: walls.as_ref(),
         })?;
-        tracing::info!(agent = self.spec.id, pid = link.pid(), "agent started");
+        tracing::info!(agent = self.spec.id, pid = link.pid(), walled = walls.is_some(), "agent started");
         Ok(link)
     }
 }

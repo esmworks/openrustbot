@@ -129,7 +129,7 @@ async fn a_chat_that_reaches_the_whole_computer_starts_again_when_the_server_s_d
     std::fs::write(&bin, FAKE).unwrap();
     std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
     let data = dir.path().join("data");
-    let sandbox = Some(engine::claude::Sandbox { hidden: vec![data.clone()] });
+    let sandbox = Some(engine::claude::Sandbox { hidden: vec![data.clone()], around: false });
     let config = ClaudeConfig { bin, model: None, config_dir: None, scrub_env: false, transcript: None, sandbox };
     let setup = ChatSetup {
         workdir: data.join("workspaces").join("b"),
