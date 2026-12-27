@@ -663,5 +663,7 @@
   "problems_owner_only": "只有服务器的所有者能看到它的问题。",
   "problems_push_title": "你的服务器出现问题",
   "problems_push_body": "新的问题类型：{count}。可在桌面应用的“设置 › 问题”中查看。",
-  "problems_push_crash": "服务器的一部分崩溃了。详情见桌面应用的“设置 › 问题”。"
+  "problems_push_crash": "服务器的一部分崩溃了。详情见桌面应用的“设置 › 问题”。",
+  "problems_push_app_crash": "你服务器上某人的应用崩溃了。详情见桌面应用的“设置 › 问题”。",
+  "problems_report_length": "报告为空，或太长无法发送。"
 }

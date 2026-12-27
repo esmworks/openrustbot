@@ -1,0 +1,17 @@
+[package]
+name = "crashes"
+description = "A program's own crashes, written to a file as they happen and read at the next start, with what looks like a secret hidden."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

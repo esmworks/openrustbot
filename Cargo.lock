@@ -825,6 +825,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "crashes"
+version = "0.70.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "crc"
 version = "3.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1286,6 +1295,7 @@ version = "0.70.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "crashes",
  "jiff",
  "libc",
  "serde",
@@ -4145,6 +4155,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "client",
+ "crashes",
  "crc32fast",
  "ctr 0.9.2",
  "ed25519-dalek",

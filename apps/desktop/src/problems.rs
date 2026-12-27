@@ -9,7 +9,7 @@ use crate::settings::{card, empty, inline_field, item};
 use crate::shell;
 use crate::text::t;
 use client::problems::utc;
-use protocol::{Problem, ProblemLevel, Problems};
+use protocol::{Problem, ProblemApp, ProblemLevel, Problems};
 use rune::tok::type_;
 use rune::{El, TextEdit, Tx, col, row, spacer, text};
 use session_view::dock::{Variant, button};
@@ -45,13 +45,22 @@ fn level(p: &Problem) -> &'static str {
     }
 }
 
+/// Whose it is, when it is not the server's own.
+fn app(p: &Problem) -> Option<&'static str> {
+    match p.app {
+        ProblemApp::Desktop => Some(t!("problems_app_desktop")),
+        ProblemApp::Phone => Some(t!("problems_app_phone")),
+        ProblemApp::Server | ProblemApp::Unknown => None,
+    }
+}
+
 fn minor(p: &Problem) -> bool {
     p.muted || p.outside || matches!(p.level, ProblemLevel::Warning | ProblemLevel::Unknown)
 }
 
 /// The problem as it is copied: what someone who mends it asks for first.
 fn report(p: &Problem) -> String {
-    format!("{:?}: {}\n{}\n{}× · {} – {} · OpenRustBot {}", p.level, p.source, p.sample, p.count, utc(p.first_at), utc(p.last_at), p.version)
+    format!("{:?}: {}\n{}\n{}× · {} – {} · OpenRustBot {:?} {}", p.level, p.source, p.sample, p.count, utc(p.first_at), utc(p.last_at), p.app, p.version)
 }
 
 fn found(p: &Problem, find: &str) -> bool {
@@ -67,7 +76,8 @@ fn searchable(count: usize, find: &str) -> bool {
 fn line(s: &Host, p: &Pal, x: &Problem) -> El {
     let id = x.id;
     let open = s.settings.problems.open == Some(id);
-    let mut hint = vec![level(x).to_owned(), format!("{}×", x.count), crate::routine::when_words(x.last_at)];
+    let mut hint: Vec<String> = app(x).into_iter().map(Into::into).collect();
+    hint.extend([level(x).to_owned(), format!("{}×", x.count), crate::routine::when_words(x.last_at)]);
     if x.muted {
         hint.push(t!("problems_muted").into());
     }
@@ -78,6 +88,10 @@ fn line(s: &Host, p: &Pal, x: &Problem) -> El {
         return head;
     }
     let (words, muted) = (report(x), x.muted);
+    let sends = s.settings.problems.list.as_ref().is_some_and(|l| l.reports).then(|| {
+        let words = words.clone();
+        button(p, &format!("problem-send-{id}"), t!("problems_send"), Variant::Neutral, None, true).on_press(move |s: &mut Host| s.asking = Some(crate::ui::Ask::Report(words.clone())))
+    });
     let actions = row()
         .key("actions")
         .w_full()
@@ -88,6 +102,7 @@ fn line(s: &Host, p: &Pal, x: &Problem) -> El {
             tx.copy(words.clone());
             s.say(t!("problems_copied"), None);
         }))
+        .children(sends)
         .child(button(p, &format!("problem-done-{id}"), t!("problems_done"), Variant::Neutral, None, true).on_press(move |s: &mut Host| {
             let api = s.api.clone();
             s.act(async move { Ok(Loaded::Problems(Ok(api.clear_problems(Some(id)).await?))) });
@@ -202,6 +217,6 @@ mod tests {
         assert!(searchable(FIRST + 1, "") && !searchable(FIRST, "") && searchable(1, "gone"));
         assert!(found(&own, "GONE chats") && !found(&own, "gone routine"));
         let words = report(&own);
-        assert!(words.contains("server::chats") && words.contains("cannot open chat 5: gone") && words.contains("1.2.3") && words.contains("1970-01-01"), "{words}");
+        assert!(words.contains("server::chats") && words.contains("cannot open chat 5: gone") && words.contains("OpenRustBot Server 1.2.3") && words.contains("1970-01-01"), "{words}");
     }
 }

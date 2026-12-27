@@ -14,7 +14,7 @@ pub mod approval_words;
 pub mod approvals;
 pub mod assistant;
 mod awaited_mail;
-pub mod redact;
+pub use crashes::redact;
 pub mod background_work;
 pub mod backup;
 pub mod big_results;
@@ -364,6 +364,8 @@ pub struct Config {
     /// of its own. Without it, openrustbot.com's relay, and only for a link to openrustbot.com's account service: a link to
     /// another account service has no relay that knows its tickets.
     pub relay: Option<String>,
+    /// Another account service that takes reports of problems, for tests; without it only openrustbot.com's does.
+    pub reports: Option<String>,
     /// How long the person's emoji on a bot's message stays put before the bot is told of it ([`reactions::WAIT`]).
     pub reaction_wait: std::time::Duration,
     /// Where live voice calls connect instead of their provider's own address (`ws://127.0.0.1:…`), for tests.

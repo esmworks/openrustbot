@@ -663,5 +663,7 @@
   "problems_owner_only": "Chỉ chủ máy chủ thấy các sự cố của nó.",
   "problems_push_title": "Máy chủ của bạn có sự cố",
   "problems_push_body": "Loại sự cố mới: {count}. Xem trong ứng dụng máy tính, Cài đặt › Sự cố.",
-  "problems_push_crash": "Một phần của máy chủ đã sập. Xem chi tiết trong ứng dụng máy tính, Cài đặt › Sự cố."
+  "problems_push_crash": "Một phần của máy chủ đã sập. Xem chi tiết trong ứng dụng máy tính, Cài đặt › Sự cố.",
+  "problems_push_app_crash": "Ứng dụng của một người trên máy chủ của bạn đã bị sập. Chuyện gì đã xảy ra có trong ứng dụng máy tính, ở Cài đặt › Sự cố.",
+  "problems_report_length": "Báo cáo trống hoặc quá dài để gửi."
 }

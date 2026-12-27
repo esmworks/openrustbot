@@ -52,6 +52,7 @@ impl Server {
             assistants: false,
             local: false,
             relay: None,
+            reports: None,
         };
         change(&mut config);
         let app = server::open(config).await.unwrap();

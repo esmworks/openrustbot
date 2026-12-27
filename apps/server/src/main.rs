@@ -304,6 +304,7 @@ async fn main() -> anyhow::Result<()> {
                 assistants: true,
                 local: false,
                 relay: None,
+                reports: None,
             })
             .await?;
             let r = server::leafbot::import(&app, &a.backup, &password).await?;
@@ -422,6 +423,7 @@ async fn serve(args: Args, heard: tokio::sync::mpsc::Receiver<server::problems::
         assistants: true,
         local,
         relay: args.relay_url,
+        reports: None,
     })
     .await;
     let app = match app {

@@ -1513,6 +1513,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "crashes"
+version = "0.70.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "crc"
 version = "3.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4496,6 +4504,7 @@ dependencies = [
  "block2 0.6.2",
  "browser-pane",
  "client",
+ "crashes",
  "egress",
  "emojis",
  "gridcraft-calc",

@@ -663,5 +663,7 @@
   "problems_owner_only": "Nur der Besitzer des Servers sieht dessen Probleme.",
   "problems_push_title": "Ein Problem auf deinem Server",
   "problems_push_body": "Neue Arten von Problemen: {count}. Sie stehen in der Desktop-App unter Einstellungen › Probleme.",
-  "problems_push_crash": "Ein Teil des Servers ist abgestürzt. Was passiert ist, steht in der Desktop-App unter Einstellungen › Probleme."
+  "problems_push_crash": "Ein Teil des Servers ist abgestürzt. Was passiert ist, steht in der Desktop-App unter Einstellungen › Probleme.",
+  "problems_push_app_crash": "Die App von jemandem auf deinem Server ist abgestürzt. Was passiert ist, steht in der Desktop-App unter Einstellungen › Probleme.",
+  "problems_report_length": "Der Bericht ist leer oder zu lang zum Senden."
 }

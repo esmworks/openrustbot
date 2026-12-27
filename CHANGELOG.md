@@ -13,10 +13,15 @@ start.
 - Settings › Problems, for the server's owner, in the desktop app: what went wrong on the server, a line for each kind
   with how often and when it last came. Errors and crashes come first; warnings and trouble in the network or a library
   are kept apart. A line opens to its words, which can be copied as a report, taken as dealt with or silenced. What
-  looks like a password or a key is hidden before it is kept, and nothing is sent to anyone.
+  looks like a password or a key is hidden before it is kept, and nothing leaves the server unless the owner sends it.
 - The owner's phones are told when something new goes wrong on the server, or a known problem suddenly comes far more
   often: at most every three hours, and only that there is a problem. It can be turned off on the same page. What
   comes in the first day is taken as known.
+- The desktop and phone apps' own crashes come to the same page. An app keeps why it stopped and tells the server it opens
+  next, for everyone who uses that server. On the phone iOS tells of the crash, as places in the app's code rather than
+  words. A crash inside the system's own parts, such as the graphics driver, is not seen on a computer.
+- "Send report" on a problem sends it to the makers of OpenRustBot. The whole text shows first, and nothing goes without
+  a yes. The button shows once the server is linked to openrustbot.com and openrustbot.com takes reports.
 
 ## 0.70.0 — 2026-12-26
 

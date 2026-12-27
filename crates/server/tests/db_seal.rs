@@ -97,6 +97,7 @@ fn config(dir: &Path, secret_key: Option<String>) -> server::Config {
         assistants: false,
         local: false,
         relay: None,
+        reports: None,
     }
 }
 

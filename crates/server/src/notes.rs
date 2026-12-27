@@ -476,7 +476,7 @@ pub(crate) fn kept(text: &str, origin: &str) -> String {
                 .chain(SECRET_LABELS)
                 .find_map(|name| lower.find(name).map(|i| i + name.len()))
                 .filter(|&at| at < lower.len() && lower.is_char_boundary(at) && word.is_char_boundary(at));
-            if std::mem::take(&mut hide_next) && !word.is_empty() || engine::output::looks_like_key(word) {
+            if std::mem::take(&mut hide_next) && !word.is_empty() || crate::redact::looks_like_key(word) {
                 words.push("***".into());
             } else if let Some(at) = value_at.filter(|_| lower.len() == word.len()) {
                 words.push(format!("{}***", &word[..at]));

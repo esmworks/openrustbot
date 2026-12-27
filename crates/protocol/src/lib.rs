@@ -314,6 +314,8 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<DoctorReport>();
     generator.subschema_for::<Problems>();
     generator.subschema_for::<ProblemSwitch>();
+    generator.subschema_for::<AppCrashes>();
+    generator.subschema_for::<ProblemReport>();
     generator.subschema_for::<DoctorRepair>();
     generator.subschema_for::<PersonRules>();
     generator.subschema_for::<MemoryFlags>();

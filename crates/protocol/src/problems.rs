@@ -19,6 +19,20 @@ pub enum ProblemLevel {
     Unknown,
 }
 
+/// Whose a problem is.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ProblemApp {
+    /// Also of a server from before the apps sent their crashes.
+    #[default]
+    Server,
+    Desktop,
+    Phone,
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
+}
+
 /// One kind of problem: all that say the same from the same part of the server.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
@@ -31,7 +45,7 @@ pub struct Problem {
     pub kind: String,
     /// The last of them as it was written, with what looks like a secret hidden.
     pub sample: String,
-    /// The server's version when it last came.
+    /// The version, of the server or the app it is from, when it last came.
     pub version: String,
     pub count: i64,
     /// In milliseconds since 1970.
@@ -43,6 +57,8 @@ pub struct Problem {
     /// The owner is not told of it.
     #[serde(default)]
     pub muted: bool,
+    #[serde(default)]
+    pub app: ProblemApp,
 }
 
 /// `GET /api/problems`, for the owner: the worst first, then the latest.
@@ -52,6 +68,40 @@ pub struct Problems {
     pub problems: Vec<Problem>,
     /// Whether the owner's phones are told of new ones.
     pub tells: bool,
+    /// Whether one can be sent to those who make OpenRustBot (`POST /api/problems/report`).
+    #[serde(default)]
+    pub reports: bool,
+}
+
+/// `POST /api/problems/crashes`: an app's crashes since it last sent them, from anyone signed in. An app that got no
+/// answer sends them again, and the server counts each once.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AppCrashes {
+    pub app: ProblemApp,
+    pub crashes: Vec<AppCrash>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AppCrash {
+    /// In milliseconds since 1970.
+    pub at: i64,
+    /// Where in the app's code it stopped.
+    pub place: String,
+    pub words: String,
+    /// The app's version when it crashed.
+    pub version: String,
+    /// The device's system, such as `iOS 27.1, iPhone17,1`.
+    #[serde(default)]
+    pub system: String,
+}
+
+/// `POST /api/problems/report`, for the owner: the words they read and agreed to send, unchanged.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ProblemReport {
+    pub text: String,
 }
 
 /// `PUT /api/problems/{id}/muted` and `PUT /api/problems/tells`.
