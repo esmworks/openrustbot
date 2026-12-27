@@ -162,6 +162,12 @@ pub(crate) fn section(s: &Host, p: &Pal) -> Vec<El> {
 }
 
 impl Host {
+    /// As the settings open: what was searched and opened last time is gone.
+    pub(crate) fn opening_problems(&mut self) {
+        self.settings.problems = Page::default();
+        self.load_problems();
+    }
+
     pub(crate) fn load_problems(&self) {
         if !self.owns_server() {
             return;

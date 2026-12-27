@@ -911,8 +911,7 @@ impl Host {
         self.settings.ask_key_made = None;
         self.load_ask_keys();
         self.settings.doctor = Default::default();
-        self.settings.problems = Default::default();
-        self.load_problems();
+        self.opening_problems();
         self.load_voice_settings();
         crate::ai_services::load_media(self);
         let api = self.api.clone();
