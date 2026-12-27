@@ -56,6 +56,7 @@ mod locales;
 pub mod promises;
 pub mod routine_upcoming;
 pub mod today_read;
+mod bot_delete;
 pub mod bot_making;
 mod bot_managing;
 mod bot_read;
