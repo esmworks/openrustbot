@@ -22,11 +22,20 @@ final class CrashWatch: NSObject, MXMetricManagerSubscriber, Sendable {
                 ).report(app: app)
             }
         }
-        if !crashes.isEmpty { CrashBox().add(crashes) }
+        guard !crashes.isEmpty else { return }
+        CrashBox().add(crashes)
+        // iOS may tell of them only after the server answered, which is when what waits is sent.
+        Task { @MainActor in
+            if let api = Self.reached { await Self.send(to: api) }
+        }
     }
 
+    /// The server that answered last, for a crash told of after that.
+    @MainActor private static var reached: Api?
+
     /// Sends what waits. What a server does not take, an older one too, waits for the next start.
-    static func send(to api: Api) async {
+    @MainActor static func send(to api: Api) async {
+        reached = api
         let box = CrashBox()
         let waiting = box.waiting()
         guard !waiting.isEmpty, (try? await api.sendCrashes(waiting)) != nil else { return }

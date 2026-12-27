@@ -15,6 +15,8 @@ use std::sync::Arc;
 
 /// The most taken from a person in an hour. The rest is let go: an app that crashes over and over says the same.
 const AN_HOUR: usize = 60;
+/// The most looked at in one request; an app sends fewer.
+const AT_ONCE: usize = 50;
 /// How many are remembered, to know one that is sent again because the answer got lost.
 const REMEMBERED: usize = 2000;
 /// The longest a crash's place and its app's version may be, in characters.
@@ -74,7 +76,7 @@ async fn sent(State(app): State<Arc<App>>, Extension(caller): Extension<Caller>,
     if matches!(given.app, ProblemApp::Desktop | ProblemApp::Phone) {
         let mut unwritten = app.problems.lock().await;
         let now = now_ms();
-        for crash in given.crashes {
+        for crash in given.crashes.into_iter().take(AT_ONCE) {
             take(&mut unwritten, &caller.person.id, given.app, crash, now);
         }
     }
