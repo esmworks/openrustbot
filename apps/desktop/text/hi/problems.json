@@ -6,6 +6,7 @@
   "problems_close": "छिपाएँ",
   "problems_copied": "रिपोर्ट कॉपी हो गई।",
   "problems_copy": "रिपोर्ट कॉपी करें",
+  "problems_details": "विवरण",
   "problems_done": "निपट गया",
   "problems_failed": "समस्याएँ पढ़ी नहीं जा सकीं। पुराना सर्वर इन्हें नहीं रखता। {{why}}",
   "problems_find": "समस्याओं में खोजें",

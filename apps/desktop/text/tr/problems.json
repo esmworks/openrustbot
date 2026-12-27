@@ -6,6 +6,7 @@
   "problems_close": "Gizle",
   "problems_copied": "Rapor kopyalandı.",
   "problems_copy": "Raporu kopyala",
+  "problems_details": "Ayrıntılar",
   "problems_done": "Halledildi",
   "problems_failed": "Sorunlar okunamadı. Eski sürüm bir sunucu bunları tutmaz. {{why}}",
   "problems_find": "Sorunlarda ara",

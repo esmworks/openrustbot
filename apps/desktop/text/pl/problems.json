@@ -6,6 +6,7 @@
   "problems_close": "Ukryj",
   "problems_copied": "Raport skopiowano.",
   "problems_copy": "Kopiuj raport",
+  "problems_details": "Szczegóły",
   "problems_done": "Załatwione",
   "problems_failed": "Nie udało się odczytać problemów. Starszy serwer ich nie zapisuje. {{why}}",
   "problems_find": "Szukaj w problemach",

@@ -1,7 +1,7 @@
 //! How the server does: what went wrong on it, for its owner, and its check of its own data, for a manager. Anyone else
 //! is refused.
 
-use protocol::{AppCrashes, ProblemReport, ProblemSwitch, Problems};
+use protocol::{AppCrashes, ProblemReport, ProblemSwitch, Problems, TurnReport};
 
 /// A moment as a report writes it, the same wherever it is read.
 pub fn utc(ms: i64) -> String {
@@ -39,6 +39,11 @@ impl crate::Api {
     /// This app's crashes, for the server's owner. The server counts one that is sent twice once.
     pub async fn send_crashes(&self, crashes: &AppCrashes) -> anyhow::Result<()> {
         self.call_empty(self.http.post(self.url("/api/problems/crashes")).json(crashes)).await
+    }
+
+    /// A failed answer as a report of it would read.
+    pub async fn turn_report(&self, message: &str) -> anyhow::Result<TurnReport> {
+        self.call(self.http.get(self.url(&format!("/api/messages/{message}/report")))).await
     }
 
     /// Passes a problem on to those who make OpenRustBot, in the words the owner read.

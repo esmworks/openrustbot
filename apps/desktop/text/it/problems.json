@@ -6,6 +6,7 @@
   "problems_close": "Nascondi",
   "problems_copied": "Il rapporto è stato copiato.",
   "problems_copy": "Copia rapporto",
+  "problems_details": "Dettagli",
   "problems_done": "Risolto",
   "problems_failed": "Impossibile leggere i problemi. Un server più vecchio non li conserva. {{why}}",
   "problems_find": "Cerca nei problemi",

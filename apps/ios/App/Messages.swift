@@ -17,6 +17,8 @@ struct MessageRow: View {
     var namesBot = false
     /// The message pinned over the chat, if any.
     var pinned: String? = nil
+    /// Whether the person owns the server, and so may report an answer that failed.
+    var ownsServer = false
     /// Answers the message: the composer shows it, and the next message names it.
     var reply: (ChatMessage) -> Void = { _ in }
     /// Says what went wrong with an action on the message.
@@ -128,7 +130,7 @@ struct MessageRow: View {
                 switch message.status {
                 case .interrupted: note(String(localized: "The reply was interrupted: the server restarted."))
                 case .stopped: note(String(localized: "Stopped."))
-                case .failed: note(message.error ?? String(localized: "The reply failed."), failed: true)
+                case .failed: FailedAnswer(message: message, owner: ownsServer, api: api)
                 default: EmptyView()
                 }
             }
@@ -150,8 +152,8 @@ struct MessageRow: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
-    func note(_ text: String, failed: Bool = false) -> some View {
-        Text(text).font(.system(size: 15)).foregroundStyle(failed ? Palette.destructive : Palette.mutedText).padding(.horizontal, 8)
+    func note(_ text: String) -> some View {
+        Text(text).font(.system(size: 15)).foregroundStyle(Palette.mutedText).padding(.horizontal, 8)
     }
 }
 

@@ -378,19 +378,27 @@ impl TimelineHost for Host {
         Some(rune::text(format!("· {elapsed}")).font(session_view::style::UI).color(p.muted))
     }
     /// On the chat's last turn when it ended without finishing: carry it on (the server's Continue), and copy
-    /// what went wrong. A waiting card's choices are on the card.
+    /// what went wrong. The server's owner reads that as a report instead, on any failed turn, and can send it from
+    /// there. A waiting card's choices are on the card.
     fn error_actions(&self, p: &Pal, turn: &Assistant) -> Vec<El> {
         use session_view::dock::{Variant, button};
-        let Some(label) = self.carry_on(&turn.id) else { return Vec::new() };
-        let details = turn.error().unwrap_or_default().to_owned();
-        vec![
+        let resume = self.carry_on(&turn.id).map(|label| {
             button(p, "resume", label, Variant::Neutral, None, true).on_press(|s: &mut Host, tx: &mut Tx| {
                 s.command("continue");
                 tx.instant();
+            })
+        });
+        let details = match self.reportable(&turn.id) {
+            Some((message, why)) => Some(
+                button(p, "error-details", t!("problems_details"), Variant::GhostMuted, None, true)
+                    .on_press(move |s: &mut Host| s.ask_report(message.clone(), why.clone())),
+            ),
+            None => resume.is_some().then(|| {
+                let why = turn.error().unwrap_or_default().to_owned();
+                button(p, "copy-error", t!("main_copy_error"), Variant::GhostMuted, None, true).on_press(move |_: &mut Host, tx: &mut Tx| tx.copy(why.clone()))
             }),
-            button(p, "copy-error", t!("main_copy_error"), Variant::GhostMuted, None, true)
-                .on_press(move |_: &mut Host, tx: &mut Tx| tx.copy(details.clone())),
-        ]
+        };
+        resume.into_iter().chain(details).collect()
     }
     /// How many bot replies came since the person scrolled up from the end, beside the jump button's arrow.
     fn jump_label(&self, session: &str) -> Option<String> {

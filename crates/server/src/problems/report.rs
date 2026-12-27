@@ -15,7 +15,7 @@ use std::time::Duration;
 
 const PATH: &str = "/v1/host/reports";
 /// The longest report, in characters.
-const LONGEST: usize = 4000;
+pub(super) const LONGEST: usize = 4000;
 /// How long the service's word on whether it takes reports holds, and how long it is waited for: the page of problems
 /// waits with it.
 const HOLDS_MS: i64 = 10 * 60_000;

@@ -104,6 +104,15 @@ pub struct ProblemReport {
     pub text: String,
 }
 
+/// `GET /api/messages/{message}/report`, for the owner: a failed answer in the words a report of it would go in.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnReport {
+    pub text: String,
+    /// Whether it can be sent (`POST /api/problems/report`), or only read and copied.
+    pub sends: bool,
+}
+
 /// `PUT /api/problems/{id}/muted` and `PUT /api/problems/tells`.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]

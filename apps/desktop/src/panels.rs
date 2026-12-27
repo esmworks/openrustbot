@@ -476,7 +476,7 @@ pub enum Loaded {
     Assistants(crate::assistant_import::Found),
     AskKeyMade(protocol::MadeAskKey, Vec<protocol::AskKey>),
     Doctor(Result<protocol::DoctorReport, String>),
-    Problems(Result<protocol::Problems, String>),
+    Problems(crate::problems::Came),
     PersonRules(protocol::PersonRules),
     MailSecret(protocol::MailSecret, protocol::MailRelay),
     Mailbox(String, protocol::BotMailbox),

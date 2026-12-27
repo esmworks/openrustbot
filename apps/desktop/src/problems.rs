@@ -9,7 +9,7 @@ use crate::settings::{card, empty, inline_field, item};
 use crate::shell;
 use crate::text::t;
 use client::problems::utc;
-use protocol::{Problem, ProblemApp, ProblemLevel, Problems};
+use protocol::{Problem, ProblemApp, ProblemLevel, Problems, TurnReport};
 use rune::tok::type_;
 use rune::{El, TextEdit, Tx, col, row, spacer, text};
 use session_view::dock::{Variant, button};
@@ -17,6 +17,12 @@ use session_view::palette::Pal;
 
 /// How many of each part show before "Show all".
 const FIRST: usize = 6;
+
+/// What came from the server: the list, or a failed answer's report, which is shown before anything goes.
+pub enum Came {
+    List(Result<Problems, String>),
+    Report(TurnReport),
+}
 
 #[derive(Default)]
 pub struct Page {
@@ -90,7 +96,7 @@ fn line(s: &Host, p: &Pal, x: &Problem) -> El {
     let (words, muted) = (report(x), x.muted);
     let sends = s.settings.problems.list.as_ref().is_some_and(|l| l.reports).then(|| {
         let words = words.clone();
-        button(p, &format!("problem-send-{id}"), t!("problems_send"), Variant::Neutral, None, true).on_press(move |s: &mut Host| s.asking = Some(crate::ui::Ask::Report(words.clone())))
+        button(p, &format!("problem-send-{id}"), t!("problems_send"), Variant::Neutral, None, true).on_press(move |s: &mut Host| s.asking = Some(crate::ui::Ask::Report(TurnReport { text: words.clone(), sends: true })))
     });
     let actions = row()
         .key("actions")
@@ -105,11 +111,11 @@ fn line(s: &Host, p: &Pal, x: &Problem) -> El {
         .children(sends)
         .child(button(p, &format!("problem-done-{id}"), t!("problems_done"), Variant::Neutral, None, true).on_press(move |s: &mut Host| {
             let api = s.api.clone();
-            s.act(async move { Ok(Loaded::Problems(Ok(api.clear_problems(Some(id)).await?))) });
+            s.act(async move { Ok(Loaded::Problems(Came::List(Ok(api.clear_problems(Some(id)).await?)))) });
         }))
         .child(button(p, &format!("problem-mute-{id}"), if muted { t!("problems_unmute") } else { t!("problems_mute") }, Variant::Ghost, None, true).on_press(move |s: &mut Host| {
             let api = s.api.clone();
-            s.act(async move { Ok(Loaded::Problems(Ok(api.mute_problem(id, !muted).await?))) });
+            s.act(async move { Ok(Loaded::Problems(Came::List(Ok(api.mute_problem(id, !muted).await?)))) });
         }));
     let from = t!("problems_from", source = x.source, first = crate::routine::when_words(x.first_at), version = x.version);
     col()
@@ -155,7 +161,7 @@ pub(crate) fn section(s: &Host, p: &Pal) -> Vec<El> {
     let tells = list.tells;
     let switch = shell::switch(p, "problems-tell-switch", tells).on_press(move |s: &mut Host| {
         let api = s.api.clone();
-        s.act(async move { Ok(Loaded::Problems(Ok(api.tell_problems(!tells).await?))) });
+        s.act(async move { Ok(Loaded::Problems(Came::List(Ok(api.tell_problems(!tells).await?)))) });
     });
     let mut out = vec![card(p, "problems-tell", None, None, vec![item(p, "problems-tell-row", None, t!("problems_tell"), Some(t!("problems_tell_hint").into()), vec![switch])])];
     if searchable(list.problems.len(), &f.find.text) {
@@ -174,7 +180,7 @@ pub(crate) fn section(s: &Host, p: &Pal) -> Vec<El> {
     if f.find.text.trim().is_empty() && list.problems.iter().any(|x| !x.muted) {
         let clear = button(p, "problems-clear", t!("problems_clear"), Variant::Ghost, None, true).on_press(|s: &mut Host| {
             let api = s.api.clone();
-            s.act(async move { Ok(Loaded::Problems(Ok(api.clear_problems(None).await?))) });
+            s.act(async move { Ok(Loaded::Problems(Came::List(Ok(api.clear_problems(None).await?)))) });
         });
         out.push(row().key("problems-clear-row").w_full().child(spacer()).child(clear));
     }
@@ -193,10 +199,14 @@ impl Host {
             return;
         }
         let api = self.api.clone();
-        self.job(async move { Ok(Loaded::Problems(api.problems().await.map_err(|e| format!("{e:#}")))) });
+        self.job(async move { Ok(Loaded::Problems(Came::List(api.problems().await.map_err(|e| format!("{e:#}"))))) });
     }
 
-    pub(crate) fn problems_loaded(&mut self, list: Result<Problems, String>) {
+    pub(crate) fn problems_loaded(&mut self, came: Came) {
+        let list = match came {
+            Came::List(list) => list,
+            Came::Report(report) => return self.show_report(report),
+        };
         let page = &mut self.settings.problems;
         match list {
             Ok(list) => (page.list, page.error) = (Some(list), None),
