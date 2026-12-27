@@ -55,7 +55,15 @@ async fn a_turn_that_said_nothing_or_could_not_reach_the_provider_says_so() {
     let error = m.error.unwrap_or_default();
     assert!(error.contains("connection refused") && error.contains("If the AI provider could not be reached"), "{error}");
 
+    // The owner can read it as a report, though not send it from a server linked to nothing.
+    let (status, report) = s.http("GET", &format!("/api/messages/{}/report", m.id), None, &[]).await;
+    assert_eq!(status, 200, "{report}");
+    let report: protocol::TurnReport = serde_json::from_str(&report).unwrap();
+    assert!(report.text.contains("connection refused") && report.text.contains("OpenRustBot Server") && !report.sends, "{report:?}");
+    assert!(!report.text.contains("offline please"), "what was said in the chat stays there: {report:?}");
+
     let m = answer("n3", "hi").await;
+    assert_eq!(s.http("GET", &format!("/api/messages/{}/report", m.id), None, &[]).await.0, 400, "an answer that did not fail");
     assert_eq!((m.status, text_of(&m).as_str()), (MessageStatus::Done, "hello"));
     s.shutdown().await;
 }

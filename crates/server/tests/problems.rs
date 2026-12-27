@@ -89,6 +89,7 @@ async fn only_the_owner_reads_or_clears_them() {
             ("PUT", "/api/problems/1/muted", Some(r#"{"on":true}"#)),
             ("PUT", "/api/problems/tells", Some(r#"{"on":false}"#)),
             ("POST", "/api/problems/report", Some(r#"{"text":"x"}"#)),
+            ("GET", "/api/messages/x/report", None),
         ] {
             assert_eq!(s.http(method, path, body, &[("Authorization", &auth)]).await.0, 403, "{id}: {method} {path}");
         }

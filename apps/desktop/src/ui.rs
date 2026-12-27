@@ -182,8 +182,8 @@ pub(crate) enum Ask {
     Yes { title: String, words: String, yes: &'static str, then: YesFor },
     /// What changed since the version the person last opened.
     WhatsNew(crate::whats_new::Notes),
-    /// The report of a problem, before it goes.
-    Report(String),
+    /// The report of a problem or a failed answer, before it goes.
+    Report(protocol::TurnReport),
 }
 
 /// What the note's "Geri al" puts back.
@@ -760,7 +760,7 @@ fn asking(s: &Host, p: &Pal) {
                 .child(col().key("name-dialog-body").w_full().px(20.0).pb(20.0).gap(16.0).child(field).child(footer))
         }
         Ask::WhatsNew(notes) => crate::whats_new::dialog(p, notes),
-        Ask::Report(words) => crate::problem_report::dialog(p, words),
+        Ask::Report(report) => crate::problem_report::dialog(p, report),
         Ask::Yes { title, words, yes, .. } => {
             let footer = row()
                 .key("yes-dialog-actions")

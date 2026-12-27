@@ -4541,6 +4541,18 @@ public struct ProblemReport: Codable, Sendable, Equatable {
     }
 }
 
+/// `GET /api/messages/{message}/report`, for the owner: a failed answer in the words a report of it would go in.
+public struct TurnReport: Codable, Sendable, Equatable {
+    public var text: String
+    /// Whether it can be sent (`POST /api/problems/report`), or only read and copied.
+    public var sends: Bool
+
+    public init(text: String, sends: Bool) {
+        self.text = text
+        self.sends = sends
+    }
+}
+
 /// `POST /api/doctor/repair`: the checks to repair, by id.
 public struct DoctorRepair: Codable, Sendable, Equatable {
     public var checks: [String]

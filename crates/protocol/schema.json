@@ -6696,6 +6696,23 @@
       ],
       "description": "`POST /api/problems/report`, for the owner: the words they read and agreed to send, unchanged."
     },
+    "TurnReport": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "sends": {
+          "type": "boolean",
+          "description": "Whether it can be sent (`POST /api/problems/report`), or only read and copied."
+        }
+      },
+      "required": [
+        "text",
+        "sends"
+      ],
+      "description": "`GET /api/messages/{message}/report`, for the owner: a failed answer in the words a report of it would go in."
+    },
     "DoctorRepair": {
       "type": "object",
       "properties": {

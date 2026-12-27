@@ -11,11 +11,12 @@
 //! told, as it is mostly a network that came and went.
 //!
 //! The desktop and phone apps send their crashes here too (`apps`), and the owner can pass one on to those who make
-//! OpenRustBot (`report`).
+//! OpenRustBot (`report`), or an answer that failed in a chat (`turn`).
 
 mod apps;
 mod kinds;
 mod report;
+mod turn;
 mod watch;
 
 use crate::access::Caller;
@@ -390,6 +391,7 @@ pub(crate) fn routes() -> axum::Router<AppState> {
         .route("/api/problems/{id}/muted", routing::put(set_muted))
         .merge(apps::routes())
         .merge(report::routes())
+        .merge(turn::routes())
 }
 
 fn owner(caller: &Caller) -> Result<(), Failure> {

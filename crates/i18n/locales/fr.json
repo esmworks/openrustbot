@@ -665,5 +665,6 @@
   "problems_push_body": "Nouveaux types de problème : {count}. Ils sont dans l'app de bureau, dans Réglages › Problèmes.",
   "problems_push_crash": "Une partie du serveur a planté. Les détails sont dans l'app de bureau, dans Réglages › Problèmes.",
   "problems_push_app_crash": "L'application de quelqu'un sur votre serveur a planté. Les détails sont dans l'application de bureau, dans Réglages › Problèmes.",
-  "problems_report_length": "Le rapport est vide ou trop long pour être envoyé."
+  "problems_report_length": "Le rapport est vide ou trop long pour être envoyé.",
+  "problems_not_failed": "Seule une réponse qui a échoué peut être signalée."
 }
