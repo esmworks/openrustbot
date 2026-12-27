@@ -218,7 +218,8 @@ struct Args {
     codex_walls: bool,
     /// The executable of another coding agent (OpenCode, Gemini CLI, Kimi Code, Cursor, GitHub Copilot, Antigravity)
     /// as `agent=path`, repeatable. Without one the agent is looked up on the PATH, and is reported as not installed
-    /// when it is not there; Antigravity alone is installed into the data folder at the pinned version instead.
+    /// when it is not there; Antigravity, and OpenCode when the PATH has none that may run, are installed into the data
+    /// folder at the pinned version instead.
     #[arg(long = "agent-bin", env = "OPENRUSTBOT_AGENT_BINS", value_name = "AGENT=PATH", value_delimiter = ',', value_parser = agent_bin)]
     agent_bins: Vec<(String, PathBuf)>,
     /// The key provider keys are sealed with (32 bytes, base64). Without it, `<data-dir>/secret-key`, made on first
