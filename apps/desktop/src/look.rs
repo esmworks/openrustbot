@@ -10,13 +10,14 @@ use crate::text::t;
 use crate::wallpaper::{DIM_DEFAULT, DIMS};
 use crate::{Host, shell};
 use rune::tok::type_;
-use rune::{Color, El, Tx, col, el, row, text};
+use rune::{Color, El, Shape, Tx, canvas_with, col, el, row, text};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
-/// A look's card: its least width, so the six sit in two even rows of three on the page. Six in one row leave no room
-/// for their names, and five leave the last on a row alone.
-const TILE_MIN: f32 = 180.0;
+/// A look's card: its least width, so four sit in a row on the page with room for their names.
+const TILE_MIN: f32 = 152.0;
+/// The room between two cards, which each holds in itself, half at either side and the whole under it.
+const TILE_GAP: f32 = 12.0;
 
 pub(crate) fn view(s: &Host, p: &Pal) -> Vec<El> {
     vec![theme(s, p), color(s, p), words(s, p), background(s, p), layout(s, p)]
@@ -42,80 +43,155 @@ impl Sample {
     }
 }
 
-/// The looks as cards, and whether the look follows the computer's own light or dark.
+/// The looks as cards, one of them chosen: light, the computer's own light or dark, and each dark shade.
 fn theme(s: &Host, p: &Pal) -> El {
-    // What shows now: with the computer followed, whichever of light or dark it is in.
-    let dark_now = p.dark;
-    let following = s.follow_system;
+    let shown = s.prefs.surface;
+    let chosen = if s.follow_system { None } else { Some(p.dark) };
     let accent = rune::color::hex(s.prefs.accent.colors().0).unwrap_or(p.accent);
-    let mut tiles = row().key("look-tiles").w_full().px(16.0).py(16.0).gap(12.0).flex_wrap();
-    for shade in Surface::ALL {
-        // Followed, the shade kept for the dark is ringed in the light too, so picking one then shows.
-        let on = (dark_now || following) && s.prefs.surface == shade;
-        tiles = tiles.child(tile(p, &format!("look-{}", shade.key()), shade.label(), shade.hint(), Sample::dark(shade), accent, on).on_press(move |s: &mut Host| {
+    let light = tile(p, "look-light", t!("look_light"), t!("look_light_hint"), picture(p, Sample::light(), None, accent), chosen == Some(false))
+        .on_press(|s: &mut Host| s.set_theme(false));
+    // Its dark half is the shade last picked, which its hint names, so a person sees what the evening brings.
+    let both = format!("{} / {}", t!("look_light"), shown.label());
+    let system = tile(p, "look-system", t!("look_follow"), &both, picture(p, Sample::light(), Some(Sample::dark(shown)), accent), chosen.is_none())
+        .help(t!("look_follow_hint"))
+        .on_press(|s: &mut Host| s.follow_system_theme());
+    let shades = Surface::ALL.into_iter().map(|shade| {
+        let on = chosen == Some(true) && shown == shade;
+        tile(p, &format!("look-{}", shade.key()), shade.label(), shade.hint(), picture(p, Sample::dark(shade), None, accent), on).on_press(move |s: &mut Host| {
             s.prefs.surface = shade;
             s.save_prefs();
-            // Following the computer, only the shade changes: it shows whenever the computer is dark. Otherwise the
-            // card is a plain choice of this look.
-            if !following {
-                s.set_theme(true);
-            }
-        }));
-    }
-    tiles = tiles.child(
-        tile(p, "look-light", t!("look_light"), t!("look_light_hint"), Sample::light(), accent, !dark_now).on_press(move |s: &mut Host| {
-            // Already light because the computer is, there is nothing to choose and the following stays.
-            if dark_now || !following {
-                s.set_theme(false);
-            }
-        }),
-    );
-    let follow = item(p, "look-follow", None, t!("look_follow"), Some(t!("look_follow_hint").into()), vec![
-        shell::switch(p, "look-follow-switch", following).on_press(move |s: &mut Host| {
-            if following {
-                // The look shown now stays, as a choice of its own.
-                s.set_theme(dark_now);
-            } else {
-                s.follow_system_theme();
-            }
-        }),
-    ]);
-    card(p, "look-theme", Some(t!("look_theme")), None, vec![tiles, follow])
+            s.set_theme(true);
+        })
+    });
+    let tiles = row()
+        .key("look-tiles")
+        .w_full()
+        .px(16.0 - TILE_GAP / 2.0)
+        .pt(16.0)
+        .pb(16.0 - TILE_GAP)
+        .flex_wrap()
+        .child(light)
+        .child(system)
+        .children(shades)
+        // The room of the cards the last row lacks, so its own are as wide as those above them, in rows of four, three
+        // or two. One that falls on a row of its own takes no height, as the cards hold the room between them.
+        .children((0..2).map(|i| el().key(format!("look-rest-{i}")).h(0.0).grow(1.0).flex_basis(TILE_MIN).min_w(TILE_MIN)));
+    card(p, "look-theme", Some(t!("look_theme")), None, vec![tiles])
 }
 
-/// A look's card: a small window in its colours with the accent on its switch, then its name and its kind.
-fn tile(p: &Pal, key: &str, name: &str, hint: &str, sample: Sample, accent: Color, on: bool) -> El {
-    let line = |key: &str, w: f32, color: Color| el().key(key.to_owned()).w(w).h(4.0).radius(2.0).fill(color);
+/// The small window's measures, which `dark_half` draws over: its edge to the column, the column's own padding, the
+/// dots at its left with the gap after them, and its lines of text as their widths.
+const PICTURE_H: f32 = 76.0;
+const EDGE: f32 = 6.0;
+const PAD: f32 = 8.0;
+const COLUMN_X: f32 = PAD + 4.0 + EDGE;
+const LINES: [f32; 3] = [40.0, 56.0, 36.0];
+const LINE_H: f32 = 4.0;
+const LINE_GAP: f32 = 5.0;
+const SWITCH: [f32; 2] = [22.0, 12.0];
+const KNOB: f32 = 8.0;
+
+/// A small window in a look's colours with the accent on its switch; with `over`, its right half in that look, parted
+/// by a slanted line.
+fn picture(p: &Pal, sample: Sample, over: Option<Sample>, accent: Color) -> El {
+    let [l1, l2, l3] = LINES;
+    let line = |key: &str, w: f32, color: Color| el().key(key.to_owned()).w(w).h(LINE_H).radius(2.0).fill(color);
     let dots = col().key("dots").gap(4.0).children((0..3).map(|i| el().key(format!("dot-{i}")).w(4.0).h(4.0).radius(2.0).fill(sample.faint)));
-    let knob = el().key("knob").w(8.0).h(8.0).radius(4.0).fill(Color::WHITE);
-    let switch = row().key("switch").w(22.0).h(12.0).px(2.0).radius(6.0).fill(accent).child(el().grow(1.0)).child(knob).center_y();
+    let knob = el().key("knob").w(KNOB).h(KNOB).radius(KNOB / 2.0).fill(Color::WHITE);
+    let switch = row().key("switch").w(SWITCH[0]).h(SWITCH[1]).px(2.0).radius(SWITCH[1] / 2.0).fill(accent).child(el().grow(1.0)).child(knob).center_y();
     let column = col()
         .key("column")
         .grow(1.0)
         .h_full()
-        .px(8.0)
-        .py(8.0)
-        .gap(5.0)
+        .px(PAD)
+        .py(PAD)
+        .gap(LINE_GAP)
         .radius(6.0)
         .fill(sample.column)
-        .child(line("l1", 40.0, sample.text))
-        .child(line("l2", 56.0, sample.faint))
-        .child(line("l3", 36.0, sample.faint))
+        .child(line("l1", l1, sample.text))
+        .child(line("l2", l2, sample.faint))
+        .child(line("l3", l3, sample.faint))
         .child(el().key("gap").grow(1.0))
         .child(row().key("foot").w_full().child(el().grow(1.0)).child(switch));
-    let picture = row()
-        .key("picture")
-        .w_full()
-        .h(76.0)
-        .pl(8.0)
-        .pr(6.0)
-        .py(6.0)
-        .gap(6.0)
-        .radius(12.0)
-        .fill(sample.window)
-        .border(1.0, p.border)
+    let frame = row().key("picture").w_full().h(PICTURE_H).pl(PAD).pr(EDGE).py(EDGE).gap(EDGE).radius(12.0);
+    let Some(dark) = over else {
+        return frame.fill(sample.window).border(1.0, p.border).child(dots).child(column);
+    };
+    // Each half's ground is drawn only where it shows: laid under the other, its colour rims that one's corners.
+    let over = |key: &str, e: El| e.key(key.to_owned()).absolute(0.0, 0.0).w_full().h_full();
+    let ground = canvas_with(move |[w, h], _| {
+        // A little past the line, so nothing shows through where the halves meet.
+        Shape::new().fill(cut(&rounded(0.0, 0.0, w, h, 12.0), |at| 1.0 - right_of([w, h], at)), sample.window)
+    });
+    frame
+        .child(over("light-ground", ground))
         .child(dots)
-        .child(column);
+        .child(column)
+        .child(over("dark-half", canvas_with(move |size, _| dark_half(size, &dark, accent))))
+        .child(over("edge", el().radius(12.0).border(1.0, p.border)))
+}
+
+/// How far right a point lies of the line that parts a picture `size` large: it goes through the middle and leans to
+/// the right going up, by a quarter of the height to either side.
+fn right_of([w, h]: [f32; 2], [x, y]: [f32; 2]) -> f32 {
+    x - w / 2.0 - (h / 2.0 - y) * 0.5
+}
+
+/// The same small window in `look`, `size` large, cut to what lies right of the line (`right_of`).
+fn dark_half([w, h]: [f32; 2], look: &Sample, accent: Color) -> Shape {
+    let part = |x: f32, y: f32, pw: f32, ph: f32, r: f32| cut(&rounded(x, y, pw, ph, r), |at| right_of([w, h], at));
+    let mut shape = Shape::new();
+    let mut draw = |points: Vec<[f32; 2]>, color: Color| {
+        if points.len() > 2 {
+            shape = std::mem::take(&mut shape).fill(points, color);
+        }
+    };
+    draw(part(0.0, 0.0, w, h, 12.0), look.window);
+    draw(part(COLUMN_X, EDGE, w - COLUMN_X - EDGE, h - 2.0 * EDGE, 6.0), look.column);
+    for (i, (len, color)) in LINES.into_iter().zip([look.text, look.faint, look.faint]).enumerate() {
+        draw(part(COLUMN_X + PAD, EDGE + PAD + i as f32 * (LINE_H + LINE_GAP), len, LINE_H, 2.0), color);
+    }
+    let [sw, sh] = SWITCH;
+    let (x, y) = (w - EDGE - PAD - sw, h - EDGE - PAD - sh);
+    draw(part(x, y, sw, sh, sh / 2.0), accent);
+    draw(part(x + sw - 2.0 - KNOB, y + (sh - KNOB) / 2.0, KNOB, KNOB, KNOB / 2.0), Color::WHITE);
+    shape
+}
+
+/// The outline of a box with rounded corners.
+fn rounded(x: f32, y: f32, w: f32, h: f32, r: f32) -> Vec<[f32; 2]> {
+    const STEPS: usize = 8;
+    let corners = [(x + w - r, y + r, -90.0_f32), (x + w - r, y + h - r, 0.0), (x + r, y + h - r, 90.0), (x + r, y + r, 180.0)];
+    corners
+        .into_iter()
+        .flat_map(|(cx, cy, from)| {
+            (0..=STEPS).map(move |i| {
+                let (sin, cos) = (from + 90.0 * i as f32 / STEPS as f32).to_radians().sin_cos();
+                [cx + r * cos, cy + r * sin]
+            })
+        })
+        .collect()
+}
+
+/// What of an outline with no dents lies where `side` is positive; `side` grows evenly across the plane, so an edge
+/// it changes sign on is cut where it is zero.
+fn cut(points: &[[f32; 2]], side: impl Fn([f32; 2]) -> f32) -> Vec<[f32; 2]> {
+    let mut kept = Vec::with_capacity(points.len() + 2);
+    for (a, b) in points.iter().zip(points.iter().cycle().skip(1)) {
+        let (at_a, at_b) = (side(*a), side(*b));
+        if at_a >= 0.0 {
+            kept.push(*a);
+        }
+        if (at_a >= 0.0) != (at_b >= 0.0) {
+            let t = at_a / (at_a - at_b);
+            kept.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+    }
+    kept
+}
+
+/// A look's card: its small window, then its name and its kind.
+fn tile(p: &Pal, key: &str, name: &str, hint: &str, picture: El, on: bool) -> El {
     // The ring stands a little off the picture: laid on its edge, a dark ring is lost on a dark look's card.
     let ringed = row().key("ring").w_full().px(3.0).py(3.0).radius(15.0).border(2.0, if on { p.text } else { Color::TRANSPARENT }).child(picture);
     col()
@@ -126,6 +202,8 @@ fn tile(p: &Pal, key: &str, name: &str, hint: &str, sample: Sample, accent: Colo
         .flex_basis(TILE_MIN)
         .min_w(TILE_MIN)
         .gap(6.0)
+        .px(TILE_GAP / 2.0)
+        .pb(TILE_GAP)
         .child(ringed)
         .child(text(name.to_owned()).color(p.text).truncate())
         .child(text(hint.to_owned()).font(type_::LABEL).color(p.muted).truncate())
@@ -263,5 +341,18 @@ impl Host {
         if let Err(e) = saved {
             self.said = Some(t!("settings_theme_unsaved", error = e));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{cut, rounded};
+
+    #[test]
+    fn a_cut_keeps_only_what_lies_on_its_side() {
+        let square = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
+        assert_eq!(cut(&square, |[x, _]| x - 4.0), vec![[4.0, 0.0], [10.0, 0.0], [10.0, 10.0], [4.0, 10.0]]);
+        assert_eq!(cut(&square, |_| 1.0), square.to_vec());
+        assert!(cut(&rounded(0.0, 0.0, 10.0, 10.0, 3.0), |[x, _]| x - 20.0).is_empty());
     }
 }

@@ -43,6 +43,8 @@ start.
   column a grey beside them. What is open takes a pale tint of the accent colour there too.
 - The desktop has a pure black look beside the dark greys, and Settings › Appearance can give the right panel the
   sidebar's colour instead of the chat's.
+- Following the computer's light or dark is a card among the looks, drawn half light and half in the dark shade picked
+  last, instead of a switch under them.
 
 ### Fixed
 
