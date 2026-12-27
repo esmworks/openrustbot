@@ -2,9 +2,9 @@
 //! CLI, Kimi Code, Cursor, GitHub Copilot and Google's Antigravity, each an engine of its own (`opencode`, `gemini`,
 //! `kimi`, `cursor`, `copilot`, `antigravity`).
 //!
-//! **Trust.** These agents run their own commands and change files as the server's user, without a sandbox: the
-//! server cannot put them in one, and they are not held to the bot's folder by anything but their own rules and
-//! the check below. That is the same trust as a Claude bot's, so only a bot's owner can choose such an engine.
+//! **Trust.** These agents run their own commands and change files as the server's user. In the Docker image the server
+//! puts walls around them ([`walls`]); elsewhere they are held to the bot's folder by nothing but their own rules and
+//! the check below. So only a bot's owner can choose such an engine.
 //! The agents are not installed by the server, except Antigravity, which the server downloads at its pinned version
 //! and is given the path of; one that is not on the PATH (or at the path the server was given) is reported as not
 //! installed. Each uses its own login on the server, found where the agent keeps it.
@@ -30,6 +30,8 @@
 //! session in the next process (`session/resume`, else `session/load`). An agent that can do neither loses it:
 //! the next session is told the recent exchange, like any session that started again. Instructions have no place
 //! in the protocol, so they go in an `<instructions>` block before the first message of a new session.
+
+mod walls;
 
 use crate::acp::{self, Launch, Link, Msg, Recv, Spend, Stream};
 use crate::{ChatSetup, End, Event, ModelUsage, Usage, write_private};
@@ -114,6 +116,9 @@ pub struct AgentsConfig {
     pub transcript: Option<PathBuf>,
     /// How long an agent has to end a turn it was told to cancel before its process is ended; 15 seconds when not set.
     pub cancel_grace: Option<Duration>,
+    /// Folders an agent's process may neither read nor write, but for the chat's own inside them and what the agent
+    /// keeps in the home (see [`walls`]); empty puts no walls around it.
+    pub hidden: Vec<PathBuf>,
 }
 
 impl AgentsConfig {
@@ -161,9 +166,8 @@ fn agent_env(spec: &AgentSpec, asks: bool) -> Vec<(&'static str, OsString)> {
         // OpenCode lets every step through unless its settings say to ask. What reaches outside the bot's folder
         // is made to ask, so the check in `allowed` sees it and refuses it; a person's own settings that allow it
         // do not apply when OpenCode is started with these. (OpenCode 2 reads `permissions`, 1 reads `permission`;
-        // each ignores the other's spelling.) OpenCode 2 runs one background service for every client, and these
-        // settings reach it only when this process is the one that starts it (and then they apply to the person's
-        // own OpenCode as well); a service that already runs keeps the settings it has.
+        // each ignores the other's spelling.) OpenCode 2 runs one background service for its other clients, but
+        // `opencode acp` documents a private server of its own, so these settings, and the walls, are this chat's alone.
         let (old, new): (&[&str], &[&str]) = if asks {
             (&["external_directory", "bash", "edit", "webfetch"], &["external_directory", "shell", "edit", "webfetch"])
         } else {
@@ -857,7 +861,9 @@ impl Agent {
     fn spawn(&self) -> anyhow::Result<Link> {
         std::fs::create_dir_all(&self.setup.workdir)?;
         let bin = self.config.find(self.spec).ok_or_else(|| anyhow::anyhow!("{} is not installed on the server", self.spec.name))?;
-        let env = agent_env(self.spec, self.setup.permissions.is_some());
+        let (walls, home) = walls::walls(&self.config, self.spec.id, &bin, &self.setup)?.unzip();
+        let mut env = agent_env(self.spec, self.setup.permissions.is_some());
+        env.extend(home.into_iter().flatten());
         let args = agent_args(self.spec);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let (bin, args) = crate::seatbelt::wrap(self.spec.id, &bin, &args, &self.setup);
@@ -869,9 +875,9 @@ impl Agent {
             env: &env,
             transcript: self.config.transcript.as_deref(),
             hide: None,
-            walls: None,
+            walls: walls.as_ref(),
         })?;
-        tracing::info!(agent = self.spec.id, pid = link.pid(), "agent started");
+        tracing::info!(agent = self.spec.id, pid = link.pid(), walled = walls.is_some(), "agent started");
         Ok(link)
     }
 }
@@ -914,10 +920,14 @@ pub struct AgentModels {
 pub async fn models(config: &AgentsConfig, spec: &'static AgentSpec, scratch: &Path) -> anyhow::Result<AgentModels> {
     std::fs::create_dir_all(scratch)?;
     let bin = config.find(spec).ok_or_else(|| anyhow::anyhow!("{} is not installed on the server", spec.name))?;
-    let env = agent_env(spec, false);
+    // Behind the walls its chats have: it reads settings that a chat's commands can change.
+    let setup = ChatSetup { workdir: scratch.to_path_buf(), private_dir: scratch.join("private"), ..Default::default() };
+    let (walls, home) = walls::walls(config, spec.id, &bin, &setup)?.unzip();
+    let mut env = agent_env(spec, false);
+    env.extend(home.into_iter().flatten());
     let args = agent_args(spec);
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let mut link = Link::spawn(Launch { bin: &bin, args: &args, cwd: scratch, env: &env, transcript: None, hide: None, walls: None })?;
+    let mut link = Link::spawn(Launch { bin: &bin, args: &args, cwd: scratch, env: &env, transcript: None, hide: None, walls: walls.as_ref() })?;
     let result = read_models(&mut link, spec, scratch).await;
     link.close().await;
     result

@@ -39,7 +39,7 @@ pub struct SignIns(
 
 /// Where a CLI is and where its login goes, as the engines run it.
 enum Cli {
-    Claude { bin: PathBuf, config_dir: Option<PathBuf> },
+    Claude(engine::claude::ClaudeConfig),
     Codex { bin: PathBuf, login_home: PathBuf },
     Antigravity { bin: PathBuf, home: PathBuf },
     /// Not on this server: the script engine runs, the CLI is not downloaded yet, or there is no home folder.
@@ -50,7 +50,7 @@ fn cli(app: &App, id: &str) -> Cli {
     let present = |bin: &Path| if bin.components().count() > 1 { engine::platform::runs(bin) } else { on_path(bin) };
     match id {
         "claude" => match &app.config.engine {
-            EngineChoice::Claude(c) if present(&c.bin) => Cli::Claude { bin: c.bin.clone(), config_dir: c.config_dir.clone() },
+            EngineChoice::Claude(c) if present(&c.bin) => Cli::Claude(c.clone()),
             _ => Cli::Missing,
         },
         "codex" if present(&app.config.codex.bin) => {
@@ -77,7 +77,7 @@ fn on_path(name: &Path) -> bool {
 /// file.
 async fn signed_in(app: &App, cli: &Cli) -> bool {
     match cli {
-        Cli::Claude { bin, config_dir } => {
+        Cli::Claude(config) => {
             // A turn running now may be renewing the login as the CLI is asked: the last answer stands meanwhile.
             if let Some((at, yes)) = *app.sign_ins.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
                 && (at.elapsed() < CLAUDE_STATUS_KEPT || at.elapsed() < CLAUDE_STATUS_KEPT_BUSY && app.runners.any_running())
@@ -85,11 +85,11 @@ async fn signed_in(app: &App, cli: &Cli) -> bool {
                 return yes;
             }
             // Asked twice before it counts as no answer: a CLI that is slow or busy updating gives none now and then.
-            let fresh = match engine::sign_in::claude_signed_in(bin, config_dir.as_deref()).await {
+            let fresh = match engine::sign_in::claude_signed_in(config).await {
                 Ok(yes) => Some(yes),
                 Err(e) => {
                     tracing::info!("Claude Code did not say whether it is signed in, asking once more: {e:#}");
-                    engine::sign_in::claude_signed_in(bin, config_dir.as_deref()).await.ok()
+                    engine::sign_in::claude_signed_in(config).await.ok()
                 }
             };
             let mut last = app.sign_ins.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -188,7 +188,7 @@ pub async fn start_route(
     managers_only(&caller)?;
     let k = kind(&id)?;
     let started = match cli(&app, k.0) {
-        Cli::Claude { bin, config_dir } => engine::sign_in::claude(&bin, config_dir.as_deref()).await,
+        Cli::Claude(config) => engine::sign_in::claude(&config).await,
         Cli::Codex { bin, login_home } => engine::sign_in::codex(&bin, &login_home).await,
         Cli::Antigravity { bin, home } => engine::sign_in::antigravity(&bin, &home).await,
         Cli::Missing => return Err(bad(Text::with(Key::SubscriptionNotInstalled, [("cli", k.2.to_string())]))),
@@ -248,7 +248,7 @@ pub async fn sign_out_route(
     let k = kind(&id)?;
     app.sign_ins.0.lock().await.remove(k.0);
     let ended = match cli(&app, k.0) {
-        Cli::Claude { bin, config_dir } => engine::sign_in::claude_sign_out(&bin, config_dir.as_deref()).await,
+        Cli::Claude(config) => engine::sign_in::claude_sign_out(&config).await,
         Cli::Codex { login_home, bin } => engine::sign_in::codex_sign_out(&bin, &login_home).await,
         Cli::Antigravity { home, .. } => engine::sign_in::antigravity_sign_out(&home),
         Cli::Missing => return Err(bad(Text::with(Key::SubscriptionNotInstalled, [("cli", k.2.to_string())]))),

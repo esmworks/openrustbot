@@ -13,6 +13,7 @@
 //! its commands run in a sandbox that hides only that data and lets them write anywhere else.
 
 mod context;
+pub(crate) mod home;
 mod settings;
 mod steer;
 mod titles;
@@ -45,18 +46,27 @@ pub struct ClaudeConfig {
     /// When set, every line written to and read from the CLI is appended here as JSON
     /// (`{"dir":"in"|"out","line":…}`), for recording fixtures.
     pub transcript: Option<PathBuf>,
-    /// The operating system's sandbox for the commands the agent runs, or `None` where something else is the
-    /// boundary, as a container is: on Linux the sandbox needs bubblewrap, which a container's default limits do not
-    /// let run, and the CLI does not start when the sandbox it is told to use cannot.
+    /// What keeps the commands the agent runs out of the server's data, or `None` where something else does.
     pub sandbox: Option<Sandbox>,
 }
 
-/// What the sandbox hides from the agent's commands besides the home and the CLI's own folder.
+/// What the sandbox hides from the agent's commands; the CLI's own hides the home and the CLI's folder besides.
 #[derive(Debug, Clone, Default)]
 pub struct Sandbox {
     /// Folders the commands may not read, such as the server's data, which holds every person's chats and keys.
     /// The chat's own folders inside them are opened again.
     pub hidden: Vec<PathBuf>,
+    /// The server's walls around the whole process ([`crate::walls`]) instead of the CLI's own sandbox around each
+    /// command. On Linux that sandbox needs bubblewrap, which a container's default limits do not let run, and the CLI
+    /// does not start when the sandbox it is told to use cannot.
+    pub around: bool,
+}
+
+impl ClaudeConfig {
+    /// Whether the server's own walls go around a chat's process.
+    fn walled(&self) -> bool {
+        self.sandbox.as_ref().is_some_and(|s| s.around && !s.hidden.is_empty())
+    }
 }
 
 pub struct Claude {
@@ -105,7 +115,11 @@ impl Claude {
     pub fn new(config: ClaudeConfig, setup: ChatSetup) -> Self {
         let gated = setup.permissions.is_some();
         // Where a sandbox hides the data from the commands, it hides these too, and naming them open would mislead.
-        let own = if config.sandbox.is_none() { settings::own_records(config.config_dir.as_deref(), &setup) } else { vec![] };
+        let own = if config.sandbox.as_ref().is_none_or(|s| s.around) {
+            home::own_records(&config, &setup)
+        } else {
+            vec![]
+        };
         let server_data = crate::reach::ServerData::of(&setup).map(|d| d.with_own(own));
         let floor = crate::safety::Floor::of(&setup);
         Claude {
@@ -398,7 +412,6 @@ impl Claude {
         }
         let settings_value = settings::settings_for(&self.setup, walls.as_ref());
         let settings = self.setup.private_dir.join("claude-settings.json");
-        write_private(&settings, &settings_value.to_string())?;
         let mut args: Vec<String> = [
             "-p",
             "--input-format",
@@ -455,7 +468,17 @@ impl Claude {
         args.extend([flag.into(), self.setup.session_id.clone()]);
 
         std::fs::create_dir_all(&self.setup.workdir)?;
-        let mut cmd = crate::platform::command(self.config.bin.as_ref());
+        let written = [&settings, &mcp_config, &self.setup.private_dir.join("instructions.md")].into_iter().cloned().collect();
+        let mut given = settings_value.clone();
+        let home = home::Home::prepare(&self.config, &self.setup, written)?;
+        if let (Some(home), Some(fields)) = (&home, given.as_object_mut()) {
+            fields.insert("autoMemoryDirectory".to_owned(), json!(home.notes.display().to_string()));
+        }
+        write_private(&settings, &given.to_string())?;
+        let mut cmd = match &home {
+            Some(home) => crate::walls::command(&self.config.bin, &home.walls).map_err(|e| crate::cannot_start(&self.config.bin, e))?,
+            None => crate::platform::command(self.config.bin.as_ref()),
+        };
         cmd.env_clear();
         for key in PASSED_ENV {
             if let Some(v) = std::env::var_os(key) {
@@ -468,8 +491,9 @@ impl Claude {
         // The CLI stays at the version its output was tested with, and sums up at the chat's limit: a pause recaches it all.
         cmd.env("DISABLE_AUTOUPDATER", "1").env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", crate::context_limit(self.setup.context_limit).to_string());
         cmd.envs(self.setup.claude_cache_env().iter().copied()).envs(settings::shell_env(&self.setup));
-        if let Some(dir) = &self.config.config_dir {
-            cmd.env("CLAUDE_CONFIG_DIR", dir);
+        home::folders(&mut cmd, &self.config)?;
+        if let Some(home) = &home {
+            home.env(&mut cmd);
         }
         // Another account than the sign-in: same config dir (so the session files stay), its own credential.
         if let Some(c) = &self.setup.credential {
@@ -483,7 +507,7 @@ impl Claude {
             .kill_on_drop(true);
         crate::platform::own_group(&mut cmd);
         let mut child = crate::start(&mut cmd, &self.config.bin)?;
-        tracing::info!(pid = child.id(), resume = self.setup.resume, "claude started");
+        tracing::info!(pid = child.id(), resume = self.setup.resume, walled = home.is_some(), "claude started");
 
         let record = Recorder::open(self.config.transcript.as_deref());
         let mut stdin = child.stdin.take().ok_or_else(|| anyhow::anyhow!("the Claude process has no piped stdin"))?;

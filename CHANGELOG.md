@@ -22,6 +22,12 @@ start.
   words. A crash inside the system's own parts, such as the graphics driver, is not seen on a computer.
 - "Send report" on a problem sends it to the makers of OpenRustBot. The whole text shows first, and nothing goes without
   a yes. The button shows once the server is linked to openrustbot.com and openrustbot.com takes reports.
+- In the Docker image, Claude bots and the agents that speak the Agent Client Protocol run behind the system's walls, as
+  Codex and codezal bots do: their commands reach the bot's own folders, and not the database, the keys or another bot's
+  folders. Chats go on where they were. Each gets a home of its own, with the programs installed for the bots, the
+  person's git settings and folders like `Downloads` in it; anything else a bot had put in the home (`/data`) is closed
+  to it from now on: move it to the bot's folder. `OPENRUSTBOT_CLAUDE_WALLS=false` and `OPENRUSTBOT_AGENT_WALLS=false` turn the
+  walls off (docs/sandbox.md).
 
 ### Fixed
 
@@ -30,11 +36,12 @@ start.
   worked. It now leaves out IPv6 on a server without it and TURN addresses it cannot use, its tries are not kept as
   problems, and the server says so itself when a device really found no way to it. The relay being away for a moment,
   as during an update, is no problem either; two minutes is.
+- A bot is told the full path of the file a connection's long answer is kept in, beside its place in the working folder.
+  A search from the root does not find that file behind the system's walls, so a bot could go on without the rest.
 - A bot with full access is no longer stopped by the paths written in its commands. Its own files named from a folder
   inside its own (`cd site; cat ../notes`), a pattern or a script it wrote were taken for the server's data and the step
   was refused, which left long work halfway. The file tools are still refused that data, the commands that wipe a disk
-  are still never run, and the system's walls around Codex in Docker and around codezal stay. A Claude bot in Docker has
-  no such walls, so nothing but the container holds its commands there (docs/sandbox.md).
+  are still never run, and the system's walls hold what a bot's commands reach (docs/sandbox.md).
 - A command that would remove the server's data folder, or a folder in it that holds every bot's work (`rm -rf ../*`
   from a bot's own folder), is never run, in any chat.
 - A file left in a chat's Codex home replaces the login of every Codex bot only when it renews that login: it still holds

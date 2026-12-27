@@ -37,8 +37,8 @@ RUN apt-get update \
        chromium fonts-liberation fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core \
        libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui fonts-crosextra-carlito fonts-crosextra-caladea \
     && rm -rf /var/lib/apt/lists/*
-# The server and the agents run as one user; the container is the boundary. Codezal, which runs its tools in its own
-# process, is kept out of /data but for the chat's folders by Landlock, which needs no privilege here.
+# The server and the agents run as one user; the container is the boundary. The agents are kept out of /data but for the
+# chat's folders by Landlock, which needs no privilege here.
 # /data starts empty (no shell profile files), so `restore` can fill a new volume.
 RUN useradd --uid 1000 --user-group --home-dir /data --no-create-home --shell /bin/bash openrustbot \
     && install -d -o openrustbot -g openrustbot -m 0700 /data /run/orb-computer
@@ -53,7 +53,9 @@ COPY --from=build /usr/local/bin/orb-docker /usr/local/bin/orb-docker
 # their environment. Chromium's own sandbox needs user namespaces, which those limits refuse too, and a larger
 # /dev/shm than the container's: the browser runs without both, inside the same boundary.
 # OPENRUSTBOT_IN_IMAGE lets the server tell bots which programs are missing here (`shell_tools`).
+# In place of those sandboxes the server puts walls of its own around the agents, which need no privilege here.
 ENV LANG=C.UTF-8 \
+    OPENRUSTBOT_AGENT_WALLS=true \
     OPENRUSTBOT_BROWSER_SANDBOX=false \
     OPENRUSTBOT_CLAUDE_ENV_SCRUB=false \
     OPENRUSTBOT_CLAUDE_SANDBOX=false \

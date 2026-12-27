@@ -8,6 +8,7 @@
 //! removes the login file the CLI is known to keep. It only shows the link (when it is on the vendor's
 //! own host) and passes the pasted code to the CLI's standard input.
 
+use crate::claude::ClaudeConfig;
 use crate::PASSED_ENV;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -103,25 +104,24 @@ const CLAUDE_HOSTS: &[&str] = &["claude.ai", "claude.com", "anthropic.com"];
 
 /// `claude auth login --claudeai`, with the config folder the engine runs Claude Code with, so the login lands where
 /// bots find it. It prints a link and asks for the code; nothing opens a browser on the server.
-pub async fn claude(bin: &Path, config_dir: Option<&Path>) -> anyhow::Result<SignIn> {
-    let mut cmd = command(bin);
-    claude_env(&mut cmd, config_dir);
+pub async fn claude(config: &ClaudeConfig) -> anyhow::Result<SignIn> {
+    let mut cmd = command(&config.bin);
+    claude_env(&mut cmd, config)?;
     cmd.args(["auth", "login", "--claudeai"]).env("BROWSER", "true").env("NO_COLOR", "1");
-    let (owned, config_dir) = (bin.to_owned(), config_dir.map(Path::to_owned));
-    paste(cmd, bin, CLAUDE_HOSTS, move || async move { claude_signed_in(&owned, config_dir.as_deref()).await }).await
+    let owned = config.clone();
+    paste(cmd, &config.bin, CLAUDE_HOSTS, move || async move { claude_signed_in(&owned).await }).await
 }
 
-fn claude_env(cmd: &mut Command, config_dir: Option<&Path>) {
+fn claude_env(cmd: &mut Command, config: &ClaudeConfig) -> anyhow::Result<()> {
     cmd.env("DISABLE_AUTOUPDATER", "1");
-    if let Some(dir) = config_dir {
-        cmd.env("CLAUDE_CONFIG_DIR", dir);
-    }
+    crate::claude::home::folders(cmd, config)
 }
 
 /// Whether Claude Code says it is signed in (`claude auth status --json`).
-pub async fn claude_signed_in(bin: &Path, config_dir: Option<&Path>) -> anyhow::Result<bool> {
+pub async fn claude_signed_in(config: &ClaudeConfig) -> anyhow::Result<bool> {
+    let bin = config.bin.as_path();
     let mut cmd = command(bin);
-    claude_env(&mut cmd, config_dir);
+    claude_env(&mut cmd, config)?;
     cmd.args(["auth", "status", "--json"]).stdin(Stdio::null()).env("NO_COLOR", "1");
     let out = tokio::time::timeout(Duration::from_secs(20), cmd.output())
         .await
@@ -133,9 +133,10 @@ pub async fn claude_signed_in(bin: &Path, config_dir: Option<&Path>) -> anyhow::
 
 /// `claude auth logout`, in the config folder the bots run Claude Code with, so the login they share ends; the CLI
 /// knows where it keeps it (a file or the system keychain).
-pub async fn claude_sign_out(bin: &Path, config_dir: Option<&Path>) -> anyhow::Result<()> {
+pub async fn claude_sign_out(config: &ClaudeConfig) -> anyhow::Result<()> {
+    let bin = config.bin.as_path();
     let mut cmd = command(bin);
-    claude_env(&mut cmd, config_dir);
+    claude_env(&mut cmd, config)?;
     cmd.args(["auth", "logout"]).stdin(Stdio::null()).env("NO_COLOR", "1");
     run_to_end(cmd, bin, "Claude Code").await
 }

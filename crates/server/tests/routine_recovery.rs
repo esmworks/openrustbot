@@ -131,6 +131,13 @@ async fn a_refused_sign_in_skips_the_routines_times_and_is_told_once() {
     let (status, body) = s.http("PATCH", &format!("/api/routines/{}", r.id), Some(r#"{"prompt":"all is well"}"#), &[]).await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(run_by_hand(&s, &r).await.status, RunStatus::Done);
+    // Cleared just after the run ends.
+    for _ in 0..100 {
+        if server::routine_retry::signin_skip(&s.app, &r.id, now).await.is_none() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     assert!(server::routine_retry::signin_skip(&s.app, &r.id, now).await.is_none());
     s.shutdown().await;
 }

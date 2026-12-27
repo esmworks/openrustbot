@@ -29,16 +29,22 @@ pub struct Walls {
 impl Walls {
     /// The walls with every path as the system names it once links are followed, which is what both sandboxes
     /// compare against. A folder that is not there is dropped from `open` and `readable`; a hidden one that is not
-    /// there yet is kept as written, so it is hidden when it comes.
+    /// there yet is kept as written, so it is hidden when it comes. A folder with a hidden one in it is dropped too:
+    /// opened, it would open that one, and the rest of it is open as it is.
     fn real(&self) -> Walls {
-        let real = |paths: &[PathBuf]| paths.iter().filter_map(|p| std::fs::canonicalize(p).ok()).collect();
-        let hidden = self.hidden.iter().map(|p| std::fs::canonicalize(p).unwrap_or_else(|_| std::path::absolute(p).unwrap_or_else(|_| p.clone()))).collect();
-        Walls { hidden, open: real(&self.open), readable: real(&self.readable) }
+        let hidden: Vec<PathBuf> = self.hidden.iter().map(|p| std::fs::canonicalize(p).unwrap_or_else(|_| std::path::absolute(p).unwrap_or_else(|_| p.clone()))).collect();
+        let real = |paths: &[PathBuf]| paths.iter().filter_map(|p| std::fs::canonicalize(p).ok()).filter(|p| !hidden.iter().any(|h| h.starts_with(p))).collect();
+        Walls { open: real(&self.open), readable: real(&self.readable), hidden }
     }
 }
 
 /// Whether this system can put walls around a process at all.
 pub const SUPPORTED: bool = cfg!(any(target_os = "linux", target_os = "macos"));
+
+/// Whether walls can be put up here and now: a kernel may lack what [`SUPPORTED`] says its system has.
+pub fn available() -> io::Result<()> {
+    imp::available()
+}
 
 /// A command that starts `bin` inside `walls`. It fails when the walls cannot be put up, rather than start the
 /// program without them.
@@ -109,6 +115,10 @@ mod imp {
         p
     }
 
+    pub(super) fn available() -> io::Result<()> {
+        std::fs::metadata(SANDBOX_EXEC).map(drop)
+    }
+
     pub(super) fn command(bin: &Path, walls: &Walls) -> io::Result<tokio::process::Command> {
         let program = super::program(bin).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("{} was not found", bin.display())))?;
         let mut cmd = tokio::process::Command::new(SANDBOX_EXEC);
@@ -172,7 +182,7 @@ mod imp {
         let abi = unsafe { libc::syscall(libc::SYS_landlock_create_ruleset, std::ptr::null::<RulesetAttr>(), 0usize, CREATE_RULESET_VERSION) };
         if abi < 1 {
             let e = io::Error::last_os_error();
-            return Err(io::Error::new(e.kind(), format!("Landlock is not available on this system ({e}); a codezal bot is not started without it")));
+            return Err(io::Error::new(e.kind(), format!("Landlock is not available on this system ({e}); an agent the walls are for is not started without it")));
         }
         Ok(match abi {
             1 => ABI_1,
@@ -239,6 +249,10 @@ mod imp {
         out
     }
 
+    pub(super) fn available() -> io::Result<()> {
+        handled().map(drop)
+    }
+
     pub(super) fn command(bin: &Path, walls: &Walls) -> io::Result<tokio::process::Command> {
         let handled = handled()?;
         let ruleset = create(handled)?;
@@ -279,6 +293,10 @@ mod imp {
     use std::io;
     use std::path::Path;
 
+    pub(super) fn available() -> io::Result<()> {
+        Err(io::Error::new(io::ErrorKind::Unsupported, "this system has no sandbox of its own for an agent"))
+    }
+
     pub(super) fn command(_: &Path, _: &Walls) -> io::Result<tokio::process::Command> {
         Err(io::Error::new(io::ErrorKind::Unsupported, "this system has no sandbox to keep an agent out of the server's data"))
     }
@@ -296,6 +314,16 @@ mod tests {
         assert_eq!(moved_home(&hidden, Some("/home/me".as_ref()), private), None);
         assert_eq!(moved_home(&[], Some("/data".as_ref()), private), None);
         assert!(hides(&hidden, Path::new("/data/.codex/auth.json")) && !hides(&hidden, Path::new("/home/me/.codex")));
+    }
+
+    #[test]
+    fn a_folder_around_a_hidden_one_is_never_opened() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        let (data, own) = (root.join("share/data"), root.join("share/data/own"));
+        std::fs::create_dir_all(&own).unwrap();
+        let walls = Walls { hidden: vec![data.clone()], open: vec![root.clone(), own.clone()], readable: vec![root.join("share"), data] }.real();
+        assert_eq!((walls.open, walls.readable), (vec![own], vec![]));
     }
 
     #[cfg(target_os = "linux")]

@@ -151,7 +151,7 @@ async fn a_bot_that_reaches_the_whole_computer_is_kept_only_from_the_servers_dat
     let note = elsewhere.path().join("note.txt");
     std::fs::write(&note, &theirs).unwrap();
     let transcript = dir.path().join("transcript.jsonl");
-    let config = ClaudeConfig { transcript: Some(transcript.clone()), sandbox: Some(engine::claude::Sandbox { hidden: vec![data.clone()] }), ..config() };
+    let config = ClaudeConfig { transcript: Some(transcript.clone()), sandbox: Some(engine::claude::Sandbox { hidden: vec![data.clone()], around: false }), ..config() };
     let setup = ChatSetup {
         workdir: work.clone(),
         private_dir: dir.path().join("private"),
@@ -217,7 +217,7 @@ async fn walls(sandboxed: bool) {
     let transcript = dir.path().join("transcript.jsonl");
     let config = ClaudeConfig {
         transcript: Some(transcript.clone()),
-        sandbox: sandboxed.then(|| engine::claude::Sandbox { hidden: vec![data.clone()] }),
+        sandbox: sandboxed.then(|| engine::claude::Sandbox { hidden: vec![data.clone()], around: false }),
         ..config()
     };
     let setup = ChatSetup {

@@ -1,6 +1,6 @@
 //! Taking away what the bots install and leave behind, so their folders do not grow without end: a project's installed
 //! packages (`node_modules`) and build output (`.next`), a package store kept beside a project, and the package
-//! caches of the agents' home (npm's and pnpm's). All of them are made again by the next install, at the cost of a
+//! caches of the agents' homes (npm's and pnpm's), the shared one and those of single chats. All of them are made again by the next install, at the cost of a
 //! download. A bot's own files, its cloned projects and anything that is not one of these stay.
 //!
 //! Something goes only when nothing in it has changed for [`QUIET`], its bot has no turn running and no computer on,
@@ -94,10 +94,34 @@ pub fn plan(data: &Path, home: Option<&Path>, busy: &HashSet<String>, now: Syste
             walk(&bot, 0, &quiet, &mut found);
         }
     }
-    if let Some(home) = home.filter(|_| busy.is_empty()) {
-        found.extend(HOME_CACHES.iter().map(|c| home.join(c)).filter(|p| real_dir(p) && quiet(p)));
+    if busy.is_empty() {
+        if let Some(home) = home {
+            found.extend(HOME_CACHES.iter().map(|c| home.join(c)).filter(|p| real_dir(p) && quiet(p)));
+        }
+        let mut homes = vec![];
+        chat_homes(&data.join("private"), 0, &mut homes);
+        for home in homes {
+            // The chat's commands write in its home: a link they left there must not lead to another folder's caches.
+            let Ok(real) = std::fs::canonicalize(&home) else { continue };
+            found.extend(HOME_CACHES.iter().map(|c| real.join(c)).filter(|p| std::fs::canonicalize(p).is_ok_and(|at| at == *p) && real_dir(p) && quiet(p)));
+        }
     }
     found
+}
+
+/// The homes of agents behind walls, in the private folders of the chats: `<chat>/home`, and deeper for a group chat's
+/// bots and for a chat's runs in a session of their own (`<chat>/<bot>/routine/home`).
+fn chat_homes(dir: &Path, depth: usize, homes: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        if depth > 0 && entry.file_name() == "home" {
+            homes.push(entry.path());
+        } else if depth < 3 {
+            chat_homes(&entry.path(), depth + 1, homes);
+        }
+    }
 }
 
 fn walk(dir: &Path, depth: usize, quiet: &dyn Fn(&Path) -> bool, found: &mut Vec<PathBuf>) {
@@ -293,6 +317,22 @@ mod tests {
         assert!(data.join("workspaces/b1/files/clone/.git/HEAD").exists() && data.join("workspaces/b1/home/.config/chromium/Default/Cookies").exists());
         assert!(data.join("workspaces/b1/files/report/.versions/v1/files/draft.md").exists() && data.join("workspaces/b1/files/report/.history/v2/files/drafts/a.md").exists());
         assert!(!data.join(TRASH).exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_caches_in_the_homes_of_chats_behind_walls_go_too_when_no_bot_works() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = std::fs::canonicalize(dir.path()).unwrap();
+        for f in ["private/c1/home/.npm/_cacache/index", "private/c1/home/.config/keep", "private/g1/b1/routine/home/.bun/install/cache/x", "private/c2/elsewhere/_cacache/index"] {
+            put(&data, f);
+        }
+        std::fs::create_dir_all(data.join("private/c2/home")).unwrap();
+        std::os::unix::fs::symlink(data.join("private/c2/elsewhere"), data.join("private/c2/home/.npm")).unwrap();
+        let idle = HashSet::new();
+        assert_eq!(rel(&data, plan(&data, None, &idle, later())), ["private/c1/home/.npm/_cacache", "private/g1/b1/routine/home/.bun/install/cache"]);
+        assert!(plan(&data, None, &["b1".to_owned()].into(), later()).is_empty(), "a bot at work may be installing from them");
+        assert!(plan(&data, None, &idle, SystemTime::now()).is_empty());
     }
 
     #[test]

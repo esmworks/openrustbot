@@ -166,6 +166,18 @@ struct Args {
     /// as the container is in the Docker image.
     #[arg(long, env = "OPENRUSTBOT_CLAUDE_SANDBOX", default_value_t = true, action = clap::ArgAction::Set)]
     claude_sandbox: bool,
+    /// Whether a Claude bot whose commands run outside the CLI's own sandbox (`--claude-sandbox false`, as in the Docker
+    /// image) is kept out of the data folder but for its own folders, as a Codex bot is. Only on Linux: on a Mac the CLI
+    /// keeps its login in the keychain, which these walls do not lead it to. Where the system cannot put them up the
+    /// server says so, and such a bot runs without them.
+    #[arg(long, env = "OPENRUSTBOT_CLAUDE_WALLS", default_value_t = true, action = clap::ArgAction::Set)]
+    claude_walls: bool,
+    /// Whether the other coding agents (`--agent-bin`) are kept out of the data folder but for the chat's folders and
+    /// their own settings. On in the Docker image; elsewhere some of them put their commands in a sandbox of their own,
+    /// which cannot start inside these walls. Only on Linux: on a Mac the server puts agents that ask first in a sandbox
+    /// already, and macOS starts none inside another.
+    #[arg(long, env = "OPENRUSTBOT_AGENT_WALLS", default_value_t = false, action = clap::ArgAction::Set)]
+    agent_walls: bool,
     /// Another host name clients may use, e.g. the Mac's address on the local network. Repeatable.
     #[arg(long = "allow-host", env = "OPENRUSTBOT_ALLOW_HOSTS", value_delimiter = ',')]
     allow_hosts: Vec<String>,
@@ -287,7 +299,7 @@ async fn main() -> anyhow::Result<()> {
                     config_dir: None,
                     scrub_env: true,
                     transcript: None,
-                    sandbox: Some(engine::claude::Sandbox { hidden: vec![std::path::absolute(&a.data_dir)?] }),
+                    sandbox: Some(engine::claude::Sandbox { hidden: vec![std::path::absolute(&a.data_dir)?], around: false }),
                 }),
                 extra_hosts: vec![],
                 idle_close: std::time::Duration::from_secs(1),
@@ -374,6 +386,18 @@ async fn serve(args: Args, heard: tokio::sync::mpsc::Receiver<server::problems::
     let mut agent_bins: std::collections::HashMap<String, PathBuf> = args.agent_bins.into_iter().collect();
     let antigravity = cli("antigravity", agent_bins.remove("antigravity"), real);
     agent_bins.insert("antigravity".into(), antigravity);
+    // These bots ran without walls before there were any: on a kernel that cannot put them up they go on so, and the
+    // owner is told, rather than stop at an update.
+    let linux = cfg!(target_os = "linux");
+    if args.agent_walls && !linux {
+        tracing::warn!("OPENRUSTBOT_AGENT_WALLS puts up walls on Linux only: the other coding agents run without them here");
+    }
+    let walled = linux && ((!args.claude_sandbox && args.claude_walls) || args.agent_walls);
+    let walls_up = walled
+        && engine::walls::available()
+            .inspect_err(|e| tracing::warn!("this system cannot keep the commands of Claude bots and other agents out of the server's data folder: {e}"))
+            .is_ok();
+    let data = std::path::absolute(&args.data_dir)?;
     let engine = match args.engine {
         EngineArg::Script => server::EngineChoice::Script,
         EngineArg::Claude => server::EngineChoice::Claude(engine::claude::ClaudeConfig {
@@ -383,8 +407,8 @@ async fn serve(args: Args, heard: tokio::sync::mpsc::Receiver<server::problems::
             scrub_env: args.claude_env_scrub,
             transcript: None,
             sandbox: match args.claude_sandbox {
-                true => Some(engine::claude::Sandbox { hidden: vec![std::path::absolute(&args.data_dir)?] }),
-                false => None,
+                true => Some(engine::claude::Sandbox { hidden: vec![data.clone()], around: false }),
+                false => (walls_up && args.claude_walls).then(|| engine::claude::Sandbox { hidden: vec![data.clone()], around: true }),
             },
         }),
     };
@@ -413,7 +437,7 @@ async fn serve(args: Args, heard: tokio::sync::mpsc::Receiver<server::problems::
         access_key: None,
         codezal: engine::codezal::CodezalConfig { bin: codezal_bin, transcript: None, hidden: codezal_hidden },
         codex: engine::codex::CodexConfig { bin: codex_bin, login_home: args.codex_home, transcript: None, own_sandbox: args.codex_sandbox, hidden: codex_hidden },
-        agents: engine::agents::AgentsConfig { bins: agent_bins, ..Default::default() },
+        agents: engine::agents::AgentsConfig { bins: agent_bins, hidden: if walls_up && args.agent_walls { vec![data] } else { vec![] }, ..Default::default() },
         secret_key: args.secret_key,
         public_url: args.public_url,
         access_poll: std::time::Duration::from_secs(60),
