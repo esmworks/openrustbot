@@ -27,7 +27,14 @@ pub(crate) use self::wrap::{may_have_mermaid_diagram, strip_fence_container as w
 /// The column's Markdown, with code no highlighter colours (a fence with no language, such as a command to run) in
 /// the text's own ink: in its muted grey a command a bot gives to be copied reads as a note set aside.
 pub fn markdown_style(p: &Pal, color: rune::Color, width: f32) -> MarkdownStyle {
-    opencode_ui::style::markdown_style(p, color, width).plain_code_text(color)
+    let md = opencode_ui::style::markdown_style(p, color, width).plain_code_text(color);
+    if !p.dark || p.forced || opencode_ui::readability::table_look() != opencode_ui::readability::TableLook::ConsoleV2 {
+        return md;
+    }
+    // A table is set into the card in the shade code is. In the page's own, further from the card, its body reads as
+    // a hole in it.
+    let ring = opencode_ui::palette::Pal::ring_out(p.text.alpha(0.13));
+    md.table_body(p.code_bg, 3.0, &[ring])
 }
 
 /// Parse dialect for assistant replies, reasoning thoughts, GenUI Markdown, and tinted Markdown

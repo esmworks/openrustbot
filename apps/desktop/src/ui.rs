@@ -27,6 +27,18 @@ pub(crate) fn kit(p: &Pal) -> std::sync::Arc<Kit> {
     session_view::palette::kit(p)
 }
 
+/// `kit` for a switch between tabs. On the dark look its chosen side is raised: the kit draws it in the page's own
+/// shade, darker than its groove, which reads as the side that is off.
+pub(crate) fn tabs_kit(p: &Pal) -> std::sync::Arc<Kit> {
+    let k = kit(p);
+    if !p.dark {
+        return k;
+    }
+    let mut raised = Kit::clone(&k);
+    raised.c.bg_base = crate::shell::chosen(p);
+    std::sync::Arc::new(raised)
+}
+
 /// Builds onto the window's top layer.
 pub(crate) fn mount(p: &Pal, f: impl FnOnce(&Kit, &mut Vec<El>)) {
     LAYER.with(|l| f(&kit(p), &mut l.borrow_mut()));

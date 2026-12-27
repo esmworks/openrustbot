@@ -1,8 +1,29 @@
 //! The shade of the dark look: the greys the window, the columns and the cards are drawn in. Neutral grey is the
-//! app's own; a person who keeps the app open all day may find a cooler, a warmer or a violet dark easier on the
-//! eyes. Each is the same ladder of lightness with a little colour in it, so text and borders read the same on all.
+//! app's own and the one the others are made from; a person who keeps the app open all day may find a cooler, a
+//! warmer or a violet dark easier on the eyes. Each is the same ladder of lightness with a little colour in it, so
+//! text and borders read the same on all.
 
 use crate::text::t;
+
+/// The lightness of each ground of the dark look, from the page up to what stands highest. The page is a dark grey
+/// rather than near black: on near black a card a few steps up is barely apart from the page, and light words glare.
+/// The list's column stands a little over the page, a card a clear step over both, and each layer above it a smaller
+/// one.
+pub(crate) mod ground {
+    pub const BASE: f32 = 0.209;
+    pub const SIDE: f32 = 0.255;
+    pub const LAYER_1: f32 = 0.309;
+    pub const LAYER_2: f32 = 0.335;
+    pub const LAYER_3: f32 = 0.356;
+    pub const LAYER_4: f32 = 0.385;
+}
+
+/// The lightness of the dark look's words: the text, what is quieter beside it, and the faintest hints.
+pub(crate) mod ink {
+    pub const BASE: f32 = 0.925;
+    pub const MUTED: f32 = 0.767;
+    pub const FAINT: f32 = 0.65;
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Surface {
@@ -85,5 +106,16 @@ mod tests {
         let grey = Surface::Graphite.ground(0.2);
         assert_eq!(grey, rune::oklch(0.2, 0.0, 0.0));
         assert_ne!(Surface::Dusk.ground(0.2), grey);
+    }
+
+    #[test]
+    fn quiet_words_stay_readable_on_a_card_in_every_shade() {
+        let light = |c: rune::Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        let contrast = |words: f32, on: f32, s: Surface| (light(s.ink(words)) + 0.05) / (light(s.ground(on)) + 0.05);
+        for s in Surface::ALL {
+            assert!(contrast(ink::BASE, ground::LAYER_1, s) > 7.0, "{} text", s.key());
+            assert!(contrast(ink::MUTED, ground::LAYER_3, s) > 4.5, "{} muted text", s.key());
+            assert!(contrast(ink::FAINT, ground::LAYER_1, s) > 3.0, "{} hints", s.key());
+        }
     }
 }

@@ -187,8 +187,8 @@ fn face_cell(s: &Host, p: &Pal, bot: &Bot, spot: Option<Spot>, next: Option<Stri
         .h(CELL)
         .radius(16.0)
         .center()
-        .fill(if selected { p.layer3 } else { Color::TRANSPARENT })
-        .hover(if selected { p.layer3 } else { p.layer2 })
+        .fill(if selected { chosen(p) } else { Color::TRANSPARENT })
+        .hover(if selected { chosen(p) } else { p.layer2 })
         .child(face)
         .on_press(move |s: &mut Host| match s.waiting(&id).map(|c| c.chat.clone()) {
             Some(chat) => s.open_waiting(&chat),

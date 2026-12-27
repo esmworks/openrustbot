@@ -238,7 +238,7 @@ fn tabs(s: &Host, p: &Pal) -> El {
         .as_tabs()
         .fit()
         .on_pick(|s: &mut Host, i, _: &mut Tx| s.open_discover(Part::ALL.get(i).copied().unwrap_or_default()))
-        .build(&ui::kit(p))
+        .build(&ui::tabs_kit(p))
 }
 
 /// Keşfet beside the list: the bottom bar's page bar with the tabs at its end, and under it the part picked.

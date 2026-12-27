@@ -5,7 +5,7 @@
 
 use crate::prefs::{ChatWidth, Density, ZOOMS};
 use crate::settings::{card, choose, item, label_at};
-use crate::surface::Surface;
+use crate::surface::{Surface, ground, ink};
 use crate::text::t;
 use crate::wallpaper::{DIM_DEFAULT, DIMS};
 use crate::{Host, shell};
@@ -31,7 +31,7 @@ struct Sample {
 
 impl Sample {
     fn dark(shade: Surface) -> Sample {
-        Sample { window: shade.ground(0.11), column: shade.ground(0.18), text: shade.ink(0.9), faint: shade.ink(0.6) }
+        Sample { window: shade.ground(ground::SIDE), column: shade.ground(ground::BASE), text: shade.ink(ink::BASE), faint: shade.ink(ink::FAINT) }
     }
 
     fn light() -> Sample {

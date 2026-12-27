@@ -33,6 +33,13 @@ start.
   to it from now on: move it to the bot's folder. `OPENRUSTBOT_CLAUDE_WALLS=false` and `OPENRUSTBOT_AGENT_WALLS=false` turn the
   walls off (docs/sandbox.md).
 
+### Changed
+
+- The desktop's dark look is a dark grey instead of near black, with cards, menus and the message box a clear step over
+  the page and softer words. The list's column stands a little over the chat, and the bot's panel shares the chat's
+  ground. What is open in the list, in the settings and in a row of tabs takes a little of the accent colour. Graphite
+  is the base, and the other three shades are made from the same steps.
+
 ### Fixed
 
 - A bot is told the full path of the file a connection's long answer is kept in, beside its place in the working folder.

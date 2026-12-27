@@ -107,8 +107,8 @@ fn nav(s: &Host, p: &Pal, leading: f32) -> El {
                 .gap(12.0)
                 .radius(12.0)
                 .center_y()
-                .fill(if on { p.layer3 } else { Color::TRANSPARENT })
-                .hover(if on { p.layer3 } else { p.layer2 })
+                .fill(if on { shell::chosen(p) } else { Color::TRANSPARENT })
+                .hover(if on { shell::chosen(p) } else { p.layer2 })
                 .child(icon(x.icon, 16.0).color(p.text))
                 .child(text(x.name).font(TextStyle::new(14.0, if on { 500.0 } else { 400.0 })).color(p.text))
                 .on_press(move |s: &mut Host| s.open_tab(tab)),

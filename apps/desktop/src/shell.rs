@@ -42,6 +42,7 @@ pub const THEME: &str = "openrustbot";
 /// Registers `THEME` in the person's shade and accent. One theme whose colours are replaced when the choice changes,
 /// rather than one for every pairing, which would keep dozens of full colour tables for the one shown.
 pub fn register_theme(tone: crate::accent::Accent, shade: crate::surface::Surface) {
+    use crate::surface::{ground, ink as words};
     static SHOWN: Mutex<Option<(crate::accent::Accent, crate::surface::Surface)>> = Mutex::new(None);
     let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
     if *shown == Some((tone, shade)) {
@@ -55,22 +56,24 @@ pub fn register_theme(tone: crate::accent::Accent, shade: crate::surface::Surfac
     let a = |l: f32, alpha: f32| rune::oklch(l, 0.0, 0.0).alpha(alpha).hex();
     let map = |pairs: Vec<(&str, String)>| pairs.into_iter().map(|(k, v)| (k.to_owned(), serde_json::Value::String(v))).collect();
     let dark = map(vec![
-        ("background-bg-deep", g(0.11)),
-        ("background-bg-base", g(0.13)),
-        ("background-bg-layer-01", g(0.18)),
-        ("background-bg-layer-02", g(0.2)),
-        ("background-bg-layer-03", g(0.22)),
-        ("background-bg-layer-04", g(0.24)),
-        ("background-bg-contrast", g(0.24)),
-        ("border-border-base", a(1.0, 0.09)),
-        ("border-border-muted", a(1.0, 0.07)),
-        ("border-border-strong", a(1.0, 0.16)),
-        ("text-text-base", ink(0.95)),
-        ("text-text-muted", ink(0.65)),
-        ("text-text-faint", ink(0.52)),
-        ("icon-icon-base", ink(0.95)),
-        ("icon-icon-muted", ink(0.65)),
-        ("icon-icon-faint", ink(0.52)),
+        ("background-bg-deep", g(ground::SIDE)),
+        ("background-bg-base", g(ground::BASE)),
+        ("background-bg-layer-01", g(ground::LAYER_1)),
+        ("background-bg-layer-02", g(ground::LAYER_2)),
+        ("background-bg-layer-03", g(ground::LAYER_3)),
+        ("background-bg-layer-04", g(ground::LAYER_4)),
+        ("background-bg-contrast", g(ground::LAYER_4)),
+        // Code blocks: between the page and the card, so they are set into the card without a hole in it.
+        ("background-stronger", g(ground::SIDE)),
+        ("border-border-base", a(1.0, 0.1)),
+        ("border-border-muted", a(1.0, 0.08)),
+        ("border-border-strong", a(1.0, 0.18)),
+        ("text-text-base", ink(words::BASE)),
+        ("text-text-muted", ink(words::MUTED)),
+        ("text-text-faint", ink(words::FAINT)),
+        ("icon-icon-base", ink(words::BASE)),
+        ("icon-icon-muted", ink(words::MUTED)),
+        ("icon-icon-faint", ink(words::FAINT)),
         ("background-bg-accent", fill.into()),
         ("text-text-accent", on_dark.into()),
     ]);
@@ -131,6 +134,18 @@ pub(crate) use words::*;
 /// A quiet card in the panel: a wash of the text's colour, so it stands off the column in either theme.
 pub(crate) fn soft(p: &Pal) -> Color {
     p.text.alpha(0.06)
+}
+
+/// The fill of what is chosen in a list or a row of tabs. On the dark look it takes a little of the accent, so where
+/// the person is stands apart from what only lies under the pointer.
+pub(crate) fn chosen(p: &Pal) -> Color {
+    if p.dark { p.layer2.mix(p.bg_accent, 0.06) } else { p.layer3 }
+}
+
+/// The ground of what stands beside the page or is set into it. The list's column is the one lighter than the page on
+/// the dark look; the bot's panel belongs to the chat and shares its page.
+pub(crate) fn beside(p: &Pal) -> Color {
+    if p.dark { p.bg_base } else { p.bg_deep }
 }
 
 /// An on/off switch: the knob's side says the state at a glance.

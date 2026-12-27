@@ -847,7 +847,7 @@ pub fn view(s: &Host, p: &Pal, width: f32, leading: f32) -> El {
             s.routine_page.view = if i == 0 { View::List } else { View::Flow };
             s.routine_page.menu = None;
         })
-        .build(&ui::kit(p));
+        .build(&ui::tabs_kit(p));
     let header = row()
         .key("routine-page-header")
         .w_full()

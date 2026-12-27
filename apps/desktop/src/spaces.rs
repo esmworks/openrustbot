@@ -292,7 +292,8 @@ pub(crate) fn load_team_side() -> Vec<String> {
 /// something waits there.
 pub(crate) fn switch(s: &Host, p: &Pal) -> Option<El> {
     let shown = s.shown_side()?;
-    let mut bar = row().key("side-switch").role("radiogroup").label(t!("spaces_side_label")).mx(8.0).mb(4.0).px(2.0).py(2.0).gap(2.0).radius(10.0).fill(p.layer2);
+    let mut bar = row().key("side-switch").role("radiogroup").label(t!("spaces_side_label")).mx(8.0).mb(4.0).px(2.0).py(2.0).gap(2.0).radius(10.0).fill(if p.dark { p.bg_base } else { p.layer2 });
+    let raised = if p.dark { shell::chosen(p) } else { p.layer1 };
     for (side, key, words, what) in [(Side::Me, "side-me", t!("spaces_side_me"), &shell::USER_ROUND), (Side::Team, "side-team", t!("spaces_side_team"), &shell::USERS)] {
         let on = side == shown;
         let dot = (!on && s.side_unread(side)).then(|| el().key("side-dot").w(6.0).h(6.0).radius(3.0).fill(p.accent));
@@ -306,8 +307,8 @@ pub(crate) fn switch(s: &Host, p: &Pal) -> Option<El> {
                 .radius(8.0)
                 .gap(6.0)
                 .center()
-                .fill(if on { p.layer1 } else { rune::Color::TRANSPARENT })
-                .hover(if on { p.layer1 } else { shell::soft(p) })
+                .fill(if on { raised } else { rune::Color::TRANSPARENT })
+                .hover(if on { raised } else { shell::soft(p) })
                 .child(icon(what, 14.0).color(if on { p.text } else { p.muted }))
                 .child(text(words).font(TextStyle::new(13.0, if on { 600.0 } else { 500.0 })).color(if on { p.text } else { p.muted }))
                 .children(dot)

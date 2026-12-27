@@ -164,7 +164,7 @@ pub(super) fn view(s: &Host, p: &Pal, bot: &Bot) -> Vec<El> {
         .label(t!("skills_title"))
         .fit()
         .on_pick(move |s: &mut Host, i, _: &mut Tx| s.discover.list.tab = tabs.get(i).copied().unwrap_or_default())
-        .build(&ui::kit(p));
+        .build(&ui::tabs_kit(p));
     let new = button(p, "skill-new", t!("skills_new"), Variant::Submit, None, true).on_press(|s: &mut Host, tx: &mut Tx| {
         s.skill_form = Some(SkillForm::default());
         tx.focus("skill-name-input", false);

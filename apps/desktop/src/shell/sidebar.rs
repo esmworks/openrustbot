@@ -435,8 +435,8 @@ pub(super) fn bot_row(s: &Host, p: &Pal, bot: &Bot, spot: Option<Spot>, next: Op
         .gap(if compact { 10.0 } else { 12.0 })
         .radius(16.0)
         .center_y()
-        .fill(if selected { p.layer3 } else { Color::TRANSPARENT })
-        .hover(if selected { p.layer3 } else { p.layer2 })
+        .fill(if selected { chosen(p) } else { Color::TRANSPARENT })
+        .hover(if selected { chosen(p) } else { p.layer2 })
         .child(face)
         .child(col().key("words").grow(1.0).min_w(0.0).gap(1.0).child(name).children(second))
         .on_press(move |s: &mut Host| match s.waiting(&id).map(|c| c.chat.clone()) {
