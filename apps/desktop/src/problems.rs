@@ -30,6 +30,13 @@ pub struct Page {
     all: [bool; 2],
 }
 
+impl Page {
+    /// Whether the server answered, also when it has no list to give.
+    pub(crate) fn answered(&self) -> bool {
+        self.list.is_some() || self.error.is_some()
+    }
+}
+
 fn level(p: &Problem) -> &'static str {
     match p.level {
         ProblemLevel::Crash => t!("problems_level_crash"),
@@ -143,7 +150,8 @@ pub(crate) fn section(s: &Host, p: &Pal) -> Vec<El> {
     if !rest.is_empty() {
         out.push(card(p, "problems-minor", Some(t!("problems_minor")), Some(t!("problems_minor_hint").into()), part(s, p, 1, &rest)));
     }
-    if list.problems.iter().any(|x| !x.muted) {
+    // Not under a search: it would also clear what the search leaves out.
+    if f.find.text.trim().is_empty() && list.problems.iter().any(|x| !x.muted) {
         let clear = button(p, "problems-clear", t!("problems_clear"), Variant::Ghost, None, true).on_press(|s: &mut Host| {
             let api = s.api.clone();
             s.act(async move { Ok(Loaded::Problems(Ok(api.clear_problems(None).await?))) });
