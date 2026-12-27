@@ -665,5 +665,6 @@
   "problems_push_body": "新的问题类型：{count}。可在桌面应用的“设置 › 问题”中查看。",
   "problems_push_crash": "服务器的一部分崩溃了。详情见桌面应用的“设置 › 问题”。",
   "problems_push_app_crash": "你服务器上某人的应用崩溃了。详情见桌面应用的“设置 › 问题”。",
-  "problems_report_length": "报告为空，或太长无法发送。"
+  "problems_report_length": "报告为空，或太长无法发送。",
+  "problems_not_failed": "只能报告失败的回复。"
 }

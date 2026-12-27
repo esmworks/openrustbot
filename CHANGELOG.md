@@ -22,6 +22,10 @@ start.
   words. A crash inside the system's own parts, such as the graphics driver, is not seen on a computer.
 - "Send report" on a problem sends it to the makers of OpenRustBot. The whole text shows first, and nothing goes without
   a yes. The button shows once the server is linked to openrustbot.com and openrustbot.com takes reports.
+- An answer that failed can be reported from the chat it failed in, on the phone and in the desktop app. The phone shows
+  the error in a box that stays short, and "Details" opens all of it there, in a part that scrolls. The server's owner
+  reads there what a report says, with what looks like a password or a key hidden and none of the chat's words in it,
+  and can send it, or copy it where no report can be sent. On the desktop "Details" opens the same words in a window.
 - In the Docker image, Claude bots and the agents that speak the Agent Client Protocol run behind the system's walls, as
   Codex and codezal bots do: their commands reach the bot's own folders, and not the database, the keys or another bot's
   folders. Chats go on where they were. Each gets a home of its own, with the programs installed for the bots, the

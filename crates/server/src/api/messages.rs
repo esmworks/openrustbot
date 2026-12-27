@@ -200,7 +200,7 @@ pub(super) fn replying(words: &str, said: &str) -> String {
 }
 
 /// A message of one of the person's own chats, with its chat.
-pub(super) async fn visible_message(app: &App, me: &Person, id: &str) -> Result<(ChatMessage, crate::hub::ChatRow), Failure> {
+pub(crate) async fn visible_message(app: &App, me: &Person, id: &str) -> Result<(ChatMessage, crate::hub::ChatRow), Failure> {
     let message = app.hub.message(id).await?.ok_or_else(|| Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchMessage.into()))?;
     let chat = visible_chat(app, me, &message.chat).await?;
     Ok((message, chat))

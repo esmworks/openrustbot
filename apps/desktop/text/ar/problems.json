@@ -6,6 +6,7 @@
   "problems_close": "إخفاء",
   "problems_copied": "نُسخ التقرير.",
   "problems_copy": "نسخ التقرير",
+  "problems_details": "التفاصيل",
   "problems_done": "تمت معالجتها",
   "problems_failed": "تعذّرت قراءة المشكلات. الخادم الأقدم لا يحتفظ بها. {{why}}",
   "problems_find": "البحث في المشكلات",

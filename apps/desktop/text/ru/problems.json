@@ -6,6 +6,7 @@
   "problems_close": "Скрыть",
   "problems_copied": "Отчёт скопирован.",
   "problems_copy": "Скопировать отчёт",
+  "problems_details": "Подробности",
   "problems_done": "Решено",
   "problems_failed": "Не удалось прочитать проблемы. Более старый сервер их не хранит. {{why}}",
   "problems_find": "Поиск по проблемам",

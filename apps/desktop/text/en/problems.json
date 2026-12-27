@@ -6,6 +6,7 @@
   "problems_close": "Hide",
   "problems_copied": "The report is copied.",
   "problems_copy": "Copy report",
+  "problems_details": "Details",
   "problems_done": "Dealt with",
   "problems_failed": "The problems could not be read. An older server does not keep them. {{why}}",
   "problems_find": "Search the problems",

@@ -6,6 +6,7 @@
   "problems_close": "隐藏",
   "problems_copied": "报告已复制。",
   "problems_copy": "复制报告",
+  "problems_details": "详情",
   "problems_done": "已处理",
   "problems_failed": "无法读取问题。旧版服务器不保存这些内容。{{why}}",
   "problems_find": "搜索问题",
