@@ -530,7 +530,7 @@ async fn with_only_the_container_around_it_a_bots_commands_run_unasked_but_one_n
 }
 
 #[tokio::test]
-async fn a_chat_that_reaches_the_whole_computer_runs_without_a_sandbox_but_is_kept_from_the_server_s_data() {
+async fn a_chat_that_reaches_the_whole_computer_runs_without_a_sandbox_and_its_commands_are_not_judged_by_the_paths_they_name() {
     let mut rig = rig();
     (rig.setup.whole_computer, rig.setup.server_dir) = (true, "/srv/orb-data".into());
     let mut codex = rig.driver();
@@ -543,11 +543,11 @@ async fn a_chat_that_reaches_the_whole_computer_runs_without_a_sandbox_but_is_ke
     assert!(line.contains(r#""sandboxPolicy":{"type":"dangerFullAccess"}"#) && line.contains(r#""approvalPolicy":"untrusted""#), "{line}");
     codex.close().await;
 
-    for words in ["approve please, wipe it", "approve please, read the secret"] {
+    for (words, answer) in [("approve please, wipe it", "declined"), ("approve please, read the secret", "accepted")] {
         let _ = std::fs::remove_file(rig.setup.private_dir.join("codex-home/fake.log"));
         let mut codex = rig.driver();
         let events = turn(&mut codex, words).await;
-        assert_eq!(said(&events), "declined", "{words}");
+        assert_eq!(said(&events), answer, "{words}");
         codex.close().await;
     }
 }
@@ -560,6 +560,21 @@ async fn a_command_codex_does_not_name_is_not_let_through_unchecked() {
     let events = turn(&mut codex, "approve please, nocmd").await;
     assert_eq!(said(&events), "declined");
     codex.close().await;
+}
+
+#[tokio::test]
+async fn a_person_is_not_asked_about_a_command_the_card_cannot_show_or_one_never_run() {
+    for (words, whole) in [("approve please, nocmd", true), ("approve please, wipe it", true), ("approve please, wipe it", false)] {
+        let mut rig = rig();
+        let gate = std::sync::Arc::new(Answers { decision: Decision::Allow, asked: Default::default() });
+        rig.setup.permissions = Some(Gate(gate.clone()));
+        rig.setup.whole_computer = whole;
+        let mut codex = rig.driver();
+        let events = turn(&mut codex, words).await;
+        assert_eq!(said(&events), "declined", "{words}");
+        assert!(gate.asked.lock().unwrap().is_empty(), "{words}: the gate was not asked");
+        codex.close().await;
+    }
 }
 
 #[tokio::test]

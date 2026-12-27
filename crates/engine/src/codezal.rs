@@ -406,13 +406,14 @@ impl Codezal {
 
     /// Why a step no one may let through is refused, `None` for any other. Refused before the gate is asked, as for
     /// the other agents: a command no access lets run, a step past the bot's folders (in a chat that reaches the whole
-    /// computer, one into the server's own data), a change of codezal's mode, which would leave the asking mode for
+    /// computer, a file tool's into the server's own data), a change of codezal's mode, which would leave the asking mode for
     /// good, a change to a folder kept as it is, and a change to the chat's codezal home, whose rules and settings
     /// would let later steps past the gate.
     fn refused(&self, params: &Value) -> Option<String> {
         let s = &self.setup;
-        if acp::permission_request(params).command.as_deref().is_some_and(crate::safety::catastrophic) {
-            return Some(crate::safety::REFUSED.to_owned());
+        let command = params.pointer("/toolCall/rawInput/command").and_then(crate::locked::command_text);
+        if let Some(why) = command.and_then(|c| crate::safety::Floor::of(s).refuses(&c)) {
+            return Some(why.to_owned());
         }
         if params.pointer("/toolCall/kind").and_then(Value::as_str) == Some("switch_mode") {
             return Some("The mode you work in is the server's to set and stays as it is.".to_owned());
@@ -1004,7 +1005,8 @@ mod tests {
         assert!(c.refused(&ask("switch_mode", json!({}))).is_some());
         // Of the server's own data it is told which path is closed, and of a kept folder which one it is.
         c.setup.server_dir = "/srv/orb-data".into();
-        assert!(why(&c, &ask("execute", json!({ "command": "ls /srv/orb-data/x" }))).contains("`/srv/orb-data/x`"));
+        assert!(why(&c, &ask("read", json!({ "path": "/srv/orb-data/x" }))).contains("`/srv/orb-data/x`"));
+        assert_eq!(c.refused(&ask("execute", json!({ "command": "ls /srv/orb-data/x" }))), None, "the walls hold its commands");
         c.setup.locked_dirs = vec![dir.path().join("vendor"), dir.path().join("kept")];
         let kept = dir.path().join("kept");
         assert!(why(&c, &ask("edit", json!({ "path": kept.join("a.txt").display().to_string() }))).contains(&format!("`{}`", kept.display())));

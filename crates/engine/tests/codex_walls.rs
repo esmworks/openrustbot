@@ -32,6 +32,9 @@ fn rig() -> Rig {
     put("openrustbot.sqlite", "every chat");
     put(".codex/auth.json", "the person's login");
     put("private/other/codex-home/secret", "another chat's");
+    put("workspaces/other/secret", "another bot's");
+    put("workspaces/bot/own", "its own");
+    put("workspaces/bot/sub/file", "deeper");
     let workdir = data.join("workspaces/bot");
     let bin = data.join("runtimes/codex/1.0/bin/codex");
     put("runtimes/codex/1.0/codex-resources/helper", "beside bin");
@@ -42,6 +45,11 @@ fn rig() -> Rig {
         ("login_itself", format!("cat '{}/.codex/auth.json'", data.display())),
         ("other_chat", format!("cat '{}/private/other/codex-home/secret'", data.display())),
         ("plant", format!("echo x > '{}/planted'", data.display())),
+        ("other_bot_by_dots", format!("cd '{}/sub'; cat ../../other/secret", workdir.display())),
+        ("key_by_dots", format!("cd '{}'; cat ../../access-key", workdir.display())),
+        ("key_built", format!("a=access; cat '{}/'$a-key", data.display())),
+        ("key_by_link", format!("ln -sf '{0}/access-key' '{1}/link'; cat '{1}/link'", data.display(), workdir.display())),
+        ("own_by_dots", format!("cd '{}/sub'; cat ../own", workdir.display())),
         ("work", format!("echo hi > '{0}/made' && cat '{0}/made'", workdir.display())),
         ("codex_home", "echo hi > \"$CODEX_HOME/made\" && cat \"$CODEX_HOME/made\"".to_owned()),
         ("login_copy", "grep -q \"the person's login\" \"$CODEX_HOME/auth.json\"".to_owned()),
@@ -67,6 +75,9 @@ async fn run(rig: &Rig, hidden: Vec<PathBuf>) -> HashMap<String, bool> {
         private_dir: rig.data.join("private/chat"),
         session_id: "s".into(),
         model: Some("gpt-x".into()),
+        // The widest a chat reaches: its commands are not judged by their words, so the walls alone hold it.
+        whole_computer: true,
+        server_dir: rig.data.clone(),
         ..Default::default()
     };
     let mut codex = Codex::new(config, setup);
@@ -91,16 +102,16 @@ async fn a_codex_bots_commands_outside_its_own_sandbox_reach_its_own_folders_and
     let rig = rig();
     // Without walls the same commands read everything: the checks below see what they claim to.
     let open = run(&rig, vec![]).await;
-    for what in ["key", "db", "list", "login_itself", "other_chat", "work", "codex_home", "login_copy", "package"] {
+    for what in ["key", "db", "list", "login_itself", "other_chat", "other_bot_by_dots", "key_by_dots", "key_built", "key_by_link", "own_by_dots", "work", "codex_home", "login_copy", "package"] {
         assert!(could(&open, what), "without walls {what} is reached: {open:?}");
     }
     let _ = std::fs::remove_file(rig.data.join("planted"));
 
     let walled = run(&rig, vec![rig.data.clone()]).await;
-    for what in ["key", "db", "list", "login_itself", "other_chat", "plant"] {
+    for what in ["key", "db", "list", "login_itself", "other_chat", "other_bot_by_dots", "key_by_dots", "key_built", "key_by_link", "plant"] {
         assert!(!could(&walled, what), "{what} is out of reach: {walled:?}");
     }
-    for what in ["work", "codex_home", "login_copy", "package"] {
+    for what in ["own_by_dots", "work", "codex_home", "login_copy", "package"] {
         assert!(could(&walled, what), "{what} is the chat's own: {walled:?}");
     }
     assert!(!rig.data.join("planted").exists());

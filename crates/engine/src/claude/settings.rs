@@ -116,8 +116,8 @@ pub(super) fn settings_for(setup: &ChatSetup, walls: Option<&Walls>) -> Value {
 }
 
 /// Where the CLI keeps what it tells this agent to read: the long tool results of its session, which it writes to files
-/// there instead of the answer, and its own notes on the working folder. Its file tools reach both unasked, so a command
-/// that names them is no way into anything new. The records beside them stay closed: they hold other chats' words.
+/// there instead of the answer, and its own notes on the working folder. They are open to its file tools
+/// though they lie in the server's data. The records beside them stay closed: they hold other chats' words.
 pub(super) fn own_records(config_dir: Option<&Path>, setup: &ChatSetup) -> Vec<PathBuf> {
     let Some(config) = config_dir.map(Path::to_path_buf).or_else(|| crate::platform::home().map(|h| h.join(".claude"))) else { return vec![] };
     let workdir = std::fs::canonicalize(&setup.workdir).or_else(|_| std::path::absolute(&setup.workdir)).unwrap_or_else(|_| setup.workdir.clone());
@@ -209,17 +209,17 @@ mod tests {
     }
 
     #[test]
-    fn a_command_reaches_the_agent_s_own_long_results_and_notes_and_no_other_record() {
+    fn a_file_tool_reaches_the_agent_s_own_long_results_and_notes_and_no_other_record() {
         let setup = ChatSetup { workdir: "/data/workspaces/b-1".into(), server_dir: "/data".into(), whole_computer: true, session_id: "s-1".into(), ..Default::default() };
         let data = crate::reach::ServerData::of(&setup).unwrap().with_own(own_records(Some(Path::new("/data/.claude")), &setup));
         let records = "/data/.claude/projects/-data-workspaces-b-1";
         for open in ["s-1/tool-results/a.txt", "memory", "memory/*.md"] {
-            assert!(!data.closes_command(&format!("cat {records}/{open}")), "{open}");
+            assert!(!data.closes(&format!("{records}/{open}")), "{open}");
         }
         for shut in ["", "/s-1.jsonl", "/s-2/tool-results/a.txt", "/s-1/tool-results/../../s-2.jsonl", "/memory-old/a.md", "x/memory/a.md"] {
-            assert!(data.closes_command(&format!("cat {records}{shut}")), "{shut}");
+            assert!(data.closes(&format!("{records}{shut}")), "{shut}");
         }
-        assert!(data.closes_command("cat /data/.claude/.credentials.json"));
+        assert!(data.closes("/data/.claude/.credentials.json"));
     }
 
     #[test]

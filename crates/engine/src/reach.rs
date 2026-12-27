@@ -12,10 +12,15 @@
 //! keeps as they are ([`crate::locked`]), and the server's own data folder, which holds its database, its keys and
 //! every other person's chats. The chat's own folders inside the data folder stay open, as it works there.
 //!
-//! How surely the data stays closed depends on the engine. Claude's commands run in a sandbox that hides it and closes
-//! what is in it to writes, though not a new file beside the folders that lead down to the chat's own. Codex, the
-//! agents that speak the Agent Client Protocol and codezal's steps are refused when they name it ([`ServerData`]); a
-//! command that builds the path as it runs is not seen there, and Codex runs the commands it knows only read unasked.
+//! What keeps the data closed is the system around the process, where there is one: Claude's sandbox, which hides it and
+//! closes what is in it to writes, though not a new file beside the folders that lead down to the chat's own, and the
+//! walls around codezal and around Codex in the Docker image. Beside that, the file tools of every engine are refused a
+//! path in it ([`ServerData`]).
+//!
+//! **A command's words are not judged.** What a command reaches cannot be told from its text: a script or a path built
+//! as it runs was never seen, while the bot's own files (`cd site; cat ../notes`), a pattern or a text it wrote were
+//! taken for a way into the data, and long work stopped halfway. A chat gets this reach only from who runs or
+//! administers the server, so what holds its commands is the system, or, where there is no wall, the container.
 
 use crate::ChatSetup;
 use serde_json::Value;
@@ -54,100 +59,50 @@ impl ServerData {
         inside(&self.data) && !self.open.iter().any(|dir| inside(dir))
     }
 
-    /// Whether an Agent Client Protocol permission request names a path the chat is kept from, in its fields or in
-    /// the words of its command.
+    /// Whether an Agent Client Protocol permission request is for a file tool's step on a path the chat is kept from.
+    /// One that runs a command never is, whatever it names (see the module).
     pub fn closes_request(&self, params: &Value) -> bool {
-        let command = params.pointer("/toolCall/rawInput/command").and_then(Value::as_str).unwrap_or_default();
-        crate::agents::request_paths(params).iter().any(|p| self.closes(p)) || self.closes_command(command)
+        file_paths(params).iter().any(|p| self.closes(p))
     }
 
-    /// Whether a command names a path the chat is kept from: the data folder written out (quoted or with `\ ` where
-    /// it has a space, from the root or the home), other than one of the chat's own folders in it, or any absolute,
-    /// home or path word with a `..` in it (`../x`, `sub/../../x`) that leads into it. A path the command builds as
-    /// it runs is not seen; where there is a sandbox, it keeps the data from the commands too.
-    pub fn closes_command(&self, command: &str) -> bool {
-        // As the shell reads it: the quotes and the escaped spaces gone.
-        let text: String = command.replace("\\ ", " ").chars().filter(|c| !matches!(c, '"' | '\'')).collect();
-        let open: Vec<String> = self.open.iter().filter_map(|o| o.strip_prefix(&self.data).ok()).map(|r| r.display().to_string()).collect();
-        // Where the name goes on: the data folder itself, or a thing in it outside the chat's own folders.
-        let past = |rest: &str| {
-            let ends = |s: &str| s.chars().next().is_none_or(|c| c == '/' || c.is_whitespace() || ";|&<>()`,".contains(c));
-            ends(rest) && !open.iter().any(|rel| rest.strip_prefix('/').and_then(|r| r.strip_prefix(rel.as_str())).is_some_and(ends))
-        };
-        // Where the name starts a path, not in the middle of a longer one (`./data/x` or `/srv/data/x` when the
-        // folder is `/data`).
-        let starts = |at: usize| text.get(..at).and_then(|before| before.chars().next_back()).is_none_or(|c| !(c.is_alphanumeric() || "._-".contains(c)));
-        let named = data_forms(&self.data).iter().any(|form| text.match_indices(form.as_str()).any(|(at, _)| starts(at) && past(text.get(at + form.len()..).unwrap_or_default())));
-        named
-            || text
-                .split(|c: char| c.is_whitespace() || "=;|&<>()`,".contains(c))
-                .filter(|w| w.starts_with('/') || w.starts_with('~') || w.split('/').any(|part| part == ".."))
-                .any(|w| self.closes(w))
-    }
-
-    /// Whether a tool's input (its path fields and any absolute or home path in it) names a path the chat is kept
-    /// from.
+    /// Whether a file tool's input names a path the chat is kept from, as [`Self::closes_request`] tells.
     pub fn closes_input(&self, input: &Value) -> bool {
         self.closes_request(&serde_json::json!({ "toolCall": { "rawInput": input } }))
     }
 
-    /// Why a step [`Self::closes_input`] refuses is refused, for the agent: what it named that is closed, as it wrote
-    /// it, and the folders it may use. Told only that a folder is closed, an agent tried the same command in other
-    /// words, as nothing said which of its paths was meant.
+    /// Why a step [`Self::closes_input`] refuses is refused, for the agent: the path it named that is closed, and the
+    /// folders it may use. Told only that a folder is closed, an agent tried the same step again in other words.
     pub fn refusal(&self, input: &Value) -> String {
         let open = self.open.iter().map(|o| format!("`{}`", o.display())).collect::<Vec<_>>().join(", ");
         let mut said = format!("The server's own data folder is closed to you, but for your own folders in it: {open}.");
-        let Some(word) = self.closed_word(input) else { return said };
-        let shown: String = word.chars().take(WORD_MOST).collect();
-        said.push_str(&format!(" What is closed here is `{shown}`, so nothing of this step was done."));
-        if word.split('/').any(|part| part == "..") {
-            said.push_str(
-                " A path with `..` is read from your working folder, not from where a `cd` led, and also in text a \
-                 command only writes: write the path in full, or write the file with your file tool.",
-            );
+        let paths = file_paths(&serde_json::json!({ "toolCall": { "rawInput": input } }));
+        if let Some(path) = paths.iter().find(|p| self.closes(p)) {
+            let shown: String = path.chars().take(PATH_MOST).collect();
+            said.push_str(&format!(" What is closed here is `{shown}`, so nothing of this step was done."));
         }
         said
     }
+}
 
-    /// The first path or word of a step that leads into what is closed; none when only the whole text shows it, as
-    /// where the folder's name has a space.
-    fn closed_word(&self, input: &Value) -> Option<String> {
-        let paths = crate::agents::request_paths(&serde_json::json!({ "toolCall": { "rawInput": input } }));
-        if let Some(path) = paths.iter().find(|p| self.closes(p)) {
-            return Some(path.to_string());
-        }
-        let command = input.get("command").and_then(Value::as_str)?;
-        command
-            .split(|c: char| c.is_whitespace() || "=;|&<>()`,\"'".contains(c))
-            .filter(|w| w.starts_with('/') || w.starts_with('~') || w.split('/').any(|part| part == ".."))
-            .find(|w| self.closes(w))
-            .map(str::to_owned)
+/// The paths a request works on as a file tool's; none for one that runs a command. An agent tells the two apart by the
+/// step's kind. Some file tools call what they do `command` too (`view`, `create`), so without a kind only a step with a
+/// command and no place beside it is taken for one to run.
+fn file_paths(params: &Value) -> Vec<String> {
+    let call = &params["toolCall"];
+    let input = &call["rawInput"];
+    let named: Vec<String> = ["path", "filePath", "file_path", "filepath"].iter().filter_map(|key| input[key].as_str()).map(str::to_owned).collect();
+    let located = call["locations"].as_array().is_some_and(|l| !l.is_empty());
+    match call["kind"].as_str() {
+        // The places beside a command to run are read out of its words; a file field is the step's own.
+        Some("execute") => named,
+        Some("read" | "edit" | "delete" | "move") => crate::agents::request_paths(params),
+        _ if input["command"].is_null() || located || !named.is_empty() => crate::agents::request_paths(params),
+        _ => vec![],
     }
 }
 
 /// The most of a refused path shown back.
-const WORD_MOST: usize = 200;
-
-/// The ways a command may write the data folder: as given, as the system sees it, and from the home.
-fn data_forms(data: &Path) -> Vec<String> {
-    let mut forms = vec![data.display().to_string()];
-    if let Ok(real) = std::fs::canonicalize(data) {
-        forms.push(real.display().to_string());
-    }
-    if let Some(home) = crate::platform::home() {
-        for full in forms.clone() {
-            if let Ok(rel) = Path::new(&full).strip_prefix(&home) {
-                let rel = rel.display();
-                forms.extend([format!("~/{rel}"), format!("$HOME/{rel}"), format!("${{HOME}}/{rel}")]);
-            }
-        }
-    }
-    forms.iter_mut().for_each(|f| *f = f.trim_end_matches('/').to_owned());
-    forms.retain(|f| !f.is_empty());
-    forms.sort();
-    forms.dedup();
-    forms
-}
+const PATH_MOST: usize = 200;
 
 /// What in `dir` to close to keep everything in it closed but the `open` folders and what is inside them: `dir` itself
 /// when none of them is in it, else each thing beside the way down to them, as it is now. A sandbox whose closing
@@ -233,23 +188,27 @@ mod tests {
         assert!(closed.closes_request(&read));
         assert!(closed.closes_input(&serde_json::json!({ "file_path": p("data/access-key") })));
         assert!(!closed.closes_input(&serde_json::json!({ "file_path": p("Documents/a.txt"), "pattern": "*.rs" })));
-        let run = |command: String| serde_json::json!({ "toolCall": { "kind": "execute", "rawInput": { "command": command } } });
-        assert!(closed.closes_request(&run(format!("cd /tmp && cat '{}'", p("data/access-key")))), "a command naming the data");
-        assert!(!closed.closes_request(&run(format!("cd {} && git status", p("Documents/site")))), "a command elsewhere");
-        assert!(!closed.closes_command(&format!("ls {}", p("data/workspaces/b"))), "its own folder named in a command");
-        assert!(closed.closes_command(&format!("ls {}", p("data"))), "the data folder itself");
-        assert!(!closed.closes_command(&format!("ls {}2/a", p("data"))), "a folder beside it whose name begins the same");
     }
 
     #[test]
-    fn a_data_folder_is_named_only_where_a_path_starts_and_a_climb_through_dots_is_followed() {
+    fn a_command_is_not_judged_by_the_paths_in_its_words() {
         let setup = ChatSetup { workdir: "/data/workspaces/b".into(), server_dir: "/data".into(), whole_computer: true, ..Default::default() };
         let closed = ServerData::of(&setup).unwrap();
-        for open in ["python train.py --input ./data/train.csv", "ls /srv/project/data/x", "cat my-data/x", "ls sub/../notes"] {
-            assert!(!closed.closes_command(open), "{open}");
+        for command in ["cd site; cat ../notes.md", "grep -rn '/data' src", "ls /data/shared/*/", "cat > a.js <<'E'\nimport '../../x'\nE"] {
+            assert!(!closed.closes_input(&serde_json::json!({ "command": command })), "{command}");
+            // Agents tell the places they read out of a command beside it.
+            let asked = serde_json::json!({ "toolCall": { "kind": "execute", "rawInput": { "command": command }, "locations": [{ "path": "/data/x" }] } });
+            assert!(!closed.closes_request(&asked), "{command}");
         }
-        for shut in ["cat sub/../../../openrustbot.sqlite", "ls --dir=/data/private", "cat //data/access-key", "cd /tmp; ls /data"] {
-            assert!(closed.closes_command(shut), "{shut}");
+        // A file tool whose field for what it does is called `command` still names a file.
+        assert!(closed.closes_input(&serde_json::json!({ "command": "view", "path": "/data/access-key" })));
+        let place = serde_json::json!([{ "path": "/data/access-key" }]);
+        for call in [
+            serde_json::json!({ "kind": "edit", "rawInput": { "command": "create", "target": "x" }, "locations": place }),
+            serde_json::json!({ "rawInput": { "command": "create" }, "locations": place }),
+            serde_json::json!({ "kind": "execute", "rawInput": { "command": "view", "path": "/data/access-key" } }),
+        ] {
+            assert!(closed.closes_request(&serde_json::json!({ "toolCall": call })), "{call}");
         }
     }
 
@@ -257,29 +216,7 @@ mod tests {
     fn a_refusal_names_what_was_closed_and_the_folders_that_are_open() {
         let setup = ChatSetup { workdir: "/data/workspaces/b".into(), extra_dirs: vec!["/data/shared/p".into()], server_dir: "/data".into(), whole_computer: true, ..Default::default() };
         let closed = ServerData::of(&setup).unwrap();
-        let said = closed.refusal(&serde_json::json!({ "command": "cat notes.md && ls \"/data/private/x\"" }));
+        let said = closed.refusal(&serde_json::json!({ "file_path": "/data/private/x" }));
         assert!(said.contains("`/data/private/x`") && said.contains("`/data/workspaces/b`") && said.contains("`/data/shared/p`"), "{said}");
-        assert!(!said.contains(".."), "nothing about dots where there are none: {said}");
-        let said = closed.refusal(&serde_json::json!({ "command": "cd /data/workspaces/b/site/src && cat ../../a.txt" }));
-        assert!(said.contains("`../../a.txt`") && said.contains("not from where a `cd` led"), "{said}");
-        let said = closed.refusal(&serde_json::json!({ "file_path": "/data/access-key" }));
-        assert!(said.contains("`/data/access-key`"), "{said}");
-        // Named in a way no single word shows: still refused in words that help.
-        let said = closed.refusal(&serde_json::json!({ "command": "x:/data/private" }));
-        assert!(said.contains("`/data/workspaces/b`"), "{said}");
-    }
-
-    #[test]
-    fn a_data_folder_with_a_space_is_seen_quoted_or_escaped() {
-        let dir = tempfile::tempdir().unwrap();
-        let data = dir.path().join("Application Support/orb");
-        let setup = ChatSetup { workdir: data.join("workspaces/b"), server_dir: data.clone(), whole_computer: true, ..Default::default() };
-        let closed = ServerData::of(&setup).unwrap();
-        let (d, escaped) = (data.display().to_string(), data.display().to_string().replace(' ', "\\ "));
-        assert!(closed.closes_command(&format!("cat \"{d}/secret-key\"")));
-        assert!(closed.closes_command(&format!("cat '{d}'/access-key")));
-        assert!(closed.closes_command(&format!("sqlite3 {escaped}/openrustbot.sqlite .tables")));
-        assert!(!closed.closes_command(&format!("cat \"{d}/workspaces/b/notes.md\"")), "its own folder");
-        assert!(!closed.closes_command("cd ~/Documents/site && git status"));
     }
 }

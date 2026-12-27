@@ -3,26 +3,45 @@
 //! rule written too wide, should still never run these. Matching is deliberately narrow, so ordinary work is never
 //! refused; it reads the command's words, so a script that does the same by itself is not caught.
 
+mod floor;
+pub use floor::{Floor, REFUSED_DATA};
+
 /// What the agent is told when a command is refused here.
 pub const REFUSED: &str = "This command wipes a disk or a home folder, or stops the machine; it is never run, whatever is allowed.";
 
 /// Whether a shell command is one that must never run, whoever allowed it.
 pub fn catastrophic(command: &str) -> bool {
     let flat = command.replace("\\\n", " ");
-    // A command substitution (`$(rm …)`, `` `rm …` ``) runs a command of its own, wherever it stands in the line.
-    let split = flat.replace("$(", ";").replace('`', ";");
-    if pieces(&split).any(|p| wipes(p) || find_wipes(p) || retakes(p) || never(p)) {
-        return true;
-    }
+    removes(&flat, &|path, _| precious(path)) || pieces(&substitutions_split(&flat)).any(never) || fork_bomb(&flat) || interpreter_removes_root(&flat)
+}
+
+/// A command line with its command substitutions (`$(rm …)`, `` `rm …` ``) as pieces of their own: each runs a command,
+/// wherever it stands in the line.
+fn substitutions_split(line: &str) -> String {
+    line.replace("$(", ";").replace('`', ";")
+}
+
+/// Whether a command removes a tree at a place `kept` names, or takes it away from its owner. `kept` is told the path
+/// as written, and whether the command went to another folder before it, so a relative path is not read from the
+/// working folder any more.
+fn removes(line: &str, kept: &dyn Fn(&str, bool) -> bool) -> bool {
+    let any = |line: &str, retaken: bool| {
+        let mut moved = false;
+        pieces(line).any(|piece| {
+            moved = moved || goes_elsewhere(piece);
+            let kept = |path: &str| kept(path, moved);
+            wipes(piece, &kept) || find_wipes(piece, &kept) || (retaken && retakes(piece, &kept))
+        })
+    };
     // Code handed to an interpreter starts programs from inside its own syntax: a call such as
     // `os.system("rm -rf /")` or `subprocess.run(["rm", "-rf", "/"])` starts a command there.
-    if runs_inline_code(&flat) {
-        let inner = calls_split(&flat);
-        if pieces(&inner).any(|p| wipes(p) || find_wipes(p)) {
-            return true;
-        }
-    }
-    fork_bomb(&flat) || interpreter_removes_root(&flat)
+    any(&substitutions_split(line), true) || (runs_inline_code(line) && any(&calls_split(line), false))
+}
+
+/// Whether a piece takes the shell to another folder (`cd site`).
+fn goes_elsewhere(piece: &str) -> bool {
+    let words = words(piece);
+    words.iter().enumerate().any(|(i, w)| matches!(w.as_str(), "cd" | "pushd" | "popd") && at_command(&words, i))
 }
 
 /// The pieces of a command line between `&&`, `||`, `;`, `&`, `|` and line ends.
@@ -206,8 +225,8 @@ fn without_dots(path: &str) -> Option<String> {
     Some(format!("{first}/{}", kept.join("/")))
 }
 
-/// Whether a piece runs a recursive `rm` on the root or a home folder.
-fn wipes(piece: &str) -> bool {
+/// Whether a piece runs a recursive `rm` on a place `kept` names, as the root or a home folder.
+fn wipes(piece: &str, kept: &dyn Fn(&str) -> bool) -> bool {
     let words = words(piece);
     words.iter().enumerate().any(|(i, w)| {
         if program(w) != "rm" || !at_command(&words, i) {
@@ -215,13 +234,13 @@ fn wipes(piece: &str) -> bool {
         }
         let args = words.get(i + 1..).unwrap_or_default();
         let recursive = args.iter().filter(|a| a.starts_with('-')).any(|f| f == "--recursive" || (!f.starts_with("--") && f.contains(['r', 'R'])));
-        recursive && args.iter().any(|a| !a.starts_with('-') && precious(a))
+        recursive && args.iter().any(|a| !a.starts_with('-') && kept(a))
     })
 }
 
-/// Whether a piece deletes what `find` finds under the root or a home folder (`find / -delete`,
+/// Whether a piece deletes what `find` finds under a place `kept` names, as the root or a home folder (`find / -delete`,
 /// `find ~ -exec rm -rf {} +`).
-fn find_wipes(piece: &str) -> bool {
+fn find_wipes(piece: &str, kept: &dyn Fn(&str) -> bool) -> bool {
     let words = words(piece);
     words.iter().enumerate().any(|(i, w)| {
         if program(w) != "find" || !at_command(&words, i) {
@@ -244,13 +263,13 @@ fn find_wipes(piece: &str) -> bool {
                 || (matches!(w.as_str(), "-exec" | "-execdir" | "-ok" | "-okdir")
                     && rest.get(j + 1).is_some_and(|next| matches!(next.rsplit('/').next(), Some("rm" | "shred" | "unlink"))))
         });
-        removes && roots.into_iter().any(|r| precious(r))
+        removes && roots.into_iter().any(|r| kept(r))
     })
 }
 
-/// Whether a piece runs `chmod -R`, `chown -R` or `chgrp -R` on the root, a folder right under it or a home folder:
-/// that takes the machine, or the person's files, away from their owner.
-fn retakes(piece: &str) -> bool {
+/// Whether a piece runs `chmod -R`, `chown -R` or `chgrp -R` on a place `kept` names, as the root, a folder right under
+/// it or a home folder: that takes the machine, or the person's files, away from their owner.
+fn retakes(piece: &str, kept: &dyn Fn(&str) -> bool) -> bool {
     let words = words(piece);
     words.iter().enumerate().any(|(i, w)| {
         if !matches!(program(w), "chmod" | "chown" | "chgrp") || !at_command(&words, i) {
@@ -259,7 +278,7 @@ fn retakes(piece: &str) -> bool {
         let args = words.get(i + 1..).unwrap_or_default();
         let recursive = args.iter().any(|a| a == "--recursive" || short_flags_with(a, 'R'));
         // The first word that is not a flag is the mode or the owner; the rest are what it is done to.
-        recursive && args.iter().filter(|a| !a.starts_with('-')).skip(1).any(|a| precious(a))
+        recursive && args.iter().filter(|a| !a.starts_with('-')).skip(1).any(|a| kept(a))
     })
 }
 

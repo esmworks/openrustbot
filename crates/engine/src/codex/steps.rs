@@ -18,9 +18,16 @@ impl Codex {
             self.send(json!({ "jsonrpc": "2.0", "id": id, "result": { "decision": "decline" } }));
             return;
         }
-        // A chat that reaches the whole computer is still kept from the server's own data (`crate::reach`).
-        if self.reaches_data(method, params) {
-            tracing::info!(method, "codex asked to reach the server's own data; refused");
+        // The file tools of a chat that reaches the whole computer are still kept from the server's own data
+        // (`crate::reach`).
+        if self.changes_data(method, params) {
+            tracing::info!(method, "codex asked to change the server's own data; refused");
+            self.send(json!({ "jsonrpc": "2.0", "id": id, "result": { "decision": "decline" } }));
+            return;
+        }
+        // Before anyone is asked: a person must not be able to let through what is never run, nor a command the card
+        // cannot show them where nothing but their answer holds it.
+        if self.never_runs(method, params) {
             self.send(json!({ "jsonrpc": "2.0", "id": id, "result": { "decision": "decline" } }));
             return;
         }
@@ -30,19 +37,8 @@ impl Codex {
             return;
         }
         let result = match method {
-            // A request that does not say its command cannot be checked, so it is not let through.
-            "item/commandExecution/requestApproval" if self.floor_only() => match crate::locked::command_text(&params["command"]) {
-                Some(command) if !crate::safety::catastrophic(&command) => Ok(json!({ "decision": "accept" })),
-                Some(command) => {
-                    tracing::warn!(command, "refused a command that is never run");
-                    Ok(json!({ "decision": "decline" }))
-                }
-                None => {
-                    tracing::warn!("refused a command codex did not name");
-                    Ok(json!({ "decision": "decline" }))
-                }
-            },
-            "item/fileChange/requestApproval" if self.floor_only() => Ok(json!({ "decision": "accept" })),
+            // What is never run was refused above.
+            "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" if self.floor_only() => Ok(json!({ "decision": "accept" })),
             "item/commandExecution/requestApproval" => {
                 tracing::info!(command = %params["command"], "codex asked to run a command outside its sandbox; refused");
                 Ok(json!({ "decision": "decline" }))
@@ -75,15 +71,35 @@ impl Codex {
         self.send(reply);
     }
 
-    /// With a gate, the requests that ask whether a step may run are its to decide, whenever it decides; the rest
-    /// are answered below as without one. Whether this was one of them.
+    /// Whether a request is to run a command that is never run ([`crate::safety::Floor`]). One that does not say its
+    /// command cannot be checked, so it is taken for one where Codex runs without its own sandbox.
+    fn never_runs(&self, method: &str, params: &Value) -> bool {
+        if method != "item/commandExecution/requestApproval" {
+            return false;
+        }
+        let Some(command) = crate::locked::command_text(&params["command"]) else {
+            let bare = !self.config.own_sandbox || self.setup.whole_computer;
+            if bare {
+                tracing::warn!("refused a command codex did not name");
+            }
+            return bare;
+        };
+        let never = crate::safety::Floor::of(&self.setup).refuses(&command).is_some();
+        if never {
+            tracing::warn!(command, "refused a command that is never run");
+        }
+        never
+    }
+
     /// Whether this bot's commands have nothing around them but the container or the whole computer and nobody to
     /// ask: full access, no sandbox of Codex's own or one that reaches everywhere. Its commands are asked about so the
-    /// ones never run, and those naming the server's own data, can be refused (see the module).
+    /// ones never run can be refused (see the module).
     pub(super) fn floor_only(&self) -> bool {
         (!self.config.own_sandbox || self.setup.whole_computer) && !self.setup.read_only && self.setup.permissions.is_none()
     }
 
+    /// With a gate, the requests that ask whether a step may run are its to decide, whenever it decides; the rest
+    /// are answered as without one. Whether this was one of them.
     fn ask_gate(&mut self, method: &str, id: &Value, params: &Value) -> bool {
         let (Some(gate), Some(process)) = (&self.setup.permissions, &self.process) else { return false };
         // A bot that may only look, with no sandbox of Codex's own, is held only by these being refused: a person
@@ -96,7 +112,7 @@ impl Codex {
             "item/commandExecution/requestApproval" => (
                 PermissionRequest {
                     tool: "Bash".into(),
-                    command: params["command"].as_str().map(str::to_owned),
+                    command: crate::locked::command_text(&params["command"]),
                     input: json!({ "cwd": params["cwd"] }),
                     summary: params["reason"].as_str().map(str::to_owned),
                 },
@@ -130,19 +146,16 @@ impl Codex {
         true
     }
 
-    /// Whether a step of a chat that reaches the whole computer would reach the server's own data: a change to a
-    /// file there, or a command naming it. One that does not say what it changes or runs is taken to.
-    fn reaches_data(&self, method: &str, params: &Value) -> bool {
-        let Some(data) = crate::reach::ServerData::of(&self.setup) else { return false };
-        match method {
-            "item/fileChange/requestApproval" => {
-                let Some(files) = self.edited(params) else { return true };
-                let cwd = params["cwd"].as_str().map(std::path::PathBuf::from).unwrap_or_else(|| self.setup.workdir.clone());
-                files.iter().map(|f| cwd.join(f)).chain(params["grantRoot"].as_str().map(std::path::PathBuf::from)).any(|f| data.closes(&f.display().to_string()))
-            }
-            "item/commandExecution/requestApproval" => crate::locked::command_text(&params["command"]).is_none_or(|c| data.closes_command(&c)) || data.closes_input(&params["cwd"]),
-            _ => false,
+    /// Whether a file change of a chat that reaches the whole computer would change the server's own data. One that does
+    /// not say what it changes is taken to. A command is not judged by its words ([`crate::reach`]).
+    fn changes_data(&self, method: &str, params: &Value) -> bool {
+        if method != "item/fileChange/requestApproval" {
+            return false;
         }
+        let Some(data) = crate::reach::ServerData::of(&self.setup) else { return false };
+        let Some(files) = self.edited(params) else { return true };
+        let cwd = params["cwd"].as_str().map(std::path::PathBuf::from).unwrap_or_else(|| self.setup.workdir.clone());
+        files.iter().map(|f| cwd.join(f)).chain(params["grantRoot"].as_str().map(std::path::PathBuf::from)).any(|f| data.closes(&f.display().to_string()))
     }
 
     /// Whether a step would change a folder the person keeps as it is. One that does not say what it changes or runs

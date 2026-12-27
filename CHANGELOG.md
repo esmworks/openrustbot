@@ -23,6 +23,20 @@ start.
 - "Send report" on a problem sends it to the makers of OpenRustBot. The whole text shows first, and nothing goes without
   a yes. The button shows once the server is linked to openrustbot.com and openrustbot.com takes reports.
 
+### Fixed
+
+- A bot with full access is no longer stopped by the paths written in its commands. Its own files named from a folder
+  inside its own (`cd site; cat ../notes`), a pattern or a script it wrote were taken for the server's data and the step
+  was refused, which left long work halfway. The file tools are still refused that data, the commands that wipe a disk
+  are still never run, and the system's walls around Codex in Docker and around codezal stay. A Claude bot in Docker has
+  no such walls, so nothing but the container holds its commands there (docs/sandbox.md).
+- A command that would remove the server's data folder, or a folder in it that holds every bot's work (`rm -rf ../*`
+  from a bot's own folder), is never run, in any chat.
+- A file left in a chat's Codex home replaces the login of every Codex bot only when it renews that login: it still holds
+  its keys and is the same account's. A renewed login that cannot be read at that moment is kept for the next try.
+- Command rules and hooks written into a chat's Codex home are removed at each start, so a bot cannot let its own commands
+  past the check.
+
 ## 0.70.0 — 2026-12-26
 
 ### Added

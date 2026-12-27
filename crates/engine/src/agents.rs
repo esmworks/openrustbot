@@ -438,7 +438,8 @@ impl Agent {
             let params = &self.calls.complete(params);
             // Inside the folders, and not a command no access lets run (one that names no path, `sh -c "rm -rf /"`, is
             // not caught by the folders alone).
-            let never = acp::permission_request(params).command.as_deref().is_some_and(crate::safety::catastrophic);
+            let command = params.pointer("/toolCall/rawInput/command").and_then(crate::locked::command_text);
+            let never = command.is_some_and(|c| crate::safety::Floor::of(&self.setup).refuses(&c).is_some());
             let reach = if self.setup.whole_computer { reaches(&self.setup, params) } else { allowed(&self.setup.workdir, &self.setup.extra_dirs, params) };
             let allow = !never && reach && !changes_locked(&self.setup.workdir, &self.setup.locked_dirs, params);
             let title = params.pointer("/toolCall/title").unwrap_or(&Value::Null);

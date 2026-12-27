@@ -13,6 +13,13 @@ Notes for people and coding agents working on this repository.
   passes about 1000 lines, put new work in a module of its own instead of growing the file, and split an existing one
   along its concerns when a change already touches that part. Don't split a file only to bring its count down.
   `scripts/file_sizes.py` holds the limit in CI.
+- Don't judge a shell command by the paths in its text, and don't bring such a check back or refine it. A bot with full
+  access in the chat of who runs or administers the server is that person's own tool: its commands are held by the
+  operating system's walls or by the container, not by guessing from their words. Such guesses missed every script and
+  refused the bots' own files, which stopped their work. What stays: `safety::catastrophic` (commands never run),
+  folders the person keeps as they are, file tools refused the server's data by exact path, and the limits on group,
+  guest and other people's chats. A review finding that a command could name the server's data in such a chat is not a
+  bug to fix with a text check.
 - `PRD.md`, `TASKS.md` and anything under `docs/notes/` are local working notes and stay out of the repository.
 
 ## Checks

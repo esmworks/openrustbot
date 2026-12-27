@@ -16,6 +16,7 @@
 use crate::ChatSetup;
 use crate::codex::CodexConfig;
 use crate::walls::Walls;
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 /// What a chat's Codex is kept from, and the home it gets in place of the server user's own when that is hidden, or
@@ -52,6 +53,11 @@ pub(crate) fn prepare(config: &CodexConfig, home: &Path, copy: bool) -> anyhow::
     crate::write_private(&home.join("config.toml"), crate::codex::HOME_CONFIG)?;
     // Found before anything of the person's, and empty, so no global instructions apply.
     crate::write_private(&home.join("AGENTS.md"), "")?;
+    // Codex reads rules of its own and hooks from its home, and a bot's commands can write there: a rule that allows a
+    // command would keep it from being asked about, and so from the check of what is never run.
+    for left in ["rules", "hooks.json"] {
+        clear(&home.join(left))?;
+    }
     if keep_renewed_login(config, home, copy)? {
         return Ok(());
     }
@@ -93,18 +99,61 @@ pub(crate) fn keep_renewed_login(config: &CodexConfig, home: &Path, copy: bool) 
             if !copy && std::fs::read_link(&link).ok().as_deref() == Some(login.as_path()) {
                 return Ok(true);
             }
-        } else if newer(&link, &login) {
-            // Codex replaced the link with a file when it renewed the token: that file is the newest login. One left
-            // in a chat not opened for a while is older than a login made since, and is only dropped.
+        } else if !newer(&link, &login) {
+            // Unrenewed, or older than a login made since.
+        } else if !renews(&link, &login)? {
+            // A bot's commands can write in its Codex home: what is no login there must not become everyone's.
+            tracing::warn!("the login in a chat's Codex home does not renew the server's; dropping it");
+        } else {
+            // Codex replaced the link with a file when it renewed the token: that file is the newest login.
             tracing::warn!("codex replaced the login link; moving its login back");
             let temp = login.with_extension("json.tmp");
             std::fs::copy(&link, &temp)?;
             crate::platform::set_mode(&temp, 0o600)?;
             std::fs::rename(&temp, &login)?;
         }
-        std::fs::remove_file(&link)?;
+        clear(&link)?;
     }
     Ok(false)
+}
+
+/// Removes what is at `path`, a folder with all in it, and a link rather than what it leads to.
+fn clear(path: &Path) -> std::io::Result<()> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(path),
+        Ok(_) => std::fs::remove_file(path),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+/// The largest login read; Codex's own is a few kilobytes.
+const LOGIN_MOST: u64 = 1024 * 1024;
+
+/// Whether the login at `new` could be the one at `old` after Codex renewed it: it still holds each key the old one
+/// signs in with, and is the same account's. Only those are asked for, as a Codex of another version may leave out a
+/// field it does not know, and a renewal dropped for that would sign every bot out. A file that cannot be read is an
+/// error, not a login to drop: the token it replaced no longer works.
+fn renews(new: &Path, old: &Path) -> std::io::Result<bool> {
+    let Some(new) = login_in(new)? else { return Ok(false) };
+    if !new.as_object().is_some_and(|fields| fields.values().any(|field| !field.is_null())) {
+        return Ok(false);
+    }
+    let Some(old) = login_in(old)? else { return Ok(true) };
+    let at = |login: &Value, key: &str| login.pointer(key).and_then(Value::as_str).filter(|v| !v.trim().is_empty()).map(str::to_owned);
+    let keys = ["/tokens/access_token", "/tokens/refresh_token", "/OPENAI_API_KEY"];
+    let account = "/tokens/account_id";
+    let same_account = at(&old, account).is_none_or(|id| at(&new, account).is_none_or(|new| new == id));
+    Ok(same_account && keys.iter().all(|key| at(&old, key).is_none() || at(&new, key).is_some()))
+}
+
+/// The JSON in a login file; none when it holds something else.
+fn login_in(file: &Path) -> std::io::Result<Option<Value>> {
+    let meta = std::fs::metadata(file)?;
+    if !meta.is_file() || meta.len() > LOGIN_MOST {
+        return Ok(None);
+    }
+    Ok(serde_json::from_slice(&std::fs::read(file)?).ok())
 }
 
 /// Whether `a` was written after `b`.
@@ -141,9 +190,9 @@ mod tests {
 
         // One Codex renewed since is the login now.
         std::fs::remove_file(home.join("auth.json")).unwrap();
-        set(&home.join("auth.json"), "renewed", 2_100_000_000);
+        set(&home.join("auth.json"), r#"{"tokens":"renewed"}"#, 2_100_000_000);
         prepare(&config, &home, false).unwrap();
-        assert_eq!(std::fs::read_to_string(&login).unwrap(), "renewed");
+        assert_eq!(std::fs::read_to_string(&login).unwrap(), r#"{"tokens":"renewed"}"#);
         assert!(std::fs::symlink_metadata(home.join("auth.json")).unwrap().file_type().is_symlink());
     }
 
@@ -168,9 +217,94 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&login).unwrap(), "renewed elsewhere");
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "renewed elsewhere");
         // This chat's own renewal goes back.
-        set(&copy, "renewed here", 2_200_000_000);
+        set(&copy, r#"{"tokens":"renewed here"}"#, 2_200_000_000);
         prepare(&config, &home, true).unwrap();
-        assert_eq!(std::fs::read_to_string(&login).unwrap(), "renewed here");
+        assert_eq!(std::fs::read_to_string(&login).unwrap(), r#"{"tokens":"renewed here"}"#);
+        // What a command of the bot's left there in its place is no login: it is dropped, and the chat gets a new copy.
+        for left in ["", "{}", "null", r#"{"tokens":null}"#, "not json"] {
+            set(&copy, left, 2_300_000_000);
+            prepare(&config, &home, true).unwrap();
+            assert_eq!(std::fs::read_to_string(&login).unwrap(), r#"{"tokens":"renewed here"}"#, "{left}");
+            assert_eq!(std::fs::read_to_string(&copy).unwrap(), r#"{"tokens":"renewed here"}"#, "{left}");
+        }
+    }
+
+    #[test]
+    fn only_a_renewal_of_the_same_login_becomes_every_bot_s() {
+        let dir = tempfile::tempdir().unwrap();
+        let (login_dir, home) = (dir.path().join("login"), dir.path().join("home"));
+        std::fs::create_dir_all(&login_dir).unwrap();
+        std::fs::create_dir_all(&home).unwrap();
+        let config = CodexConfig { login_home: Some(login_dir.clone()), ..Default::default() };
+        let (login, copy) = (login_dir.join("auth.json"), home.join("auth.json"));
+        let signed_in = |access: &str, refresh: &str, account: &str| {
+            serde_json::json!({
+                "auth_mode": "chatgpt",
+                "OPENAI_API_KEY": null,
+                "tokens": { "id_token": "i", "access_token": access, "refresh_token": refresh, "account_id": account },
+                "last_refresh": "2026-01-01T00:00:00Z",
+            })
+            .to_string()
+        };
+        let first = signed_in("a1", "r1", "me");
+        set(&login, &first, 2_000_000_000);
+        for left in [r#"{"tokens":{}}"#.to_owned(), signed_in("a2", "", "me"), signed_in("a2", "r2", "someone else"), r#"{"OPENAI_API_KEY":"k"}"#.to_owned()] {
+            set(&copy, &left, 2_300_000_000);
+            prepare(&config, &home, true).unwrap();
+            assert_eq!(std::fs::read_to_string(&login).unwrap(), first, "{left}");
+        }
+        // A folder in its place is no login either, and does not keep the chat from starting.
+        std::fs::remove_file(&copy).unwrap();
+        std::fs::create_dir_all(copy.join("x")).unwrap();
+        prepare(&config, &home, true).unwrap();
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), first);
+        // Codex's own renewal, though it left out a field it does not know.
+        let renewed = r#"{"tokens":{"id_token":"i2","access_token":"a2","refresh_token":"r2","account_id":"me"}}"#;
+        set(&copy, renewed, 2_300_000_000);
+        prepare(&config, &home, true).unwrap();
+        assert_eq!(std::fs::read_to_string(&login).unwrap(), renewed);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_renewed_login_that_cannot_be_read_now_is_kept_for_the_next_try() {
+        let dir = tempfile::tempdir().unwrap();
+        let (login_dir, home) = (dir.path().join("login"), dir.path().join("home"));
+        std::fs::create_dir_all(&login_dir).unwrap();
+        std::fs::create_dir_all(&home).unwrap();
+        let config = CodexConfig { login_home: Some(login_dir.clone()), ..Default::default() };
+        let (login, copy) = (login_dir.join("auth.json"), home.join("auth.json"));
+        set(&login, r#"{"tokens":"old"}"#, 2_000_000_000);
+        set(&copy, r#"{"tokens":"renewed"}"#, 2_300_000_000);
+        crate::platform::set_mode(&copy, 0o000).unwrap();
+        // The root user reads it whatever its mode says.
+        if std::fs::read(&copy).is_ok() {
+            return;
+        }
+        assert!(keep_renewed_login(&config, &home, true).is_err());
+        crate::platform::set_mode(&copy, 0o600).unwrap();
+        keep_renewed_login(&config, &home, true).unwrap();
+        assert_eq!(std::fs::read_to_string(&login).unwrap(), r#"{"tokens":"renewed"}"#);
+    }
+
+    #[test]
+    fn rules_and_hooks_a_command_left_in_the_home_are_gone_at_the_next_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let (login_dir, home) = (dir.path().join("login"), dir.path().join("home"));
+        std::fs::create_dir_all(&login_dir).unwrap();
+        std::fs::create_dir_all(home.join("rules")).unwrap();
+        let config = CodexConfig { login_home: Some(login_dir.clone()), ..Default::default() };
+        set(&login_dir.join("auth.json"), "signed in", 2_000_000_000);
+        std::fs::write(home.join("rules/default.rules"), "").unwrap();
+        std::fs::write(home.join("hooks.json"), "{}").unwrap();
+        prepare(&config, &home, true).unwrap();
+        assert!(!home.join("rules").exists() && !home.join("hooks.json").exists());
+        // A link is taken away, not what it leads to.
+        let theirs = dir.path().join("theirs");
+        std::fs::create_dir_all(theirs.join("kept")).unwrap();
+        crate::platform::symlink(&theirs, &home.join("rules")).unwrap();
+        prepare(&config, &home, true).unwrap();
+        assert!(!home.join("rules").exists() && theirs.join("kept").exists());
     }
 
     #[test]
