@@ -31,6 +31,8 @@ start.
 
 ### Fixed
 
+- A bot is told the full path of the file a connection's long answer is kept in, beside its place in the working folder.
+  A search from the root does not find that file behind the system's walls, so a bot could go on without the rest.
 - A bot with full access is no longer stopped by the paths written in its commands. Its own files named from a folder
   inside its own (`cd site; cat ../notes`), a pattern or a script it wrote were taken for the server's data and the step
   was refused, which left long work halfway. The file tools are still refused that data, the commands that wipe a disk
