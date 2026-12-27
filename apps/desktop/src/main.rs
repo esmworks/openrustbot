@@ -112,6 +112,7 @@ mod at_computer;
 mod assistant_import;
 mod link_preview;
 mod links;
+mod new_messages;
 mod next_message;
 mod updates;
 mod notices;
@@ -313,9 +314,8 @@ struct Host {
     bot_index: bot_index::Kept,
     /// The chat as Find reads it: without the lines drawn as cards, whose ids and sizes no one sees.
     findable: Transcript,
-    /// The first bot message that came after the person last read the chat open on screen, as it was when they
-    /// opened it: the line over it stays while they read on, and replies written meanwhile come under it.
-    first_new: Option<(String, String)>,
+    /// The line over the open chat's first new message, and the way to it.
+    new_messages: new_messages::NewMessages,
     /// The chat on screen when last looked, so coming back to it from a page counts as coming onto it.
     entered: Option<String>,
     /// The chat "New chat" last made, while nothing is written in it: pressing it again opens this one.
@@ -595,7 +595,7 @@ impl Host {
             side_kept: None,
             bot_index: Default::default(),
             findable: Transcript::default(),
-            first_new: None,
+            new_messages: Default::default(),
             entered: None,
             new_chat: None,
             away: None,
@@ -1259,7 +1259,7 @@ mod tests {
         let t = transcript(&store, "c", &[], Some("me"), Some(&marks), &|_| false);
         let shown: Vec<String> = lines(&t).into_iter().map(|l| l.replace(session_view::HOST_PART, "")).collect();
         let day = |ms| format!("line day:{}", shell::day_label(ms, 2 * 3_600_000));
-        assert_eq!(shown, [day(0), "user ask".into(), "bot soon".into(), "line footer:c:soon".into(), day(2 * 3_600_000), "line new".into(), "bot later".into()]);
+        assert_eq!(shown, [day(0), "user ask".into(), "bot soon".into(), "line footer:c:soon".into(), "line new".into(), day(2 * 3_600_000), "bot later".into()]);
         assert!(needs_day(None, 5) && !needs_day(Some(0), 15 * 60_000 - 1) && needs_day(Some(0), 15 * 60_000));
     }
 }
