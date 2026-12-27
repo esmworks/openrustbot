@@ -328,17 +328,17 @@ pub fn user_bubble<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, bod
     // The host's buttons show while the prompt (its bubble or the row under it) is hovered; a receipt stays in view.
     let buttons = if pending { Vec::new() } else { s.user_actions(p, session, id, body) };
     let buttons = (!buttons.is_empty()).then(|| crate::style::hover_reveal(row().key("user-actions").h(20.0).gap(2.0).center_y().children(buttons)));
-    // In narrow reading the buttons stand on the bubble's left, by its last line, as a reply's stand on its right; the
-    // receipt stays under it.
-    let (beside, buttons) = if reply_cap().is_some() { (buttons.map(|b| b.mr(8.0).mb(8.0)), None) } else { (None, buttons) };
+    // In narrow reading the buttons stand on the bubble's left, at the middle of its height, as a reply's stand on its
+    // right; the receipt stays under it.
+    let (beside, buttons) = if reply_cap().is_some() { (buttons.map(|b| super::tail::beside::held(b.mr(8.0))), None) } else { (None, buttons) };
     let hovers = beside.is_some();
     let c = col()
         .w_full()
         .pt(over)
         .child(if another {
-            row().w_full().justify_start().child(row().w_frac(0.80).justify_start().items_end().child(face).children(beside.map(|b| b.mr(0.0).ml(8.0))))
+            row().w_full().justify_start().child(row().w_frac(0.80).justify_start().center_y().child(face).children(beside.map(|b| b.mr(0.0).ml(8.0))))
         } else {
-            row().w_full().justify_end().child(row().w_frac(0.80).justify_end().items_end().children(beside).child(face))
+            row().w_full().justify_end().child(row().w_frac(0.80).justify_end().center_y().children(beside).child(face))
         });
     if status.is_none() && buttons.is_none() {
         return if hovers { c.hover_group_focus().hover_motion(INSTANT, INSTANT) } else { c };
@@ -414,6 +414,12 @@ fn is_non_empty_text(p: &Part) -> bool {
 
 fn no_assistant_text_in(messages: &[Message]) -> bool {
     !messages.iter().any(|m| matches!(m, Message::Assistant(a) if a.parts.iter().any(is_non_empty_text)))
+}
+
+/// The key of the card reply `m`'s last words stand in, which its buttons stand beside.
+pub(super) fn last_text_card(m: &Message) -> Option<String> {
+    let Message::Assistant(a) = m else { return None };
+    a.parts.iter().rposition(is_non_empty_text).map(|part| super::tail::beside::card_key(&a.id, part))
 }
 
 /// The last non-empty assistant `(message, part)` in `t` (`O(1)` via `Transcript`'s index).

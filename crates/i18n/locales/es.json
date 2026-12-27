@@ -12,6 +12,7 @@
   "bot_color": "El color se escribe #rrggbb.",
   "description_length": "La descripción tiene como máximo 500 caracteres.",
   "bot_archived": "El bot está archivado.",
+  "bot_delete_archived_only": "Solo se puede eliminar un bot archivado. Archívalo primero.",
   "bot_paused": "El bot está en pausa; reanúdalo primero.",
   "bot_name_length": "El nombre de un bot necesita de 1 a {max} caracteres.",
   "bot_yours": "El bot ya es tuyo.",

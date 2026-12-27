@@ -10,6 +10,15 @@ const WAITING: usize = 2000;
 /// The most kept of one, in characters.
 const LONGEST: usize = crashes::LONGEST;
 
+/// Makes the connections to devices. It tries every way there might be and logs each that does not work as an error, also
+/// when another did, so what it says is no problem; `relay` tells when a device could not be reached at all.
+const TRIES_EVERY_WAY: [&str; 2] = ["webrtc", "rtc"];
+
+fn tries_every_way(source: &str) -> bool {
+    let library = source.split("::").next().unwrap_or_default();
+    TRIES_EVERY_WAY.contains(&library) || library.starts_with("rtc_")
+}
+
 /// An error or a warning as it was logged.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Seen {
@@ -43,6 +52,9 @@ impl<S: Subscriber> Layer<S> for Watch {
         event.record(&mut read);
         // What comes through the `log` crate names its module in a field.
         let source = read.log_target.unwrap_or_else(|| event.metadata().target().to_owned());
+        if tries_every_way(&source) {
+            return;
+        }
         let _ = self.to.try_send(Seen { at: crate::now_ms(), error: level == Level::ERROR, source, words: read.words, with: read.with });
     }
 }
@@ -86,7 +98,9 @@ mod tests {
         let (watch, mut heard) = watch();
         tracing::subscriber::with_default(tracing_subscriber::registry().with(watch), || {
             tracing::error!(target: "server::chats", chat = "c1", "cannot read the chat: {}", "gone");
-            tracing::warn!(target: "webrtc::driver", "slow");
+            tracing::warn!(target: "hyper::client", "slow");
+            tracing::error!(target: "webrtc::driver", "cannot write");
+            tracing::error!(target: "rtc_ice::agent", "no pairs");
             tracing::info!("nothing wrong");
             tracing::error!(target: "server::problems", "cannot keep a problem");
         });
@@ -95,7 +109,13 @@ mod tests {
         assert_eq!((first.words.as_str(), first.with.as_slice()), ("cannot read the chat: gone", ["chat=c1".to_owned()].as_slice()));
         assert_eq!(first.source, "server::chats");
         let second = heard.try_recv().unwrap();
-        assert_eq!((second.error, second.source.as_str()), (false, "webrtc::driver"));
+        assert_eq!((second.error, second.source.as_str()), (false, "hyper::client"));
         assert!(heard.try_recv().is_err());
+    }
+
+    #[test]
+    fn only_the_connection_librarys_own_words_are_left_out() {
+        assert!(["webrtc::peer_connection::driver", "rtc::peer_connection::handler", "rtc_dtls::config", "webrtc"].into_iter().all(tries_every_way));
+        assert!(!["relay::host", "server::webrtc", "rtcx::a", ""].into_iter().any(tries_every_way));
     }
 }

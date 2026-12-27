@@ -3,7 +3,7 @@
 use opencode_kit::model::{Message, Part, Transcript};
 use rune::{El, Tx, row, text};
 
-use super::super::parts::{META, reply_meta, settled_hover, sources_of};
+use super::super::parts::{META, last_text_card, reply_meta, settled_hover, sources_of};
 use super::{render_turn_media, turn_footer_info};
 use crate::TimelineHost;
 use crate::focus::FocusExt as _;
@@ -51,9 +51,13 @@ pub(super) fn footer<S: TimelineHost>(
     }
     if !shown { items = items.inert().a11y_hidden(); }
     if !interrupted { tail = tail.inert().a11y_hidden(); }
-    row().key("reply-footer").h(COPY).gap(if reply.is_some() { 4.0 } else { 0.0 }).center_y()
-        .frame_motion(INSTANT).child(items).child(tail)
-        .pin(Some(if beside { super::beside::left() } else { 0.0 }), Some(y), (!beside).then_some(0.0), None)
+    let footer = row().key("reply-footer").h(COPY).gap(if reply.is_some() { 4.0 } else { 0.0 }).center_y()
+        .frame_motion(INSTANT).child(items).child(tail);
+    if beside {
+        let card = reply.and_then(|i| last_text_card(&t.messages[i]));
+        return super::beside::place(footer, card.as_deref());
+    }
+    footer.pin(Some(0.0), Some(y), Some(0.0), None)
 }
 
 #[allow(clippy::too_many_arguments)]

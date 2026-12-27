@@ -93,8 +93,10 @@ pub(crate) fn on_focus(s: &mut Host, focused: bool) {
     s.at_computer_sync();
     if focused {
         s.openrustbot_look_again();
+        s.back_in_window();
     }
     if !focused {
+        s.left_window();
         shell::follow_pointer(None);
         COMPOSER_HAD_FOCUS.store(s.edit.focused, std::sync::atomic::Ordering::Relaxed);
     } else if COMPOSER_HAD_FOCUS.swap(false, std::sync::atomic::Ordering::Relaxed)
@@ -174,6 +176,11 @@ pub(crate) fn poll(s: &mut Host, now: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     if s.track_entry() {
+        changed = true;
+        snap = true;
+        tx.instant();
+    }
+    if s.land_on_new(tx) {
         changed = true;
         snap = true;
         tx.instant();

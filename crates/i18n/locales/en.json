@@ -16,6 +16,7 @@
   "bot_color": "The colour is written #rrggbb.",
   "description_length": "The description is at most 500 characters.",
   "bot_archived": "The bot is archived.",
+  "bot_delete_archived_only": "Only an archived bot can be deleted. Archive it first.",
   "bot_paused": "The bot is paused; resume it first.",
   "library_folder_name": "A folder's name needs 1 to {max} characters.",
   "library_folder_unknown": "That folder is not in this library any more.",
