@@ -563,6 +563,21 @@ async fn a_command_codex_does_not_name_is_not_let_through_unchecked() {
 }
 
 #[tokio::test]
+async fn a_person_is_not_asked_about_a_command_the_card_cannot_show_or_one_never_run() {
+    for (words, whole) in [("approve please, nocmd", true), ("approve please, wipe it", true), ("approve please, wipe it", false)] {
+        let mut rig = rig();
+        let gate = std::sync::Arc::new(Answers { decision: Decision::Allow, asked: Default::default() });
+        rig.setup.permissions = Some(Gate(gate.clone()));
+        rig.setup.whole_computer = whole;
+        let mut codex = rig.driver();
+        let events = turn(&mut codex, words).await;
+        assert_eq!(said(&events), "declined", "{words}");
+        assert!(gate.asked.lock().unwrap().is_empty(), "{words}: the gate was not asked");
+        codex.close().await;
+    }
+}
+
+#[tokio::test]
 async fn a_folder_kept_as_it_is_is_only_read_in_codexs_own_sandbox() {
     let mut rig = rig();
     let (docs, shared) = (rig.setup.workdir.join("docs"), rig.dir.path().join("shared"));

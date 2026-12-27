@@ -107,11 +107,12 @@ impl Claude {
         // Where a sandbox hides the data from the commands, it hides these too, and naming them open would mislead.
         let own = if config.sandbox.is_none() { settings::own_records(config.config_dir.as_deref(), &setup) } else { vec![] };
         let server_data = crate::reach::ServerData::of(&setup).map(|d| d.with_own(own));
+        let floor = crate::safety::Floor::of(&setup);
         Claude {
             config,
             setup,
             process: None,
-            parser: Parser { gated, server_data, ..Parser::default() },
+            parser: Parser { gated, server_data, floor, ..Parser::default() },
             queue: VecDeque::new(),
             running: false,
             turn_text: String::new(),
@@ -584,6 +585,8 @@ pub struct Parser {
     /// What a chat that reaches the whole computer is kept from: a request naming it is refused before the gate or
     /// full access sees it.
     pub server_data: Option<crate::reach::ServerData>,
+    /// The commands never run in this chat.
+    pub floor: crate::safety::Floor,
     pub stop_requested: bool,
     /// The CLI said which session it runs (its `system` `init` line), so the session exists.
     pub session_reported: bool,
@@ -685,7 +688,7 @@ impl Parser {
                 }
                 out
             }
-            "control_request" => match refused(&v).or_else(|| self.closed(&v)).or_else(|| crate::claude_question::own_question(&v)) {
+            "control_request" => match refused(&self.floor, &v).or_else(|| self.closed(&v)).or_else(|| crate::claude_question::own_question(&v)) {
                 Some(refusal) => vec![refusal],
                 None if self.gated => ask(&v).into_iter().collect(),
                 None => allow(&v).into_iter().collect(),
@@ -874,18 +877,16 @@ fn tool_results(v: &Value) -> Vec<Output> {
 }
 
 /// A command no access lets run, refused before the chat's gate or full access sees it.
-fn refused(v: &Value) -> Option<Output> {
+fn refused(floor: &crate::safety::Floor, v: &Value) -> Option<Output> {
     let r = v.get("request")?;
     let command = r.pointer("/input/command").and_then(Value::as_str)?;
     if r.get("subtype").and_then(Value::as_str) != Some("can_use_tool") || r.get("tool_name").and_then(Value::as_str) != Some("Bash") {
         return None;
     }
-    if !crate::safety::catastrophic(command) {
-        return None;
-    }
+    let why = floor.refuses(command)?;
     tracing::warn!(command, "refused a command that is never run");
     let null = Value::Null;
-    Some(Output::Reply(reply(v.get("request_id").unwrap_or(&null), &null, &Decision::Deny(crate::safety::REFUSED.to_owned()))))
+    Some(Output::Reply(reply(v.get("request_id").unwrap_or(&null), &null, &Decision::Deny(why.to_owned()))))
 }
 
 impl Parser {
@@ -1380,6 +1381,14 @@ mod tests {
             let mut p = Parser { gated, server_data: server_data.clone(), ..Parser::default() };
             match p.feed(&request("Read", json!({ "file_path": "/data/openrustbot.sqlite" }))).as_slice() {
                 [Output::Reply(r)] => assert_eq!(r["response"]["response"]["behavior"], "deny"),
+                other => panic!("gated {gated}: {other:?}"),
+            }
+        }
+        // A slip that would take every bot's folders is refused with its reason, with a gate and without one.
+        for gated in [false, true] {
+            let mut p = Parser { gated, floor: crate::safety::Floor::of(&setup), ..Parser::default() };
+            match p.feed(&request("Bash", json!({ "command": "rm -rf ../*" }))).as_slice() {
+                [Output::Reply(r)] => assert_eq!(r["response"]["response"]["message"], crate::safety::REFUSED_DATA),
                 other => panic!("gated {gated}: {other:?}"),
             }
         }

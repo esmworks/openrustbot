@@ -25,7 +25,7 @@
 //!
 //! **Commands never run.** Where the container rather than Codex is the sandbox, a bot with full access would run
 //! whatever it is told unseen, beside the server's own data. Its turns ask before every command Codex does not know to
-//! be harmless, and the driver answers at once: yes, except to a command no access lets run (`safety::catastrophic`).
+//! be harmless, and the driver answers at once: yes, except to a command no access lets run (`safety::Floor`).
 //! The process is kept out of the server's data there by walls ([`crate::codex_home`]), with a copy of the login.
 //!
 //! **MCP and its key.** The server's tools (and the person's connections) are given in the thread's `config` as
@@ -116,6 +116,7 @@ persistence = "none"
 plugins = false
 apps = false
 browser_use = false
+hooks = false
 computer_use = false
 memories = false
 

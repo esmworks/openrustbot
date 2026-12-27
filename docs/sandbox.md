@@ -14,7 +14,8 @@ Even with the whole computer:
 - the server's own data folder (its database, keys and every other person's chats) stays closed to the file tools, and
   to commands where the system walls them off (below), except the chat's own folders in it;
 - the folders the person keeps as they are stay unchanged;
-- commands that wipe a disk or a home folder, or stop the machine, are refused;
+- commands that wipe a disk or a home folder, or stop the machine, are refused, and so is removing the server's data
+  folder or a folder in it that holds other bots' work (`rm -rf ../*` from the bot's folder);
 - a connected app's tool that says it spends credits is asked about first, until the person allows it always.
 
 ## Claude Code

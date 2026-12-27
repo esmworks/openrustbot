@@ -62,7 +62,7 @@ impl ServerData {
     /// Whether an Agent Client Protocol permission request is for a file tool's step on a path the chat is kept from.
     /// One that runs a command never is, whatever it names (see the module).
     pub fn closes_request(&self, params: &Value) -> bool {
-        !runs_command(params) && crate::agents::request_paths(params).iter().any(|p| self.closes(p))
+        file_paths(params).iter().any(|p| self.closes(p))
     }
 
     /// Whether a file tool's input names a path the chat is kept from, as [`Self::closes_request`] tells.
@@ -75,7 +75,7 @@ impl ServerData {
     pub fn refusal(&self, input: &Value) -> String {
         let open = self.open.iter().map(|o| format!("`{}`", o.display())).collect::<Vec<_>>().join(", ");
         let mut said = format!("The server's own data folder is closed to you, but for your own folders in it: {open}.");
-        let paths = crate::agents::request_paths(&serde_json::json!({ "toolCall": { "rawInput": input } }));
+        let paths = file_paths(&serde_json::json!({ "toolCall": { "rawInput": input } }));
         if let Some(path) = paths.iter().find(|p| self.closes(p)) {
             let shown: String = path.chars().take(PATH_MOST).collect();
             said.push_str(&format!(" What is closed here is `{shown}`, so nothing of this step was done."));
@@ -84,12 +84,21 @@ impl ServerData {
     }
 }
 
-/// Whether a request is to run a command: an agent says so by its kind, or gives a command and no file to work on.
-fn runs_command(params: &Value) -> bool {
+/// The paths a request works on as a file tool's; none for one that runs a command. An agent tells the two apart by the
+/// step's kind. Some file tools call what they do `command` too (`view`, `create`), so without a kind only a step with a
+/// command and no place beside it is taken for one to run.
+fn file_paths(params: &Value) -> Vec<String> {
     let call = &params["toolCall"];
     let input = &call["rawInput"];
-    let file = ["path", "filePath", "file_path", "filepath"].iter().any(|key| input[key].is_string());
-    call["kind"].as_str() == Some("execute") || (!input["command"].is_null() && !file)
+    let named: Vec<String> = ["path", "filePath", "file_path", "filepath"].iter().filter_map(|key| input[key].as_str()).map(str::to_owned).collect();
+    let located = call["locations"].as_array().is_some_and(|l| !l.is_empty());
+    match call["kind"].as_str() {
+        // The places beside a command to run are read out of its words; a file field is the step's own.
+        Some("execute") => named,
+        Some("read" | "edit" | "delete" | "move") => crate::agents::request_paths(params),
+        _ if input["command"].is_null() || located || !named.is_empty() => crate::agents::request_paths(params),
+        _ => vec![],
+    }
 }
 
 /// The most of a refused path shown back.
@@ -193,6 +202,14 @@ mod tests {
         }
         // A file tool whose field for what it does is called `command` still names a file.
         assert!(closed.closes_input(&serde_json::json!({ "command": "view", "path": "/data/access-key" })));
+        let place = serde_json::json!([{ "path": "/data/access-key" }]);
+        for call in [
+            serde_json::json!({ "kind": "edit", "rawInput": { "command": "create", "target": "x" }, "locations": place }),
+            serde_json::json!({ "rawInput": { "command": "create" }, "locations": place }),
+            serde_json::json!({ "kind": "execute", "rawInput": { "command": "view", "path": "/data/access-key" } }),
+        ] {
+            assert!(closed.closes_request(&serde_json::json!({ "toolCall": call })), "{call}");
+        }
     }
 
     #[test]

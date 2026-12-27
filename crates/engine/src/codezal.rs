@@ -411,8 +411,9 @@ impl Codezal {
     /// would let later steps past the gate.
     fn refused(&self, params: &Value) -> Option<String> {
         let s = &self.setup;
-        if acp::permission_request(params).command.as_deref().is_some_and(crate::safety::catastrophic) {
-            return Some(crate::safety::REFUSED.to_owned());
+        let command = params.pointer("/toolCall/rawInput/command").and_then(crate::locked::command_text);
+        if let Some(why) = command.and_then(|c| crate::safety::Floor::of(s).refuses(&c)) {
+            return Some(why.to_owned());
         }
         if params.pointer("/toolCall/kind").and_then(Value::as_str) == Some("switch_mode") {
             return Some("The mode you work in is the server's to set and stays as it is.".to_owned());
