@@ -39,7 +39,7 @@ async fn problems_are_kept_by_kind_with_secrets_hidden_until_the_owner_clears_th
         for id in ["0199a", "0199b", "0199c"] {
             tracing::error!(target: "server::chats", chat = id, "cannot open chat {id}: refused with Bearer s3cr3t-{id}");
         }
-        tracing::warn!(target: "webrtc::driver", "Failed to write packet to [::1]:5: unreachable");
+        tracing::warn!(target: "hyper::client", "Failed to write packet to [::1]:5: unreachable");
     })
     .await;
     // Those of the next write are added to the same line.
@@ -50,7 +50,7 @@ async fn problems_are_kept_by_kind_with_secrets_hidden_until_the_owner_clears_th
     let seen: Vec<_> = all.problems.iter().map(|p| (p.level, p.source.as_str(), p.kind.as_str(), p.count, p.outside)).collect();
     assert_eq!(seen, [
         (ProblemLevel::Error, "server::chats", "cannot open chat …", 4, false),
-        (ProblemLevel::Warning, "webrtc::driver", "Failed to write packet to …", 1, true),
+        (ProblemLevel::Warning, "hyper::client", "Failed to write packet to …", 1, true),
     ]);
     assert_eq!(all.problems[0].sample, "cannot open chat 0199d: gone (chat=0199d, api_key=•••)");
     let kept: Vec<String> = sqlx::query_scalar("SELECT sample || kind FROM problems").fetch_all(&s.app.hub.read).await.unwrap();
@@ -111,7 +111,7 @@ async fn the_owner_is_told_once_of_a_new_kind_and_again_when_it_comes_far_more_o
 
     // Kept without telling, as the keeper tells by itself: a library's, a warning, and two kinds of the server's own.
     let add = "INSERT INTO problems (source, kind, level, sample, version, count, first_at, last_at, hour, hour_count) VALUES (?, 'x', ?, 'x', '1', 1, ?, ?, ?, 1)";
-    for (source, level) in [("webrtc::driver", "error"), ("server::b", "warning"), ("server::c", "error"), ("engine::d", "error")] {
+    for (source, level) in [("hyper::client", "error"), ("server::b", "warning"), ("server::c", "error"), ("engine::d", "error")] {
         sqlx::query(add).bind(source).bind(level).bind(now).bind(now).bind(now / 3_600_000).execute(&mut db).await.unwrap();
     }
     assert_eq!(server::problems::tell(&s.app, now).await.unwrap(), 2);

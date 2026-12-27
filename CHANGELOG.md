@@ -25,6 +25,11 @@ start.
 
 ### Fixed
 
+- Settings › Problems no longer fills with errors from every connection of a phone or computer from elsewhere. The
+  connection library tries each way there might be and logged the ones that lead nowhere as errors, though another
+  worked. It now leaves out IPv6 on a server without it and TURN addresses it cannot use, its tries are not kept as
+  problems, and the server says so itself when a device really found no way to it. The relay being away for a moment,
+  as during an update, is no problem either; two minutes is.
 - A bot with full access is no longer stopped by the paths written in its commands. Its own files named from a folder
   inside its own (`cd site; cat ../notes`), a pattern or a script it wrote were taken for the server's data and the step
   was refused, which left long work halfway. The file tools are still refused that data, the commands that wipe a disk

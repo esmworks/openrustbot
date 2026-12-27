@@ -30,6 +30,12 @@ const REFRESH_AHEAD_S: i64 = 120;
 /// How soon a refresh is sent again when the last one got no new window, or had no ticket to send.
 const REFRESH_AGAIN: Duration = Duration::from_secs(20);
 
+/// How long the relay may be out of reach before it is a problem: the service restarts for each update.
+const OUT_OF_REACH: Duration = Duration::from_secs(120);
+/// How long a device tries before not reaching this server is a problem; one that found a way did so in a second or two,
+/// and one that leaves sooner has changed its mind.
+const NO_WAY: Duration = Duration::from_secs(8);
+
 /// A device let in: the session its requests carry, and when its next proof is due.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Admitted {
@@ -79,6 +85,7 @@ pub async fn serve(url: String, gate: Arc<dyn Gate>, options: Options, mut stop:
     let mut peers: HashMap<String, mpsc::UnboundedSender<ToPeer>> = HashMap::new();
     let mut resume: Option<(String, i64)> = None;
     let mut backoff = Duration::from_secs(1);
+    let mut out_since: Option<Instant> = None;
     loop {
         if *stop.borrow() {
             break;
@@ -94,7 +101,11 @@ pub async fn serve(url: String, gate: Arc<dyn Gate>, options: Options, mut stop:
         let mut socket = match socket {
             Ok(s) => s,
             Err(e) => {
-                tracing::warn!("the relay cannot be reached: {e:#}");
+                if out_since.get_or_insert_with(Instant::now).elapsed() < OUT_OF_REACH {
+                    tracing::info!("the relay cannot be reached yet: {e:#}");
+                } else {
+                    tracing::warn!("the relay cannot be reached: {e:#}");
+                }
                 resume = None;
                 tokio::select! {
                     _ = tokio::time::sleep(crate::spread(backoff)) => {}
@@ -105,6 +116,7 @@ pub async fn serve(url: String, gate: Arc<dyn Gate>, options: Options, mut stop:
             }
         };
         tracing::info!("reachable through the relay");
+        out_since = None;
         backoff = Duration::from_secs(1);
         resume = Some((socket.welcome.resume_token.clone(), socket.welcome.resume_expires_at));
         let mut ice = socket.welcome.ice_servers.clone();
@@ -194,6 +206,7 @@ async fn serve_peer(
     done: mpsc::UnboundedSender<String>,
     options: Options,
 ) {
+    let started = Instant::now();
     let mut peer = match Peer::new(&ice, &options).await {
         Ok(p) => p,
         Err(e) => {
@@ -259,6 +272,9 @@ async fn serve_peer(
                 _ = denied_rx.recv() => break,
                 _ = ended(&mut peer.state) => break,
             }
+        }
+        if !peer.was_connected() && started.elapsed() >= NO_WAY {
+            tracing::warn!("a device found no way to this server, neither straight nor through TURN");
         }
     } else {
         let _ = out.send(Inbound::Bye { connection_id: Some(id.clone()), reason: Some("bad-offer".into()) });
