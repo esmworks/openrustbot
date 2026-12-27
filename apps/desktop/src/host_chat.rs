@@ -174,7 +174,7 @@ impl Host {
             self.seen_until_now(left);
         }
         if let Some(chat) = here.clone() {
-            self.first_new = self.first_unread(&chat).map(|m| (chat.clone(), m));
+            self.place_new(&chat);
             self.seen_until_now(chat);
         }
         self.entered = here;
@@ -194,14 +194,6 @@ impl Host {
             self.drafts.remove(chat);
             self.seen.remove(chat);
         }
-    }
-
-    /// The first bot message after what the person read in `chat`, by the rule the list's unread dot follows; none
-    /// when the chat starts with it, as then the whole chat is new.
-    pub(crate) fn first_unread(&self, chat: &str) -> Option<String> {
-        let since = self.seen.get(chat).copied().unwrap_or(self.started_ms).max(self.started_ms);
-        let messages = self.store.messages(chat);
-        messages.iter().skip(1).find(|m| matches!(m.author, Author::Bot { .. }) && m.created_at > since).map(|m| m.id.clone())
     }
 
     /// Opens a new chat with `bot` and shows it once the server made it. The new chat made before, while it still

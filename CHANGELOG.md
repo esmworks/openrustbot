@@ -47,6 +47,9 @@ start.
   its keys and is the same account's. A renewed login that cannot be read at that moment is kept for the next try.
 - Command rules and hooks written into a chat's Codex home are removed at each start, so a bot cannot let its own commands
   past the check.
+- On the computer a chat with new messages opens on the first of them, under the "New messages" line, and not at its
+  end, where a long answer had to be scrolled back to its start. The chat already open does the same when you come back
+  to the window. With nothing new it opens at its end as before.
 - The computer's notifications come only for what is meant for you, as the phone's do. They came as well for a bot with
   nothing to tell (`NO_REPLY`), for what bots write to each other, for an answer you stopped, for each part of a long
   work in a group chat and for a routine's trial. The last two need the server updated too.
