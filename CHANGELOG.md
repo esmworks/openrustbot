@@ -6,6 +6,14 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Fixed
+
+- On the phone too a chat with new messages opens on the first of them, under a "New messages" line, and not at its end.
+  It does so when a notice opened the app and the messages come a moment later, and when you come back to the app on the
+  chat you left. With nothing new it opens at its end as before.
+
 ## 0.71.0 — 2026-12-27
 
 ### Added

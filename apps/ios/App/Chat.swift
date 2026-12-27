@@ -12,6 +12,16 @@ struct Picked: Identifiable {
     let data: Data
 }
 
+/// Where the chat's list is held until the person scrolls it.
+enum ListHold {
+    /// At its end, as new words come.
+    case end
+    /// At its first new message, while messages under it still come and are measured.
+    case new
+    /// Where the person left it.
+    case none
+}
+
 struct ChatView: View {
     let store: ChatStore
     let api: Api
@@ -47,9 +57,10 @@ struct ChatView: View {
     @State private var error: String?
     /// Whether the list is read at its end; new words then keep it there.
     @State private var atEnd = true
-    /// The list is held at its end until the person scrolls: set when the chat opens and when they ask for the latest
-    /// message. The chat's messages often come a moment after it opens, so one scroll to the end left it at the top.
-    @State private var following = true
+    /// The list is held at its end or its first new message until the person scrolls: set when the chat opens and when
+    /// they ask for the latest message. The chat's messages often come a moment after it opens, so one scroll to the end
+    /// left it at the top.
+    @State private var hold = ListHold.end
     /// Where the list is; moved to its bottom edge rather than to a row.
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var files: [Picked] = []
@@ -166,7 +177,7 @@ struct ChatView: View {
                         empty
                     }
                     if all.count > shown {
-                        Button("Earlier messages", glyph: .arrowUp) { following = false; shown += Self.page }
+                        Button("Earlier messages", glyph: .arrowUp) { hold = .none; shown += Self.page }
                             .buttonStyle(SoftButton())
                             .frame(maxWidth: .infinity)
                     }
@@ -174,7 +185,9 @@ struct ChatView: View {
                     let lines = Marks.lines(store.messages)
                     let speakers = Set(all.compactMap { m -> String? in if case .bot(let b) = m.author { b.id } else { nil } }).count
                     let rows = Array(all.suffix(shown).filter { $0.event == nil || lines.contains($0.id) })
+                    let new = store.firstNew
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, m in
+                        if let new, new.id == m.id, !new.whole { NewLine() }
                         // A line of what happened that shows nothing gets no date over it either.
                         let quiet = DayLine.needed(before: i > 0 ? rows[i - 1].createdAt : nil, at: m.createdAt)
                             && (m.event == nil || Marks.words(store.messages, at: store.messages.firstIndex { $0.id == m.id } ?? 0, live: store.liveOpen) != nil)
@@ -210,7 +223,7 @@ struct ChatView: View {
                     // drawn again for each word that streams in.
                     if store.liveOpen {
                         LiveTurnView(store: store, api: api, opened: $opened, showAll: showAll, after: rows.last) {
-                            if lit == nil, atEnd { position.scrollTo(edge: .bottom) }
+                            if lit == nil, atEnd, hold != .new { position.scrollTo(edge: .bottom) }
                         }
                     }
                     // A card the bot waits on whose turn is older than the messages read, so it is answered here too.
@@ -231,32 +244,36 @@ struct ChatView: View {
                 }
                 .padding(12)
             }
-            // Opened at the end; earlier messages shown above keep the person's place.
+            // Opened at the end when nothing is new; earlier messages shown above keep the person's place.
             .scrollPosition($position)
             .defaultScrollAnchor(.bottom)
             .softTopEdge()
             .scrollDismissesKeyboard(.interactively)
             // A tap on the messages puts the keyboard away; the buttons among them still take theirs.
             .simultaneousGesture(TapGesture().onEnded { writing = false })
-            // The chat always shows its last message when it opens and when the person starts to write.
+            // The chat shows its first new message when it opens, and its last one when none is new and when the person
+            // starts to write.
             .onAppear {
-                following = store.jumpTo == nil
-                if store.jumpTo == nil { position.scrollTo(edge: .bottom) } else { jump(proxy) }
+                if store.jumpTo == nil { openList(proxy) } else { hold = .none; jump(proxy) }
+            }
+            // The messages of the time away may come after the chat shows. Someone who scrolled up meanwhile stays.
+            .onChange(of: store.firstNew) {
+                if store.jumpTo == nil, lit == nil, hold != .none || atEnd { openList(proxy) }
             }
             // The messages often come a moment after the chat opens, all at once: a scroll asked for in the same pass
             // as the list grows from nothing is lost, so it is asked for once that pass is over.
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
-                guard following, lit == nil else { return }
+                guard hold != .none, lit == nil else { return }
                 DispatchQueue.main.async {
-                    if following, lit == nil { position.scrollTo(edge: .bottom) }
+                    if lit == nil { keepHold(proxy) }
                 }
             }
             // A drag of the person's own lets the list go; scrolls the app makes do not.
             .onScrollPhaseChange { _, phase in
-                if phase == .interacting { following = false }
+                if phase == .interacting { hold = .none }
             }
             .onChange(of: writing) {
-                if writing { withMotion { position.scrollTo(edge: .bottom) } }
+                if writing { hold = .end; withMotion { position.scrollTo(edge: .bottom) } }
             }
             // Read further up, the person keeps their place as words come; one of their own takes them to the end.
             .onScrollGeometryChange(for: Bool.self) { g in
@@ -267,14 +284,15 @@ struct ChatView: View {
             .onChange(of: store.messages.count + store.pending.count) { old, new in
                 if store.jumpTo != nil {
                     jump(proxy)
-                } else if lit == nil, atEnd || (new > old && store.pending.count > 0) {
+                } else if lit == nil, (atEnd && hold != .new) || (new > old && store.pending.count > 0) {
+                    if hold == .new { hold = .end }
                     position.scrollTo(edge: .bottom)
                 }
             }
             .overlay(alignment: .bottomTrailing) {
                 if !atEnd {
                     Button {
-                        following = true
+                        hold = .end
                         withMotion { position.scrollTo(edge: .bottom) }
                     } label: {
                         Glyph.chevronDown.image()
@@ -336,6 +354,27 @@ struct ChatView: View {
         }
     }
 
+    /// Holds the list where the chat opens: at its first new message, drawing enough earlier ones to include it, else at
+    /// its end.
+    func openList(_ proxy: ScrollViewProxy) {
+        hold = store.firstNew == nil ? .end : .new
+        if let new = store.firstNew, let at = store.messages.firstIndex(where: { $0.id == new.id }) {
+            shown = max(shown, store.messages.count + store.pending.count - at + 1)
+        }
+        keepHold(proxy)
+    }
+
+    func keepHold(_ proxy: ScrollViewProxy) {
+        switch hold {
+        case .none: break
+        case .end: position.scrollTo(edge: .bottom)
+        case .new:
+            guard let new = store.firstNew else { return }
+            // A little under the top, so the end of what was read before stays in sight over the line.
+            if new.whole { proxy.scrollTo(new.id, anchor: .top) } else { proxy.scrollTo(NewLine.id, anchor: UnitPoint(x: 0.5, y: 0.12)) }
+        }
+    }
+
     /// Brings the message a search result named into view: enough earlier messages are drawn to include it, the list
     /// scrolls to it and it is lit for a moment. It waits until the chat has the message.
     func jump(_ proxy: ScrollViewProxy) {
@@ -343,7 +382,7 @@ struct ChatView: View {
         let all = store.messages + store.pending
         guard let at = all.firstIndex(where: { $0.id == target }) else { return }
         store.jumpTo = nil
-        following = false
+        hold = .none
         shown = max(shown, all.count - at)
         lit = target
         Task {
@@ -935,38 +974,6 @@ struct LiveTurnView: View {
                 .padding(.top, joins ? -8 : 0)
                 .onChange(of: live) { grew() }
         }
-    }
-}
-
-/// The day and time over a message, after a quiet spell or over the first one shown, as the desktop dates them.
-struct DayLine: View {
-    let at: Int64
-
-    /// A silence this long dates the next message again: replies some minutes apart read as apart, while a
-    /// conversation going on is not cut into pieces.
-    static let quiet: Int64 = 15 * 60_000
-
-    static func needed(before: Int64?, at: Int64) -> Bool {
-        guard let before else { return true }
-        return at - before >= quiet
-    }
-
-    static let format: DateFormatter = {
-        let f = DateFormatter()
-        f.dateStyle = .medium
-        f.timeStyle = .short
-        f.doesRelativeDateFormatting = true
-        return f
-    }()
-
-    var body: some View {
-        Text(verbatim: Self.format.string(from: Date(timeIntervalSince1970: Double(at) / 1000)))
-            .font(.system(size: 12))
-            .foregroundStyle(Palette.mutedText)
-            .frame(maxWidth: .infinity)
-            // Closer to the message it dates than to the one before it.
-            .padding(.top, 8)
-            .accessibilityAddTraits(.isHeader)
     }
 }
 

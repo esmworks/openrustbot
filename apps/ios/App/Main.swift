@@ -149,7 +149,7 @@ struct MainView: View {
         // What the phone keeps of the server is written when the app leaves the screen, the moment it may be ended.
         .onChange(of: scenePhase) { before, _ in
             // Before anything else asks the server: a request sent over the way that died meanwhile would wait it out.
-            if scenePhase == .background { leftAt = .now } else if before == .background { back() }
+            if scenePhase == .background { leftAt = .now; store.away() } else if before == .background { store.back(); back() }
             // Only on leaving for the background: `.inactive` comes first, and also for Control Center or a notice
             // pulled down, which end nothing.
             if scenePhase == .background { keep() } else if scenePhase == .active, reached { Task { await Shares.send(server: server, api: api) } }

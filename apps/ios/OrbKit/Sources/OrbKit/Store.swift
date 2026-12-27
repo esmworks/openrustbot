@@ -92,9 +92,14 @@ public final class ChatStore {
     /// What the feed brings again on connecting was there before the app started, and is not new.
     private let started: Int64
     /// When each chat was last on screen: the feed brings it again on every chat opened, and a message seen is not new.
-    private var seen: [String: Int64] = [:]
+    var seen: [String: Int64] = [:]
+    /// What was written after this is new in a chat not seen yet: when the app started, or the last words it had kept
+    /// from before, as what the feed brings after those came while the app was not running.
+    private(set) var newFrom: Int64
+    /// The times the open chat came on screen that may still have new messages to show (`NewMessages.swift`).
+    var visits: [Visit] = []
     /// The open chat is on screen; a bot's words in it while it is not are new.
-    private var showing = false
+    private(set) var showing = false
     /// The feed has brought, once, everything saved up to when it connected: until then `latest` holds older lines.
     public private(set) var caughtUp = false
     /// The server's `rev` when the feed connected; the saved changes up to it come first.
@@ -102,10 +107,13 @@ public final class ChatStore {
 
     public init(now: Date = Date()) {
         started = Int64(now.timeIntervalSince1970 * 1000)
+        newFrom = started
     }
 
     public func select(chat: String) {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now = Self.now
+        // The chat on screen may be opened again as its view changes; it is the same visit.
+        if chat != self.chat || !showing { visits = [Visit(read: readUntil(chat), opened: now)] }
         if let left = self.chat, showing { seen[left] = now }
         seen[chat] = now
         unread.remove(chat)
@@ -171,6 +179,8 @@ public final class ChatStore {
         for (chat, list) in s.messages {
             if let last = list.last(where: \.listable) { latest[chat] = last }
         }
+        newFrom = s.messages.values.compactMap(\.last?.createdAt).max() ?? started
+        seen.merge(s.reads ?? [:]) { here, _ in here }
         lastRev = s.lastRev
         caughtUp = true
         for (chat, text) in s.drafts ?? [:] where drafts[chat] == nil {
