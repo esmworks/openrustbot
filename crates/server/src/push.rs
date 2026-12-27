@@ -383,6 +383,13 @@ pub async fn needs_you(app: &App, person: &str, about: Option<(NoticeKind, &str)
     }
 }
 
+/// Tells the server's owner that something goes wrong on it. The notice says no more than that, as it leaves the server.
+pub(crate) async fn problems(app: &App, owner: &str, body: Text) {
+    if let Err(e) = notify(app, owner, PushKind::NeedsYou, None, None, &Said::Text(Key::ProblemsPushTitle.into()), &Said::Text(body)).await {
+        tracing::debug!("a notice of the server's problems did not go: {e}");
+    }
+}
+
 /// What a notice says: words as they are (a bot's answer, its name), or a text put in each phone's own language.
 enum Said {
     Plain(String),

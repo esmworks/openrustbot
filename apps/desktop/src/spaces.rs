@@ -48,6 +48,10 @@ impl Host {
             .is_some_and(|x| matches!(x.role, protocol::account::Role::Owner | protocol::account::Role::Admin))
     }
 
+    pub(crate) fn owns_server(&self) -> bool {
+        self.me.as_ref().is_some_and(|me| self.people.iter().any(|x| x.id == me.id && x.role == protocol::account::Role::Owner))
+    }
+
     pub(crate) fn is_mine(&self, bot: &Bot) -> bool {
         let me = self.me.as_ref().map(|m| m.id.as_str());
         bot.owner.as_deref().is_none_or(|o| Some(o) == me)

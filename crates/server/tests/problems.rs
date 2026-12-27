@@ -1,0 +1,156 @@
+//! What the server logs as wrong is kept by kind for its owner, with secrets hidden, and the owner is told of a new
+//! kind once.
+// A test crate: a panic here is a failed test, which is what it should be.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+mod common;
+
+use common::*;
+use protocol::{ProblemLevel, Problems};
+use serde_json::json;
+use sha2::Digest;
+use sqlx::Connection;
+use tracing_subscriber::layer::SubscriberExt;
+
+const DAY: i64 = 86_400_000;
+
+/// Logs what `say` logs and writes it down.
+async fn logged(s: &Server, say: impl FnOnce()) {
+    let (watch, heard) = server::problems::watch();
+    tracing::subscriber::with_default(tracing_subscriber::registry().with(watch), say);
+    server::problems::keep(s.app.clone(), heard).finish().await;
+}
+
+async fn ask(s: &Server, method: &str, path: &str, body: Option<serde_json::Value>) -> Problems {
+    let (status, text) = s.http(method, path, body.map(|b| b.to_string()).as_deref(), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    serde_json::from_str(&text).unwrap()
+}
+
+async fn database(dir: &std::path::Path) -> sqlx::SqliteConnection {
+    sqlx::SqliteConnection::connect_with(&sqlx::sqlite::SqliteConnectOptions::new().filename(dir.join("openrustbot.sqlite"))).await.unwrap()
+}
+
+#[tokio::test]
+async fn problems_are_kept_by_kind_with_secrets_hidden_until_the_owner_clears_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    logged(&s, || {
+        for id in ["0199a", "0199b", "0199c"] {
+            tracing::error!(target: "server::chats", chat = id, "cannot open chat {id}: refused with Bearer s3cr3t-{id}");
+        }
+        tracing::warn!(target: "webrtc::driver", "Failed to write packet to [::1]:5: unreachable");
+    })
+    .await;
+    // Those of the next write are added to the same line.
+    logged(&s, || tracing::error!(target: "server::chats", chat = "0199d", api_key = "k3y", "cannot open chat 0199d: gone")).await;
+
+    let all = ask(&s, "GET", "/api/problems", None).await;
+    assert!(all.tells);
+    let seen: Vec<_> = all.problems.iter().map(|p| (p.level, p.source.as_str(), p.kind.as_str(), p.count, p.outside)).collect();
+    assert_eq!(seen, [
+        (ProblemLevel::Error, "server::chats", "cannot open chat …", 4, false),
+        (ProblemLevel::Warning, "webrtc::driver", "Failed to write packet to …", 1, true),
+    ]);
+    assert_eq!(all.problems[0].sample, "cannot open chat 0199d: gone (chat=0199d, api_key=•••)");
+    let kept: Vec<String> = sqlx::query_scalar("SELECT sample || kind FROM problems").fetch_all(&s.app.hub.read).await.unwrap();
+    assert!(!kept.concat().contains("s3cr3t"), "{kept:?}");
+
+    // One silenced outlives clearing the rest.
+    let quiet = all.problems[1].id;
+    assert!(ask(&s, "PUT", &format!("/api/problems/{quiet}/muted"), Some(json!({ "on": true }))).await.problems[1].muted);
+    let left = ask(&s, "DELETE", "/api/problems", None).await;
+    assert_eq!(left.problems.iter().map(|p| p.id).collect::<Vec<_>>(), [quiet]);
+    assert!(ask(&s, "DELETE", &format!("/api/problems/{quiet}"), None).await.problems.is_empty());
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn only_the_owner_reads_or_clears_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let mut db = database(dir.path()).await;
+    let hash: String = sha2::Sha256::digest(b"secret").iter().map(|b| format!("{b:02x}")).collect();
+    for (id, role) in [("ada", "admin"), ("bo", "member")] {
+        s.app.hub.add_imported_person(id, id, 0, None).await.unwrap();
+        sqlx::query("UPDATE people SET role = ? WHERE id = ?").bind(role).bind(id).execute(&mut db).await.unwrap();
+        sqlx::query("INSERT INTO device_sessions (id, person, secret_hash, device, created_at, last_seen_at) VALUES (?, ?, ?, 'Mac', 0, 0)")
+            .bind(format!("d-{id}"))
+            .bind(id)
+            .bind(&hash)
+            .execute(&mut db)
+            .await
+            .unwrap();
+        let auth = format!("Bearer d-{id}.secret");
+        for (method, path, body) in [
+            ("GET", "/api/problems", None),
+            ("DELETE", "/api/problems", None),
+            ("DELETE", "/api/problems/1", None),
+            ("PUT", "/api/problems/1/muted", Some(r#"{"on":true}"#)),
+            ("PUT", "/api/problems/tells", Some(r#"{"on":false}"#)),
+        ] {
+            assert_eq!(s.http(method, path, body, &[("Authorization", &auth)]).await.0, 403, "{id}: {method} {path}");
+        }
+        assert_eq!(s.http("GET", "/api/state", None, &[("Authorization", &auth)]).await.0, 200, "{id} is signed in");
+    }
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_owner_is_told_once_of_a_new_kind_and_again_when_it_comes_far_more_often() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let mut db = database(dir.path()).await;
+    let now = server::now_ms();
+    // The first day's are taken as known.
+    logged(&s, || tracing::error!(target: "server::a", "always so")).await;
+    assert_eq!(server::problems::tell(&s.app, now).await.unwrap(), 0);
+    sqlx::query("UPDATE settings SET value = ? WHERE key = 'problems_since'").bind((now - 2 * DAY).to_string()).execute(&mut db).await.unwrap();
+    assert_eq!(server::problems::tell(&s.app, now).await.unwrap(), 0);
+
+    // Kept without telling, as the keeper tells by itself: a library's, a warning, and two kinds of the server's own.
+    let add = "INSERT INTO problems (source, kind, level, sample, version, count, first_at, last_at, hour, hour_count) VALUES (?, 'x', ?, 'x', '1', 1, ?, ?, ?, 1)";
+    for (source, level) in [("webrtc::driver", "error"), ("server::b", "warning"), ("server::c", "error"), ("engine::d", "error")] {
+        sqlx::query(add).bind(source).bind(level).bind(now).bind(now).bind(now / 3_600_000).execute(&mut db).await.unwrap();
+    }
+    assert_eq!(server::problems::tell(&s.app, now).await.unwrap(), 2);
+    assert_eq!(server::problems::tell(&s.app, now + DAY).await.unwrap(), 0, "each is told once");
+
+    // A known kind that comes far more often than it used to.
+    let later = now + 5 * DAY;
+    let often = "UPDATE problems SET count = 200, hour = ?, hour_count = ? WHERE source = 'server::c'";
+    sqlx::query(often).bind(later / 3_600_000).bind(40).execute(&mut db).await.unwrap();
+    assert_eq!(server::problems::tell(&s.app, later).await.unwrap(), 0, "forty in an hour are not many");
+    sqlx::query(often).bind(later / 3_600_000).bind(150).execute(&mut db).await.unwrap();
+    assert_eq!(server::problems::tell(&s.app, later).await.unwrap(), 1);
+    // The next new kind waits until the last notice is some hours old.
+    sqlx::query(add).bind("server::e").bind("crash").bind(later).bind(later).bind(later / 3_600_000).execute(&mut db).await.unwrap();
+    assert_eq!(server::problems::tell(&s.app, later + 3_600_000).await.unwrap(), 0);
+    assert_eq!(server::problems::tell(&s.app, later + 4 * 3_600_000).await.unwrap(), 1);
+
+    // With notices off nothing is told, nor all at once when they come back on.
+    assert!(!ask(&s, "PUT", "/api/problems/tells", Some(json!({ "on": false }))).await.tells);
+    sqlx::query(add).bind("server::f").bind("error").bind(later).bind(later).bind(later / 3_600_000).execute(&mut db).await.unwrap();
+    assert_eq!(server::problems::tell(&s.app, later + 2 * DAY).await.unwrap(), 0);
+    assert!(ask(&s, "PUT", "/api/problems/tells", Some(json!({ "on": true }))).await.tells);
+    assert_eq!(server::problems::tell(&s.app, later + 2 * DAY).await.unwrap(), 0);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_part_that_crashes_is_kept_with_the_place_it_stopped_at() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    server::problems::keep_crashes(dir.path());
+    let ended = std::thread::spawn(|| panic!("no step 3 of 2 with TOKEN=s3cr3t")).join();
+    assert!(ended.is_err());
+    logged(&s, || {}).await;
+    let all = ask(&s, "GET", "/api/problems", None).await.problems;
+    assert_eq!(all.len(), 1, "{all:?}");
+    assert_eq!((all[0].level, all[0].outside), (ProblemLevel::Crash, false));
+    assert!(all[0].source.ends_with("tests/problems.rs") && all[0].sample.contains("no step 3 of 2 with TOKEN=•••"), "{all:?}");
+    // The file is gone, so the next look does not count it again.
+    logged(&s, || {}).await;
+    assert_eq!(ask(&s, "GET", "/api/problems", None).await.problems[0].count, 1);
+    s.shutdown().await;
+}

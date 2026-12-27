@@ -10,6 +10,7 @@ pub(crate) fn read(s: &Host, pairing: bool) -> bool {
         Tab::Connections => f.connect.list.is_some(),
         Tab::Vault => f.connect.keys.is_some() && f.connect.logins.list.is_some() && f.connect.contacts.list.is_some() && f.connect.payment.list.is_some() && f.connect.apis.list.is_some() && f.connect.managers.list.is_some(),
         Tab::Notices => f.notices.push.is_some(),
+        Tab::Problems => !s.owns_server() || f.problems.list.is_some(),
         Tab::Usage => f.usage.report.is_some(),
         Tab::WhatsApp => f.whatsapp.links.is_some() && f.whatsapp.chats.drafts.is_some() && (f.whatsapp.shown().is_none() || f.whatsapp.chats.list.is_some()),
         Tab::Memory => f.memory.is_some(),

@@ -784,5 +784,9 @@
   "assistant_name": "Assistant",
   "assistant_description": "Knows your chats and connected apps.",
   "assistant_stays": "Your assistant is always there and is not archived. You can pause it, or switch off following your work in the settings.",
-  "assistant_private": "Your assistant is yours alone: it is not shared or put in a folder or a space."
+  "assistant_private": "Your assistant is yours alone: it is not shared or put in a folder or a space.",
+  "problems_owner_only": "Only the server's owner sees its problems.",
+  "problems_push_title": "A problem on your server",
+  "problems_push_body": "New kinds of problem: {count}. They are in the desktop app, in Settings › Problems.",
+  "problems_push_crash": "A part of the server crashed. What happened is in the desktop app, in Settings › Problems."
 }

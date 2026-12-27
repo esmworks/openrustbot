@@ -206,16 +206,13 @@ pub struct Settings {
     pub mail_recipient: TextEdit,
     /// The server's mail relay, for a manager; None for anyone else.
     pub mail_relay: Option<protocol::MailRelay>,
-    /// The server's check of its own data, once a manager asked for it; `doctor_busy` while one runs.
-    pub doctor: Option<protocol::DoctorReport>,
-    pub doctor_busy: bool,
+    pub doctor: crate::doctor::Doctor,
+    pub problems: crate::problems::Page,
     /// The person's rules for all their bots, and what is being written to add to each list.
     pub person_rules: Option<protocol::PersonRules>,
     pub person_rule_block: TextEdit,
     pub person_rule_ask: TextEdit,
     pub person_rule_allow: TextEdit,
-    /// Why the last check did not come back (an older server has none).
-    pub doctor_error: Option<String>,
     pub mail_domain: TextEdit,
     /// The relay's secret just made, shown until the page is left.
     pub mail_secret: Option<protocol::MailSecret>,
@@ -479,6 +476,7 @@ pub enum Loaded {
     Assistants(crate::assistant_import::Found),
     AskKeyMade(protocol::MadeAskKey, Vec<protocol::AskKey>),
     Doctor(Result<protocol::DoctorReport, String>),
+    Problems(Result<protocol::Problems, String>),
     PersonRules(protocol::PersonRules),
     MailSecret(protocol::MailSecret, protocol::MailRelay),
     Mailbox(String, protocol::BotMailbox),
@@ -767,16 +765,8 @@ impl Host {
             Loaded::Assistants(found) => self.assistants_found(found),
             Loaded::AskKeyMade(made, keys) => self.ask_key_made(made, keys),
             Loaded::PersonRules(r) => self.settings.person_rules = Some(r),
-            Loaded::Doctor(report) => {
-                self.settings.doctor_busy = false;
-                match report {
-                    Ok(r) => {
-                        self.settings.doctor = Some(r);
-                        self.settings.doctor_error = None;
-                    }
-                    Err(why) => self.settings.doctor_error = Some(why),
-                }
-            }
+            Loaded::Doctor(report) => self.settings.doctor.loaded(report),
+            Loaded::Problems(list) => self.problems_loaded(list),
             Loaded::MailSecret(made, relay) => self.mail_secret_made(made, relay),
             Loaded::Mailbox(bot, mailbox) => self.bot_mailbox_loaded(bot, mailbox),
             Loaded::SecondRules(bot, list) => self.second_rules_loaded(bot, list),
@@ -920,8 +910,8 @@ impl Host {
         self.load_mail_relay();
         self.settings.ask_key_made = None;
         self.load_ask_keys();
-        self.settings.doctor = None;
-        self.settings.doctor_error = None;
+        self.settings.doctor = Default::default();
+        self.load_problems();
         self.load_voice_settings();
         crate::ai_services::load_media(self);
         let api = self.api.clone();

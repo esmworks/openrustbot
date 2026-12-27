@@ -33,6 +33,7 @@ pub mod lookalike;
 pub mod memory_tidy;
 pub mod note_history;
 pub mod doctor;
+pub mod problems;
 pub mod person_hours;
 pub mod person_rules;
 pub mod memory_flags;
@@ -669,6 +670,9 @@ pub async fn serve_on(
         stop.await;
         flag.stopping.send_replace(true);
     };
+    if app.config.data_dir.join(protocol::LOCAL_SERVER_FILE).exists() {
+        tracing::warn!("the server ended last time without stopping: it crashed, was killed or the computer went off");
+    }
     let mark = LocalMark::write(&app.config.data_dir, port);
     axum::serve(listener, router).with_graceful_shutdown(stop).await?;
     locales::flush(&app).await;

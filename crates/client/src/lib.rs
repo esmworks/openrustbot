@@ -11,6 +11,7 @@ mod message_actions;
 mod link;
 pub mod local;
 mod login_path;
+pub mod problems;
 mod process;
 mod spaces;
 mod pictures;
@@ -299,14 +300,6 @@ impl Api {
 
     pub async fn put_person_rules(&self, rules: &protocol::PersonRules) -> anyhow::Result<protocol::PersonRules> {
         self.call(self.http.put(self.url("/api/rules")).json(rules)).await
-    }
-
-    pub async fn doctor(&self) -> anyhow::Result<protocol::DoctorReport> {
-        self.call(self.http.get(self.url("/api/doctor"))).await
-    }
-
-    pub async fn doctor_repair(&self, checks: Vec<String>) -> anyhow::Result<protocol::DoctorReport> {
-        self.call(self.http.post(self.url("/api/doctor/repair")).json(&protocol::DoctorRepair { checks })).await
     }
 
     /// The server's mail relay; refused to anyone but a manager.

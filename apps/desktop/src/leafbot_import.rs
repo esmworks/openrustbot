@@ -28,12 +28,8 @@ pub struct Import {
     pub error: Option<String>,
 }
 
-fn is_owner(s: &Host) -> bool {
-    s.me.as_ref().is_some_and(|me| s.people.iter().any(|x| x.id == me.id && x.role == protocol::account::Role::Owner))
-}
-
 pub fn view(s: &Host, p: &Pal) -> Vec<El> {
-    if !is_owner(s) {
+    if !s.owns_server() {
         return vec![card(p, "import", Some(t!("import_title")), None, vec![empty(p, "import-owner-only", t!("import_owner_only"))])];
     }
     let f = &s.settings.import;

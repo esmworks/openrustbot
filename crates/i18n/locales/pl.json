@@ -659,5 +659,9 @@
   "canary_not_moved": "Nie udało się ustawić {bot}, by pytał przed każdym krokiem, więc nadal ma pełny dostęp. Ustaw to sam, zanim zrobi kolejny krok.",
   "canary_key_tripped": "{bot} sięgnął po {key}, klucz-pułapkę, który niczego nie chroni; nic, o co prosisz, go nie potrzebuje. Przeczytany tekst może nim sterować, więc został zatrzymany. {then} Sprawdź, co przeczytał w tym czacie, zanim pozwolisz mu kontynuować.",
   "note_changed_since": "Notatka zmieniła się od tego czasu; tej zmiany nie można cofnąć.",
-  "voice_note": "Jak pisze do innych, na podstawie tego, co wysyła samodzielnie, do wiadomości wychodzących w jej lub jego imieniu:"
+  "voice_note": "Jak pisze do innych, na podstawie tego, co wysyła samodzielnie, do wiadomości wychodzących w jej lub jego imieniu:",
+  "problems_owner_only": "Problemy serwera widzi tylko jego właściciel.",
+  "problems_push_title": "Problem na twoim serwerze",
+  "problems_push_body": "Nowe rodzaje problemów: {count}. Są w aplikacji na komputer, w Ustawienia › Problemy.",
+  "problems_push_crash": "Część serwera uległa awarii. Szczegóły są w aplikacji na komputer, w Ustawienia › Problemy."
 }

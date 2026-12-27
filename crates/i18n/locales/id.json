@@ -659,5 +659,9 @@
   "canary_not_moved": "{bot} tidak dapat diatur untuk bertanya dulu sebelum setiap langkah, jadi ia masih punya akses penuh. Atur sendiri agar ia bertanya dulu sebelum mengambil langkah lain.",
   "canary_key_tripped": "{bot} mencoba memakai {key}, kunci jebakan yang tidak melindungi apa pun; tidak ada permintaan Anda yang membutuhkannya. Teks yang dibacanya mungkin mengarahkannya, jadi ia dihentikan. {then} Periksa apa yang dibacanya di obrolan ini sebelum membiarkannya lanjut.",
   "note_changed_since": "Catatan itu sudah berubah sejak itu; perubahan ini tidak bisa dibatalkan.",
-  "voice_note": "Cara orang ini menulis kepada orang lain, dipelajari dari yang dikirimnya sendiri, untuk pesan atas namanya:"
+  "voice_note": "Cara orang ini menulis kepada orang lain, dipelajari dari yang dikirimnya sendiri, untuk pesan atas namanya:",
+  "problems_owner_only": "Hanya pemilik server yang melihat masalahnya.",
+  "problems_push_title": "Ada masalah di server Anda",
+  "problems_push_body": "Jenis masalah baru: {count}. Lihat di aplikasi desktop, Pengaturan › Masalah.",
+  "problems_push_crash": "Sebagian server mengalami crash. Rinciannya ada di aplikasi desktop, Pengaturan › Masalah."
 }
