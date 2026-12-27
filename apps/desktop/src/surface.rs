@@ -25,6 +25,20 @@ pub(crate) mod ink {
     pub const FAINT: f32 = 0.65;
 }
 
+/// The light look's lightness, in neutral greys: a white page, the list's column a light grey beside it, a reply on a
+/// grey of its own between the two, and cards white with an edge.
+pub(crate) mod light {
+    pub const BASE: f32 = 1.0;
+    pub const SIDE: f32 = 0.947;
+    pub const LAYER_1: f32 = 1.0;
+    pub const LAYER_2: f32 = 0.975;
+    pub const LAYER_3: f32 = 0.964;
+    pub const LAYER_4: f32 = 0.945;
+    pub const BORDER: f32 = 0.92;
+    pub const TEXT: f32 = 0.2;
+    pub const MUTED: f32 = 0.5;
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Surface {
     #[default]
@@ -117,5 +131,7 @@ mod tests {
             assert!(contrast(ink::MUTED, ground::LAYER_3, s) > 4.5, "{} muted text", s.key());
             assert!(contrast(ink::FAINT, ground::LAYER_1, s) > 3.0, "{} hints", s.key());
         }
+        let grey = |l: f32| light(rune::oklch(l, 0.0, 0.0)) + 0.05;
+        assert!(grey(super::light::SIDE) / grey(super::light::MUTED) > 4.5, "muted text on the light look's list");
     }
 }

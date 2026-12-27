@@ -65,7 +65,7 @@ pub fn right_panel(s: &Host, p: &Pal) -> Option<El> {
         activity(s, p, bot)
     };
     Some(
-        crate::wallpaper::pane(s, col().key("bot-panel").w(PANEL_W).h_full(), beside(p))
+        crate::wallpaper::pane(s, col().key("bot-panel").w(PANEL_W).h_full(), p.bg_base)
             .border_sides([0.0, 0.0, 0.0, 1.0], p.border_muted)
             .child(el().key("panel-drag").w_full().h(12.0).window_drag())
             .child(

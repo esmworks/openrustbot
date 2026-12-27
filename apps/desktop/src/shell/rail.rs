@@ -106,7 +106,7 @@ fn foot(s: &Host, p: &Pal) -> El {
                     .h(40.0)
                     .radius(12.0)
                     .center()
-                    .fill(if on { soft(p) } else { Color::TRANSPARENT })
+                    .fill(if on { chosen(p) } else { Color::TRANSPARENT })
                     .hover(soft(p))
                     .child(icon(tool.icon(), 20.0).color(if on { p.text } else { p.muted }))
                     .on_press(move |s: &mut Host| s.open_tool(tool)),
@@ -188,7 +188,7 @@ fn face_cell(s: &Host, p: &Pal, bot: &Bot, spot: Option<Spot>, next: Option<Stri
         .radius(16.0)
         .center()
         .fill(if selected { chosen(p) } else { Color::TRANSPARENT })
-        .hover(if selected { chosen(p) } else { p.layer2 })
+        .hover(if selected { chosen(p) } else { pointed(p) })
         .child(face)
         .on_press(move |s: &mut Host| match s.waiting(&id).map(|c| c.chat.clone()) {
             Some(chat) => s.open_waiting(&chat),

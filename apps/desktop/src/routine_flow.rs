@@ -762,7 +762,7 @@ pub fn view(s: &Host, p: &Pal, width: f32) -> El {
         .w_full()
         .radius(16.0)
         .border(1.0, p.border_muted)
-        .fill(shell::beside(p))
+        .fill(p.bg_base)
         .child(viewport)
         .children(overview)
         .child(toolbar(s, p, ch))

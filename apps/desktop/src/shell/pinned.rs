@@ -104,7 +104,7 @@ pub(super) fn pinned_tile(s: &Host, p: &Pal, bot: &Bot, next: Option<String>) ->
         .radius(16.0)
         .center_y()
         .fill(if selected { chosen(p) } else { Color::TRANSPARENT })
-        .hover(if selected { chosen(p) } else { p.layer2 })
+        .hover(if selected { chosen(p) } else { pointed(p) })
         .child(face)
         .child(text(bot.name.clone()).font(style(14.0, 500.0)).color(p.text).align(Align::Center).truncate().w_full())
         .on_press(move |s: &mut Host| match s.waiting(&id).map(|c| c.chat.clone()) {

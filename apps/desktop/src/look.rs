@@ -5,7 +5,7 @@
 
 use crate::prefs::{ChatWidth, Density, ZOOMS};
 use crate::settings::{card, choose, item, label_at};
-use crate::surface::{Surface, ground, ink};
+use crate::surface::{Surface, ground, ink, light};
 use crate::text::t;
 use crate::wallpaper::{DIM_DEFAULT, DIMS};
 use crate::{Host, shell};
@@ -36,7 +36,7 @@ impl Sample {
 
     fn light() -> Sample {
         let c = |l: f32| rune::oklch(l, 0.0, 0.0);
-        Sample { window: c(0.95), column: c(1.0), text: c(0.25), faint: c(0.6) }
+        Sample { window: c(light::SIDE), column: c(light::BASE), text: c(light::TEXT), faint: c(0.6) }
     }
 }
 

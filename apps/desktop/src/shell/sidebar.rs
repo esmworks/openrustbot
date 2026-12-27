@@ -218,7 +218,7 @@ pub(super) fn toolbar(s: &Host, p: &Pal) -> El {
                 .h(40.0)
                 .radius(12.0)
                 .center()
-                .fill(if on { soft(p) } else { Color::TRANSPARENT })
+                .fill(if on { chosen(p) } else { Color::TRANSPARENT })
                 .hover(soft(p))
                 .child(icon(what, 20.0).color(if on { p.text } else { p.muted }))
                 .on_press(move |s: &mut Host| s.open_tool(tool)),
@@ -436,7 +436,7 @@ pub(super) fn bot_row(s: &Host, p: &Pal, bot: &Bot, spot: Option<Spot>, next: Op
         .radius(16.0)
         .center_y()
         .fill(if selected { chosen(p) } else { Color::TRANSPARENT })
-        .hover(if selected { chosen(p) } else { p.layer2 })
+        .hover(if selected { chosen(p) } else { pointed(p) })
         .child(face)
         .child(col().key("words").grow(1.0).min_w(0.0).gap(1.0).child(name).children(second))
         .on_press(move |s: &mut Host| match s.waiting(&id).map(|c| c.chat.clone()) {

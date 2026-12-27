@@ -39,6 +39,8 @@ start.
   the page and softer words. The list's column stands a little over the chat, and the bot's panel shares the chat's
   ground. What is open in the list, in the settings and in a row of tabs takes a little of the accent colour. Graphite
   is the base, and the other three shades are made from the same steps.
+- The desktop's light look has a white page, bot panel and message box, with replies on a light grey and the list's
+  column a grey beside them. What is open takes a pale tint of the accent colour there too.
 
 ### Fixed
 

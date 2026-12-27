@@ -27,16 +27,16 @@ pub(crate) fn kit(p: &Pal) -> std::sync::Arc<Kit> {
     session_view::palette::kit(p)
 }
 
-/// `kit` for a switch between tabs. On the dark look its chosen side is raised: the kit draws it in the page's own
-/// shade, darker than its groove, which reads as the side that is off.
+/// `kit` for a switch between tabs. Its chosen side takes the colour of what is chosen: the kit draws it in the page's
+/// own shade, which on the dark look is darker than the groove and reads as the side that is off. On the light look
+/// the groove is a grey, as the white one is lost on the page.
 pub(crate) fn tabs_kit(p: &Pal) -> std::sync::Arc<Kit> {
-    let k = kit(p);
+    let mut k = Kit::clone(&kit(p));
+    k.c.bg_base = crate::shell::chosen(p);
     if !p.dark {
-        return k;
+        k.c.layer_01 = p.layer3;
     }
-    let mut raised = Kit::clone(&k);
-    raised.c.bg_base = crate::shell::chosen(p);
-    std::sync::Arc::new(raised)
+    std::sync::Arc::new(k)
 }
 
 /// Builds onto the window's top layer.

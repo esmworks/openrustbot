@@ -42,7 +42,7 @@ pub const THEME: &str = "openrustbot";
 /// Registers `THEME` in the person's shade and accent. One theme whose colours are replaced when the choice changes,
 /// rather than one for every pairing, which would keep dozens of full colour tables for the one shown.
 pub fn register_theme(tone: crate::accent::Accent, shade: crate::surface::Surface) {
-    use crate::surface::{ground, ink as words};
+    use crate::surface::{ground, ink as words, light};
     static SHOWN: Mutex<Option<(crate::accent::Accent, crate::surface::Surface)>> = Mutex::new(None);
     let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
     if *shown == Some((tone, shade)) {
@@ -78,15 +78,15 @@ pub fn register_theme(tone: crate::accent::Accent, shade: crate::surface::Surfac
         ("text-text-accent", on_dark.into()),
     ]);
     let light = map(vec![
-        ("background-bg-deep", c(0.97)),
-        ("background-bg-base", c(0.985)),
-        ("background-bg-layer-01", c(1.0)),
-        ("background-bg-layer-02", c(0.97)),
-        ("background-bg-layer-03", c(0.955)),
-        ("background-bg-layer-04", c(0.94)),
-        ("border-border-base", c(0.91)),
-        ("text-text-base", c(0.18)),
-        ("text-text-muted", c(0.5)),
+        ("background-bg-deep", c(light::SIDE)),
+        ("background-bg-base", c(light::BASE)),
+        ("background-bg-layer-01", c(light::LAYER_1)),
+        ("background-bg-layer-02", c(light::LAYER_2)),
+        ("background-bg-layer-03", c(light::LAYER_3)),
+        ("background-bg-layer-04", c(light::LAYER_4)),
+        ("border-border-base", c(light::BORDER)),
+        ("text-text-base", c(light::TEXT)),
+        ("text-text-muted", c(light::MUTED)),
         ("background-bg-accent", fill.into()),
         ("text-text-accent", on_light.into()),
     ]);
@@ -136,16 +136,20 @@ pub(crate) fn soft(p: &Pal) -> Color {
     p.text.alpha(0.06)
 }
 
-/// The fill of what is chosen in a list or a row of tabs. On the dark look it takes a little of the accent, so where
-/// the person is stands apart from what only lies under the pointer.
+/// The fill of what is chosen in a list or a row of tabs. It takes a little of the accent, so where the person is
+/// stands apart from what only lies under the pointer: a dark grey with some of it, or a pale tint of its hue.
 pub(crate) fn chosen(p: &Pal) -> Color {
-    if p.dark { p.layer2.mix(p.bg_accent, 0.06) } else { p.layer3 }
+    if p.dark {
+        return p.layer2.mix(p.bg_accent, 0.06);
+    }
+    let [_, a, b, _] = p.bg_accent.to_oklab();
+    Color::from_oklab([0.905, a * 0.24, b * 0.24, 1.0])
 }
 
-/// The ground of what stands beside the page or is set into it. The list's column is the one lighter than the page on
-/// the dark look; the bot's panel belongs to the chat and shares its page.
-pub(crate) fn beside(p: &Pal) -> Color {
-    if p.dark { p.bg_base } else { p.bg_deep }
+/// The fill of a row of the list under the pointer. On the light look the layers are lighter than the list's column,
+/// so a row darkens with a wash of the text instead.
+pub(crate) fn pointed(p: &Pal) -> Color {
+    if p.dark { p.layer2 } else { p.text.alpha(0.05) }
 }
 
 /// An on/off switch: the knob's side says the state at a glance.
