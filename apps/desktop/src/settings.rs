@@ -147,11 +147,11 @@ fn page(s: &Host, p: &Pal, leading: f32) -> El {
         .pt(8.0)
         .pb(48.0)
         .gap(32.0);
-    // Claude's page opens inside Providers, so its heading is Claude's with the way back above it.
-    let claude = f.tab == Tab::Providers && f.accounts.managing;
-    let heading = el().key("settings-heading").child(text(if claude { t!("accounts_page_title") } else { name }).font(TextStyle::new(24.0, 600.0)).color(p.text));
-    body = if claude {
-        body.child(col().key("settings-heading-back").gap(8.0).child(crate::discover::back(p, "settings-back-providers", name, |s| s.leave_claude())).child(heading))
+    // A subscription's page opens inside Providers, so its heading is the subscription's with the way back above it.
+    let managing = f.accounts.managing.as_deref().filter(|_| f.tab == Tab::Providers);
+    let heading = el().key("settings-heading").child(text(managing.map_or_else(|| name.to_owned(), |kind| crate::subscriptions::name_of(s, kind))).font(TextStyle::new(24.0, 600.0)).color(p.text));
+    body = if managing.is_some() {
+        body.child(col().key("settings-heading-back").gap(8.0).child(crate::discover::back(p, "settings-back-providers", name, |s| s.leave_accounts())).child(heading))
     } else {
         body.child(heading)
     };
@@ -173,8 +173,8 @@ fn page(s: &Host, p: &Pal, leading: f32) -> El {
         Tab::Notch => crate::notch::view(s, p),
         Tab::BotDock => crate::bot_dock::page::view(s, p),
         // The subscriptions are how bots reach their models too, so they sit with the providers, under the model
-        // choices that use them; Claude's added accounts are on its own page, opened from its row.
-        Tab::Providers if f.accounts.managing => crate::accounts::manage_page(s, p),
+        // choices that use them; each one's added accounts are on a page of its own, opened from its row.
+        Tab::Providers if managing.is_some() => crate::accounts::manage_page(s, p, managing.unwrap_or_default()),
         Tab::Providers => crate::defaults::cards(s, p)
             .into_iter()
             .chain(crate::bot_models::cards(s, p))
@@ -843,7 +843,7 @@ impl Host {
 
     pub(crate) fn open_tab(&mut self, tab: Tab) {
         self.settings.tab = tab;
-        self.settings.accounts.managing = false;
+        self.settings.accounts.managing = None;
         self.said = None;
         match tab {
             Tab::Usage => self.load_usage(),

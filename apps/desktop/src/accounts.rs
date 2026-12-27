@@ -1,10 +1,11 @@
-//! More Claude accounts than the server's own sign-in, for bots to move to when their account hits a limit. They are
-//! managed on Claude's own page, opened from its subscription row under Settings > Providers, beside the server's
-//! sign-in they add to (the owner and the admins add, rename and delete them; the secret is only ever typed here,
-//! never shown again), and a Claude bot's page picks the account it runs on and the backups it moves to, once the
-//! server has two or more.
+//! More accounts of a subscription than the server's own sign-in, for bots to move to when their account hits a limit.
+//! They are managed on the subscription's own page, opened from its row under Settings > Providers, beside the server's
+//! sign-in they add to (the owner and the admins add, rename and delete them). A Claude account is a token, which is
+//! only ever typed here, never shown again; the others are signed in as the server's own sign-in is. A bot's page picks
+//! the account it runs on and the backups it moves to, once its service has two or more.
 
 use crate::bot_form::mounted;
+use crate::models::CLAUDE;
 use crate::panels::{self, BotPanel, Loaded};
 use crate::settings::{card, empty, inline_field, item};
 use crate::text::t;
@@ -18,6 +19,8 @@ use session_view::palette::Pal;
 
 /// How many backups a bot has at most.
 const MAX_BACKUPS: usize = 5;
+/// The credential of an account that is signed in on the server rather than given a secret.
+const SIGN_IN: &str = "sign_in";
 
 /// The settings section's state.
 #[derive(Default)]
@@ -30,11 +33,11 @@ pub struct Accounts {
     pub busy: bool,
     /// The account being renamed, and the name being written.
     pub renaming: Option<(String, TextEdit)>,
-    /// Claude's page is open in place of the Providers list.
-    pub managing: bool,
+    /// The subscription whose page is open in place of the Providers list.
+    pub managing: Option<String>,
 }
 
-/// A Claude bot page's choices: the account it runs on (none for the server's own sign-in) and its backups.
+/// A bot page's choices: the account it runs on (none for the server's own sign-in) and its backups.
 #[derive(Default, Clone, PartialEq, Debug)]
 pub struct BotAccounts {
     pub account: Option<String>,
@@ -61,28 +64,42 @@ fn name_of(a: &AiAccount) -> String {
     if a.id == DEFAULT_ACCOUNT { t!("accounts_default").to_owned() } else { a.label.clone() }
 }
 
-fn credential_words(a: &AiAccount) -> &'static str {
-    match a.credential.as_str() {
+/// Whether the account was added with a secret of its own, so it can answer; one that is signed in may not be yet, and
+/// the server's own sign-in is listed either way.
+pub fn has_token(a: &AiAccount) -> bool {
+    a.credential != SIGN_IN
+}
+
+/// What an account runs on, or whether it is signed in, with how much of its plan is used when that was told.
+fn words(s: &Host, a: &AiAccount) -> String {
+    let state = match a.credential.as_str() {
         "api_key" => t!("accounts_credential_key"),
+        SIGN_IN if crate::subscriptions::account_of(s, a).is_some_and(|x| x.signed_in) => t!("accounts_signed_in"),
+        SIGN_IN => t!("accounts_signed_out"),
         _ => t!("accounts_credential_token"),
+    };
+    match s.store.plan(&a.id).and_then(|plan| plan.headline(crate::now_ms())) {
+        Some(w) => format!("{state} · {}", t!("plan_meter_used", percent = w.percent())),
+        None => state.to_owned(),
     }
 }
 
-/// Claude's page: the server's own sign-in, then the accounts added besides it.
-pub fn manage_page(s: &Host, p: &Pal) -> Vec<El> {
-    let sign_in = match crate::subscriptions::claude_row(s, p) {
+/// The page of the subscription `kind`: the server's own sign-in, then the accounts added besides it.
+pub fn manage_page(s: &Host, p: &Pal, kind: &str) -> Vec<El> {
+    let sign_in = match crate::subscriptions::own_row(s, p, kind) {
         Some(row) => row,
         None => panels::faint(p, t!("settings_loading")),
     };
     let mut out = vec![card(p, "accounts-sign-in", Some(t!("accounts_sign_in_title")), Some(t!("accounts_sign_in_hint").into()), vec![sign_in])];
     let Some(list) = &s.settings.accounts.list else { return out };
     // The server's own sign-in is the card above, so it is not listed again here.
-    let mut rows: Vec<El> = list.iter().filter(|a| a.id != DEFAULT_ACCOUNT).map(|a| account_row(s, p, a)).collect();
+    let mut rows: Vec<El> = list.iter().filter(|a| a.id != DEFAULT_ACCOUNT && a.kind == kind).map(|a| account_row(s, p, a)).collect();
     if rows.is_empty() {
         rows.push(empty(p, "accounts-none", t!("accounts_none")));
     }
-    rows.push(add_form(s, p));
-    out.push(card(p, "accounts", Some(t!("accounts_title")), Some(t!("accounts_hint").into()), rows));
+    rows.push(add_form(s, p, kind));
+    let hint = if kind == CLAUDE { t!("accounts_hint").to_owned() } else { t!("accounts_hint_signed", name = crate::subscriptions::name_of(s, kind)) };
+    out.push(card(p, "accounts", Some(t!("accounts_title")), Some(hint), rows));
     out
 }
 
@@ -106,18 +123,34 @@ fn account_row(s: &Host, p: &Pal, a: &AiAccount) -> El {
             .child(button(p, &format!("{key}-cancel"), t!("settings_cancel"), Variant::GhostMuted, None, true).on_press(|s: &mut Host| s.settings.accounts.renaming = None));
     }
     let (rename, delete) = (a.clone(), a.clone());
-    let controls = vec![
+    let signed = crate::subscriptions::account_of(s, a);
+    let mut controls = signed.map(|x| crate::subscriptions::account_controls(s, p, x)).unwrap_or_default();
+    controls.extend([
         button(p, &format!("{key}-rename-button"), t!("accounts_rename"), Variant::Ghost, None, true)
             .on_press(move |s: &mut Host| s.settings.accounts.renaming = Some((rename.id.clone(), TextEdit::new(&rename.label)))),
         button(p, &format!("{key}-delete"), t!("accounts_delete"), Variant::GhostMuted, None, true)
             .on_press(move |s: &mut Host| s.ask_delete_account(&delete)),
-    ];
-    item(p, &key, None, name_of(a), Some(credential_words(a).to_owned()), controls)
+    ]);
+    let head = item(p, &key, None, name_of(a), Some(words(s, a)), controls);
+    let form = signed.and_then(|x| crate::subscriptions::account_form(s, p, x, &crate::subscriptions::name_of(s, &a.kind)));
+    match form {
+        Some(form) => col().key(format!("{key}-open")).w_full().child(head).child(form),
+        None => head,
+    }
 }
 
-fn add_form(s: &Host, p: &Pal) -> El {
+/// A name, and for Claude the token; an account of the others is signed in once it is added.
+fn add_form(s: &Host, p: &Pal, kind: &str) -> El {
     let f = &s.settings.accounts;
-    let can_add = !f.busy && !f.label.text.trim().is_empty() && !f.secret.text.trim().is_empty();
+    let token = kind == CLAUDE;
+    let can_add = !f.busy && !f.label.text.trim().is_empty() && (!token || !f.secret.text.trim().is_empty());
+    let secret = token.then(|| {
+        [
+            panels::field(p, "accounts-secret", t!("accounts_secret_token"), &f.secret, false, |s| &mut s.settings.accounts.secret),
+            text(t!("accounts_secret_hint")).font(rune::tok::type_::LABEL).color(p.muted).wrap(),
+        ]
+    });
+    let add = if token { t!("accounts_add") } else { t!("accounts_add_sign_in") };
     col()
         .key("accounts-add")
         .w_full()
@@ -126,17 +159,16 @@ fn add_form(s: &Host, p: &Pal) -> El {
         .gap(8.0)
         .child(text(t!("accounts_add_title")).color(p.text))
         .child(panels::field(p, "accounts-label", t!("accounts_label"), &f.label, false, |s| &mut s.settings.accounts.label))
-        .child(panels::field(p, "accounts-secret", t!("accounts_secret_token"), &f.secret, false, |s| &mut s.settings.accounts.secret))
-        .child(text(t!("accounts_secret_hint")).font(rune::tok::type_::LABEL).color(p.muted).wrap())
+        .children(secret.into_iter().flatten())
         .child(
             row().key("accounts-add-row").w_full().child(spacer()).child(
-                button(p, "accounts-add-button", t!("accounts_add"), Variant::Submit, None, can_add).on_press(|s: &mut Host| s.add_account()),
+                button(p, "accounts-add-button", add, Variant::Submit, None, can_add).on_press(|s: &mut Host| s.add_account()),
             ),
         )
 }
 
 /// Each account's id with the name it is picked by; two with the same name are told apart by a number.
-fn choices(list: &[AiAccount]) -> Vec<(String, String)> {
+fn choices<'a>(list: impl Iterator<Item = &'a AiAccount>) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = vec![];
     for a in list {
         let base = name_of(a);
@@ -146,16 +178,22 @@ fn choices(list: &[AiAccount]) -> Vec<(String, String)> {
     out
 }
 
-/// A Claude bot's account as a row, and a card of the accounts it falls back to in order, each with a way to take
-/// it off and a picker to add another; nothing for another engine, or while the server has only its own sign-in.
+/// The accounts a bot on `engine` can run on: the server's own sign-in, which stands for each service's, and those added
+/// for its service. Empty while it has only the one.
+fn accounts_for(list: &[AiAccount], engine: Option<&str>) -> Vec<(String, String)> {
+    let kind = engine.unwrap_or(CLAUDE);
+    let all = choices(list.iter().filter(|a| a.id == DEFAULT_ACCOUNT || a.kind == kind));
+    if all.len() < 2 || protocol::plan::own_account(kind).is_none() { vec![] } else { all }
+}
+
+/// A bot's account as a row, and a card of the accounts it falls back to in order, each with a way to take it off and a
+/// picker to add another; nothing while its service has only the server's own sign-in.
 pub fn bot_rows(s: &Host, p: &Pal, f: &BotPanel) -> Option<(El, El)> {
-    let claude = matches!(f.engine.as_deref(), None | Some("claude"));
-    let list = s.settings.accounts.list.as_ref().filter(|l| l.len() >= 2)?;
-    if !claude {
+    let all = accounts_for(s.settings.accounts.list.as_ref()?, f.engine.as_deref());
+    if all.is_empty() {
         return None;
     }
     let width = crate::bot_form::PICK_W;
-    let all = choices(list);
     let own = f.accounts.account.clone().unwrap_or_else(|| DEFAULT_ACCOUNT.to_owned());
     let name = |id: &str| all.iter().find(|(i, _)| i == id).map_or_else(|| id.to_owned(), |(_, n)| n.clone());
     let options: Vec<String> = all.iter().map(|(_, n)| n.clone()).collect();
@@ -221,11 +259,12 @@ impl Host {
         self.spawn(async move { api.ai_accounts().await.ok().map(|list| crate::Incoming::Panel(Loaded::Accounts(list))) });
     }
 
-    /// Opens Claude's page in place of the Providers list, with the accounts read again.
-    pub(crate) fn manage_claude(&mut self) {
+    /// Opens the page of the subscription `kind` in place of the Providers list, with the accounts read again.
+    pub(crate) fn manage_accounts(&mut self, kind: String) {
         let f = &mut self.settings.accounts;
-        f.managing = true;
+        f.managing = Some(kind);
         f.renaming = None;
+        f.label = TextEdit::new("");
         // The token is a secret: the field hides it from the first letter, not only after the first add.
         if f.secret.text.is_empty() {
             f.secret = TextEdit::new("").secure();
@@ -234,8 +273,8 @@ impl Host {
         self.load_accounts();
     }
 
-    pub(crate) fn leave_claude(&mut self) {
-        self.settings.accounts.managing = false;
+    pub(crate) fn leave_accounts(&mut self) {
+        self.settings.accounts.managing = None;
         self.settings.accounts.renaming = None;
         self.said = None;
     }
@@ -244,11 +283,17 @@ impl Host {
         let f = &mut self.settings.accounts;
         f.busy = false;
         f.list = Some(list);
+        // What is signed in is told with the subscriptions: an account added, renamed or gone changes them.
+        if f.managing.as_deref().is_some_and(|kind| kind != CLAUDE) {
+            self.load_subscriptions_quietly();
+        }
     }
 
     pub(crate) fn account_failed(&mut self, why: String) {
         self.settings.accounts.busy = false;
         self.said = Some(why);
+        // One whose sign-in could not start was added all the same.
+        self.load_accounts();
     }
 
     fn accounts_job(&mut self, work: impl std::future::Future<Output = anyhow::Result<()>> + Send + 'static) {
@@ -269,20 +314,26 @@ impl Host {
 
     fn add_account(&mut self) {
         let f = &mut self.settings.accounts;
-        if f.busy {
-            return;
-        }
+        let Some(kind) = f.managing.clone().filter(|_| !f.busy) else { return };
+        let token = kind == CLAUDE;
         let new = NewAiAccount {
-            kind: Some("claude".into()),
+            kind: Some(kind),
             label: f.label.text.trim().to_owned(),
-            // Only a subscription's token is added here; a model paid by API key runs on a provider's key instead.
-            credential: "token".into(),
-            secret: f.secret.text.trim().to_owned(),
+            // Only a Claude subscription's token is added here; a model paid by API key runs on a provider's key instead.
+            credential: if token { "token" } else { SIGN_IN }.into(),
+            secret: if token { f.secret.text.trim().to_owned() } else { String::new() },
         };
         f.label = TextEdit::new("");
         f.secret = TextEdit::new("").secure();
         let api = self.api.clone();
-        self.accounts_job(async move { api.add_ai_account(&new).await.map(|_| ()) });
+        self.settings.subs.code = TextEdit::new("");
+        self.accounts_job(async move {
+            let added = api.add_ai_account(&new).await?;
+            if !token {
+                api.start_sign_in(&added.id).await?;
+            }
+            Ok(())
+        });
     }
 
     fn rename_account(&mut self) {
@@ -307,5 +358,23 @@ impl Host {
     pub(crate) fn delete_ai_account(&mut self, id: String) {
         let api = self.api.clone();
         self.accounts_job(async move { api.delete_ai_account(&id).await });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bot_is_offered_the_accounts_of_its_own_service() {
+        let account = |id: &str, kind: &str, label: &str| AiAccount { id: id.into(), kind: kind.into(), label: label.into(), credential: SIGN_IN.into(), created_at: 0 };
+        let list = [account(DEFAULT_ACCOUNT, "claude", ""), account("a", "claude", "Work"), account("b", "codex", "Work"), account("c", "codex", "Work")];
+        let ids = |engine: Option<&str>| accounts_for(&list, engine).into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+        assert_eq!(ids(None), [DEFAULT_ACCOUNT, "a"]);
+        assert_eq!(ids(Some("codex")), [DEFAULT_ACCOUNT, "b", "c"]);
+        assert!(ids(Some("opencode")).is_empty(), "it has only the server's own sign-in");
+        assert!(ids(Some("codezal")).is_empty(), "a provider's key is no account");
+        let names: Vec<String> = accounts_for(&list, Some("codex")).into_iter().map(|(_, n)| n).collect();
+        assert_eq!(names[1..], ["Work".to_owned(), "Work (2)".to_owned()]);
     }
 }

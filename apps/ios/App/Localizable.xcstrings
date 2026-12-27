@@ -55121,91 +55121,91 @@
         }
       }
     },
-    "The Claude account this bot runs on." : {
+    "The account this bot runs on." : {
       "extractionState" : "manual",
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu botun çalıştığı Claude hesabı."
+            "value" : "Bu botun çalıştığı hesap."
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "حساب Claude الذي يعمل عليه هذا البوت."
+            "value" : "الحساب الذي يعمل عليه هذا البوت."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Claude-Konto, mit dem dieser Bot läuft."
+            "value" : "Das Konto, mit dem dieser Bot läuft."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La cuenta de Claude con la que funciona este bot."
+            "value" : "La cuenta con la que funciona este bot."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le compte Claude sur lequel ce bot fonctionne."
+            "value" : "Le compte avec lequel ce bot fonctionne."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "वह Claude खाता जिस पर यह बॉट चलता है।"
+            "value" : "वह अकाउंट जिस पर यह बॉट चलता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Akun Claude tempat bot ini berjalan."
+            "value" : "Akun tempat bot ini berjalan."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’account Claude su cui gira questo bot."
+            "value" : "L’account su cui gira questo bot."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Konto Claude, na którym działa ten bot."
+            "value" : "Konto, na którym działa ten bot."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A conta do Claude em que este bot roda."
+            "value" : "A conta em que este bot roda."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Аккаунт Claude, на котором работает этот бот."
+            "value" : "Аккаунт, на котором работает этот бот."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Обліковий запис Claude, на якому працює цей бот."
+            "value" : "Обліковий запис, на якому працює цей бот."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tài khoản Claude mà bot này chạy trên đó."
+            "value" : "Tài khoản mà bot này chạy."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此机器人运行所用的 Claude 账号。"
+            "value" : "此机器人运行所用的账号。"
           }
         }
       }

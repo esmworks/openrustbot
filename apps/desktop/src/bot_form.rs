@@ -615,6 +615,7 @@ impl Host {
             self.bot_panel.first = None;
         }
         self.bot_panel.engine = engine;
+        self.bot_panel.accounts = Default::default();
         self.read_form_models();
     }
 

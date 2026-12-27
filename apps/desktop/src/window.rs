@@ -75,9 +75,9 @@ pub(crate) fn on_key(s: &mut Host, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.leave_page();
     } else if matches!(s.screen, panels::Screen::Group(_)) && ev.key == Key::Escape {
         s.leave_group_form();
-    } else if s.screen == panels::Screen::Settings && s.settings.accounts.managing && ev.key == Key::Escape {
-        // Claude's page sits inside Providers, so Escape goes back to the list before it leaves the settings.
-        s.leave_claude();
+    } else if s.screen == panels::Screen::Settings && s.settings.accounts.managing.is_some() && ev.key == Key::Escape {
+        // A subscription's page sits inside Providers, so Escape goes back to the list before it leaves the settings.
+        s.leave_accounts();
     } else if s.screen != panels::Screen::Chat && ev.key == Key::Escape {
         s.screen = panels::Screen::Chat;
     } else {

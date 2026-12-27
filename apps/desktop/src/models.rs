@@ -148,15 +148,25 @@ impl Host {
         self.fetch_models(source);
     }
 
+    /// The added account the bot whose model shows runs on, when it is on `source`: another account may have other models.
+    fn account_on(&self, source: &str) -> Option<String> {
+        let shown = match (&self.model_menu, &self.screen) {
+            (Some(menu), _) => Some(menu.bot.as_str()),
+            (None, crate::panels::Screen::Bot(id)) => Some(id.as_str()),
+            _ => self.open_bot_id(),
+        }?;
+        self.store.bots().iter().find(|b| b.id == shown && connection_of(b) == source)?.account.clone()
+    }
+
     /// Asks the server for a source's models; what comes replaces the list kept for it.
     fn fetch_models(&self, source: &str) {
         let api = self.api.clone();
         let source = source.to_owned();
+        let account = self.account_on(&source);
         self.spawn(async move {
             let list = match source.as_str() {
                 CLAUDE => api.claude_models().await,
-                CODEX => api.codex_models().await,
-                agent if is_agent(agent) => api.agent_models(agent).await,
+                agent if agent == CODEX || is_agent(agent) => api.agent_models(agent, account.as_deref()).await,
                 _ => api.provider_models(&source).await,
             };
             let list = list.unwrap_or_else(|e| ModelList { models: vec![], error: Some(t!("models_list_failed", error = format!("{e:#}"))) });
@@ -312,7 +322,7 @@ fn effort_row(s: &Host, p: &Pal, bot: &Bot, open: bool) -> Option<El> {
 /// An agent the server lacks, or whose subscription is not signed in, could not answer, so it is left out; OpenCode
 /// stays without an account, as it also runs on the keys of other providers it was given.
 pub(crate) fn connections(s: &Host, current: &str) -> Vec<(String, String)> {
-    let signed_out = |id: &str| id != current && id != "opencode" && s.settings.subs.list.iter().flatten().any(|x| x.id == id && !x.signed_in);
+    let signed_out = |id: &str| id != current && id != "opencode" && s.settings.subs.list.iter().flatten().any(|x| x.id == id && !x.answers());
     let mut rail: Vec<(String, String)> =
         [(CLAUDE, "Claude"), (CODEX, "ChatGPT")].into_iter().filter(|(id, _)| !signed_out(id)).map(|(id, name)| (id.into(), name.into())).collect();
     for agent in s.settings.agents.iter().flatten().filter(|a| (a.installed || a.id == current) && !signed_out(&a.id)) {

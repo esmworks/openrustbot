@@ -32,6 +32,13 @@ pub struct Subscription {
     pub accounts: Vec<SignedAccount>,
 }
 
+impl Subscription {
+    /// Whether some bot can run on it: the server's own sign-in, or an account signed in beside it.
+    pub fn answers(&self) -> bool {
+        self.signed_in || self.accounts.iter().any(|a| a.signed_in)
+    }
+}
+
 /// An added account's sign-in.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]

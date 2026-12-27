@@ -265,3 +265,17 @@ async fn an_opencode_bot_at_gos_limit_carries_its_work_to_the_backup_and_a_free_
     assert_eq!(answer(&s, &mut feed, &free.chat.id, "n4", "selam").await, "ran on first");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn without_the_servers_own_sign_in_the_models_are_those_of_an_account_signed_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = server(dir.path()).await;
+    std::fs::remove_file(dir.path().join("login/auth.json")).unwrap();
+    add(&s, "codex").await;
+    let second = add(&s, "codex").await;
+    assert!(sign_in(&s, &second).await.signed_in);
+    let (status, body) = s.http("GET", "/api/models/codex", None, &[]).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("gpt-second"), "{body}");
+    s.shutdown().await;
+}

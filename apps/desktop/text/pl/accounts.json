@@ -3,6 +3,10 @@
   "accounts_add_title": "Dodaj konto",
   "accounts_credential_key": "Klucz API",
   "accounts_credential_token": "Token subskrypcji",
+  "accounts_hint_signed": "Konta {{name}} poza logowaniem serwera. Wybierz jedno na stronie bota jako jego konto lub zapasowe; gdy konto bota osiągnie limit, bot przechodzi na następne konto, a jego odpowiedź nie przepada. Do każdego loguje się na serwerze, tak jak powyżej.",
+  "accounts_signed_in": "Zalogowano",
+  "accounts_signed_out": "Niezalogowano",
+  "accounts_add_sign_in": "Dodaj i zaloguj się",
   "accounts_default": "Domyślne logowanie",
   "accounts_delete": "Usuń",
   "accounts_delete_title": "Usunąć to konto?",
@@ -10,7 +14,6 @@
   "accounts_hint": "Subskrypcje Claude poza logowaniem serwera. Wybierz jedną na stronie bota jako jego konto lub zapasowe; gdy konto bota osiągnie limit, bot przechodzi na następne konto, a jego odpowiedź nie przepada. Token jest przechowywany na serwerze w zaszyfrowanej postaci i nigdy nie jest pokazywany ponownie.",
   "accounts_label": "Nazwa",
   "accounts_none": "Nie ma jeszcze innych kont.",
-  "accounts_page_title": "Claude",
   "accounts_rename": "Zmień nazwę",
   "accounts_save": "Zapisz",
   "accounts_secret_hint": "Na komputerze z Claude Code uruchom claude setup-token, zaloguj się tym kontem w przeglądarce i wklej tekst zaczynający się od sk-ant-oat01-, który wypisze terminal.",
@@ -21,7 +24,7 @@
   "bot_accounts_add": "Dodaj konto zapasowe",
   "bot_accounts_backups": "Konta zapasowe",
   "bot_accounts_backups_hint": "Gdy konto osiągnie limit, bot przechodzi na następne w tej kolejności i odpowiada z niego.",
-  "bot_accounts_hint": "Konto Claude, na którym działa ten bot.",
+  "bot_accounts_hint": "Konto, na którym działa ten bot.",
   "bot_accounts_label": "Konto",
   "bot_accounts_remove": "Usuń"
 }

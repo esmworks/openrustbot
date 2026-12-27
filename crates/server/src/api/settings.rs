@@ -2,11 +2,14 @@
 
 use super::*;
 
-/// The model providers, and which of them the person gave a key for. Keys are never sent back.
+/// The model providers, and which of them the person gave a key for. Keys are never sent back. OpenCode Go is a
+/// subscription of an OpenCode account, which signs in under the subscriptions with its models and its meter; a key for
+/// it is shown only to who gave one before, whose bots still run on it.
 pub(super) async fn list_providers(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>) -> Result<Json<Vec<protocol::Provider>>, Failure> {
     let keys = app.hub.provider_keys(&me.id).await?;
     let list = engine::codezal::PROVIDERS
         .iter()
+        .filter(|(id, _)| *id != protocol::plan::OPENCODE_GO || keys.contains_key(*id))
         .map(|(id, name)| {
             let given = keys.get(*id);
             // A key sealed under another secret key (a restore without it) reads as not set.

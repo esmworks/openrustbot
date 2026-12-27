@@ -88,9 +88,11 @@ extension Api {
         try await call("PATCH", "/api/settings", body: change)
     }
 
-    /// The models a bot of `engine` can be given: `claude`, `codex`, or another agent's id.
-    public func models(engine: String) async throws -> ModelList {
-        try await get("/api/models/\(engine)")
+    /// The models a bot of `engine` can be given: `claude`, `codex`, or another agent's id. They are read on the added
+    /// `account`, or on the server's own sign-in when it is empty.
+    public func models(engine: String, account: String = "") async throws -> ModelList {
+        // An account's id is a UUID, which needs no escaping. Claude's list is the same for every account.
+        try await get("/api/models/\(engine)" + (account.isEmpty || engine == "claude" ? "" : "?account=\(account)"))
     }
 
     // MARK: Bots and routines

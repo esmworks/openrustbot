@@ -17,10 +17,16 @@ start.
 - A bot on OpenCode can ask first, and run routines that only look. Every step but reading in its folders is asked
   about, whatever its working folder's or the person's OpenCode settings say. The note under 0.22.0 said so already,
   but the server refused such a bot until now.
+- ChatGPT, Google and OpenCode can have more than one account, as Claude could: each is added and signed in on the
+  service's page under Settings › Subscriptions. A bot's page picks its account and its backups, on the phone too, and a
+  bot at its account's limit goes on with the next one.
 
 ### Changed
 
 - A turn waits only for the download of its own agent, not for all of them.
+- OpenCode Go is used through the OpenCode account it belongs to: its models are among OpenCode's, the chat shows how
+  much of it is used, and its limit rests apart from the account's free models. Settings › Providers offers a key for it
+  only to who already gave one; their bots go on as they were.
 
 ### Fixed
 

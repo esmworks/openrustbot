@@ -7,6 +7,8 @@ struct ModelPicker: View {
     let api: Api
     /// `bot.engine ?? "claude"`: `claude`, `codex` or another agent's id.
     let engine: String
+    /// The added account whose models are listed; empty for the server's own sign-in.
+    var account = ""
     /// The model's id; empty for the engine's default.
     @Binding var model: String
     /// One of the efforts; empty runs at the server's default, medium.
@@ -53,7 +55,7 @@ struct ModelPicker: View {
                 }
             }
         }
-        .task(id: engine) { await load() }
+        .task(id: [engine, account]) { await load() }
         // A model that does not take the effort set leaves the effort to the model, so the server is not sent a pair
         // it would turn down.
         .onChange(of: model) { _, _ in dropUnusedEffort() }
@@ -80,7 +82,7 @@ struct ModelPicker: View {
         list = nil
         failure = nil
         do {
-            let found = try await api.models(engine: engine)
+            let found = try await api.models(engine: engine, account: account)
             if let error = found.error, found.models.isEmpty {
                 failure = String(localized: "Could not read the list: \(error)")
             }

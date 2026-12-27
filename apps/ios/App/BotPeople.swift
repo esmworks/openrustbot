@@ -4,8 +4,8 @@ import SwiftUI
 /// How many backup accounts a bot has at most.
 private let maxBackups = 5
 
-/// A Claude bot's account and the backups it moves to when that one hits a limit, in order. Shown once the server has
-/// two or more accounts; saved with the page.
+/// A bot's account and the backups it moves to when that one hits a limit, in order. Shown once its service has an
+/// account besides the server's own sign-in; saved with the page.
 struct AccountsSection: View {
     let list: [AiAccountInfo]
     /// The account it runs on; empty for the server's own sign-in.
@@ -29,7 +29,7 @@ struct AccountsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            PageSection(title: String(localized: "Account"), footer: String(localized: "The Claude account this bot runs on.")) {
+            PageSection(title: String(localized: "Account"), footer: String(localized: "The account this bot runs on.")) {
                 MenuRow(label: String(localized: "Account"), value: name(own)) {
                     ForEach(choices, id: \.id) { choice in
                         MenuChoice(title: choice.name, picked: choice.id == own) {

@@ -1,18 +1,33 @@
 import Foundation
 
-/// The id of the server's own Claude sign-in among the accounts; a bot on it has no account of its own.
+/// The id of the server's own sign-in among the accounts, whatever the service; a bot on it has no account of its own.
 public let defaultAccount = "default"
 /// The browser profile a bot keeps to itself.
 public let ownBrowserProfile = "own"
 
-/// A Claude account a bot can run on (`GET /api/accounts`), the server's own sign-in first. Kept here because the
+/// An account a bot can run on (`GET /api/accounts`), the server's own sign-in to Claude first. Kept here because the
 /// generated protocol leaves out what only the desktop's settings used.
 public struct AiAccountInfo: Codable, Sendable, Equatable, Identifiable {
     public var id: String
+    /// The engine whose bots can run on it: `claude`, `codex`, `antigravity` or `opencode`.
     public var kind: String
     public var label: String
-    /// `token`, `api_key`, or `sign_in` for the server's own sign-in.
+    /// `token`, `api_key`, or `sign_in` for one signed in on the server, its own sign-in among them.
     public var credential: String
+
+    public init(id: String, kind: String, label: String, credential: String) {
+        self.id = id
+        self.kind = kind
+        self.label = label
+        self.credential = credential
+    }
+}
+
+/// The accounts a bot on `engine` can run on: the server's own sign-in, which stands for each service's, and those added
+/// for its service. Empty while it has only the one.
+public func accounts(_ list: [AiAccountInfo], for engine: String) -> [AiAccountInfo] {
+    let own = list.filter { $0.id == defaultAccount || $0.kind == engine }
+    return own.contains { $0.id != defaultAccount } ? own : []
 }
 
 /// One of the owner's browser profiles (`GET /api/browser-profiles`).
@@ -45,7 +60,7 @@ extension Api {
 
     // MARK: Accounts and browser profiles
 
-    /// The Claude accounts; refused to someone the server does not let see them.
+    /// The accounts of every service; refused to someone the server does not let see them.
     public func aiAccounts() async throws -> [AiAccountInfo] {
         try await get("/api/accounts")
     }

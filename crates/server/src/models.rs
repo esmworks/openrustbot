@@ -67,11 +67,24 @@ fn list_key(engine: &str, account: &str) -> String {
 }
 
 /// The account a list of models is asked for: the one a request names when it is of `engine`, else the server's own
-/// sign-in; `None` when there is no such account.
+/// sign-in, or the first added account signed in while that one is not; `None` when there is no such account.
 pub async fn account_for(app: &App, engine: &str, named: Option<&str>) -> anyhow::Result<Option<String>> {
     match named.filter(|a| !a.is_empty() && *a != protocol::DEFAULT_ACCOUNT) {
         Some(id) => Ok(crate::ai_accounts::find(app, id).await?.filter(|a| a.kind == engine).map(|a| a.id)),
-        None => Ok(Some(own_account(engine).unwrap_or(engine).to_owned())),
+        None => {
+            let own = own_account(engine).unwrap_or(engine).to_owned();
+            let added = crate::ai_accounts::list(app).await?.into_iter().filter(|a| a.kind == engine && a.credential == crate::account_logins::SIGN_IN);
+            let added: Vec<_> = added.collect();
+            if added.is_empty() || crate::subscriptions::is_signed_in(app, engine, None).await {
+                return Ok(Some(own));
+            }
+            for a in added {
+                if crate::subscriptions::is_signed_in(app, engine, Some(&a)).await {
+                    return Ok(Some(a.id));
+                }
+            }
+            Ok(Some(own))
+        }
     }
 }
 

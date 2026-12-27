@@ -197,6 +197,14 @@ fn shown(sign_in: &SignIn) -> protocol::subscription::SignIn {
     protocol::subscription::SignIn { url, code, state, error }
 }
 
+/// Whether the server's own sign-in for `engine`, or the added `account`, is signed in.
+pub async fn is_signed_in(app: &App, engine: &str, account: Option<&Stored>) -> bool {
+    let Some(kind) = KINDS.into_iter().find(|(k, _, _)| *k == engine) else { return false };
+    let login = Login { kind, account: account.cloned() };
+    let at = cli(app, &login);
+    signed_in(app, &login, &at).await
+}
+
 /// Whether a login is signed in, and its sign-in under way.
 async fn state(app: &App, login: &Login, cli: &Cli) -> (bool, Option<protocol::subscription::SignIn>) {
     let sign_in = app.sign_ins.0.lock().await.get(login.name()).map(shown);

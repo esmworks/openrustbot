@@ -3,6 +3,10 @@
   "accounts_add_title": "إضافة حساب",
   "accounts_credential_key": "مفتاح API",
   "accounts_credential_token": "رمز الاشتراك",
+  "accounts_hint_signed": "حسابات {{name}} إلى جانب تسجيل دخول الخادم. اختر أحدها في صفحة البوت حسابًا له أو حسابًا احتياطيًا؛ وإذا بلغ حساب البوت حدًّا انتقل إلى حسابه التالي ولا يضيع جوابه. يُسجَّل الدخول إلى كل حساب على الخادم، مثل تسجيل الدخول أعلاه.",
+  "accounts_signed_in": "تم تسجيل الدخول",
+  "accounts_signed_out": "لم يتم تسجيل الدخول",
+  "accounts_add_sign_in": "إضافة وتسجيل الدخول",
   "accounts_default": "تسجيل الدخول الافتراضي",
   "accounts_delete": "حذف",
   "accounts_delete_title": "حذف هذا الحساب؟",
@@ -10,7 +14,6 @@
   "accounts_hint": "اشتراكات Claude إلى جانب تسجيل دخول الخادم. اختر أحدها في صفحة البوت حسابًا له أو حسابًا احتياطيًا؛ وإذا بلغ حساب البوت حدًّا انتقل إلى حسابه التالي ولا يضيع جوابه. يُحفظ الرمز مختومًا على الخادم ولا يُعرض مرة أخرى.",
   "accounts_label": "الاسم",
   "accounts_none": "لا توجد حسابات أخرى بعد.",
-  "accounts_page_title": "Claude",
   "accounts_rename": "إعادة التسمية",
   "accounts_save": "حفظ",
   "accounts_secret_hint": "على حاسوب فيه Claude Code، شغّل claude setup-token، وسجّل الدخول بهذا الحساب في المتصفح، ثم الصق النص الذي يبدأ بـ sk-ant-oat01- والذي تطبعه الطرفية.",
@@ -21,7 +24,7 @@
   "bot_accounts_add": "إضافة حساب احتياطي",
   "bot_accounts_backups": "الحسابات الاحتياطية",
   "bot_accounts_backups_hint": "عندما يبلغ الحساب حدًّا ينتقل البوت إلى التالي بهذا الترتيب ويجيب منه.",
-  "bot_accounts_hint": "حساب Claude الذي يعمل عليه هذا البوت.",
+  "bot_accounts_hint": "الحساب الذي يعمل عليه هذا البوت.",
   "bot_accounts_label": "الحساب",
   "bot_accounts_remove": "إزالة"
 }

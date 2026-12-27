@@ -127,23 +127,25 @@ fn maker(bot: &Bot) -> Option<Maker> {
         c if c == crate::models::CODEX => Some(Maker::ChatGpt),
         "antigravity" => Some(Maker::Gemini),
         "opencode-go" => Some(Maker::OpenCodeGo),
+        // Its other models are free or paid as they are used.
+        "opencode" if bot.model.as_deref().and_then(|m| m.split_once('/')).is_some_and(|(provider, _)| provider == protocol::plan::OPENCODE_GO) => {
+            Some(Maker::OpenCodeGo)
+        }
         _ => None,
     }
 }
 
-/// The plan the bot runs on, when the server has told it: on Claude its account's, on Antigravity and Codex the
-/// server's one login's, on OpenCode Go its owner's key's (told only to the owner). A bot on a backup account while its
+/// The plan the bot runs on, when the server has told it: its account's, or for OpenCode Go by key its owner's key's
+/// (told only to the owner). A bot on a backup account while its
 /// own rests still shows its own, used up: that is why it moved.
 fn plan_for<'a>(s: &'a Host, bot: &Bot) -> Option<&'a PlanUsage> {
-    match maker(bot)? {
-        Maker::Claude => s.store.plan(bot.account.as_deref().unwrap_or(protocol::DEFAULT_ACCOUNT)),
-        Maker::Gemini => s.store.plan(protocol::plan::ANTIGRAVITY_PLAN),
-        Maker::ChatGpt => s.store.plan(protocol::plan::CODEX_PLAN),
-        Maker::OpenCodeGo => {
-            let owner = bot.owner.as_deref().or_else(|| s.me.as_ref().map(|m| m.id.as_str()))?;
-            s.store.plan(&protocol::plan::opencode_go_plan(owner))
-        }
+    maker(bot)?;
+    if bot.engine.as_deref() == Some("codezal") {
+        let owner = bot.owner.as_deref().or_else(|| s.me.as_ref().map(|m| m.id.as_str()))?;
+        return s.store.plan(&protocol::plan::opencode_go_plan(owner));
     }
+    let own = protocol::plan::own_account(bot.engine.as_deref().unwrap_or(crate::models::CLAUDE)).unwrap_or(protocol::DEFAULT_ACCOUNT);
+    s.store.plan(bot.account.as_deref().unwrap_or(own))
 }
 
 /// The header's button: the ring and the share used of the fuller window; `None` when there is nothing to show.
@@ -238,6 +240,8 @@ mod tests {
         assert_eq!(maker(&bot("codex", "gpt-5.5")), Some(Maker::ChatGpt));
         assert_eq!(maker(&bot("codezal", "opencode-go/kimi-k3")), Some(Maker::OpenCodeGo));
         assert_eq!(maker(&bot("codezal", "openrouter/moonshotai/kimi-k2")), None, "a pay-per-use key has no plan");
+        assert_eq!(maker(&bot("opencode", "opencode-go/kimi-k3")), Some(Maker::OpenCodeGo));
+        assert_eq!(maker(&bot("opencode", "opencode/free")), None, "only Go's models use its plan");
         assert_eq!(maker(&bot("antigravity", "")), Some(Maker::Gemini));
         assert_eq!(maker(&Bot::default()), Some(Maker::Claude));
     }
