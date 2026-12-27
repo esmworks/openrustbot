@@ -417,6 +417,8 @@ pub struct App {
     pub models: models::Kept,
     /// What models cost, for turns their engine did not price.
     pub prices: prices::Prices,
+    /// The server's own problems heard and not yet written down.
+    pub problems: tokio::sync::Mutex<problems::Unwritten>,
     /// The Telegram pollers and "typing" signs running now.
     pub telegram: telegram::Telegram,
     /// The people's linked WhatsApp devices running now.
@@ -546,6 +548,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         http,
         port: Default::default(),
         models: Default::default(),
+        problems: Default::default(),
         prices,
         telegram: Default::default(),
         whatsapp: Default::default(),

@@ -910,7 +910,7 @@ impl Host {
         self.load_mail_relay();
         self.settings.ask_key_made = None;
         self.load_ask_keys();
-        self.settings.doctor = Default::default();
+        self.settings.doctor.forget();
         self.opening_problems();
         self.load_voice_settings();
         crate::ai_services::load_media(self);

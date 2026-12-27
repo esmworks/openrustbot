@@ -99,8 +99,10 @@ pub fn keep_crashes(data_dir: &Path) {
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         before(info);
-        let words = info.payload_as_str().unwrap_or("a panic without words").chars().take(LONGEST).collect();
+        let words: String = info.payload_as_str().unwrap_or("a panic without words").chars().take(LONGEST).collect();
         let place = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
+        // Hidden here already, as the file may outlive the server or go into a backup.
+        let words = crate::redact::redact(&words, &[]);
         write(&path, &Crash { at: crate::now_ms(), place, words, version: env!("CARGO_PKG_VERSION").into() });
     }));
 }
@@ -120,10 +122,23 @@ pub(super) fn write(path: &Path, crash: &Crash) {
     }
 }
 
-/// The crashes written since the last look, and the file to delete once they are kept. The file is moved aside first,
-/// so a crash meanwhile starts another; one moved aside before and not deleted is read again.
-pub(super) fn crashes(data_dir: &Path) -> std::io::Result<Option<(Vec<Crash>, PathBuf)>> {
-    let taken = data_dir.join(format!("{CRASHES}.taken"));
+/// Where the crashes are while they are written down.
+fn taken(data_dir: &Path) -> PathBuf {
+    data_dir.join(format!("{CRASHES}.taken"))
+}
+
+/// Deletes the crashes last read, once they are kept.
+pub(super) fn forget_crashes(data_dir: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(taken(data_dir)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// The crashes written since the last look, to be forgotten once they are kept. The file is moved aside first, so a
+/// crash meanwhile starts another; one moved aside before and not deleted is read again.
+pub(super) fn crashes(data_dir: &Path) -> std::io::Result<Option<Vec<Crash>>> {
+    let taken = taken(data_dir);
     if !taken.exists() {
         match std::fs::rename(data_dir.join(CRASHES), &taken) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -132,7 +147,7 @@ pub(super) fn crashes(data_dir: &Path) -> std::io::Result<Option<(Vec<Crash>, Pa
     }
     // A line cut short by the end of the process is left out.
     let text = String::from_utf8_lossy(&std::fs::read(&taken)?).into_owned();
-    Ok(Some((text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect(), taken)))
+    Ok(Some(text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect()))
 }
 
 #[cfg(test)]
@@ -165,10 +180,9 @@ mod tests {
         assert!(crashes(dir.path()).unwrap().is_none());
         write(&dir.path().join(CRASHES), &crash);
         std::fs::OpenOptions::new().append(true).open(dir.path().join(CRASHES)).unwrap().write_all(b"{\"at\":1,\"pl").unwrap();
-        let (found, taken) = crashes(dir.path()).unwrap().unwrap();
-        assert_eq!(found, std::slice::from_ref(&crash));
-        assert_eq!(crashes(dir.path()).unwrap().unwrap().0, [crash]);
-        std::fs::remove_file(taken).unwrap();
+        assert_eq!(crashes(dir.path()).unwrap().unwrap(), std::slice::from_ref(&crash));
+        assert_eq!(crashes(dir.path()).unwrap().unwrap(), [crash]);
+        forget_crashes(dir.path()).unwrap();
         assert!(crashes(dir.path()).unwrap().is_none());
     }
 }

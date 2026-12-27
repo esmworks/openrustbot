@@ -125,8 +125,10 @@ async fn the_owner_is_told_once_of_a_new_kind_and_again_when_it_comes_far_more_o
     assert_eq!(server::problems::tell(&s.app, later).await.unwrap(), 1);
     // The next new kind waits until the last notice is some hours old.
     sqlx::query(add).bind("server::e").bind("crash").bind(later).bind(later).bind(later / 3_600_000).execute(&mut db).await.unwrap();
+    // So does an increase meanwhile, though it is long over by then.
+    sqlx::query("UPDATE problems SET count = 200, hour = ?, hour_count = 150 WHERE source = 'engine::d'").bind((later + 3_600_000) / 3_600_000).execute(&mut db).await.unwrap();
     assert_eq!(server::problems::tell(&s.app, later + 3_600_000).await.unwrap(), 0);
-    assert_eq!(server::problems::tell(&s.app, later + 4 * 3_600_000).await.unwrap(), 1);
+    assert_eq!(server::problems::tell(&s.app, later + 4 * 3_600_000).await.unwrap(), 2);
 
     // With notices off nothing is told, nor all at once when they come back on.
     assert!(!ask(&s, "PUT", "/api/problems/tells", Some(json!({ "on": false }))).await.tells);
@@ -144,6 +146,8 @@ async fn a_part_that_crashes_is_kept_with_the_place_it_stopped_at() {
     server::problems::keep_crashes(dir.path());
     let ended = std::thread::spawn(|| panic!("no step 3 of 2 with TOKEN=s3cr3t")).join();
     assert!(ended.is_err());
+    let file = std::fs::read_to_string(dir.path().join("crashes.jsonl")).unwrap();
+    assert!(file.contains("no step 3") && !file.contains("s3cr3t"), "{file}");
     logged(&s, || {}).await;
     let all = ask(&s, "GET", "/api/problems", None).await.problems;
     assert_eq!(all.len(), 1, "{all:?}");
@@ -152,5 +156,72 @@ async fn a_part_that_crashes_is_kept_with_the_place_it_stopped_at() {
     // The file is gone, so the next look does not count it again.
     logged(&s, || {}).await;
     assert_eq!(ask(&s, "GET", "/api/problems", None).await.problems[0].count, 1);
+    s.shutdown().await;
+}
+
+const ADD: &str = "INSERT INTO problems (source, kind, level, sample, version, count, first_at, last_at, hour, hour_count) VALUES (?1, 'x', ?2, 'x', '1', 1, ?3, ?3, ?3 / 3600000, 1)";
+
+#[tokio::test]
+async fn crashes_of_the_first_day_too_are_told_at_most_every_three_hours() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let mut db = database(dir.path()).await;
+    let now = server::now_ms();
+    for (source, after, told) in [("a.rs", 0, 1), ("b.rs", 60_000, 0), ("c.rs", 120_000, 0)] {
+        sqlx::query(ADD).bind(source).bind("crash").bind(now + after).execute(&mut db).await.unwrap();
+        assert_eq!(server::problems::tell(&s.app, now + after).await.unwrap(), told, "{source}");
+    }
+    assert_eq!(server::problems::tell(&s.app, now + 3 * 3_600_000).await.unwrap(), 2);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_notice_that_did_not_go_is_tried_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let mut db = database(dir.path()).await;
+    let now = server::now_ms();
+    // A phone of the owner's, on a server without the link its notices go through.
+    sqlx::query("INSERT INTO push_devices (id, person, seal, created_at) SELECT 'p', id, x'00', 0 FROM people WHERE role = 'owner'").execute(&mut db).await.unwrap();
+    sqlx::query(ADD).bind("a.rs").bind("crash").bind(now).execute(&mut db).await.unwrap();
+    assert_eq!(server::problems::tell(&s.app, now).await.unwrap(), 0);
+    sqlx::query("DELETE FROM push_devices").execute(&mut db).await.unwrap();
+    assert_eq!(server::problems::tell(&s.app, now + 60_000).await.unwrap(), 0, "not at once");
+    assert_eq!(server::problems::tell(&s.app, now + 10 * 60_000).await.unwrap(), 1);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn one_dealt_with_does_not_come_back_from_what_was_heard_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    logged(&s, || tracing::error!(target: "server::a", "cannot do this: x")).await;
+    let seen = ask(&s, "GET", "/api/problems", None).await.problems;
+    let (watch, heard) = server::problems::watch();
+    let keeper = server::problems::keep(s.app.clone(), heard);
+    // Past the keeper's first write, so what comes now waits for the next.
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    tracing::subscriber::with_default(tracing_subscriber::registry().with(watch), || {
+        tracing::error!(target: "server::a", "cannot do this: x");
+        tracing::error!(target: "server::a", "cannot do that: y");
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(ask(&s, "GET", "/api/problems", None).await.problems, seen, "nothing was written meanwhile");
+    // The one the owner has not seen yet stays, whichever way the other is cleared.
+    let kinds = |p: Problems| p.problems.into_iter().map(|p| p.kind).collect::<Vec<_>>();
+    assert_eq!(kinds(ask(&s, "DELETE", "/api/problems", None).await), ["cannot do that"]);
+    keeper.finish().await;
+    assert_eq!(kinds(ask(&s, "GET", "/api/problems", None).await), ["cannot do that"]);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn trouble_with_the_crashes_file_does_not_keep_the_rest_from_being_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    // Neither read nor deleted as a file.
+    std::fs::create_dir_all(dir.path().join("crashes.jsonl.taken/x")).unwrap();
+    logged(&s, || tracing::error!(target: "server::a", "cannot do this: x")).await;
+    assert_eq!(ask(&s, "GET", "/api/problems", None).await.problems.len(), 1);
     s.shutdown().await;
 }

@@ -59,6 +59,11 @@ fn found(p: &Problem, find: &str) -> bool {
     find.to_lowercase().split_whitespace().all(|w| hay.contains(w))
 }
 
+/// Whether the search shows: in a long list, and while it has words, which filter what shows however few are left.
+fn searchable(count: usize, find: &str) -> bool {
+    count > FIRST || !find.is_empty()
+}
+
 fn line(s: &Host, p: &Pal, x: &Problem) -> El {
     let id = x.id;
     let open = s.settings.problems.open == Some(id);
@@ -138,7 +143,7 @@ pub(crate) fn section(s: &Host, p: &Pal) -> Vec<El> {
         s.act(async move { Ok(Loaded::Problems(Ok(api.tell_problems(!tells).await?))) });
     });
     let mut out = vec![card(p, "problems-tell", None, None, vec![item(p, "problems-tell-row", None, t!("problems_tell"), Some(t!("problems_tell_hint").into()), vec![switch])])];
-    if list.problems.len() > FIRST {
+    if searchable(list.problems.len(), &f.find.text) {
         out.push(row().key("problems-find").w_full().child(inline_field(p, "problems-find", t!("problems_find"), &f.find, |s| &mut s.settings.problems.find, |_| {})));
     }
     let (rest, main): (Vec<&Problem>, Vec<&Problem>) = list.problems.iter().filter(|x| found(x, &f.find.text)).partition(|x| minor(x));
@@ -194,6 +199,7 @@ mod tests {
         let own = Problem { level: ProblemLevel::Error, source: "server::chats".into(), kind: "cannot open chat …".into(), sample: "cannot open chat 5: gone".into(), version: "1.2.3".into(), count: 4, ..Default::default() };
         assert!(!minor(&own) && !minor(&Problem { level: ProblemLevel::Crash, ..own.clone() }));
         assert!(minor(&Problem { muted: true, ..own.clone() }) && minor(&Problem { outside: true, ..own.clone() }) && minor(&Problem { level: ProblemLevel::Warning, ..own.clone() }));
+        assert!(searchable(FIRST + 1, "") && !searchable(FIRST, "") && searchable(1, "gone"));
         assert!(found(&own, "GONE chats") && !found(&own, "gone routine"));
         let words = report(&own);
         assert!(words.contains("server::chats") && words.contains("cannot open chat 5: gone") && words.contains("1.2.3") && words.contains("1970-01-01"), "{words}");

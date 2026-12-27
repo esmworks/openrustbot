@@ -21,6 +21,11 @@ pub struct Doctor {
 }
 
 impl Doctor {
+    /// As the settings open: the last report is old, but a check that still runs is still waited for.
+    pub(crate) fn forget(&mut self) {
+        (self.report, self.error) = (None, None);
+    }
+
     pub(crate) fn loaded(&mut self, report: Result<protocol::DoctorReport, String>) {
         self.busy = false;
         match report {
@@ -101,5 +106,19 @@ impl Host {
             };
             Ok(Loaded::Doctor(report.map_err(|e| format!("{e:#}"))))
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Doctor;
+
+    #[test]
+    fn a_check_that_runs_is_still_waited_for_when_the_settings_open_again() {
+        let mut d = Doctor { report: Some(Default::default()), busy: true, error: Some("x".into()) };
+        d.forget();
+        assert!(d.busy && d.report.is_none() && d.error.is_none());
+        d.loaded(Ok(Default::default()));
+        assert!(!d.busy && d.report.is_some());
     }
 }

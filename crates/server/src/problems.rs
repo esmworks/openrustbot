@@ -16,7 +16,6 @@ mod watch;
 use crate::access::Caller;
 use crate::api::{Body, Failure, body};
 use crate::{App, now_ms};
-use anyhow::Context;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json, routing};
@@ -47,15 +46,17 @@ const SAMPLE: usize = 1500;
 
 /// At most one notice in this long: what comes meanwhile is told with the next.
 const TELL_EVERY_MS: i64 = 3 * HOUR_MS;
+/// How long after a notice that did not go it is tried again.
+const RETRY_MS: i64 = 10 * 60_000;
 /// For the first day what comes is taken as known, or the first look would report whatever has always been so.
 const LEARN_MS: i64 = DAY_MS;
 /// A known kind is told again when it comes this often in an hour, and this many times more than it used to.
 const MANY: i64 = 50;
 const MORE: i64 = 10;
 
-/// When the server began to keep problems, when it last told of them, and `off` when the owner wants no notices.
+/// When the server began to keep problems, when the next notice may go, and `off` when the owner wants no notices.
 const SINCE: &str = "problems_since";
-const TOLD: &str = "problems_told_at";
+const NEXT: &str = "problems_next_notice";
 const TELLS: &str = "problems_tell";
 
 /// Those of one kind heard since the last write.
@@ -94,7 +95,8 @@ fn hear(held: &mut Held, seen: Seen) {
 }
 
 fn hear_crash(held: &mut Held, crash: Crash) {
-    let words = crate::redact::redact(&crash.words, &[]);
+    // Its secrets were hidden before it reached the file.
+    let words = crash.words;
     let sample = format!("{}: {words}", crash.place).chars().take(SAMPLE).collect();
     let file = crash.place.rsplit_once(':').map_or(crash.place.as_str(), |(file, _)| file).to_owned();
     hold(held, ProblemLevel::Crash, file, &words, sample, crash.version, crash.at);
@@ -159,23 +161,11 @@ async fn write(app: &App, held: &Held, now: i64) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Tells the owner's phones what is new. Returns how many kinds were told, none when it is not yet time.
-pub async fn tell(app: &App, now: i64) -> anyhow::Result<usize> {
-    let time = |v: Option<String>| v.and_then(|v| v.parse::<i64>().ok());
-    let since = match time(crate::usage::setting(app, SINCE).await?) {
-        Some(since) => since,
-        None => {
-            crate::usage::set_setting(app, SINCE, Some(now.to_string())).await?;
-            now
-        }
-    };
-    let learning = now - since < LEARN_MS;
-    let quiet = crate::usage::setting(app, TELLS).await?.as_deref() == Some("off");
-    if !learning && !quiet && time(crate::usage::setting(app, TOLD).await?).is_some_and(|at| now - at < TELL_EVERY_MS) {
-        return Ok(0);
-    }
+/// Sorts what came since the last look: what is new, or suddenly comes far more often, waits to be told (`waiting`), and
+/// what is never told is taken as known. Done at every look, as an increase may be over before the next notice may go.
+async fn sort(app: &App, now: i64, learning: bool, quiet: bool) -> anyhow::Result<()> {
     let rows = sqlx::query(
-        "SELECT id, level, source, told_at IS NULL FROM problems WHERE muted = 0 AND level <> 'warning' AND (told_at IS NULL OR
+        "SELECT id, level, source FROM problems WHERE muted = 0 AND waiting = 0 AND level <> 'warning' AND (told_at IS NULL OR
             (told_at < ?1 AND hour = ?2 AND hour_count >= ?3 AND hour_count >= ?4 * (count - hour_count) / MAX(1, hour - first_at / ?5)))",
     )
     .bind(now - DAY_MS)
@@ -185,55 +175,101 @@ pub async fn tell(app: &App, now: i64) -> anyhow::Result<usize> {
     .bind(HOUR_MS)
     .fetch_all(&app.hub.read)
     .await?;
-    let (mut known, mut fresh, mut crashed) = (vec![], vec![], false);
+    if rows.is_empty() && !quiet {
+        return Ok(());
+    }
+    let mut w = app.hub.writer().await;
+    let mut tx = Connection::begin(&mut *w).await?;
     for r in &rows {
         let (id, level): (i64, _) = (r.get(0), level_of(r.get(1)));
-        if outside(level, r.get(2)) || quiet || (learning && level != ProblemLevel::Crash) {
-            known.push(id);
-        } else {
-            fresh.push(id);
-            crashed |= level == ProblemLevel::Crash;
-        }
+        let known = quiet || outside(level, r.get(2)) || (learning && level != ProblemLevel::Crash);
+        let sorted = if known { "UPDATE problems SET told_at = ? WHERE id = ?" } else { "UPDATE problems SET waiting = 1, told_at = COALESCE(told_at, ?) WHERE id = ?" };
+        sqlx::query(sorted).bind(now).bind(id).execute(&mut *tx).await?;
     }
-    if known.is_empty() && fresh.is_empty() {
-        return Ok(0);
+    if quiet {
+        // What waited when the owner turned the notices off is not told once they are on again.
+        sqlx::query("UPDATE problems SET waiting = 0, told_at = ? WHERE waiting = 1").bind(now).execute(&mut *tx).await?;
     }
-    {
-        let mut w = app.hub.writer().await;
-        let mut tx = Connection::begin(&mut *w).await?;
-        for id in known.iter().chain(&fresh) {
-            sqlx::query("UPDATE problems SET told_at = ? WHERE id = ?").bind(now).bind(id).execute(&mut *tx).await?;
-        }
-        tx.commit().await?;
-    }
-    if fresh.is_empty() {
-        return Ok(0);
-    }
-    crate::usage::set_setting(app, TOLD, Some(now.to_string())).await?;
-    let owner: Option<String> = sqlx::query_scalar("SELECT id FROM people WHERE role = 'owner' AND removed_at IS NULL ORDER BY created_at LIMIT 1").fetch_optional(&app.hub.read).await?;
-    if let Some(owner) = owner {
-        let body = if crashed { Key::ProblemsPushCrash.into() } else { Text::with(Key::ProblemsPushBody, [("count", fresh.len().to_string())]) };
-        crate::push::problems(app, &owner, body).await;
-    }
-    Ok(fresh.len())
+    tx.commit().await?;
+    Ok(())
 }
 
-/// Writes down what was heard and the crashes since the last look, then tells the owner what is new. What could not be
-/// written is held for the next time.
-async fn round(app: &App, held: &mut Held, now: i64) -> anyhow::Result<usize> {
-    let crashed = watch::crashes(&app.config.data_dir).context("reading the crashes")?;
-    let mut taken = None;
-    let mut with_crashes = Held::new();
-    if let Some((crashes, file)) = crashed {
-        crashes.into_iter().for_each(|c| hear_crash(&mut with_crashes, c));
-        taken = Some(file);
+/// Tells the owner's phones what waits to be told. Returns how many kinds were told, none when it is not yet time or the
+/// notice did not go: it is then tried again.
+pub async fn tell(app: &App, now: i64) -> anyhow::Result<usize> {
+    let time = |v: Option<String>| v.and_then(|v| v.parse::<i64>().ok());
+    let since = match time(crate::usage::setting(app, SINCE).await?) {
+        Some(since) => since,
+        None => {
+            crate::usage::set_setting(app, SINCE, Some(now.to_string())).await?;
+            now
+        }
+    };
+    let quiet = crate::usage::setting(app, TELLS).await?.as_deref() == Some("off");
+    sort(app, now, now - since < LEARN_MS, quiet).await?;
+    if quiet || time(crate::usage::setting(app, NEXT).await?).is_some_and(|at| now < at) {
+        return Ok(0);
     }
-    write(app, &with_crashes, now).await?;
-    if let Some(file) = taken {
-        std::fs::remove_file(file).context("deleting the crashes that were kept")?;
+    let waiting: Vec<(i64, String)> = sqlx::query_as("SELECT id, level FROM problems WHERE waiting = 1 AND muted = 0").fetch_all(&app.hub.read).await?;
+    if waiting.is_empty() {
+        return Ok(0);
     }
-    write(app, held, now).await?;
-    held.clear();
+    let owner: Option<String> = sqlx::query_scalar("SELECT id FROM people WHERE role = 'owner' AND removed_at IS NULL ORDER BY created_at LIMIT 1").fetch_optional(&app.hub.read).await?;
+    if let Some(owner) = owner {
+        let crashed = waiting.iter().any(|(_, level)| level_of(level) == ProblemLevel::Crash);
+        let body = if crashed { Key::ProblemsPushCrash.into() } else { Text::with(Key::ProblemsPushBody, [("count", waiting.len().to_string())]) };
+        if let Err(e) = crate::push::problems(app, &owner, body).await {
+            tracing::debug!("a notice of the server's problems did not go: {e}");
+            crate::usage::set_setting(app, NEXT, Some((now + RETRY_MS).to_string())).await?;
+            return Ok(0);
+        }
+    }
+    crate::usage::set_setting(app, NEXT, Some((now + TELL_EVERY_MS).to_string())).await?;
+    let mut w = app.hub.writer().await;
+    let mut tx = Connection::begin(&mut *w).await?;
+    for (id, _) in &waiting {
+        sqlx::query("UPDATE problems SET waiting = 0, told_at = ? WHERE id = ?").bind(now).bind(id).execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    Ok(waiting.len())
+}
+
+/// What was heard and is not yet written down.
+#[derive(Default)]
+pub struct Unwritten {
+    held: Held,
+    /// The crashes moved aside are written down, and only their file is still to be deleted.
+    crashes_kept: bool,
+}
+
+/// Writes down the crashes since the last look and what was heard. What could not be written is held for the next time;
+/// trouble with the crashes' file does not keep the rest from being written.
+async fn write_down(app: &App, unwritten: &mut Unwritten, now: i64) -> anyhow::Result<()> {
+    if !unwritten.crashes_kept {
+        match watch::crashes(&app.config.data_dir) {
+            Ok(None) => {}
+            Ok(Some(crashes)) => {
+                let mut held = Held::new();
+                crashes.into_iter().for_each(|c| hear_crash(&mut held, c));
+                write(app, &held, now).await?;
+                unwritten.crashes_kept = true;
+            }
+            Err(e) => tracing::warn!(target: "server::problems", "cannot read the crashes: {e}"),
+        }
+    }
+    if unwritten.crashes_kept {
+        match watch::forget_crashes(&app.config.data_dir) {
+            Ok(()) => unwritten.crashes_kept = false,
+            Err(e) => tracing::warn!(target: "server::problems", "cannot delete the crashes that were kept: {e}"),
+        }
+    }
+    write(app, &unwritten.held, now).await?;
+    unwritten.held.clear();
+    Ok(())
+}
+
+async fn round(app: &App, now: i64) -> anyhow::Result<usize> {
+    write_down(app, &mut *app.problems.lock().await, now).await?;
     tell(app, now).await
 }
 
@@ -246,13 +282,12 @@ pub struct Keeper {
 pub fn keep(app: Arc<App>, mut heard: mpsc::Receiver<Seen>) -> Keeper {
     let (finish, mut finished) = oneshot::channel();
     let task = tokio::spawn(async move {
-        let mut held = Held::new();
         let mut tick = tokio::time::interval(EVERY);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             let last = tokio::select! {
                 Some(seen) = heard.recv() => {
-                    hear(&mut held, seen);
+                    hear(&mut app.problems.lock().await.held, seen);
                     continue;
                 }
                 _ = tick.tick() => false,
@@ -260,10 +295,10 @@ pub fn keep(app: Arc<App>, mut heard: mpsc::Receiver<Seen>) -> Keeper {
             };
             if last {
                 while let Ok(seen) = heard.try_recv() {
-                    hear(&mut held, seen);
+                    hear(&mut app.problems.lock().await.held, seen);
                 }
             }
-            if let Err(e) = round(&app, &mut held, now_ms()).await {
+            if let Err(e) = round(&app, now_ms()).await {
                 tracing::warn!(target: "server::problems", "cannot keep the server's problems: {e:#}");
             }
             if last {
@@ -335,16 +370,31 @@ async fn get(State(app): State<AppState>, Extension(caller): Extension<Caller>) 
     Ok(Json(list(&app).await?))
 }
 
-/// Takes them all as dealt with: one that comes again is new. Those the owner silenced stay.
+/// Takes these as dealt with: one that comes again is new. What was heard of them before goes too, so it does not come
+/// back as new with the next write; a kind the owner has not seen yet stays.
+async fn deal_with(app: &App, ids: &[i64]) -> anyhow::Result<()> {
+    let mut unwritten = app.problems.lock().await;
+    write_down(app, &mut unwritten, now_ms()).await?;
+    let mut w = app.hub.writer().await;
+    let mut tx = Connection::begin(&mut *w).await?;
+    for id in ids {
+        sqlx::query("DELETE FROM problems WHERE id = ?").bind(id).execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Those the owner silenced stay.
 async fn clear(State(app): State<AppState>, Extension(caller): Extension<Caller>) -> Result<Json<Problems>, Failure> {
     owner(&caller)?;
-    sqlx::query("DELETE FROM problems WHERE muted = 0").execute(&mut *app.hub.writer().await).await.map_err(anyhow::Error::from)?;
+    let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM problems WHERE muted = 0").fetch_all(&app.hub.read).await.map_err(anyhow::Error::from)?;
+    deal_with(&app, &ids).await?;
     Ok(Json(list(&app).await?))
 }
 
 async fn clear_one(State(app): State<AppState>, Extension(caller): Extension<Caller>, Path(id): Path<i64>) -> Result<Json<Problems>, Failure> {
     owner(&caller)?;
-    sqlx::query("DELETE FROM problems WHERE id = ?").bind(id).execute(&mut *app.hub.writer().await).await.map_err(anyhow::Error::from)?;
+    deal_with(&app, &[id]).await?;
     Ok(Json(list(&app).await?))
 }
 
