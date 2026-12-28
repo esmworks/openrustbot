@@ -330,13 +330,25 @@ const VISIBLE: &str = "const seen = e => !!e && !e.disabled && (e.offsetWidth > 
 
 /// The password field of a sign-in, `p`: the one the site marks as for the current password, else one that asks for no
 /// new password. A field asks for a new one when the site marks it so, when its name or its words say so, or when it is
-/// one of a pair in its form, as a new password and its repeat are: the kept password typed there would be set as the
-/// new one. `asks_new` says the page has only such fields.
+/// one of a pair, as a new password and its repeat are: the kept password typed there would be set as the new one. A
+/// pair stands together in one form, with no field between the two: a sign-in's password and a sign-up's on one page
+/// are none, nor is a password with the code beside it. "Again" is no "new", though many languages say it with the same
+/// word ("yeniden", "à nouveau", "de nuevo"). `asks_new` says the page has only such fields.
 const PICK_PASSWORD: &str = "const passwords = [...document.querySelectorAll('input[type=password]')].filter(seen);
     const marks = e => (e.autocomplete || '').split(/\\s+/);
     const said = e => [e.name, e.id, ...[...(e.labels || [])].map(l => l.textContent), e.getAttribute('aria-label') || '', e.placeholder].join(' ').normalize('NFC').toLowerCase();
-    const says_new = e => /new.?(pass|pw)|yeni|nuev[ao]|(^|[^a-z])nov[ao]|nouveau|neues|nuova|nowe|новый|новий|नया|baru|mới|جديد|新(的)?密[码碼]/.test(said(e));
-    const paired = e => passwords.filter(o => o.form === e.form).length === 2;
+    const again = /yeniden|(à|a|de) nouveau|de nuevo|nuevamente|nuovamente|di nuovo|novamente|de novo/g;
+    const says_new = e => /new.?(pass|pw)|yeni|nuev[ao]|(^|[^a-z])nov[ao]|nouveau|neues|nuova|nowe|новый|новий|नया|baru|mới|جديد|新(的)?密[码碼]/.test(said(e).replace(again, ' '));
+    const for_code = e => /(^|[^a-z])(pin|otp|tan)([^a-z]|$)|code|kod|c[oó]digo|codice|код|码|碼/.test(said(e).replace(/密[码碼]|pass.?code/g, ' '));
+    const written = [...document.querySelectorAll('input')].filter(e => seen(e) && ['text', 'email', 'tel', 'password', ''].includes(e.type));
+    const paired = e => {
+        const one = o => !!o && o.type === 'password' && o.form === e.form && !for_code(o);
+        if (!one(e)) return false;
+        let [from, to] = [written.indexOf(e), written.indexOf(e)];
+        while (one(written[from - 1])) from--;
+        while (one(written[to + 1])) to++;
+        return to - from === 1;
+    };
     const p = passwords.find(e => marks(e).includes('current-password')) || passwords.find(e => !marks(e).includes('new-password') && !says_new(e) && !paired(e)) || null;
     const asks_new = !p && passwords.length > 0;";
 
@@ -410,23 +422,30 @@ const CODE_BOX: &str = "function (i) {
     return all.slice(all.indexOf(this))[i] || null;
 }";
 
-/// The username field that goes before the password field, when `beside_password`; else, on a page that asks for the
-/// username first, the one the page marks as a sign-in's username or that sits in a sign-in. Not an email field of
-/// any other kind, such as a newsletter's.
-fn username_field(beside_password: bool) -> String {
-    let pick = if beside_password {
-        "if (!p) return null;
-         const scope = p.form || document;
-         const before = [...scope.querySelectorAll('input')].filter(e => seen(e) && ['text', 'email', 'tel', ''].includes(e.type) && (p.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_PRECEDING));
-         return before.pop() || null;"
-    } else {
-        "const fields = [...document.querySelectorAll('input')].filter(e => seen(e) && ['text', 'email', 'tel', ''].includes(e.type));
+/// The username field that goes before the password field `this`, whichever way that one was chosen.
+const USERNAME_BEFORE: &str = "function () {
+    const seen = e => !!e && !e.disabled && (e.offsetWidth > 0 || e.offsetHeight > 0 || e.getClientRects().length > 0);
+    const before = [...(this.form || document).querySelectorAll('input')].filter(e => seen(e) && ['text', 'email', 'tel', ''].includes(e.type) && (this.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_PRECEDING));
+    return before.pop() || null;
+}";
+
+async fn username_before(s: &mut Session, password: &str) -> anyhow::Result<Option<String>> {
+    same_frame(s, password, json!({ "objectId": password, "functionDeclaration": USERNAME_BEFORE })).await
+}
+
+/// The username field of a page that asks for the username first: the one the page marks as a sign-in's username or
+/// that sits in a sign-in. Not an email field of any other kind, such as a newsletter's, nor one with a password field
+/// of its own, as a sign-up beside the sign-in has.
+fn username_first() -> String {
+    format!(
+        "{VISIBLE}
+         const written = [...document.querySelectorAll('input')].filter(e => seen(e) && ['text', 'email', 'tel', 'password', ''].includes(e.type));
+         const alone = e => e.type !== 'password' && !written.some(o => o.type === 'password' && o.form === e.form);
+         const fields = written.filter(alone);
          const marks = e => (e.autocomplete || '').split(/\\s+/);
          const signs_in = e => /log.?in|sign.?in|auth|session|identifier|account/i.test([location.pathname, e.form ? e.form.id + ' ' + e.form.className + ' ' + (e.form.getAttribute('action') || '') : ''].join(' '));
          return fields.find(e => marks(e).includes('username')) || fields.find(e => /user|login|account|identifier/i.test(e.name + ' ' + e.id)) || fields.find(e => (e.type === 'email' || marks(e).includes('email')) && signs_in(e)) || null;"
-    };
-    let password = if beside_password { PICK_PASSWORD } else { "" };
-    format!("{VISIBLE} {password} {pick}")
+    )
 }
 
 /// Refuses a field that is not of the kind it is used as, by what the browser says of it, or whose form sends to
@@ -502,7 +521,12 @@ async fn type_code(s: &mut Session, field: &str, code: &str, site: &str) -> anyh
 
 /// The `i`th box of a code asked one digit to a box, from `field` on, as a handle in the field's frame.
 async fn code_box(s: &mut Session, field: &str, i: usize) -> anyhow::Result<Option<String>> {
-    let r = s.call("Runtime.callFunctionOn", json!({ "objectId": field, "functionDeclaration": CODE_BOX, "arguments": [{ "value": i }] })).await?;
+    same_frame(s, field, json!({ "objectId": field, "functionDeclaration": CODE_BOX, "arguments": [{ "value": i }] })).await
+}
+
+/// The element a function called on `field` gives, as a handle in the field's frame.
+async fn same_frame(s: &mut Session, field: &str, call: Value) -> anyhow::Result<Option<String>> {
+    let r = s.call("Runtime.callFunctionOn", call).await?;
     let Some(one) = r.pointer("/result/objectId").and_then(Value::as_str).map(str::to_owned) else { return Ok(None) };
     if let Some(frame) = s.objects.get(field).cloned() {
         s.objects.insert(one.clone(), frame);
@@ -633,13 +657,15 @@ async fn sign_in(s: &mut Session, login: &Opened, user_n: Option<u64>, pass_n: O
         Some(n) => Some(numbered(s, n).await?),
         None => found(s, &password_field()).await?,
     };
-    if pass.is_none() && asks_new_password(s).await? {
+    let user = match (user_n, &pass) {
+        (Some(n), _) => Some(numbered(s, n).await?),
+        (None, Some(pass)) => username_before(s, pass).await?,
+        (None, None) => found(s, &username_first()).await?,
+    };
+    // A sign-in that asks for the username first may stand beside a sign-up, whose password is no reason to stop.
+    if pass.is_none() && user.is_none() && asks_new_password(s).await? {
         bail!(ASKS_NEW);
     }
-    let user = match user_n {
-        Some(n) => Some(numbered(s, n).await?),
-        None => found(s, &username_field(pass.is_some())).await?,
-    };
     s.hide_value(login.password.clone(), PASSWORD_HIDDEN);
     let who = &login.view.username;
     if let Some(pass) = pass {

@@ -282,6 +282,7 @@ pub async fn check_change(app: &App, current: &protocol::Bot, engine: &str, chan
         }
         if change.backup_accounts.is_none() && !current.backup_accounts.is_empty() {
             change.backup_accounts = Some(vec![]);
+            change.backup_at_left = Some(0);
         }
     }
     if change.backup_at_left.is_some_and(|left| left > protocol::BACKUP_AT_LEFT_MAX) {

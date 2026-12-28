@@ -31,6 +31,12 @@ pub fn own_account(engine: &str) -> Option<&'static str> {
     }
 }
 
+/// Whether a bot on `engine` can move to a backup account before its own is used up: the server weighs that account's
+/// plan. Antigravity tells its limits by groups of models only, so its bots move at the limit.
+pub fn moves_early(engine: &str) -> bool {
+    engine != "antigravity" && own_account(engine).is_some()
+}
+
 /// What the plan of a person's OpenCode Go key is sent under starts with this, followed by the person's id: the key is
 /// the person's own, so the plan is sent to them alone.
 const OPENCODE_GO_PLAN: &str = "opencode-go:";

@@ -45,6 +45,8 @@ enum Place {
     /// The id of another bot it is taken from.
     Bot(String),
     Catalog,
+    /// No bot has it any more; new bots are still given the copy kept of it.
+    Kept,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -113,7 +115,7 @@ impl Host {
             return;
         }
         let from = match &line.place {
-            Place::Here => return,
+            Place::Here | Place::Kept => return,
             Place::Bot(id) => Ok(id.clone()),
             Place::Catalog => {
                 let Some(c) = self.discover.catalog.as_ref().and_then(|c| c.skills.iter().find(|k| k.name == line.name)) else { return };
@@ -178,7 +180,20 @@ pub(super) fn view(s: &Host, p: &Pal, bot: &Bot) -> Vec<El> {
     let others: Vec<&Bot> = own_bots(s).into_iter().filter(|b| b.id != bot.id).collect();
     let read: Vec<(&Bot, &[Skill])> = others.iter().filter_map(|b| Some((*b, s.discover.own.get(&b.id)?.as_slice()))).collect();
     let catalog = s.discover.catalog.as_ref().map(|c| c.skills.as_slice());
-    let all = lines(have, &read, catalog.unwrap_or_default());
+    let mut all = lines(have, &read, catalog.unwrap_or_default());
+    // Known to be no bot's only once every bot's are read.
+    if read.len() == others.len() {
+        let left = super::for_new::left_over(s, &all.iter().map(|l| l.name.as_str()).collect::<Vec<_>>());
+        all.extend(left.into_iter().map(|name| Line {
+            name: name.to_owned(),
+            title: name.to_owned(),
+            description: String::new(),
+            unreadable: false,
+            place: Place::Kept,
+            bots: vec![],
+            in_catalog: false,
+        }));
+    }
     // Kept while it has words in it, which go on filtering.
     if all.len() >= SEARCHED || !state.find.text.is_empty() {
         out.push(row().key("skills-search").w_full().child(search(p, "skills-list-find", &state.find, t!("discover_skills_search"), |s| {
@@ -230,11 +245,16 @@ fn round(p: &Pal, key: String, label: &'static str, mark: El) -> El {
 
 fn one(s: &Host, p: &Pal, bot: &Bot, l: &Line, to: &[(String, String)]) -> El {
     let on = l.place == Place::Here;
+    // What new bots are given can be taken back on every line of it, and the bot's own given to them when it is the
+    // person's: the server takes no other bot's.
+    let for_new = if on { super::for_new::chosen(s, bot, &l.name) } else { super::for_new::given(s, &l.name) };
     let source = match l.place {
-        Place::Here => super::for_new::given(s, &l.name).then(|| t!("skills_new_bots").to_owned()),
+        Place::Here | Place::Kept => None,
         Place::Bot(_) => Some(l.bots.join(", ")),
         Place::Catalog => Some(t!("discover_skills_catalog").to_owned()),
     };
+    let source: Vec<String> = source.into_iter().chain(for_new.then(|| t!("skills_new_bots").to_owned())).collect();
+    let source = (!source.is_empty()).then(|| source.join(" · "));
     // A skill whose header cannot be read may not be found by the bot: said in its place.
     let (words, color) = if l.unreadable { (t!("skills_unreadable").to_owned(), p.danger) } else { (l.description.clone(), p.muted) };
     let mut line = row()
@@ -262,8 +282,8 @@ fn one(s: &Host, p: &Pal, bot: &Bot, l: &Line, to: &[(String, String)]) -> El {
                 .child(text(words).font(TextStyle::new(13.0, 400.0)).color(color).wrap().max_lines(2))
                 .children(source.map(|from| text(from).font(TextStyle::new(12.0, 400.0)).color(p.faint).truncate())),
         );
-    if on && !l.unreadable {
-        line = line.children(super::for_new::toggle(s, p, bot, &l.name));
+    if for_new || on && !l.unreadable && s.is_mine(bot) {
+        line = line.children(super::for_new::toggle(s, p, bot, &l.name, for_new));
     }
     if on && !to.is_empty() {
         let key = format!("skill-copy-{}", l.name);
@@ -287,6 +307,9 @@ fn one(s: &Host, p: &Pal, bot: &Bot, l: &Line, to: &[(String, String)]) -> El {
             round(p, format!("skill-routine-{}", l.name), t!("skills_routine"), icon(&shell::CLOCK, 16.0).color(p.muted))
                 .on_press(move |s: &mut Host| s.routine_from_skill(&id, &skill)),
         );
+    }
+    if l.place == Place::Kept {
+        return line;
     }
     let copying = s.discover.busy.as_deref() == Some(l.name.as_str());
     let switch = shell::switch(p, &format!("skill-switch-{}", l.name), on || copying);

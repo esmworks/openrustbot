@@ -32,11 +32,10 @@ pub async fn model_of_chat(app: &App, chat: &str) -> Option<String> {
     suited(engine.as_deref().unwrap_or_default(), model, chat)
 }
 
-/// The model whose limit holds the agent of `chat`: the one it runs on. Only OpenCode has a limit of some of its models
-/// (Go's), so for the others the bot's stands, and nothing is read.
+/// The model whose limit holds the agent of `chat`: the one it runs on, as an account may have a limit of that model's
+/// own.
 pub(crate) async fn for_limits(app: &App, chat: &crate::hub::ChatRow) -> Option<String> {
-    let own = if chat.engine == "opencode" { model_of_chat(app, &chat.id).await } else { None };
-    own.or_else(|| chat.bot.model.clone())
+    model_of_chat(app, &chat.id).await.or_else(|| chat.bot.model.clone())
 }
 
 /// The model of its own `run` is at, its step's or its routine's, whichever chat it writes in; none when that is the

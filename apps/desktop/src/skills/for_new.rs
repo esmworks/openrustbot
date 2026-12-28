@@ -23,7 +23,7 @@ impl Host {
     }
 
     pub(crate) fn new_bot_skills_loaded(&mut self, list: Vec<protocol::NewBotSkill>, said: Option<String>) {
-        self.discover.for_new = Some(list.into_iter().map(|k| k.name).collect());
+        self.discover.for_new = Some(list);
         if let Some(words) = said {
             self.say(words, None);
         }
@@ -47,15 +47,32 @@ impl Host {
     }
 }
 
-/// Whether new bots are given the skill `name`.
+/// Whether new bots are given a skill `name`, whichever bot it is from.
 pub(super) fn given(s: &Host, name: &str) -> bool {
-    s.discover.for_new.as_ref().is_some_and(|l| l.iter().any(|n| n == name))
+    s.discover.for_new.as_ref().is_some_and(|l| l.iter().any(|k| k.name == name))
 }
 
-/// The button that gives the skill of `bot` to each new bot, or no longer does; none on a server that cannot.
-pub(super) fn toggle(s: &Host, p: &Pal, bot: &Bot, name: &str) -> Option<El> {
+/// Whether the skill `name` that new bots are given is the one of `bot`.
+pub(super) fn chosen(s: &Host, bot: &Bot, name: &str) -> bool {
+    let has = |id: &str| s.store.bots().iter().any(|b| b.id == id) && s.discover.own.get(id).is_none_or(|l| l.iter().any(|k| k.name == name));
+    s.discover.for_new.as_ref().is_some_and(|l| is_of(l, &bot.id, name, has))
+}
+
+/// Whether the skill `name` in `list` is from `bot`, or from one that no longer `has` it: the copy kept of that one is
+/// no other bot's, so any bot's line may take it back.
+fn is_of(list: &[protocol::NewBotSkill], bot: &str, name: &str, has: impl Fn(&str) -> bool) -> bool {
+    list.iter().any(|k| k.name == name && (k.bot == bot || !has(&k.bot)))
+}
+
+/// The skills new bots are given that are none of `listed`: the bots they came from are gone, or turned them off.
+pub(super) fn left_over<'a>(s: &'a Host, listed: &[&str]) -> Vec<&'a str> {
+    s.discover.for_new.iter().flatten().map(|k| k.name.as_str()).filter(|n| !listed.contains(n)).collect()
+}
+
+/// The button that gives the skill of `bot` to each new bot, or, when it is `on`, no longer does; none on a server that
+/// cannot.
+pub(super) fn toggle(s: &Host, p: &Pal, bot: &Bot, name: &str, on: bool) -> Option<El> {
     s.discover.for_new.as_ref()?;
-    let on = given(s, name);
     let label = if on { t!("skills_new_bots_off") } else { t!("skills_new_bots_on") };
     let (from, skill) = (bot.id.clone(), name.to_owned());
     Some(
@@ -72,4 +89,18 @@ pub(super) fn toggle(s: &Host, p: &Pal, bot: &Bot, name: &str) -> Option<El> {
             .child(icon(&NEW_BOTS, 16.0).color(if on { p.text } else { p.muted }))
             .on_press(move |s: &mut Host| s.give_new_bots(skill.clone(), (!on).then(|| from.clone()))),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_of;
+
+    #[test]
+    fn a_skill_for_new_bots_is_chosen_on_the_bot_it_is_from() {
+        let list = [protocol::NewBotSkill { name: "report".into(), bot: "a".into() }];
+        assert!(is_of(&list, "a", "report", |_| true));
+        assert!(!is_of(&list, "b", "report", |_| true), "b's own of that name is another skill");
+        assert!(is_of(&list, "b", "report", |id| id != "a"), "a is gone, so its copy is taken back on any bot");
+        assert!(!is_of(&list, "a", "rules", |_| true));
+    }
 }

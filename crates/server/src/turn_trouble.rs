@@ -227,6 +227,9 @@ pub struct Attempt {
     /// The newest saved message of the person's the turn answers, steered-in words included; none when it took words
     /// handed without one.
     pub message: Option<String>,
+    /// The chat as its next turn is to find it, in a new session: the runner takes it up before it starts one, in place
+    /// of a change that waited, which was read before and is in it.
+    pub next_row: Option<Box<ChatRow>>,
 }
 
 impl Attempt {
@@ -479,7 +482,7 @@ pub async fn recover(app: &App, chat: &ChatRow, a: &mut Attempt, why: &str, cut:
 /// A turn that took steps in a session that fills again right after each summing up is not run again, and the next one
 /// would take steps and stop the same way: the chat's next message goes to a new session, told the recent conversation.
 /// Gives what the failure then says. A routine's run has a session of its own, which the chat's is not left for.
-async fn leave_thrashing(app: &App, chat: &ChatRow, a: &Attempt, why: &str) -> Option<String> {
+async fn leave_thrashing(app: &App, chat: &ChatRow, a: &mut Attempt, why: &str) -> Option<String> {
     let of_run = app.runners.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&chat.id).is_some_and(|t| t.run.is_some());
     if !why.to_lowercase().contains(THRASHING) || a.stopped || of_run {
         return None;
@@ -489,7 +492,7 @@ async fn leave_thrashing(app: &App, chat: &ChatRow, a: &Attempt, why: &str) -> O
         return None;
     }
     match app.hub.chat(&chat.id).await {
-        Ok(Some(row)) => app.runners.reload(&row).await,
+        Ok(Some(row)) => a.next_row = Some(Box::new(row)),
         Ok(None) => {}
         Err(e) => tracing::error!(chat = chat.id, "cannot read the chat's new session: {e:#}"),
     }

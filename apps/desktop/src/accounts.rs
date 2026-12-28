@@ -65,8 +65,11 @@ pub fn changes(f: &BotPanel, bot: &protocol::Bot) -> (Option<String>, Option<Vec
 }
 
 /// How much is left of its plan when `bot` moves to a backup, when the page changed that. One whose backups are all
-/// taken off keeps none.
+/// taken off keeps none; one that had none is left as it is, as the page shows nothing of it.
 pub fn left_change(f: &BotPanel, bot: &protocol::Bot) -> Option<u8> {
+    if f.accounts.backups.is_empty() && bot.backup_accounts.is_empty() {
+        return None;
+    }
     let left = if f.accounts.backups.is_empty() { 0 } else { f.accounts.left };
     (left != bot.backup_at_left.unwrap_or(0)).then_some(left)
 }
@@ -266,7 +269,7 @@ pub fn bot_rows(s: &Host, p: &Pal, f: &BotPanel) -> Option<(El, El)> {
             });
         rows.push(item(p, "backup-add", None, t!("bot_accounts_add"), None, vec![mounted(p, add)]));
     }
-    if !f.accounts.backups.is_empty() {
+    if !f.accounts.backups.is_empty() && protocol::plan::moves_early(f.engine.as_deref().unwrap_or(CLAUDE)) {
         // A share set elsewhere stays offered.
         let mut lefts = LEFT.to_vec();
         if !lefts.contains(&f.accounts.left) {
@@ -423,5 +426,15 @@ mod tests {
         assert!(ids(Some("codezal")).is_empty(), "a provider's key is no account");
         let names: Vec<String> = accounts_for(&list, Some("codex")).into_iter().map(|(_, n)| n).collect();
         assert_eq!(names[1..], ["Work".to_owned(), "Work (2)".to_owned()]);
+    }
+
+    #[test]
+    fn a_page_changes_when_a_bot_moves_only_when_the_person_does() {
+        let bot = |backups: &[&str], left: Option<u8>| protocol::Bot { backup_accounts: backups.iter().map(|b| (*b).to_owned()).collect(), backup_at_left: left, ..Default::default() };
+        let page = |backups: &[&str], left: u8| BotPanel { accounts: BotAccounts { backups: backups.iter().map(|b| (*b).to_owned()).collect(), left, ..Default::default() }, ..Default::default() };
+        assert_eq!(left_change(&page(&["b"], 10), &bot(&["b"], Some(10))), None);
+        assert_eq!(left_change(&page(&["b"], 20), &bot(&["b"], Some(10))), Some(20));
+        assert_eq!(left_change(&page(&[], 10), &bot(&["b"], Some(10))), Some(0));
+        assert_eq!(left_change(&page(&[], 10), &bot(&[], Some(10))), None, "an engine change took its backups off");
     }
 }

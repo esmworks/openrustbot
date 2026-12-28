@@ -33,6 +33,15 @@ async fn site() -> String {
             get(|| async { ([(header::SET_COOKIE, "sid=ann; Path=/; HttpOnly; Max-Age=3600")], Html("<html><head><title>Signed in</title></head><body>Hello</body></html>")) }),
         )
         .route(
+            "/signin/bob",
+            get(|| async { ([(header::SET_COOKIE, "sid=bob; Path=/; HttpOnly; Max-Age=3600")], Html("<html><head><title>Signed in</title></head><body>Hello</body></html>")) }),
+        )
+        // Kept in the page's own storage under a host of the site's, with a cookie that names the host.
+        .route(
+            "/stored",
+            get(|| async { ([(header::SET_COOKIE, "seen=1; Path=/; Max-Age=3600")], Html("<html><head><title>-</title></head><body><script>document.title = 'Stored: ' + (localStorage.token || 'nothing'); localStorage.token = 'kept'</script></body></html>")) }),
+        )
+        .route(
             "/signout",
             get(|| async { ([(header::SET_COOKIE, "sid=; Path=/; Max-Age=0")], Html("<html><head><title>Signed out</title></head><body>Bye</body></html>")) }),
         )
@@ -177,6 +186,8 @@ async fn forgetting_one_site_signs_the_profiles_bots_out_of_it_and_of_no_other()
         tokio::time::timeout(std::time::Duration::from_secs(20), wait).await.unwrap_or_else(|_| panic!("{what}"));
     };
     until("the person holds the browser", BrowserAsk::Take, &|v| v.held && v.forgets).await;
+    // Another bot on the profile signs in again meanwhile: that sign-in is forgotten too.
+    assert_eq!(at(b, format!("{base}/signin/bob")).await, "Signed in");
     // The page it is about is read again, and says nobody is signed in.
     let forget = BrowserAsk::Forget { address: format!("{base}/whoami") };
     until("the open page is signed out", forget, &|v| v.tabs.iter().any(|t| t.title == "Who: nobody")).await;
@@ -184,5 +195,16 @@ async fn forgetting_one_site_signs_the_profiles_bots_out_of_it_and_of_no_other()
 
     assert_eq!(at(b, format!("{base}/whoami")).await, "Who: nobody", "the bot that shares the sign-in is signed out too");
     assert_eq!(at(a, format!("{other}/whoami")).await, "Who: ann", "another site's sign-in stays");
+
+    // What a host under the site stores goes with the site.
+    let below = other.replace("localhost", "accounts.localhost");
+    assert_eq!(at(a, format!("{below}/stored")).await, "Stored: nothing");
+    assert_eq!(at(a, format!("{below}/stored")).await, "Stored: kept");
+    assert_eq!(at(a, format!("{other}/whoami")).await, "Who: ann");
+    until("the person holds it again", BrowserAsk::Take, &|v| v.held).await;
+    let forget = BrowserAsk::Forget { address: format!("{other}/whoami") };
+    until("the site is signed out", forget, &|v| v.tabs.iter().any(|t| t.title == "Who: nobody")).await;
+    until("it is given back again", BrowserAsk::Release, &|v| !v.held).await;
+    assert_eq!(at(a, format!("{below}/stored")).await, "Stored: nothing");
     s.shutdown().await;
 }

@@ -68,6 +68,19 @@ const RESETS: [(&str, &str); 3] = [
     ("reset-paired", r#"<input type="password" name="a" placeholder="Password"><input type="password" name="b" placeholder="Again">"#),
 ];
 
+// Sign-ins whose password field could be taken for a new password's: asked again in the words some languages share with
+// "new", beside a sign-up on a page without forms, and with a masked PIN after it.
+const SIGN_INS: [(&str, &str); 4] = [
+    ("again-tr", r#"<form action="/signed" method="post"><input type="email" name="email"><label for="p">Şifrenizi yeniden girin</label><input id="p" type="password" name="a"><button>Go</button></form>"#),
+    ("again-fr", r#"<form action="/signed" method="post"><input type="email" name="email"><input type="password" name="a" placeholder="Saisissez à nouveau votre mot de passe"><button>Go</button></form>"#),
+    ("pin", r#"<form action="/signed" method="post"><input type="email" name="email"><input type="password" name="a" placeholder="Password"><input type="password" name="b" placeholder="PIN"><button>Go</button></form>"#),
+    ("no-forms", r#"<div onkeydown="if (event.key === 'Enter') { const f = document.createElement('form'); f.method = 'post'; f.action = '/signed'; for (const i of this.querySelectorAll('input')) { const h = document.createElement('input'); h.name = i.name; h.value = i.value; f.append(h); } document.body.append(f); f.submit(); }"><input type="email" name="email"><input type="password" name="a" placeholder="Password"><input type="email" name="email2"><input type="password" name="b" placeholder="Password"></div>"#),
+];
+
+// A sign-in that asks for the username first, beside a sign-up.
+const BESIDE_SIGN_UP: &str = r#"<html><head><title>Welcome</title></head><body><form action="/signed" method="post"><input type="email" name="email" autocomplete="username"><button>Next</button></form>
+<form action="/made" method="post"><input type="email" name="mine"><input type="password" name="fresh" autocomplete="new-password"><button>Join</button></form></body></html>"#;
+
 // How sign-in pages in other languages, and one whose field is named for its floating label, name their code.
 const CODE_LABELS: [&str; 16] = [
     "Doğrulama kodu", "DOĞRULAMA KODU", "6 haneli kodu girin", "Código de verificación", "Código de verificação", "Bestätigungscode", "Code de vérification", "Codice di verifica",
@@ -103,6 +116,11 @@ async fn site(seen: Seen) -> String {
             let fields = RESETS.iter().find(|(n, _)| *n == name).unwrap().1;
             Html(format!(r#"<html><head><title>Reset</title></head><body><form action="/signed" method="post"><input type="email" name="email">{fields}<button>Save</button></form></body></html>"#))
         }))
+        .route("/sign-in/{name}", get(|axum::extract::Path(name): axum::extract::Path<String>| async move {
+            let body = SIGN_INS.iter().find(|(n, _)| *n == name).unwrap().1;
+            Html(format!(r#"<html><head><meta charset="utf-8"><title>Sign in</title></head><body>{body}</body></html>"#))
+        }))
+        .route("/beside", get(|| async { Html(BESIDE_SIGN_UP) }))
         .route("/says/{n}", get(|axum::extract::Path(n): axum::extract::Path<usize>| async move {
             let label = CODE_LABELS[n];
             Html(format!(r#"<html><head><meta charset="utf-8"><title>Code</title></head><body><input type="text" name="q" placeholder="Search"><form action="/coded" method="post"><label for="z">Promo code</label><input id="z" name="z"><label for="floatingLabelInput5">{label}</label><input id="floatingLabelInput5" name="field5"><button>OK</button></form></body></html>"#))
@@ -422,9 +440,25 @@ async fn a_code_is_typed_in_any_language_and_a_kept_password_never_as_a_new_one(
             let n = number_of(&shown, "input (password)");
             let (failed, said) = call(&s, &key, "browser_login", json!({ "password_n": n })).await.unwrap();
             assert!(!failed && said.contains("Signed in with"), "{said}");
-            assert_eq!(seen.lock().unwrap().pop().unwrap()["a"], "S3cret-Pass!");
+            let form = seen.lock().unwrap().pop().unwrap();
+            assert_eq!((form["email"].as_str(), form["a"].as_str()), ("ada@example.com", "S3cret-Pass!"), "the username goes with it");
         }
     }
+    // A sign-in is no new password for its words, nor for another password field on the page.
+    for (page, _) in SIGN_INS {
+        call(&s, &key, "browser_open", json!({ "url": format!("{base}/sign-in/{page}") })).await.unwrap();
+        let (failed, said) = call(&s, &key, "browser_login", json!({})).await.unwrap();
+        assert!(!failed && said.contains("Signed in with"), "{page}: {said}");
+        let form = seen.lock().unwrap().pop().unwrap();
+        assert_eq!((form["email"].as_str(), form["a"].as_str()), ("ada@example.com", "S3cret-Pass!"), "{page}");
+        assert!(["email2", "b"].iter().all(|other| form.get(*other).is_none_or(String::is_empty)), "{page}: {form:?}");
+    }
+    call(&s, &key, "browser_open", json!({ "url": format!("{base}/beside") })).await.unwrap();
+    let (_, said) = call(&s, &key, "browser_login", json!({})).await.unwrap();
+    assert!(said.contains("The username ada@example.com was typed and Enter pressed"), "{said}");
+    let form = seen.lock().unwrap().pop().unwrap();
+    assert_eq!(form.get("email").map(String::as_str), Some("ada@example.com"));
+    assert!(!form.contains_key("fresh"), "{form:?}");
     s.shutdown().await;
 }
 

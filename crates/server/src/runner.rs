@@ -336,7 +336,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
     let mut told_held = false;
     let mut resting = crate::early_summary::Resting::default();
     loop {
-        if !running && let Some(mut changed) = reload.take() {
+        if !running && let Some(mut changed) = attempt.next_row.take().inspect(|_| reload = None).or_else(|| reload.take()) {
             driver.close().await;
             // The session flag may have been set by this runner since the row was read; a new session (the bot
             // moved to another engine) starts unsaved.

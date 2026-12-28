@@ -68,8 +68,8 @@ pub struct Discover {
     pub apps: crate::discover_apps::Apps,
     pub bots: crate::discover_bots::Bots,
     pub skills: crate::discover_skills::Skills,
-    /// The names of the skills the person's new bots are given; none until read, and from a server without them.
-    pub for_new: Option<Vec<String>>,
+    /// The skills the person's new bots are given; none until read, and from a server without them.
+    pub for_new: Option<Vec<protocol::NewBotSkill>>,
     /// The box of one bot's skills.
     pub list: crate::skills::list::SkillList,
 }

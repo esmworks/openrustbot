@@ -6,6 +6,23 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Fixed
+
+- A bot signs in again on pages that ask for the password "once more", as many languages say with the same word as
+  "new", on pages with a sign-up beside the sign-in, and where a PIN stands under the password. It took these for pages
+  that ask for a new password. A field the bot names itself gets the username with it.
+- A message written while a chat's session was filling up for the last time goes to the new session too. It went to the
+  old one and failed.
+- Forgetting a site in a bot's browser also forgets a sign-in that another bot on the profile made meanwhile, and what
+  the site's pages keep under its other addresses, with or without www and below it.
+- A bot also moves to its backup account early when the limit that is nearly used up is of its own model only. The
+  choice is no longer shown for Antigravity, whose limits cannot be read that way.
+- A bot whose backup accounts were taken off by a change of engine no longer asks to save changes nobody made.
+- A skill given to new bots can be taken back after the bot it came from is gone. The button shows the skill of the bot
+  it was chosen on, not another bot's of the same name, and is not shown on bots of other people, where it only failed.
+
 ## 0.75.0 — 2026-12-28
 
 ### Added
