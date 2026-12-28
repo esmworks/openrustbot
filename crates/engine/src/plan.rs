@@ -98,6 +98,11 @@ pub fn from_usage(answer: &Value) -> Vec<PlanWindow> {
     out
 }
 
+/// Whether the CLI says that the account has limits and yet gives none, which is not an account without a plan.
+fn limits_missing(answer: &Value) -> bool {
+    answer.get("rate_limits_available").and_then(Value::as_bool) == Some(true) && !answer.get("rate_limits").is_some_and(Value::is_object)
+}
+
 /// The windows a turn's `rate_limit_event` line tells, those whose use is known. `unifiedWindows` carries the
 /// five-hour and weekly windows on every event, with `utilization` from 0 to 1 and `resetsAt` in seconds; the
 /// event's own window says its use only near a limit, and is newer when it does.
@@ -150,7 +155,9 @@ impl Claude {
         claude.close().await;
         match answer {
             Ok(Some(v)) if v.get("subtype").and_then(Value::as_str) == Some("success") => {
-                Ok(from_usage(v.get("response").unwrap_or(&Value::Null)))
+                let answer = v.get("response").unwrap_or(&Value::Null);
+                anyhow::ensure!(!limits_missing(answer), "Claude has limits for this account but could not tell them");
+                Ok(from_usage(answer))
             }
             // A CLI that does not know the request answers it with an error.
             Ok(Some(v)) => {
@@ -195,6 +202,10 @@ mod tests {
     fn an_answer_without_limits_gives_nothing() {
         assert!(from_usage(&json!({ "rate_limits_available": false })).is_empty());
         assert!(from_usage(&Value::Null).is_empty());
+        for no_plan in [json!({ "rate_limits_available": false, "rate_limits": null }), json!({ "rate_limits_available": true, "rate_limits": {} }), Value::Null] {
+            assert!(!limits_missing(&no_plan), "{no_plan}");
+        }
+        assert!(limits_missing(&json!({ "rate_limits_available": true, "rate_limits": null })));
     }
 
     #[test]

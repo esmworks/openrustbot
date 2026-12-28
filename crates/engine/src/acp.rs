@@ -413,8 +413,10 @@ impl Stream {
         Some(Event::Text(text))
     }
 
-    /// Whether `u` says that the answer written until now is over. A step's news while it still runs does not: a
-    /// command in the background tells its output in the middle of an answer.
+    /// Whether `u` says that the answer written until now is over. A step's news does not, as a command in the
+    /// background tells its output and its end in the middle of an answer. Only while a note is being left out does its
+    /// end count, and only of an agent that does not name its messages: nothing else would tell there that the agent
+    /// goes on, and its real answer would be left out too.
     fn ends_answer(&self, u: &Value) -> bool {
         match u.get("sessionUpdate").and_then(Value::as_str) {
             Some("agent_message_chunk") => {
@@ -422,7 +424,7 @@ impl Stream {
                 message.is_some() && self.message.is_some() && message != self.message.as_deref()
             }
             Some("tool_call" | "agent_thought_chunk" | "user_message_chunk") => true,
-            Some("tool_call_update") => matches!(u.get("status").and_then(Value::as_str), Some("completed" | "failed")),
+            Some("tool_call_update") if self.message.is_none() && self.note.as_ref().is_some_and(InventedNote::cutting) => matches!(u.get("status").and_then(Value::as_str), Some("completed" | "failed")),
             _ => false,
         }
     }
@@ -823,14 +825,20 @@ mod tests {
         let text = |t: &str| chunk("agent_message_chunk", t);
         // A command's output in between neither ends the note nor shows the half of it held back.
         let (first, second) = note.split_at(30);
-        assert_eq!(said(&[text("Waiting."), text(first), running.clone(), text(second), running, text(" again"), done, text("It passed.")]), "Waiting.\n\nIt passed.");
+        assert_eq!(said(&[text("Waiting."), text(first), running.clone(), text(second), running, text(" again"), done.clone(), text("It passed.")]), "Waiting.\n\nIt passed.");
         assert_eq!(said(&[text(note), chunk("agent_thought_chunk", "It ended."), text("It passed.")]), "It passed.");
         // Text held back as a step starts was the agent's own.
         let step = json!({ "sessionUpdate": "tool_call", "toolCallId": "t", "title": "ls" });
         assert_eq!(said(&[text("The"), step, text("End")]), "The\n\nEnd");
+        // A step that ends in the middle of the answer neither lets a note through nor forgets the code block one is
+        // shown in.
+        assert_eq!(said(&[text("Waiting."), text(first), done.clone(), text(second)]), "Waiting.");
+        let shown = [text("It looks so:\n```\n"), done.clone(), text(note), text("\n```\nand means nothing.")];
+        assert_eq!(said(&shown), format!("It looks so:\n```\n{note}\n```\nand means nothing."));
         // An agent that names its messages says itself where the next one starts.
         let of = |id: &str, t: &str| json!({ "sessionUpdate": "agent_message_chunk", "messageId": id, "content": { "text": t } });
         assert_eq!(said(&[of("a", note), of("a", "more"), of("b", "It passed.")]), "It passed.");
+        assert_eq!(said(&[of("a", note), done, of("a", "Wait: Wait:"), of("b", "It passed.")]), "It passed.");
         // Another agent's text goes through as it is.
         let (mut stream, mut queue) = (Stream::default(), VecDeque::new());
         stream.update(&text(note), &mut queue);

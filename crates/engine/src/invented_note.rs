@@ -152,6 +152,11 @@ impl InventedNote {
         if ended.cutting { (String::new(), true) } else { (held, false) }
     }
 
+    /// Whether the text is being left out now.
+    pub fn cutting(&self) -> bool {
+        self.cutting
+    }
+
     fn cut(&mut self) {
         self.cutting = true;
         tracing::info!("left out a system note the model made up");
