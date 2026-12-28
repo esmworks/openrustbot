@@ -59,7 +59,7 @@ pub(crate) async fn ask_once(config: &CodexConfig, scratch: &Path, method: &str,
     })
     .await;
     aside.end().await;
-    read.map_err(|_| anyhow::anyhow!("Codex did not {what} in time"))?
+    read.map_err(|_| crate::plan::Unread::Slow(format!("Codex did not {what} in time")))?
 }
 
 /// Asks a model once, with low effort when it takes one: `model` is Codex's id of it, its default when none. Runs in

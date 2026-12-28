@@ -12,5 +12,12 @@
   "plan_meter_title_chatgpt": "Plan ChatGPT",
   "plan_meter_title_gemini": "Plan Gemini",
   "plan_meter_title_opencode_go": "Plan OpenCode Go",
+  "plan_meter_unknown": "Zużycie nieznane",
+  "plan_meter_unknown_label": "Plan {{plan}}: zużycie nieznane",
+  "plan_meter_unread_again": "Pytanie jest ponawiane, gdy twoje boty odpowiadają.",
+  "plan_meter_unread_busy": "Zbyt często pytano {{plan}} o zużycie.",
+  "plan_meter_unread_failed": "Nie udało się odczytać zużycia planu. Powód jest w dzienniku serwera.",
+  "plan_meter_unread_slow": "{{plan}} nie podał zużycia na czas.",
+  "plan_meter_unread_unreachable": "Nie udało się połączyć z {{plan}}.",
   "plan_meter_used": "Wykorzystano {{percent}}%"
 }

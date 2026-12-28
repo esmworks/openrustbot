@@ -4556,6 +4556,13 @@
           "type": "integer",
           "format": "int64",
           "description": "When the server last heard any of them, in milliseconds since the epoch."
+        },
+        "unread": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the server could not read the plan when it last asked: `slow` (no answer in time), `unreachable`, `busy`\n(asked too often) or `failed`. The windows are then the last ones heard, or none. Missing once it was read, and\nfor an account that has no plan to tell, such as one on an API key."
         }
       },
       "required": [

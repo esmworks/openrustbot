@@ -215,7 +215,7 @@ mod tests {
     use protocol::plan::{PlanUsage, PlanWindow};
 
     fn plan(kind: &str, used: f64, resets_at: i64) -> Option<PlanUsage> {
-        Some(PlanUsage { windows: vec![PlanWindow { kind: kind.into(), label: None, used: Some(used), resets_at: Some(resets_at) }], at: 0 })
+        Some(PlanUsage { windows: vec![PlanWindow { kind: kind.into(), label: None, used: Some(used), resets_at: Some(resets_at) }], at: 0, unread: None })
     }
 
     #[test]

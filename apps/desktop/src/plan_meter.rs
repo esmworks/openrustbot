@@ -1,13 +1,13 @@
 //! How much of the plan is used, at the left of the chat header of a bot on Claude, Antigravity (Gemini), Codex
 //! (ChatGPT) or an OpenCode Go model: a ring and the share used of the fullest of the five-hour, weekly and monthly
 //! windows, and every window with when it starts over on a press. Nothing shows until the server has heard the plan
-//! (an API key never tells one).
+//! (an API key never tells one). When the server asked and could not read it, that shows, with the reason on a press.
 
 use crate::Host;
 use crate::text::t;
 use protocol::Bot;
 use protocol::plan::{PlanTone, PlanUsage, PlanWindow};
-use rune::{Color, El, TextStyle, col, el, row, spacer, text};
+use rune::{Color, El, TextStyle, col, el, icon, row, spacer, text};
 use session_view::palette::Pal;
 
 /// The ring's size in the header.
@@ -148,13 +148,33 @@ fn plan_for<'a>(s: &'a Host, bot: &Bot) -> Option<&'a PlanUsage> {
     s.store.plan(bot.account.as_deref().unwrap_or(own))
 }
 
-/// The header's button: the ring and the share used of the fuller window; `None` when there is nothing to show.
+/// Why the plan could not be read ([`PlanUsage::unread`]); a kind this app does not know reads as a plain failure.
+fn why_unread(kind: &str, plan: &str) -> String {
+    match kind {
+        "slow" => t!("plan_meter_unread_slow", plan = plan),
+        "unreachable" => t!("plan_meter_unread_unreachable", plan = plan),
+        "busy" => t!("plan_meter_unread_busy", plan = plan),
+        _ => t!("plan_meter_unread_failed").to_owned(),
+    }
+}
+
+/// The header's button: the ring and the share used of the fuller window, or that it is not known when the server could
+/// not read the plan; `None` when there is nothing to show.
 pub fn chip(s: &Host, p: &Pal, bot: &Bot) -> Option<El> {
     let now = crate::now_ms();
-    let head = plan_for(s, bot)?.headline(now)?;
-    let (percent, tone) = (head.percent(), head.tone(now));
-    let label = t!("plan_meter_label", plan = maker(bot).map_or("", Maker::brand), percent = percent, window = window_name(head));
-    let color = tone_color(tone, p.dark);
+    let (plan, brand) = (plan_for(s, bot)?, maker(bot).map_or("", Maker::brand));
+    let (label, mark, words, color) = match plan.headline(now) {
+        Some(head) => {
+            let (percent, tone) = (head.percent(), head.tone(now));
+            let label = t!("plan_meter_label", plan = brand, percent = percent, window = window_name(head));
+            (label, ring(percent, tone, p.dark), t!("plan_meter_used", percent = percent), tone_color(tone, p.dark))
+        }
+        None => {
+            plan.unread.as_ref()?;
+            let mark = icon(&crate::shell::TRIANGLE_ALERT, RING).color(p.muted);
+            (t!("plan_meter_unknown_label", plan = brand), mark, t!("plan_meter_unknown").to_owned(), p.muted)
+        }
+    };
     Some(
         row()
             .key("plan-meter")
@@ -168,8 +188,8 @@ pub fn chip(s: &Host, p: &Pal, bot: &Bot) -> Option<El> {
             .fill(if s.plan_menu { p.layer3 } else { p.layer1 })
             .border(1.0, p.border)
             .hover(p.layer2)
-            .child(ring(percent, tone, p.dark))
-            .child(text(t!("plan_meter_used", percent = percent)).font(style(14.0, 500.0)).color(color))
+            .child(mark)
+            .child(text(words).font(style(14.0, 500.0)).color(color))
             .on_press(|s: &mut Host| s.plan_menu = !s.plan_menu),
     )
 }
@@ -223,8 +243,15 @@ pub fn menu(s: &Host, p: &Pal) -> Option<El> {
     for w in plan.current(now) {
         body = body.child(window_row(p, w, now));
     }
+    if let Some(kind) = &plan.unread {
+        let why = format!("{} {}", why_unread(kind, maker(bot).map_or("", Maker::brand)), t!("plan_meter_unread_again"));
+        body = body.child(text(why).font(style(13.0, 400.0)).color(p.text).wrap());
+    }
+    // A plan never heard has no time it was heard at.
+    if plan.at > 0 {
+        body = body.child(text(t!("plan_meter_seen", time = crate::shell::day_label(plan.at, now))).font(style(12.0, 400.0)).color(p.muted));
+    }
     let body = body
-        .child(text(t!("plan_meter_seen", time = crate::shell::day_label(plan.at, now))).font(style(12.0, 400.0)).color(p.muted))
         .on_press(|_: &mut Host| {});
     let scrim = el().key("plan-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).on_press(|s: &mut Host| s.plan_menu = false);
     Some(scrim.child(body.anchored("plan-meter", rune::Side::Bottom, rune::Align::Start, 8.0)))

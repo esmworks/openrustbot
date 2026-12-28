@@ -24,6 +24,27 @@ pub struct PlanWindow {
     pub resets_at: Option<i64>,
 }
 
+/// Why an account that has a plan did not tell it, where the question itself can say; any other error says only that it
+/// failed. The words are for the log, the kind for the person.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Unread {
+    /// No answer came in the time it was given.
+    Slow(String),
+    /// The provider could not be reached.
+    Unreachable(String),
+    /// The provider was asked too often.
+    Busy(String),
+}
+
+impl std::fmt::Display for Unread {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Unread::Slow(words) | Unread::Unreachable(words) | Unread::Busy(words)) = self;
+        f.write_str(words)
+    }
+}
+
+impl std::error::Error for Unread {}
+
 /// The windows asked of the CLI, in the order they are shown.
 const KINDS: [&str; 4] = ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"];
 
@@ -138,7 +159,7 @@ impl Claude {
                 Ok(vec![])
             }
             Ok(None) => anyhow::bail!("Claude stopped before it said the plan's usage"),
-            Err(_) => anyhow::bail!("Claude did not say the plan's usage in time"),
+            Err(_) => Err(Unread::Slow("Claude did not say the plan's usage in time".into()).into()),
         }
     }
 }

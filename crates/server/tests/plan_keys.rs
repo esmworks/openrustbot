@@ -100,3 +100,32 @@ async fn a_key_without_a_go_subscription_has_no_plan() {
     assert_eq!(asked.lock().unwrap().len(), 1);
     assert!(s.app.plan.all().iter().all(|(a, _)| *a != protocol::plan::opencode_go_plan(&owner)));
 }
+
+#[tokio::test]
+async fn a_plan_that_cannot_be_read_says_why_and_is_not_taken_for_a_plan() {
+    for (status, why) in [(429, "busy"), (500, "failed")] {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Server::start(dir.path()).await;
+        let (base, _) = fake_go(json!({}), status).await;
+        let owner = give_key(&s, &base).await;
+        let account = protocol::plan::opencode_go_plan(&owner);
+        s.app.plan.refresh_opencode_go(&s.app, &owner);
+        let told = plan_of(&s, &account).await.expect("the failure is told");
+        assert_eq!((told.unread.as_deref(), told.windows.len()), (Some(why), 0));
+        // What asks whether the account has a plan hears of none: its turns are not counted as paid by one.
+        assert!(s.app.plan.of(&account).is_none());
+
+        // A plan heard after all takes the failure away.
+        let window = engine::plan::PlanWindow { kind: "five_hour".into(), label: None, used: Some(0.2), resets_at: None };
+        s.app.plan.take(&s.app, &account, vec![window], false);
+        let told = plan_of(&s, &account).await.unwrap();
+        assert_eq!((told.unread, told.windows.len()), (None, 1));
+    }
+    // An address where nothing listens.
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let owner = give_key(&s, "http://127.0.0.1:1/go/openai/v1").await;
+    s.app.plan.refresh_opencode_go(&s.app, &owner);
+    let told = plan_of(&s, &protocol::plan::opencode_go_plan(&owner)).await.expect("the failure is told");
+    assert_eq!(told.unread.as_deref(), Some("unreachable"));
+}

@@ -12,5 +12,12 @@
   "plan_meter_title_chatgpt": "Forfait ChatGPT",
   "plan_meter_title_gemini": "Forfait Gemini",
   "plan_meter_title_opencode_go": "Forfait OpenCode Go",
+  "plan_meter_unknown": "Utilisation inconnue",
+  "plan_meter_unknown_label": "Forfait {{plan}} : utilisation inconnue",
+  "plan_meter_unread_again": "Elle est redemandée quand vos bots répondent.",
+  "plan_meter_unread_busy": "L'utilisation de {{plan}} a été demandée trop souvent.",
+  "plan_meter_unread_failed": "L'utilisation du forfait n'a pas pu être lue. Le journal du serveur en donne la raison.",
+  "plan_meter_unread_slow": "{{plan}} n'a pas indiqué l'utilisation à temps.",
+  "plan_meter_unread_unreachable": "{{plan}} est injoignable.",
   "plan_meter_used": "{{percent}} % utilisé"
 }

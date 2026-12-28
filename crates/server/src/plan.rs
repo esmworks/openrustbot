@@ -8,9 +8,14 @@
 //! asked the same way, and OpenCode for an account's Go subscription. A Codex turn tells its account's limits as they
 //! change, and the app-server is asked the same way. OpenCode Go answers its own usage address with the person's
 //! key; that plan is the person's alone and is sent to them only. Nothing is stored: after a restart it is asked again.
+//!
+//! When a question fails the apps are told the kind of the failure beside the windows last heard, as a plan that is not
+//! shown reads like one that is not used. The error itself stays in the log: it may name the server's folders, and most
+//! plans go to everyone. An account that answers with no plan is not a failure and nothing is said of it.
 
 use crate::{App, EngineChoice};
 use protocol::plan::{PlanUsage, PlanWindow};
+use engine::plan::Unread;
 use serde_json::Value;
 use protocol::{DEFAULT_ACCOUNT, ServerMsg};
 use std::collections::HashMap;
@@ -47,9 +52,31 @@ pub struct Plan {
 #[derive(Default)]
 struct Account {
     usage: Option<PlanUsage>,
+    /// Why the last question failed ([`PlanUsage::unread`]); kept apart from `usage`, which says that there is a plan.
+    unread: Option<&'static str>,
     /// When the CLI may be asked again, so a quiet server does not ask on every turn.
     next_ask: Option<Instant>,
     asking: bool,
+}
+
+impl Account {
+    /// What the apps are told of the account; `None` when nothing is known of a plan.
+    fn told(&self) -> Option<PlanUsage> {
+        if self.usage.is_none() && self.unread.is_none() {
+            return None;
+        }
+        Some(PlanUsage { unread: self.unread.map(str::to_owned), ..self.usage.clone().unwrap_or_default() })
+    }
+}
+
+/// The kind of failure the apps are told for an error.
+fn unread_kind(e: &anyhow::Error) -> &'static str {
+    match e.downcast_ref::<Unread>() {
+        Some(Unread::Slow(_)) => "slow",
+        Some(Unread::Unreachable(_)) => "unreachable",
+        Some(Unread::Busy(_)) => "busy",
+        None => "failed",
+    }
 }
 
 impl Plan {
@@ -57,9 +84,9 @@ impl Plan {
         self.accounts.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Every account's plan as last heard.
+    /// Every account's plan as last heard, and why it could not be read.
     pub fn all(&self) -> Vec<(String, PlanUsage)> {
-        self.lock().iter().filter_map(|(id, a)| a.usage.clone().map(|u| (id.clone(), u))).collect()
+        self.lock().iter().filter_map(|(id, a)| a.told().map(|u| (id.clone(), u))).collect()
     }
 
     /// `account`'s plan as last heard.
@@ -87,7 +114,9 @@ impl Plan {
             } else {
                 usage.take(windows, crate::now_ms());
             }
-            let changed = usage.windows != before;
+            // Taken by itself: beside the windows' own change it would be left standing.
+            let was_unread = entry.unread.take().is_some();
+            let changed = was_unread || usage.windows != before;
             entry.usage = Some(usage.clone());
             // A turn tells the same windows many times; the apps hear only a change.
             changed.then_some(usage)
@@ -127,15 +156,15 @@ impl Plan {
             match read {
                 Ok(windows) if windows.is_empty() => {
                     tracing::debug!(account, "the account tells no plan; asking again later");
-                    app.plan.done(&account, true);
+                    app.plan.answered(&app, &account, true, None);
                 }
                 Ok(windows) => {
                     app.plan.done(&account, false);
                     app.plan.take(&app, &account, windows, true);
                 }
                 Err(e) => {
-                    app.plan.done(&account, false);
-                    tracing::debug!(account, "cannot ask Claude for the plan's usage: {e:#}");
+                    app.plan.answered(&app, &account, false, Some(unread_kind(&e)));
+                    tracing::info!(account, "cannot ask Claude for the plan's usage: {e:#}");
                 }
             }
         });
@@ -183,19 +212,19 @@ impl Plan {
         let (engine, account) = (engine.to_owned(), account.to_owned());
         tokio::spawn(async move {
             // A ChatGPT login of an OpenAI key has no plan, and asking again soon would say the same.
-            let quiet_on_error = matches!(ask, Ask::Codex(_));
+            let no_plan = matches!(&ask, Ask::Codex(config) if !engine::codex_plan::has_plan(config));
             match ask.windows(&app.config.data_dir).await {
                 Ok(windows) if windows.is_empty() => {
                     tracing::debug!(engine, account, "the account tells no plan; asking again later");
-                    app.plan.done(&account, true);
+                    app.plan.answered(&app, &account, true, None);
                 }
                 Ok(windows) => {
                     app.plan.done(&account, false);
                     app.plan.take(&app, &account, windows, true);
                 }
                 Err(e) => {
-                    app.plan.done(&account, quiet_on_error);
-                    tracing::debug!(engine, account, "cannot ask for the plan's usage: {e:#}");
+                    app.plan.answered(&app, &account, no_plan, Some(unread_kind(&e)).filter(|_| !no_plan));
+                    tracing::info!(engine, account, "cannot ask for the plan's usage: {e:#}");
                 }
             }
         });
@@ -220,14 +249,14 @@ impl Plan {
         let person = person.to_owned();
         tokio::spawn(async move {
             match opencode_go_usage(&app, &person).await {
-                Ok(windows) if windows.is_empty() => app.plan.done(&account, true),
+                Ok(windows) if windows.is_empty() => app.plan.answered(&app, &account, true, None),
                 Ok(windows) => {
                     app.plan.done(&account, false);
                     app.plan.take(&app, &account, windows, true);
                 }
                 Err(e) => {
-                    app.plan.done(&account, false);
-                    tracing::debug!("cannot ask OpenCode Go for the plan's usage: {e:#}");
+                    app.plan.answered(&app, &account, false, Some(unread_kind(&e)));
+                    tracing::info!("cannot ask OpenCode Go for the plan's usage: {e:#}");
                 }
             }
         });
@@ -244,6 +273,22 @@ impl Plan {
         // Asked, whatever comes of it: a CLI that fails is not asked again at once.
         entry.next_ask = Some(Instant::now() + ASK_EVERY);
         true
+    }
+
+    /// The question for `account` is over with no windows told: `unread` says why, or is `None` for an account that has
+    /// no plan. The apps hear when that is new.
+    fn answered(&self, app: &App, account: &str, quiet: bool, unread: Option<&'static str>) {
+        self.done(account, quiet);
+        let told = {
+            let mut accounts = self.lock();
+            let entry = accounts.entry(account.to_owned()).or_default();
+            let changed = entry.unread != unread;
+            entry.unread = unread;
+            changed.then(|| entry.told().unwrap_or_default())
+        };
+        if let Some(plan) = told {
+            app.hub.announce(ServerMsg::Plan { account: account.to_owned(), plan });
+        }
     }
 
     /// The question for `account` is over; `quiet` when it cannot say, so it is left for longer.
@@ -290,11 +335,16 @@ async fn opencode_go_usage(app: &App, person: &str) -> anyhow::Result<Vec<engine
         request = request.header(k, v);
     }
     // The error leaves the address out: nothing of the key is in it, but nothing else is needed.
-    let response = request.send().await.map_err(|e| anyhow::anyhow!("OpenCode Go could not be reached: {}", e.without_url()))?;
+    let response = request.send().await.map_err(|e| {
+        let slow = e.is_timeout();
+        let words = format!("OpenCode Go could not be reached: {}", e.without_url());
+        if slow { Unread::Slow(words) } else { Unread::Unreachable(words) }
+    })?;
     let status = response.status();
     if matches!(status.as_u16(), 401 | 403) {
         return Ok(vec![]);
     }
+    anyhow::ensure!(status.as_u16() != 429, Unread::Busy("OpenCode Go was asked too often".into()));
     anyhow::ensure!(status.is_success(), "OpenCode Go answered HTTP {status}");
     Ok(from_opencode_go(&response.json().await.unwrap_or(Value::Null)))
 }
