@@ -21,6 +21,9 @@ use whatsapp_rust::{Client, Jid, Server};
 /// How long a device may take to close before it is ended as it is.
 const CLOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// How long WhatsApp may take to say whether a number has an account.
+const ACCOUNT_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// The library as it is.
 pub struct Real;
 
@@ -210,6 +213,18 @@ impl Running {
     fn handle(&self) -> Option<BotHandle> {
         self.handle.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()
     }
+
+    /// Whether WhatsApp says that no account goes by the number `to`. Asked only after a message to it failed, whose
+    /// own error names a missing device and not the reason; no clear answer counts as no.
+    async fn has_no_account(&self, to: &Jid) -> bool {
+        if !to.is_pn() {
+            return false;
+        }
+        match tokio::time::timeout(ACCOUNT_WAIT, self.client.contacts().is_on_whatsapp(std::slice::from_ref(to))).await {
+            Ok(Ok(found)) => found.first().is_some_and(|f| !f.is_registered && f.contact_error.is_none()),
+            _ => false,
+        }
+    }
 }
 
 #[async_trait]
@@ -231,8 +246,15 @@ impl Session for Running {
     }
 
     async fn send_text(&self, chat: &str, text: &str) -> anyhow::Result<String> {
-        let sent = self.client.send_text(jid_of(chat)?, text).await.map_err(|e| anyhow::anyhow!("WhatsApp did not take the message: {e}"))?;
-        Ok(sent.message_id.to_string())
+        let to = jid_of(chat)?;
+        match self.client.send_text(to.clone(), text).await {
+            Ok(sent) => Ok(sent.message_id.to_string()),
+            Err(_) if self.has_no_account(&to).await => anyhow::bail!(
+                "The number {chat} has no WhatsApp account, so nothing was sent. It may be mistyped or lack its country \
+                 code; sending again does not help until the number is corrected."
+            ),
+            Err(e) => anyhow::bail!("WhatsApp did not take the message: {e}"),
+        }
     }
 
     async fn logout(&self) {
