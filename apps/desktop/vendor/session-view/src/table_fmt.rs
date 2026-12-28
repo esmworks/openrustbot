@@ -758,6 +758,14 @@ mod tests {
         assert_eq!(words.text, "Write <br> | here");
     }
 
+    #[test]
+    fn a_view_with_a_markdown_of_its_own_breaks_a_cell_where_the_timeline_does() {
+        let src = crate::style::reply_source("| A | B |\n|---|---|\n| Ada<br>Izmir | `<br>` |\n");
+        let [Block::Table(t)] = parse_with(&src, REPLY_DIALECT).as_slice() else { panic!("{src}") };
+        assert_eq!(t.rows[0][0].text, "Ada\nIzmir");
+        assert_eq!(crate::style::reply_source("Write <br> here"), "Write <br> here");
+    }
+
     /// A find result names bytes of the reply as written: it lands on the same word after the tags before it changed.
     #[test]
     fn a_word_after_a_break_tag_is_still_found_where_it_is() {

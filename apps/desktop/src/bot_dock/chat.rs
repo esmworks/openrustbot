@@ -80,7 +80,7 @@ fn line(l: &Line) -> El {
         return row().key(key).w_full().child(spacer()).child(bubble.child(words.key("dock-mine-words")));
     }
     let kit = &session_view::palette::kit(&session_view::palette::pal(true));
-    let words = rune_kit::markdown::Markdown::new(l.words.clone()).dialect(session_view::style::REPLY_DIALECT).selectable(true).build(kit);
+    let words = rune_kit::markdown::Markdown::new(session_view::style::reply_source(&l.words)).dialect(session_view::style::REPLY_DIALECT).selectable(true).build(kit);
     row().key(key).w_full().child(el().max_w(WIDTH - 40.0).min_w(0.0).px(12.0).py(8.0).radius(16.0).fill(white(0.07)).child(words))
 }
 
