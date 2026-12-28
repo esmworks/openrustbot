@@ -951,18 +951,6 @@ struct ChatView: View {
     }
 }
 
-/// A small button on a muted round ground, inside a chat.
-struct SoftButton: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 16, weight: .medium))
-            .foregroundStyle(Palette.foreground)
-            .padding(.horizontal, 14)
-            .frame(height: 34)
-            .background(configuration.isPressed ? Palette.accent : Palette.muted, in: Capsule())
-    }
-}
-
 /// The turn being written in the open chat. It alone reads the turn's words, so only it is drawn again as they stream
 /// in; `grew` follows each change, to keep the chat at its end.
 struct LiveTurnView: View {

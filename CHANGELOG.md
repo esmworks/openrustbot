@@ -15,8 +15,8 @@ start.
   is refused with how the field is written and its limits.
 - A bot that reads a WhatsApp chat is told which message an answer quotes, and in the chat with yourself your quote goes
   with your words. Which message was meant was kept but never told.
-- A message sent from the phone while the connection broke off no longer comes twice when it is sent again, and one that
-  had arrived after all is not put back into the field.
+- A message sent from the phone while the connection broke off no longer comes twice when it is sent again before the app
+  is closed, and one that had arrived after all is not put back into the field.
 - A routine's schedule that names something its kind does not have, such as a time zone inside it, is refused and says
   so. It was left out in silence, and the routine ran at another time than the bot had said.
 - A voice call whose session Google no longer takes up goes on in a new one. It ended.
