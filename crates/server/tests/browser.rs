@@ -115,6 +115,16 @@ async fn site() -> String {
             "/export.csv",
             get(|| async { ([("content-type", "text/csv"), ("content-disposition", "attachment; filename=\"report.csv\"")], "month,total\njan,12\n") }),
         )
+        // A site that writes down what it holds only as its page is left, under the name it was opened with.
+        .route(
+            "/leaving",
+            get(|| async {
+                Html(r#"<html><head><title>Leaving</title></head><body><p>Signed in</p><script>
+                        const name = location.search.slice(1);
+                        for (const e of ['beforeunload', 'pagehide']) addEventListener(e, () => localStorage.setItem(name, (localStorage.getItem(name) || '') + e + ' '));
+                        </script></body></html>"#)
+            }),
+        )
         .route("/broken", axum::routing::post(|| async { (axum::http::StatusCode::INTERNAL_SERVER_ERROR, "no") }))
         .route(
             "/basket",
@@ -1195,6 +1205,46 @@ async fn what_a_site_kept_just_before_its_browser_closed_is_there_when_it_opens_
     let (failed, value) = call(&s, &key, "browser_evaluate", json!({ "script": r#"document.cookie + "|" + localStorage.getItem("kept")"# })).await;
     assert!(!failed, "{value}");
     assert!(value.contains("kept=yes|yes"), "{value}");
+    s.shutdown().await;
+}
+
+/// Some sites save a sign-in only as their page is left, which a tab or a browser closed over DevTools does not let them
+/// do in full: each page is left before it is closed, the one the bot is on and the others.
+#[tokio::test]
+async fn a_page_saves_what_it_holds_before_its_tab_or_its_browser_is_closed() {
+    if let Err(why) = server::browser::find_binary() {
+        println!("skipped: no browser to drive here ({why:?})");
+        return;
+    }
+    let base = site().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, _, bot, _) = caller(&s).await;
+    turn_browser(&s, &bot, true).await;
+    let ok = async |tool: &str, args: Value| {
+        let (failed, said) = call(&s, &key, tool, args).await;
+        assert!(!failed, "{said}");
+        said
+    };
+    let saved = async |name: &str| {
+        let kept = ok("browser_evaluate", json!({ "script": format!("localStorage.getItem('{name}')") })).await;
+        assert!(kept.contains("beforeunload pagehide"), "{name}: {kept}");
+    };
+    ok("browser_open", json!({ "url": format!("{base}/leaving?other") })).await;
+    ok("browser_tabs", json!({ "action": "new", "url": format!("{base}/second") })).await;
+    ok("browser_tabs", json!({ "action": "close", "index": 1 })).await;
+    saved("other").await;
+    ok("browser_tabs", json!({ "action": "new", "url": format!("{base}/leaving?own") })).await;
+    ok("browser_tabs", json!({ "action": "close", "index": 2 })).await;
+    saved("own").await;
+
+    ok("browser_open", json!({ "url": format!("{base}/leaving?behind") })).await;
+    ok("browser_tabs", json!({ "action": "new", "url": format!("{base}/leaving?front") })).await;
+    s.app.browsers.close(&bot).await;
+    assert!(s.app.browsers.pids().await.is_empty(), "the browser was closed");
+    ok("browser_open", json!({ "url": format!("{base}/second") })).await;
+    saved("behind").await;
+    saved("front").await;
     s.shutdown().await;
 }
 

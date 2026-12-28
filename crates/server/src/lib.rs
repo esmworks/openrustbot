@@ -117,6 +117,7 @@ pub mod apps;
 pub mod db;
 pub mod db_seal;
 mod browser_devtools;
+mod browser_end;
 mod browser_exit;
 mod browser_frames;
 pub mod browser_screen;
