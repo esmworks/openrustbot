@@ -214,21 +214,25 @@ async fn run(program: &str, args: &[&std::ffi::OsStr]) -> anyhow::Result<std::pr
 /// not there at all counts always: poppler gives the pages after it under numbers too low, or not at all.
 fn damage(complaints: &str, texts: &[String]) -> Option<String> {
     let mut faults: Vec<&str> = vec![];
+    let mut missing = false;
+    // A broken file can have hundreds of thousands, each with its place in the file: only those shown are compared.
     for line in complaints.lines().map(str::trim) {
         // A font it has to replace costs no words.
-        if line.contains("Error") && !line.contains("font") && !faults.contains(&line) {
+        if !line.contains("Error") || line.contains("font") {
+            continue;
+        }
+        missing |= line.contains("Kid object");
+        if faults.len() < FAULTS_SHOWN && !faults.contains(&line) {
             faults.push(line);
         }
     }
-    let missing = faults.iter().any(|f| f.contains("Kid object"));
     if faults.is_empty() || !(missing || texts.iter().any(String::is_empty)) {
         return None;
     }
-    faults.truncate(FAULTS_SHOWN);
     let numbers = if missing { " At least one page is missing from it, and the pages after it have numbers too low here, or are missing too." } else { "" };
     Some(format!(
-        "This PDF is damaged ({}). A page shown here without text may have had some: do not take it for an empty page, and \
-         tell the person that part could not be read.{numbers}",
+        "This PDF is damaged ({}). A page shown here without text may have had some. Read it from its picture; where there \
+         is none or it shows nothing, do not take the page for an empty one, and tell the person that part could not be read.{numbers}",
         faults.join("; ")
     ))
 }
@@ -312,5 +316,10 @@ mod tests {
         assert_eq!(damage("Syntax Warning: Bad annotation\nSyntax Error: Couldn't find a font for 'X'\n", &[page("")]), None);
         let gone = damage("Syntax Error: Kid object (page 2) is wrong type (null)\n", &[page("three")]).unwrap();
         assert!(gone.contains("numbers too low"), "{gone}");
+        // Of very many faults only the first few are told, and a page missing after them still counts.
+        let mut many: String = (0..200_000).map(|n| format!("Syntax Error ({n}): Unknown operator 'z{n}'\n")).collect();
+        many.push_str("Syntax Error: Kid object (page 2) is wrong type (null)\n");
+        let told = damage(&many, &[page("one")]).unwrap();
+        assert!(told.contains("'z2'") && !told.contains("'z3'") && told.contains("numbers too low"), "{told}");
     }
 }
