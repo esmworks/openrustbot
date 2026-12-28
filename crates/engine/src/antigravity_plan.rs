@@ -41,7 +41,7 @@ pub async fn usage(bin: &Path, home: &Path, scratch: &Path) -> anyhow::Result<Ve
         .kill_on_drop(true);
     let out = tokio::time::timeout(ANSWER_TIME, cmd.output())
         .await
-        .map_err(|_| anyhow::anyhow!("Antigravity did not tell its usage in time"))?
+        .map_err(|_| crate::plan::Unread::Slow("Antigravity did not tell its usage in time".into()))?
         .map_err(|e| crate::cannot_start(bin, e))?;
     let answer: Value = serde_json::from_slice(&out.stdout).map_err(|_| anyhow::anyhow!("Antigravity did not answer /usage with JSON"))?;
     Ok(from_usage(&answer))

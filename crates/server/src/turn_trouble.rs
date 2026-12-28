@@ -777,6 +777,7 @@ mod tests {
         let plan = |windows: &[(&str, f64, i64)]| PlanUsage {
             windows: windows.iter().map(|(kind, used, at)| PlanWindow { kind: (*kind).into(), label: None, used: Some(*used), resets_at: Some(*at) }).collect(),
             at: 0,
+            unread: None,
         };
         let day = 86_400_000;
         let resting = Resting::default();

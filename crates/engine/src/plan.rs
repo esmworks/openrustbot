@@ -24,6 +24,27 @@ pub struct PlanWindow {
     pub resets_at: Option<i64>,
 }
 
+/// Why an account that has a plan did not tell it, where the question itself can say; any other error says only that it
+/// failed. The words are for the log, the kind for the person.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Unread {
+    /// No answer came in the time it was given.
+    Slow(String),
+    /// The provider could not be reached.
+    Unreachable(String),
+    /// The provider was asked too often.
+    Busy(String),
+}
+
+impl std::fmt::Display for Unread {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Unread::Slow(words) | Unread::Unreachable(words) | Unread::Busy(words)) = self;
+        f.write_str(words)
+    }
+}
+
+impl std::error::Error for Unread {}
+
 /// The windows asked of the CLI, in the order they are shown.
 const KINDS: [&str; 4] = ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"];
 
@@ -75,6 +96,11 @@ pub fn from_usage(answer: &Value) -> Vec<PlanWindow> {
         });
     }
     out
+}
+
+/// Whether the CLI says that the account has limits and yet gives none, which is not an account without a plan.
+fn limits_missing(answer: &Value) -> bool {
+    answer.get("rate_limits_available").and_then(Value::as_bool) == Some(true) && !answer.get("rate_limits").is_some_and(Value::is_object)
 }
 
 /// The windows a turn's `rate_limit_event` line tells, those whose use is known. `unifiedWindows` carries the
@@ -129,7 +155,9 @@ impl Claude {
         claude.close().await;
         match answer {
             Ok(Some(v)) if v.get("subtype").and_then(Value::as_str) == Some("success") => {
-                Ok(from_usage(v.get("response").unwrap_or(&Value::Null)))
+                let answer = v.get("response").unwrap_or(&Value::Null);
+                anyhow::ensure!(!limits_missing(answer), "Claude has limits for this account but could not tell them");
+                Ok(from_usage(answer))
             }
             // A CLI that does not know the request answers it with an error.
             Ok(Some(v)) => {
@@ -138,7 +166,7 @@ impl Claude {
                 Ok(vec![])
             }
             Ok(None) => anyhow::bail!("Claude stopped before it said the plan's usage"),
-            Err(_) => anyhow::bail!("Claude did not say the plan's usage in time"),
+            Err(_) => Err(Unread::Slow("Claude did not say the plan's usage in time".into()).into()),
         }
     }
 }
@@ -174,6 +202,10 @@ mod tests {
     fn an_answer_without_limits_gives_nothing() {
         assert!(from_usage(&json!({ "rate_limits_available": false })).is_empty());
         assert!(from_usage(&Value::Null).is_empty());
+        for no_plan in [json!({ "rate_limits_available": false, "rate_limits": null }), json!({ "rate_limits_available": true, "rate_limits": {} }), Value::Null] {
+            assert!(!limits_missing(&no_plan), "{no_plan}");
+        }
+        assert!(limits_missing(&json!({ "rate_limits_available": true, "rate_limits": null })));
     }
 
     #[test]

@@ -214,7 +214,7 @@ async fn state(app: &App, login: &Login, cli: &Cli) -> (bool, Option<protocol::s
         app.sign_ins.answers().remove(login.name());
         if sign_in.as_ref().is_some_and(|s| s.state == SignInState::Done) {
             app.models.sign_in_finished(login.kind.0, login.key()).await;
-            app.plan.forget(login.key());
+            app.plan.forget(app, login.key());
             app.runners.resting.free(login.kind.0, login.key());
             app.plan.refresh_on(app, login.kind.0, login.key(), None).await;
         }
@@ -248,7 +248,7 @@ pub async fn forget(app: &App, engine: &str, id: &str) {
     app.sign_ins.answers().remove(id);
     app.sign_ins.counted().remove(id);
     app.models.sign_in_changed(engine, id).await;
-    app.plan.forget(id);
+    app.plan.forget(app, id);
     app.runners.resting.free(engine, id);
 }
 
@@ -357,6 +357,7 @@ pub async fn sign_out_route(
         bad(Text::Raw(format!("{e:#}")))
     })?;
     tracing::info!(cli = login.kind.2, "signed out");
+    app.plan.forget(&app, login.key());
     app.models.sign_in_changed(login.kind.0, login.key()).await;
     answer(&app, &login).await
 }

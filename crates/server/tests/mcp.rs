@@ -52,6 +52,11 @@ async fn a_process_key_opens_the_tools_for_its_own_bot_only() {
     let text = r["result"]["content"][0]["text"].as_str().unwrap();
     assert!(!text.contains("başka yerde"), "another bot's chat leaked: {text}");
 
+    assert!(names.contains(&"find_setting"), "{names:?}");
+    let (_, r) = rpc(&s, &key, json!({ "jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": { "name": "find_setting", "arguments": { "query": "dark theme" } } })).await;
+    let text = r["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("Settings › Appearance › Theme"), "{text}");
+
     let (_, r) = rpc(&s, &key, json!({ "jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": { "name": "nope", "arguments": {} } })).await;
     assert_eq!(r["result"]["isError"], true);
 

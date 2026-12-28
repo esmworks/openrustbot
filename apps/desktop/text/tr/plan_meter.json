@@ -12,5 +12,12 @@
   "plan_meter_title_chatgpt": "ChatGPT planı",
   "plan_meter_title_gemini": "Gemini planı",
   "plan_meter_title_opencode_go": "OpenCode Go planı",
+  "plan_meter_unknown": "Kullanım bilinmiyor",
+  "plan_meter_unknown_label": "{{plan}} planı: kullanım bilinmiyor",
+  "plan_meter_unread_again": "Botların cevap verdikçe yeniden sorulur.",
+  "plan_meter_unread_busy": "{{plan}} kullanımı çok sık soruldu.",
+  "plan_meter_unread_failed": "Planın ne kadarının kullanıldığı okunamadı. Nedeni sunucunun günlüğünde yazıyor.",
+  "plan_meter_unread_slow": "{{plan}} ne kadar kullanıldığını zamanında söylemedi.",
+  "plan_meter_unread_unreachable": "{{plan}} hizmetine ulaşılamadı.",
   "plan_meter_used": "%{{percent}} kullanıldı"
 }

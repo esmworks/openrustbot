@@ -63,6 +63,7 @@ mod bot_delete;
 pub mod bot_making;
 mod bot_managing;
 mod bot_read;
+mod setting_places;
 mod memory_meaning;
 mod memory_recall;
 pub mod memory_quiet;
