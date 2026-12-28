@@ -9,6 +9,7 @@
   "voice_mic_denied": "OpenRustBot tidak bisa memakai mikrofon. Izinkan di Pengaturan Sistem > Privasi & Keamanan > Mikrofon, lalu coba lagi.",
   "voice_note": "Pesan suara",
   "voice_nothing_heard": "Tidak ada kata yang terdengar di rekaman.",
+  "voice_no_sound": "Tidak ada suara dari mikrofon. Pastikan mikrofon tidak dibisukan, dan periksa mana yang dipilih di Pengaturan Sistem > Suara.",
   "voice_too_big": "Rekaman lebih besar dari {{mb}} MB.",
   "call_start": "Telepon bot",
   "call_end": "Tutup",

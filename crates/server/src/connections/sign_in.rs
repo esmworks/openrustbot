@@ -145,7 +145,7 @@ pub async fn finish_sign_in(app: &Arc<App>, query: &HashMap<String, String>) -> 
     let Some(state) = secrets.oauth.as_mut() else { return Err("The connection has no sign-in under way.".into()) };
     let client = &client_of(app, &row);
     if let Err(e) = oauth::exchange(client, state, &code, &p.verifier, &p.redirect).await {
-        let anew = e.downcast_ref::<oauth::ClientGone>().is_some() && forget_client(app, &row, &mut secrets).await.map_err(|e| format!("{e:#}"))?;
+        let anew = e.downcast_ref::<oauth::ClientGone>().is_some() && forget_at_sign_in(app, &row, &mut secrets).await.map_err(|e| format!("{e:#}"))?;
         return Err(row.mask(&format!("{e:#}{}", if anew { AGAIN } else { "" })));
     }
     if p.scope.is_some() {
@@ -178,7 +178,17 @@ async fn client_refused(app: &App, p: &Pending) -> anyhow::Result<bool> {
     let lock = app.connections.secrets_lock(&p.connection);
     let _held = lock.lock().await;
     let Some(row) = load(app, &p.connection).await?.filter(|r| r.owner == p.person) else { return Ok(false) };
-    forget_client(app, &row, &mut row.secrets.clone()).await
+    forget_at_sign_in(app, &row, &mut row.secrets.clone()).await
+}
+
+/// [`forget_client`] after a sign-in the service refused, unless the connection works: a service may refuse only what
+/// this sign-in asked for more, and a new registration would take the place of the tokens in use. Once the client is
+/// gone for good, renewing them tells.
+async fn forget_at_sign_in(app: &App, row: &Row, secrets: &mut super::Secrets) -> anyhow::Result<bool> {
+    if row.status == ConnectionStatus::Connected {
+        return Ok(false);
+    }
+    forget_client(app, row, secrets).await
 }
 
 /// Has the next sign-in find its client anew, as the service does not know this one any more. The rest stays: the

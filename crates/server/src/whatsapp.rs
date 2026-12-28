@@ -19,6 +19,7 @@ mod device;
 pub mod drafts;
 pub mod inbox;
 mod media;
+pub mod mentions;
 pub mod numbers;
 pub mod recipients;
 pub mod talk;
@@ -91,6 +92,8 @@ pub struct Incoming {
     pub text: String,
     /// It names the linked account with an @, which in a group says the words are to the person.
     pub mentions_me: bool,
+    /// Whom its words name with an @.
+    pub mentions: Vec<mentions::Mention>,
     /// The id of the message it answers.
     pub quoted: Option<String>,
     pub file: Option<Attachment>,

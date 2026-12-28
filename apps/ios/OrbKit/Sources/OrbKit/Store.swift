@@ -80,7 +80,9 @@ public final class ChatStore {
     /// How many times the list of people may have changed: the server said so, or the feed connected, as what it said
     /// while the phone was away is not said again. A screen that shows them reads `GET /api/people` when it moves.
     public private(set) var peopleChanges = 0
-    /// How many times the server said that what the person hears of changed, on this phone or elsewhere.
+    /// How many times what the person hears of may have changed, on this phone or elsewhere: the server said so, or the
+    /// feed connected, as what it said while the phone was away is not said again. A screen that shows it reads
+    /// `GET /api/push` when it moves.
     public private(set) var noticeChoicesChanges = 0
     public var connected = false
     public var problem: String?
@@ -300,6 +302,7 @@ public final class ChatStore {
         case .hello(let h):
             minApp = h.minApp.isEmpty ? nil : h.minApp
             peopleChanges += 1
+            noticeChoicesChanges += 1
             lives = [:]
             background = [:]
             typing = [:]

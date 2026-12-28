@@ -208,7 +208,9 @@ pub(crate) struct Session {
     step: Option<StepRequests>,
     /// The connection failed or a call hung: the browser is not trusted any more and is started anew.
     broken: bool,
-    last_used: Instant,
+    pub(crate) last_used: Instant,
+    /// Until when its page stays for the person though nobody uses it (`browser_tabs`).
+    pub(crate) kept_open: Option<Instant>,
     /// The windows a site opened, closed on the desktop app's own server (`browser_upkeep`).
     strays: Option<crate::browser_upkeep::Strays>,
     /// How to answer the next question the page asks (`alert`, `confirm`, `prompt`), when the bot said so.
@@ -301,6 +303,7 @@ impl Session {
             step: None,
             broken: false,
             last_used: Instant::now(),
+            kept_open: None,
             strays,
             dialog_answer: None,
             dialogs: vec![],
@@ -864,8 +867,8 @@ async fn launch_desktop(app: &App, bot: &str) -> anyhow::Result<Session> {
 // ---- Browsers of the bots ---------------------------------------------------------------------------------------
 
 #[derive(Default)]
-struct Slot {
-    session: Option<Session>,
+pub(crate) struct Slot {
+    pub(crate) session: Option<Session>,
     /// What the bot typed from the vault and must not read back, till when: kept here rather than with the session,
     /// since the page that shows it may outlive the session (the computer's browser does).
     hidden: Hidden,
@@ -878,7 +881,7 @@ pub(crate) type Hidden = Arc<std::sync::Mutex<Vec<(String, Instant)>>>;
 /// their computer's Chrome.
 #[derive(Default)]
 pub struct Browsers {
-    slots: Mutex<HashMap<String, Arc<Mutex<Slot>>>>,
+    pub(crate) slots: Mutex<HashMap<String, Arc<Mutex<Slot>>>>,
     pub(crate) shell: Arc<crate::browser_shell::Shell>,
     pub(crate) moved: crate::browser_move::Moved,
     /// Where each bot's browser shows its page and what the bot does in it, for the owner watching it
@@ -1000,25 +1003,6 @@ impl Browsers {
             session.kill().await;
         }
         self.show(bot, None);
-    }
-
-    /// Closes the browsers here nobody has used for `idle`, and one on a bot's computer after [`IDLE`].
-    pub async fn close_idle(&self, idle: Duration) {
-        let slots: Vec<_> = self.slots.lock().await.iter().map(|(bot, slot)| (bot.clone(), slot.clone())).collect();
-        for (bot, slot) in slots {
-            // One in use now is not idle, nor one its owner watches.
-            if self.watched(&bot) {
-                continue;
-            }
-            let Ok(mut slot) = slot.try_lock() else { continue };
-            // One on the bot's computer takes nothing of this one's memory, so it keeps the usual time there.
-            if slot.session.as_ref().is_some_and(|s| s.last_used.elapsed() >= if s.desktop() { IDLE } else { idle })
-                && let Some(session) = slot.session.take()
-            {
-                session.kill().await;
-                self.show(&bot, None);
-            }
-        }
     }
 
     /// Closes every browser.

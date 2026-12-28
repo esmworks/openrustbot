@@ -883,8 +883,15 @@ async fn a_sign_in_the_service_forgot_the_app_for_is_made_with_a_new_registratio
     assert!(page.contains("is connected"), "{page}");
     // Said when the access is renewed; signed in, a sign-in pressed twice keeps what works.
     assert_eq!(begin().await.0, "dyn-4");
+    let (client, state) = begin().await;
+    assert_eq!(client, "dyn-4");
+    // So does one the service refuses: it may refuse only what that sign-in asked for more.
+    let (_, page) = callback(format!("error=unauthorized_client&state={state}")).await;
+    assert!(!page.contains("Start the sign-in again"), "{page}");
     assert_eq!(begin().await.0, "dyn-4");
     let (_, key) = running_turn(&s).await;
+    let got = call_tool(&s, &key, &format!("/mcp/c/{}", c.slug), "echo", json!({ "text": "hi" })).await.unwrap();
+    assert!(got["error"].is_null(), "the tokens it had still work: {got}");
     {
         let mut fake = f.lock().unwrap();
         fake.valid = vec![];

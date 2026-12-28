@@ -70,6 +70,7 @@
   "os_notice_waits": "{{bot}} czeka na twoją odpowiedź",
   "outbox_composer_busy": "Najpierw wyślij lub wyczyść to, co piszesz, a potem edytuj wiadomość, która nie poszła.",
   "outbox_edit": "Edytuj",
+  "outbox_files_gone": "Aplikacja została zamknięta przed wysłaniem, a pliki nie zostały zachowane. Naciśnij Edytuj, aby dodać je ponownie.",
   "outbox_not_sent": "Nie wysłano: {{words}}",
   "outbox_remove": "Usuń",
   "outbox_retry": "Wyślij ponownie",

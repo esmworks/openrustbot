@@ -9,6 +9,7 @@
   "voice_mic_denied": "O OpenRustBot não pode usar o microfone. Permita em Ajustes do Sistema > Privacidade e Segurança > Microfone e tente de novo.",
   "voice_note": "Mensagem de voz",
   "voice_nothing_heard": "Nenhuma palavra foi ouvida na gravação.",
+  "voice_no_sound": "Nenhum som vem do microfone. Veja se ele não está silenciado e qual está escolhido em Ajustes do Sistema > Som.",
   "voice_too_big": "A gravação é maior que {{mb}} MB.",
   "call_start": "Ligar para o bot",
   "call_end": "Desligar",
