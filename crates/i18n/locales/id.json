@@ -455,6 +455,7 @@
   "bot_skill_deny": "Jangan berikan",
   "payment_card_fill_frame": "Kolom kartu ada di frame dari {frame}, di dalam halaman itu.",
   "vault_login_card": "{bot} ingin masuk di {site}. Kata sandi disimpan di brankas Anda dan diketik server ke halaman login situs; bot tidak pernah melihatnya.",
+  "vault_login_card_refused": "{site} tidak menerima kata sandi yang disimpan di brankas Anda. Ketik yang benar: {bot} akan masuk dengannya, dan yang lama di brankas Anda diganti.",
   "vault_login_card_username": "Nama pengguna atau email",
   "vault_login_card_password": "Kata sandi",
   "vault_login_card_submit": "Masuk",

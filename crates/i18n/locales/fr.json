@@ -455,6 +455,7 @@
   "bot_skill_deny": "Ne pas la donner",
   "payment_card_fill_frame": "Les champs de la carte sont dans un cadre de {frame}, à l’intérieur de cette page.",
   "vault_login_card": "{bot} veut se connecter sur {site}. Le mot de passe est conservé dans votre coffre et saisi par le serveur dans la page de connexion du site ; le bot ne le voit jamais.",
+  "vault_login_card_refused": "{site} n'a pas accepté le mot de passe conservé dans votre coffre. Saisissez le bon : {bot} se connecte avec, et il remplace l'ancien dans votre coffre.",
   "vault_login_card_username": "Nom d’utilisateur ou e-mail",
   "vault_login_card_password": "Mot de passe",
   "vault_login_card_submit": "Se connecter",

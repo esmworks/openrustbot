@@ -57,7 +57,11 @@ pub fn classify(text: &str) -> Trouble {
     let status = |codes: &[&str]| lower.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| codes.contains(&w));
     let kind = if lower.contains("model") && has(&["not found", "does not exist", "not_found", "no access to", "decommissioned", "deprecated"]) || has(&["model_not_found"]) {
         Kind::ModelGone
-    } else if status(&["429"]) || has(&["rate limit", "rate_limit", "too many requests", "usage limit", "hit your limit", "limit reached", "resource_exhausted"]) {
+    } else if has(&["websocket_connection_limit_reached", "no response.create frame"]) {
+        // The connection reached its age, or closed before the question was sent: the account has room, and another
+        // connection answers.
+        Kind::Network
+    } else if status(&["429"]) || has(&["rate limit", "rate_limit", "rate-limit", "too many requests", "usage limit", "hit your limit", "limit reached", "resource_exhausted"]) {
         Kind::Limit
     } else if has(&["credit balance", "billing", "quota", "payment required", "insufficient_funds", "out of credits"]) || status(&["402"]) {
         Kind::Billing
@@ -133,6 +137,8 @@ mod tests {
         assert_eq!(kind("Rate limit exceeded, retry in 20s"), Kind::Limit);
         assert_eq!(kind("usage limit reached: try later"), Kind::Limit);
         assert_eq!(kind("You've hit your limit · resets 3pm"), Kind::Limit);
+        assert_eq!(kind("Internal error (provider.rate-limit): all keys are paused"), Kind::Limit);
+        assert_eq!(kind("websocket_connection_limit_reached: Responses websocket connection limit reached (60 minutes)"), Kind::Network, "a connection's age is no account's limit");
         assert_eq!(kind("Overloaded"), Kind::Overloaded);
         assert_eq!(kind("API Error: 529 overloaded_error"), Kind::Overloaded);
         assert_eq!(kind("401 Unauthorized: invalid x-api-key"), Kind::Auth);

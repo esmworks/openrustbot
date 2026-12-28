@@ -455,6 +455,7 @@
   "bot_skill_deny": "Không trao",
   "payment_card_fill_frame": "Các trường thẻ nằm trong một khung của {frame}, bên trong trang đó.",
   "vault_login_card": "{bot} muốn đăng nhập vào {site}. Mật khẩu được giữ trong kho của bạn và máy chủ gõ vào trang đăng nhập của trang web; bot không bao giờ thấy nó.",
+  "vault_login_card_refused": "{site} không chấp nhận mật khẩu được giữ trong kho của bạn. Hãy nhập mật khẩu đúng: {bot} đăng nhập bằng mật khẩu đó và nó thay mật khẩu cũ trong kho.",
   "vault_login_card_username": "Tên người dùng hoặc email",
   "vault_login_card_password": "Mật khẩu",
   "vault_login_card_submit": "Đăng nhập",
