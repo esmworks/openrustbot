@@ -217,7 +217,7 @@ impl Desks {
         }
         let (started, answer) = ask(app, room, seat, &seats, &turn).await.map_err(|e| format!("{e:#}"))?;
         self.working.insert(turn.bot.clone(), started);
-        self.answers.push(Box::pin(async move { (turn, answer.await.ok()) }));
+        self.answers.push(Box::pin(async move { (turn, answer.await.ok().map(|a| a.message)) }));
         Ok(())
     }
 

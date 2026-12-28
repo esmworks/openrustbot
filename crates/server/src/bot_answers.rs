@@ -15,6 +15,15 @@ use crate::runner::{Command, FromBot, Reply, Runners, answer_text, write_in};
 use crate::tools::ASK_WAIT;
 use anyhow::bail;
 
+/// What the tool that waits for a bot's answer gets.
+#[derive(Debug)]
+pub struct Answer {
+    pub message: protocol::ChatMessage,
+    /// The answering turn gave work to another bot, whose answer comes later. Told with the message, as the chat's
+    /// next turn may have begun by the time it is read.
+    pub more_follows: bool,
+}
+
 impl Runners {
     /// The chats an answer to a message sent from `chat`'s turn is owed to, when one is wanted. Work given away so that
     /// its answer comes later is noted on the turn, for [`later_note`].
@@ -42,10 +51,10 @@ impl Runners {
     }
 }
 
-/// What the asking bot is told beside an answer given in `chat` by the bot called `name`, when that one gave work to
-/// another bot: without it, the asking bot takes the work for done, or asks for it again.
-pub(crate) fn later_note(app: &App, name: &str, chat: &str) -> String {
-    if !app.runners.passed_work(chat) {
+/// What the asking bot is told beside an answer of the bot called `name`, when that one gave work to another bot:
+/// without it, the asking bot takes the work for done, or asks for it again.
+fn later_note(more_follows: bool, name: &str) -> String {
+    if !more_follows {
         return String::new();
     }
     format!(
@@ -59,14 +68,14 @@ pub(crate) async fn bot_ask(app: &App, caller: &Caller, args: &serde_json::Value
     let (tx, rx) = tokio::sync::oneshot::channel();
     let (to, _waiting) = crate::tools::hand_over(app, caller, args, Reply::Wait(tx)).await?;
     match tokio::time::timeout(ASK_WAIT, rx).await {
-        Ok(Ok(answer)) => {
+        Ok(Ok(Answer { message: answer, more_follows })) => {
             let text = answer_text(&answer);
             // This chat shows that the answer came, which opens it in place; the person does not read the chat in
             // which the two bots talk, so the bot asking passes on what matters in its own answer.
             if let Err(e) = app.hub.mark_bot_answer(&caller.chat, &to, &answer.chat).await {
                 tracing::warn!(chat = caller.chat, "cannot show a bot's answer: {e:#}");
             }
-            let later = later_note(app, &to.name, &answer.chat);
+            let later = later_note(more_follows, &to.name);
             Ok(format!("{text}\n\n(The person has not read this answer; pass on what matters of it.{later})"))
         }
         Ok(Err(_)) => bail!("{} stopped before it answered.", to.name),
@@ -76,10 +85,11 @@ pub(crate) async fn bot_ask(app: &App, caller: &Caller, args: &serde_json::Value
 
 /// Gives a bot the answer to its message: back to the tool that waits, or into its chat as a new message.
 pub(crate) async fn deliver(app: &App, chat: &ChatRow, from: Box<FromBot>, answer: protocol::ChatMessage) {
+    let more_follows = app.runners.passed_work(&chat.id);
     match from.reply {
         Reply::None => {}
         Reply::Wait(tx) => {
-            let _ = tx.send(answer);
+            let _ = tx.send(Answer { message: answer, more_follows });
         }
         Reply::Message => {
             let back = match app.hub.chat(&from.chat).await {
@@ -110,7 +120,7 @@ pub(crate) async fn deliver(app: &App, chat: &ChatRow, from: Box<FromBot>, answe
             let prompt = format!(
                 "The answer of the bot {} to your message. {who_reads}{} {}\n\n{text}",
                 chat.bot.name,
-                later_note(app, &chat.bot.name, &chat.id),
+                later_note(more_follows, &chat.bot.name),
                 write_in(app, &back.owner)
             );
             let (chat_to, reply, owed) = match onward {

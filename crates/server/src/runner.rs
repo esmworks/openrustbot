@@ -106,7 +106,7 @@ pub struct FromBot {
 
 impl FromBot {
     /// A routine run's question from `chat`, whose answer it waits for on `tx`: the first step, with a whole budget.
-    pub(crate) fn routine(chat: &str, tx: oneshot::Sender<protocol::ChatMessage>) -> Self {
+    pub(crate) fn routine(chat: &str, tx: oneshot::Sender<crate::bot_answers::Answer>) -> Self {
         let budget = std::sync::Arc::new(crate::tools::SENDS_IN_ALL.into());
         FromBot { bot: protocol::Bot::default(), chat: chat.to_owned(), depth: 1, budget, reply: Reply::Wait(tx), owed: vec![], marks: Marks::default() }
     }
@@ -132,7 +132,7 @@ pub enum Reply {
     /// The answer goes to the writing bot's chat as a new message, which it reads in a turn of its own.
     Message,
     /// The writing bot waits for the answer (`bot_ask`).
-    Wait(oneshot::Sender<protocol::ChatMessage>),
+    Wait(oneshot::Sender<crate::bot_answers::Answer>),
 }
 
 /// A chat's runner: where to send commands, and its task.

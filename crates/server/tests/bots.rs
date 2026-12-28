@@ -247,6 +247,18 @@ async fn what_comes_of_work_a_bot_passed_on_goes_back_to_the_bot_that_asked() {
     let boras = texts_by(&s, &with_bora, &bora.id).await;
     let on_cem = boras.iter().find(|t| t.contains("The answer of the bot Cem")).unwrap();
     assert!(on_cem.contains(&format!("What you write now goes to {}", me.name)) && !on_cem.contains("tell them what matters"), "{on_cem}");
+
+    // A bot that waits for the answer is told so too, though Cem's answer starts Bora's next turn at once.
+    until("Bora to be done", async || s.app.hub.running_turn(&with_bora).await.is_none()).await;
+    let (asking, passing) = (key(&chat, &me.id), key(&with_bora, &bora.id));
+    let ask = call(&s, &asking, "bot_ask", json!({ "bot": "Bora", "message": "Özeti hazırla, slow say \"Cem'e verdim.\"" }));
+    let pass = async {
+        until("Bora's turn to start", async || s.app.hub.running_turn(&with_bora).await.is_some()).await;
+        call(&s, &passing, "bot_send", json!({ "bot": "Cem", "message": "Özeti çıkar." })).await
+    };
+    let ((failed, answer), (refused, said)) = tokio::join!(ask, pass);
+    assert!(!failed && !refused, "{answer} {said}");
+    assert!(answer.contains("Bora gave some of this work to another bot"), "{answer}");
     s.shutdown().await;
 }
 
