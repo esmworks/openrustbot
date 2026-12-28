@@ -20,6 +20,8 @@ public struct StoreSnapshot: Codable, Sendable {
     public var messages: [String: [ChatMessage]]
     /// What was written and not sent, by chat; absent in a snapshot from before drafts were kept.
     public var drafts: [String: String]?
+    /// What was filled in on waiting cards and not sent, by card; absent in a snapshot from before this was kept.
+    public var cardAnswers: [String: CardAnswers]?
     /// When each chat left with something unread was last read; absent in a snapshot from before this was kept.
     public var reads: [String: Int64]?
 }
@@ -30,7 +32,7 @@ extension ChatStore {
         guard let lastRev, caughtUp else { return nil }
         return StoreSnapshot(version: StoreSnapshot.version, lastRev: lastRev, me: me, people: people, bots: bots,
                              groups: groups, chats: chats, routines: routines, places: Array(places.values),
-                             tasks: tasks, cards: Array(cards.values), messages: savedMessages, drafts: keptDrafts, reads: keptReads)
+                             tasks: tasks, cards: Array(cards.values), messages: savedMessages, drafts: keptDrafts, cardAnswers: cardAnswers, reads: keptReads)
     }
 }
 
