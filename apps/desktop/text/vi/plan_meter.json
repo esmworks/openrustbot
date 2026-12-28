@@ -12,5 +12,12 @@
   "plan_meter_title_chatgpt": "Gói ChatGPT",
   "plan_meter_title_gemini": "Gói Gemini",
   "plan_meter_title_opencode_go": "Gói OpenCode Go",
+  "plan_meter_unknown": "Chưa rõ mức dùng",
+  "plan_meter_unknown_label": "Gói {{plan}}: chưa rõ mức dùng",
+  "plan_meter_unread_again": "Sẽ hỏi lại khi các bot của bạn trả lời.",
+  "plan_meter_unread_busy": "Mức dùng của {{plan}} bị hỏi quá thường xuyên.",
+  "plan_meter_unread_failed": "Không đọc được gói đã dùng bao nhiêu. Lý do có trong nhật ký của máy chủ.",
+  "plan_meter_unread_slow": "{{plan}} không báo mức dùng kịp thời.",
+  "plan_meter_unread_unreachable": "Không kết nối được với {{plan}}.",
   "plan_meter_used": "Đã dùng {{percent}}%"
 }

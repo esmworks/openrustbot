@@ -60,7 +60,7 @@ pub async fn list(app: &App, caller: &Caller) -> Vec<Tool> {
 }
 
 fn always() -> Vec<Tool> {
-    vec![crate::chat_search::tool(),
+    vec![crate::chat_search::tool(), crate::setting_places::tool(),
     Tool {
         name: "memory_search",
         description: "Search your notes: those about your work in this bot and those about the person you work for. \
@@ -499,6 +499,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
     guard(app, caller, name, &args).await?;
     match name {
         crate::chat_search::NAME => crate::chat_search::call(app, caller, &args).await,
+        crate::setting_places::NAME => crate::setting_places::call(app, caller, &args),
         "memory_search" => memory_search(app, caller, &args).await,
         "memory_write" => memory_write(app, caller, &args).await,
         "memory_forget" => memory_forget(app, caller, &args).await,
@@ -526,10 +527,9 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
         "thread_list" => thread_list(app, caller).await,
         "skill_propose" => {
             let text = |key: &str| args.get(key).and_then(Value::as_str).map(str::to_owned).with_context(|| format!("{key} is needed"));
-            let update = args.get("update").and_then(Value::as_bool).unwrap_or(false);
             let body = crate::skill_shape::body_of(&args).map_err(anyhow::Error::msg)?;
             let not_repeating = args.get("not_duplicate_of").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty());
-            crate::skill_suggestions::propose(app, caller, text("name")?.trim(), &text("description")?, &body, update, not_repeating).await
+            crate::skill_suggestions::propose(app, caller, text("name")?.trim(), &text("description")?, &body, args.get("update").and_then(Value::as_bool).unwrap_or(false), not_repeating).await
         }
         "followup_list" => crate::followup_tools::list(app, caller).await,
         "followup_drop" => crate::followup_tools::drop(app, caller, &args).await,

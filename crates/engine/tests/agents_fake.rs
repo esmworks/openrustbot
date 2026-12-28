@@ -83,7 +83,7 @@ while IFS= read -r line; do
           out '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fake-ses","update":{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"completed"}}}'
           chunk k
           out '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fake-ses","update":{"sessionUpdate":"usage_update","used":1,"size":2,"cost":{"amount":0.25,"currency":"USD"}}}}'
-          out '{"jsonrpc":"2.0","id":'$id',"result":{"stopReason":"end_turn","usage":{"inputTokens":1000,"outputTokens":5,"cachedReadTokens":600}}}' ;;
+          out '{"jsonrpc":"2.0","id":'$id',"result":{"stopReason":"end_turn","usage":{"inputTokens":400,"outputTokens":5,"totalTokens":1012,"thoughtTokens":7,"cachedReadTokens":600}}}' ;;
       esac ;;
   esac
 done
@@ -169,9 +169,9 @@ async fn a_turn_streams_text_tools_and_usage_with_the_bots_model_effort_instruct
     assert_eq!(events.last(), Some(&Event::Ended(End::Done)));
     let Some(Event::Usage(u)) = events.iter().find(|e| matches!(e, Event::Usage(_))) else { panic!("usage") };
     let m = &u.models[0];
-    // Cached input is taken out of the input; the cost is the session's total, a new session starting from zero; the
-    // model is the one the agent now runs.
-    assert_eq!((m.input_tokens, m.output_tokens, m.cache_read_tokens, m.model.as_str()), (400, 5, 600, "m/b"));
+    // OpenCode counts cached input and thinking apart, so neither is taken out again; thinking is output. The cost is
+    // the session's total, a new session starting from zero; the model is the one the agent now runs.
+    assert_eq!((m.input_tokens, m.output_tokens, m.cache_read_tokens, m.model.as_str()), (400, 12, 600, "m/b"));
     assert!((m.cost_usd.unwrap() - 0.25).abs() < 1e-9);
 
     let log = rig.log();
@@ -496,6 +496,22 @@ async fn a_bot_that_asks_first_is_stopped_at_a_step_taken_without_asking_and_not
     let mut agent = rig.driver();
     assert_eq!(turn(&mut agent, "echo hi").await.last(), Some(&Event::Ended(End::Done)));
     agent.close().await;
+}
+
+#[tokio::test]
+async fn a_system_note_geminis_model_makes_up_is_left_out_and_the_answers_end_is_kept() {
+    let mut r = rig(true, true, true, false);
+    let bin = r.config.bins["opencode"].clone();
+    r.config.bins.insert("antigravity".into(), bin);
+    let mut agent = Agent::new(r.config.clone(), agents::spec("antigravity").unwrap(), r.setup.clone());
+    let sentence = "The following is a <SYSTEM_MESSAGE> not actually sent by the user.";
+    let e = turn(&mut agent, &format!("echo Waiting.{sentence}\n\n<SYSTEM_MESSAGE>\nexit code 0")).await;
+    assert!(said(&e).ends_with("Waiting."), "{e:?}");
+    assert_eq!(e.last(), Some(&Event::Ended(End::Done)));
+    // Held back to the last moment, as the note's first line; it was the answer.
+    let e = turn(&mut agent, &format!("echo It says: {sentence}")).await;
+    assert!(said(&e).ends_with(sentence), "{e:?}");
+    assert_eq!(e.last(), Some(&Event::Ended(End::Done)));
 }
 
 #[tokio::test]

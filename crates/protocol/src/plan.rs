@@ -69,6 +69,11 @@ pub struct PlanUsage {
     pub windows: Vec<PlanWindow>,
     /// When the server last heard any of them, in milliseconds since the epoch.
     pub at: i64,
+    /// Why the server could not read the plan when it last asked: `slow` (no answer in time), `unreachable`, `busy`
+    /// (asked too often) or `failed`. The windows are then the last ones heard, or none. Missing once it was read, and
+    /// for an account that has no plan to tell, such as one on an API key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread: Option<String>,
 }
 
 /// How a window's use reads: nearly used up, used faster than its time passes, or fine.
@@ -168,7 +173,7 @@ mod tests {
 
     #[test]
     fn the_headline_is_the_fuller_of_the_five_hour_and_weekly_windows() {
-        let plan = PlanUsage { windows: vec![w("five_hour", 0.12, 2), w("seven_day", 0.64, 40), w("model:Fable", 0.99, 40)], at: 0 };
+        let plan = PlanUsage { windows: vec![w("five_hour", 0.12, 2), w("seven_day", 0.64, 40), w("model:Fable", 0.99, 40)], at: 0, unread: None };
         assert_eq!(plan.headline(0).map(|w| w.kind.as_str()), Some("seven_day"));
         assert_eq!(plan.headline(0).map(PlanWindow::percent), Some(64));
     }
@@ -176,7 +181,7 @@ mod tests {
     #[test]
     fn a_month_counts_toward_the_headline_and_its_tone_follows_thirty_days() {
         // ChatGPT's free plan has only a thirty-day window.
-        let plan = PlanUsage { windows: vec![w("month", 0.4, 24)], at: 0 };
+        let plan = PlanUsage { windows: vec![w("month", 0.4, 24)], at: 0, unread: None };
         assert_eq!(plan.headline(0).map(|w| w.kind.as_str()), Some("month"));
         // Over half used with a day of thirty left: fine, as most of the month has gone.
         assert_eq!(w("month", 0.6, 24).tone(0), PlanTone::Fine);
@@ -192,7 +197,7 @@ mod tests {
 
     #[test]
     fn a_window_past_its_reset_says_nothing() {
-        let plan = PlanUsage { windows: vec![w("five_hour", 0.8, 1), w("seven_day", 0.3, 40)], at: 0 };
+        let plan = PlanUsage { windows: vec![w("five_hour", 0.8, 1), w("seven_day", 0.3, 40)], at: 0, unread: None };
         assert_eq!(plan.headline(2 * HOUR_MS).map(|w| w.kind.as_str()), Some("seven_day"));
         assert_eq!(plan.current(50 * HOUR_MS).count(), 0);
     }
@@ -209,7 +214,7 @@ mod tests {
 
     #[test]
     fn a_newer_report_replaces_its_windows_and_keeps_the_rest() {
-        let mut plan = PlanUsage { windows: vec![w("five_hour", 0.1, 2), w("model:Fable", 0.2, 40)], at: 1 };
+        let mut plan = PlanUsage { windows: vec![w("five_hour", 0.1, 2), w("model:Fable", 0.2, 40)], at: 1, unread: None };
         plan.take(vec![w("five_hour", 0.2, 2), w("seven_day", 0.5, 40)], 5);
         assert_eq!(plan.windows.iter().map(|w| (w.kind.as_str(), w.percent())).collect::<Vec<_>>(), [("five_hour", 20), ("model:Fable", 20), ("seven_day", 50)]);
         assert_eq!(plan.at, 5);
@@ -217,7 +222,7 @@ mod tests {
 
     #[test]
     fn the_whole_report_of_an_account_drops_the_windows_it_no_longer_tells() {
-        let mut plan = PlanUsage { windows: vec![w("seven_day", 0.1, 40), PlanWindow { kind: "model:Claude Models".into(), label: None, used: Some(0.8), resets_at: None }], at: 1 };
+        let mut plan = PlanUsage { windows: vec![w("seven_day", 0.1, 40), PlanWindow { kind: "model:Claude Models".into(), label: None, used: Some(0.8), resets_at: None }], at: 1, unread: None };
         plan.take_whole(vec![w("seven_day", 0.3, 40), w("five_hour", 0.2, 2)], 5);
         assert_eq!(plan.windows.iter().map(|w| (w.kind.as_str(), w.percent())).collect::<Vec<_>>(), [("seven_day", 30), ("five_hour", 20)]);
     }

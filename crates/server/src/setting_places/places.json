@@ -1,0 +1,959 @@
+[
+ {
+  "about": "your name, role, and what every bot should know about you: how to address you, what you do",
+  "desktop": [
+   "settings_title",
+   "settings_section_profile"
+  ],
+  "phone": [
+   "Settings",
+   "Profile"
+  ]
+ },
+ {
+  "about": "language of the app and of the server's messages",
+  "desktop": [
+   "settings_title",
+   "settings_section_general",
+   "settings_language"
+  ],
+  "phone": [
+   "Settings",
+   "General",
+   "Language"
+  ],
+  "note": "On the phone it opens the phone's own settings."
+ },
+ {
+  "about": "Enter key sends the message or starts a new line",
+  "desktop": [
+   "settings_title",
+   "settings_section_general",
+   "settings_send"
+  ]
+ },
+ {
+  "about": "speed of reading replies aloud",
+  "desktop": [
+   "settings_title",
+   "settings_section_general",
+   "general_speech"
+  ]
+ },
+ {
+  "about": "suggested next message: the faded text proposed in the message box after a bot's answer, on or off",
+  "desktop": [
+   "settings_title",
+   "settings_section_general",
+   "general_next_message"
+  ]
+ },
+ {
+  "about": "start the app when the computer starts, login item",
+  "desktop": [
+   "settings_title",
+   "settings_section_general",
+   "general_login"
+  ]
+ },
+ {
+  "about": "time zone and clock that routines and bots keep",
+  "desktop": [
+   "settings_title",
+   "settings_section_general",
+   "general_zone"
+  ],
+  "phone": [
+   "Settings",
+   "General",
+   "Clock"
+  ]
+ },
+ {
+  "about": "addresses your bots may send mail to without asking first",
+  "desktop": [
+   "settings_title",
+   "settings_section_general",
+   "general_mail_title"
+  ]
+ },
+ {
+  "about": "rules for all your bots: steps never taken, always asked about, or allowed without asking",
+  "desktop": [
+   "settings_title",
+   "settings_section_general",
+   "person_rules_ask_title"
+  ]
+ },
+ {
+  "about": "follow my work: tasks found in your messages and mail",
+  "desktop": [
+   "settings_title",
+   "settings_section_general",
+   "general_work_finder"
+  ],
+  "phone": [
+   "Settings",
+   "General",
+   "Have my assistant follow my work"
+  ]
+ },
+ {
+  "about": "lock the phone app with Face ID or the passcode",
+  "phone": [
+   "Settings",
+   "General",
+   "Privacy"
+  ]
+ },
+ {
+  "about": "domain and relay for the bots' own mail addresses",
+  "desktop": [
+   "settings_title",
+   "settings_section_general",
+   "mail_relay_title"
+  ]
+ },
+ {
+  "about": "theme: dark, light, or as the system",
+  "desktop": [
+   "settings_title",
+   "look_section",
+   "look_theme"
+  ],
+  "note": "The phone app follows the phone's own appearance."
+ },
+ {
+  "about": "accent colour of the app",
+  "desktop": [
+   "settings_title",
+   "look_section",
+   "accent_label"
+  ]
+ },
+ {
+  "about": "app icon in the Dock",
+  "desktop": [
+   "settings_title",
+   "look_section",
+   "look_icon"
+  ]
+ },
+ {
+  "about": "text size, zoom, bigger or smaller letters",
+  "desktop": [
+   "settings_title",
+   "look_section",
+   "general_size"
+  ]
+ },
+ {
+  "about": "background picture, wallpaper, its dimming and blur",
+  "desktop": [
+   "settings_title",
+   "look_section",
+   "general_wallpaper"
+  ]
+ },
+ {
+  "about": "width of the chat, wide tables and code",
+  "desktop": [
+   "settings_title",
+   "look_section",
+   "settings_chat_width"
+  ]
+ },
+ {
+  "about": "sidebar density, compact list of bots",
+  "desktop": [
+   "settings_title",
+   "look_section",
+   "settings_sidebar"
+  ]
+ },
+ {
+  "about": "show or hide the steps, commands and thinking of a bot's work in the chat",
+  "desktop": [
+   "settings_title",
+   "look_section",
+   "settings_turns"
+  ]
+ },
+ {
+  "about": "notch at the top of the screen: strip, cards, size, haptic feedback",
+  "desktop": [
+   "settings_title",
+   "notch_section",
+   "general_island"
+  ]
+ },
+ {
+  "about": "strip of bots at the edge of the screen: which bots, side, size, hiding",
+  "desktop": [
+   "settings_title",
+   "dock_section",
+   "dock_show"
+  ]
+ },
+ {
+  "about": "sign in to Claude, ChatGPT (Codex), Gemini (Antigravity) or OpenCode, added accounts, sign out of a subscription",
+  "desktop": [
+   "settings_title",
+   "settings_section_providers",
+   "settings_section_subscriptions"
+  ]
+ },
+ {
+  "about": "API keys of model providers, such as OpenAI, Anthropic, OpenRouter or an endpoint of your own",
+  "desktop": [
+   "settings_title",
+   "settings_section_providers",
+   "settings_providers_on"
+  ],
+  "phone": [
+   "Settings",
+   "Providers",
+   "Your keys"
+  ]
+ },
+ {
+  "about": "model a new bot starts on, default model",
+  "desktop": [
+   "settings_title",
+   "settings_section_providers",
+   "defaults_new_bots"
+  ]
+ },
+ {
+  "about": "fallback model used when an account or model cannot answer, such as at a usage limit",
+  "desktop": [
+   "settings_title",
+   "settings_section_providers",
+   "defaults_fallback"
+  ],
+  "phone": [
+   "Settings",
+   "Providers",
+   "Fallback model"
+  ]
+ },
+ {
+  "about": "advisor model that bots on Claude ask when they are stuck",
+  "desktop": [
+   "settings_title",
+   "settings_section_providers",
+   "defaults_claude_advisor"
+  ],
+  "phone": [
+   "Settings",
+   "Providers",
+   "Claude advisor model"
+  ]
+ },
+ {
+  "about": "advisor model that bots on other providers than Claude (codezal) ask when they are stuck",
+  "desktop": [
+   "settings_title",
+   "settings_section_providers",
+   "defaults_advisor"
+  ],
+  "phone": [
+   "Settings",
+   "Providers",
+   "Advisor model for codezal bots"
+  ]
+ },
+ {
+  "about": "context limit, when a chat is summarised",
+  "desktop": [
+   "settings_title",
+   "settings_section_providers",
+   "defaults_limit"
+  ],
+  "phone": [
+   "Settings",
+   "Providers",
+   "Context limit"
+  ]
+ },
+ {
+  "about": "prompt cache, how long it is kept",
+  "desktop": [
+   "settings_title",
+   "settings_section_providers",
+   "defaults_cache"
+  ],
+  "phone": [
+   "Settings",
+   "Providers",
+   "Prompt cache"
+  ]
+ },
+ {
+  "about": "change the model, connection or effort of several bots at once",
+  "desktop": [
+   "settings_title",
+   "settings_section_providers",
+   "bot_models_title"
+  ]
+ },
+ {
+  "about": "speech to text: dictation and voice notes",
+  "desktop": [
+   "settings_title",
+   "settings_section_services",
+   "services_transcription"
+  ],
+  "phone": [
+   "Settings",
+   "AI services",
+   "Voice"
+  ]
+ },
+ {
+  "about": "text to speech: the voice replies are read in",
+  "desktop": [
+   "settings_title",
+   "settings_section_services",
+   "services_speech"
+  ]
+ },
+ {
+  "about": "live voice for calls with a bot",
+  "desktop": [
+   "settings_title",
+   "settings_section_services",
+   "services_live"
+  ],
+  "phone": [
+   "Settings",
+   "AI services",
+   "Live voice for calls"
+  ]
+ },
+ {
+  "about": "model that makes pictures",
+  "desktop": [
+   "settings_title",
+   "settings_section_services",
+   "services_image"
+  ]
+ },
+ {
+  "about": "model that makes videos",
+  "desktop": [
+   "settings_title",
+   "settings_section_services",
+   "services_video"
+  ]
+ },
+ {
+  "about": "search the notes by meaning, embeddings",
+  "desktop": [
+   "settings_title",
+   "settings_section_services",
+   "services_embeddings"
+  ],
+  "phone": [
+   "Settings",
+   "Memory",
+   "Search by meaning"
+  ]
+ },
+ {
+  "about": "notes about you, pinned notes",
+  "desktop": [
+   "settings_title",
+   "settings_section_memory",
+   "settings_notes_you"
+  ],
+  "phone": [
+   "Settings",
+   "Memory",
+   "Notes about you"
+  ]
+ },
+ {
+  "about": "how often bots update their notes from conversations",
+  "desktop": [
+   "settings_title",
+   "settings_section_memory",
+   "botpage_advanced",
+   "settings_memory_review"
+  ],
+  "phone": [
+   "Settings",
+   "Memory",
+   "Update notes from conversations"
+  ]
+ },
+ {
+  "about": "noticing deadlines, promises and replies owed in chats and putting them on Today",
+  "desktop": [
+   "settings_title",
+   "settings_section_memory",
+   "botpage_advanced",
+   "settings_memory_loose_ends"
+  ],
+  "phone": [
+   "Settings",
+   "Memory",
+   "Notice what to follow up"
+  ]
+ },
+ {
+  "about": "hours in which reminders of deadlines come",
+  "desktop": [
+   "settings_title",
+   "settings_section_memory",
+   "botpage_advanced",
+   "settings_memory_remind_from"
+  ],
+  "phone": [
+   "Settings",
+   "Memory",
+   "Reminder hours"
+  ]
+ },
+ {
+  "about": "connections: Gmail, Outlook, calendar and other services or MCP servers the bots use",
+  "desktop": [
+   "settings_title",
+   "settings_section_connections"
+  ],
+  "phone": [
+   "Settings",
+   "Connections"
+  ]
+ },
+ {
+  "about": "saved website sign-ins, passwords and authenticator codes",
+  "desktop": [
+   "settings_title",
+   "settings_section_vault",
+   "logins_title"
+  ],
+  "phone": [
+   "Settings",
+   "Vault",
+   "Website sign-ins"
+  ]
+ },
+ {
+  "about": "password managers",
+  "desktop": [
+   "settings_title",
+   "settings_section_vault",
+   "pm_title"
+  ]
+ },
+ {
+  "about": "contact details bots fill into forms, delivery address",
+  "desktop": [
+   "settings_title",
+   "settings_section_vault",
+   "contacts_title"
+  ]
+ },
+ {
+  "about": "payment cards bots may fill in",
+  "desktop": [
+   "settings_title",
+   "settings_section_vault",
+   "pay_title"
+  ]
+ },
+ {
+  "about": "API keys bots may use in requests",
+  "desktop": [
+   "settings_title",
+   "settings_section_vault",
+   "connect_keys_title"
+  ],
+  "phone": [
+   "Settings",
+   "Vault",
+   "API keys"
+  ]
+ },
+ {
+  "about": "encrypt the server's database",
+  "desktop": [
+   "settings_title",
+   "settings_section_vault",
+   "seal_title"
+  ]
+ },
+ {
+  "about": "list of routines, scheduled work",
+  "desktop": [
+   "settings_title",
+   "settings_section_routines"
+  ],
+  "phone": [
+   "Settings",
+   "Routines"
+  ],
+  "note": "A routine is made and changed on its bot's page, or by asking the bot."
+ },
+ {
+  "about": "folders and spaces of bots, archived bots",
+  "desktop": [
+   "settings_title",
+   "settings_section_groups"
+  ]
+ },
+ {
+  "about": "move a bot to a folder",
+  "desktop": [
+   "@bot",
+   "ui_move_to"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Place"
+  ]
+ },
+ {
+  "about": "link WhatsApp accounts",
+  "desktop": [
+   "settings_title",
+   "whatsapp_title"
+  ]
+ },
+ {
+  "about": "let bots use this Mac's screen, mouse and keyboard, macOS permissions",
+  "desktop": [
+   "settings_title",
+   "this_mac_section"
+  ]
+ },
+ {
+  "about": "invite people, their roles, remove someone from the server",
+  "desktop": [
+   "settings_title",
+   "settings_section_people"
+  ],
+  "phone": [
+   "Settings",
+   "People"
+  ],
+  "note": "People are invited and their roles changed on the desktop."
+ },
+ {
+  "about": "notifications of this computer",
+  "desktop": [
+   "settings_title",
+   "settings_section_notices",
+   "notices_mac_title"
+  ]
+ },
+ {
+  "about": "which kinds of news you are notified of, for all bots or one",
+  "desktop": [
+   "settings_title",
+   "settings_section_notices",
+   "notices_kinds_title"
+  ],
+  "phone": [
+   "Settings",
+   "Notifications",
+   "What you hear of"
+  ]
+ },
+ {
+  "about": "notifications on the phones, phones that get them",
+  "desktop": [
+   "settings_title",
+   "settings_section_notices",
+   "notices_phones_title"
+  ],
+  "phone": [
+   "Settings",
+   "Notifications",
+   "Phones"
+  ]
+ },
+ {
+  "about": "how long after you leave the computer the phones are told",
+  "desktop": [
+   "settings_title",
+   "settings_section_notices",
+   "notices_away_row"
+  ],
+  "phone": [
+   "Settings",
+   "Notifications",
+   "When you are at a computer"
+  ]
+ },
+ {
+  "about": "mute a bot's notifications for a while or always",
+  "desktop": [
+   "@bot",
+   "ui_mute"
+  ],
+  "phone": [
+   "@bot",
+   "Mute"
+  ],
+  "note": "Muted bots are listed in the settings, under notifications."
+ },
+ {
+  "about": "spending limit of the server, daily and monthly, in dollars",
+  "desktop": [
+   "settings_title",
+   "settings_section_usage",
+   "usage_limits_title"
+  ],
+  "phone": [
+   "Settings",
+   "Usage",
+   "Spending limit"
+  ]
+ },
+ {
+  "about": "cost and tokens used by bot, model, routine and person",
+  "desktop": [
+   "settings_title",
+   "settings_section_usage"
+  ],
+  "phone": [
+   "Settings",
+   "Usage"
+  ]
+ },
+ {
+  "about": "errors and crashes of the server and the apps",
+  "desktop": [
+   "settings_title",
+   "problems_section"
+  ]
+ },
+ {
+  "about": "servers: add one, move to another",
+  "desktop": [
+   "settings_title",
+   "settings_section_connection",
+   "settings_servers_title"
+  ],
+  "phone": [
+   "Settings",
+   "Connection",
+   "Servers"
+  ]
+ },
+ {
+  "about": "pair a phone with a QR code, connect the phone app",
+  "desktop": [
+   "settings_title",
+   "settings_section_connection",
+   "settings_pair_title"
+  ],
+  "phone": [
+   "Settings",
+   "Connection",
+   "Add a server"
+  ]
+ },
+ {
+  "about": "signed-in devices and sessions, sign a device out",
+  "desktop": [
+   "settings_title",
+   "settings_section_connection",
+   "settings_sessions_title"
+  ],
+  "phone": [
+   "Settings",
+   "Connection",
+   "Signed-in devices"
+  ]
+ },
+ {
+  "about": "open sites from this computer's internet connection instead of the server's",
+  "desktop": [
+   "settings_title",
+   "settings_section_connection",
+   "exit_title"
+  ]
+ },
+ {
+  "about": "access key for other programs to ask your bots",
+  "desktop": [
+   "settings_title",
+   "settings_section_connection",
+   "ask_keys_title"
+  ]
+ },
+ {
+  "about": "import a backup or bots from another assistant",
+  "desktop": [
+   "settings_title",
+   "settings_section_import"
+  ]
+ },
+ {
+  "about": "version of the app, updates, licenses",
+  "desktop": [
+   "settings_title",
+   "settings_section_about"
+  ],
+  "phone": [
+   "Settings",
+   "About"
+  ]
+ },
+ {
+  "about": "a bot's name, face, picture and short description",
+  "desktop": [
+   "@bot",
+   "ui_bot_settings",
+   "botpage_look"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Short description"
+  ]
+ },
+ {
+  "about": "a bot's instructions, how it should behave",
+  "desktop": [
+   "@bot",
+   "ui_bot_settings",
+   "botpage_instructions"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Instructions"
+  ]
+ },
+ {
+  "about": "a bot's model, connection and effort",
+  "desktop": [
+   "@bot",
+   "ui_bot_settings",
+   "botpage_model"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Connection"
+  ]
+ },
+ {
+  "about": "the AI account a bot runs on and its backup accounts",
+  "desktop": [
+   "@bot",
+   "ui_bot_settings",
+   "botpage_model"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Account"
+  ]
+ },
+ {
+  "about": "a bot's voice for reading aloud",
+  "desktop": [
+   "@bot",
+   "ui_bot_settings",
+   "bot_form_voice"
+  ]
+ },
+ {
+  "about": "a bot's own notes",
+  "desktop": [
+   "@bot",
+   "ui_bot_settings",
+   "botpage_notes"
+  ],
+  "phone": [
+   "@chat",
+   "About the bot",
+   "Memory"
+  ]
+ },
+ {
+  "about": "a bot's follow-ups, what it waits for",
+  "desktop": [
+   "@bot",
+   "ui_bot_settings",
+   "botpage_follow_ups"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Follow-ups"
+  ]
+ },
+ {
+  "about": "a bot's tables",
+  "desktop": [
+   "@bot",
+   "ui_bot_settings",
+   "tables_title"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Tables"
+  ]
+ },
+ {
+  "about": "a bot's own mail address",
+  "desktop": [
+   "@bot",
+   "ui_bot_settings",
+   "bot_mail_title"
+  ]
+ },
+ {
+  "about": "talk to a bot from Telegram, Slack, Discord or Teams",
+  "desktop": [
+   "@bot",
+   "ui_bot_settings",
+   "chatapps_title"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Chat apps"
+  ]
+ },
+ {
+  "about": "share a bot with other people",
+  "desktop": [
+   "@bot",
+   "ui_bot_settings",
+   "botpage_sharing"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Sharing"
+  ]
+ },
+ {
+  "about": "a bot's spending limit: daily, monthly, per turn",
+  "desktop": [
+   "@bot",
+   "ui_bot_settings",
+   "botpage_limits"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Spending limit"
+  ]
+ },
+ {
+  "about": "permission mode: full access, ask first (approval cards), decide by itself, plan first",
+  "desktop": [
+   "@bot",
+   "ui_bot_settings",
+   "botpage_advanced",
+   "bot_form_mode"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Advanced settings",
+   "Permission mode"
+  ]
+ },
+ {
+  "about": "a bot's rules: what it may do without asking, always asks about, never does",
+  "desktop": [
+   "@bot",
+   "ui_bot_settings",
+   "botpage_advanced",
+   "bot_form_group_rules"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Advanced settings",
+   "Allow without asking"
+  ]
+ },
+ {
+  "about": "a second model that looks at approval cards",
+  "desktop": [
+   "@bot",
+   "ui_bot_settings",
+   "botpage_advanced",
+   "bot_form_reviewer"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Advanced settings",
+   "Reviewer"
+  ]
+ },
+ {
+  "about": "the folder a bot works in, project folder, folders it only reads",
+  "desktop": [
+   "@bot",
+   "ui_bot_settings",
+   "botpage_advanced",
+   "bot_form_project_dir"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Advanced settings",
+   "Project folder (optional)"
+  ]
+ },
+ {
+  "about": "a bot's own computer, a separate Linux machine",
+  "desktop": [
+   "@bot",
+   "ui_bot_settings",
+   "botpage_advanced",
+   "botpage_computer_own"
+  ]
+ },
+ {
+  "about": "pause or resume a bot",
+  "desktop": [
+   "@bot",
+   "ui_pause"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Paused"
+  ]
+ },
+ {
+  "about": "archive a bot, or bring it back",
+  "desktop": [
+   "@bot",
+   "ui_archive"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Archive"
+  ],
+  "note": "On the desktop, archived bots are brought back in the settings, under spaces and folders."
+ },
+ {
+  "about": "rename a bot",
+  "desktop": [
+   "@bot",
+   "ui_rename_bot"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Name"
+  ]
+ }
+]

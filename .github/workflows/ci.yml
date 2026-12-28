@@ -34,6 +34,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/file_sizes.py
+      - run: python3 scripts/setting_names.py --check
 
   # Beside the tests rather than before them: neither uses what the other builds, and the tests are the longer of the two.
   clippy:

@@ -3187,10 +3187,15 @@ public struct PlanUsage: Codable, Sendable, Equatable {
     public var windows: [PlanWindow]
     /// When the server last heard any of them, in milliseconds since the epoch.
     public var at: Int64
+    /// Why the server could not read the plan when it last asked: `slow` (no answer in time), `unreachable`, `busy`
+    /// (asked too often) or `failed`. The windows are then the last ones heard, or none. Missing once it was read, and
+    /// for an account that has no plan to tell, such as one on an API key.
+    public var unread: String?
 
-    public init(windows: [PlanWindow], at: Int64) {
+    public init(windows: [PlanWindow], at: Int64, unread: String? = nil) {
         self.windows = windows
         self.at = at
+        self.unread = unread
     }
 }
 
