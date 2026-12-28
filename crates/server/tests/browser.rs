@@ -1230,12 +1230,20 @@ async fn a_page_saves_what_it_holds_before_its_tab_or_its_browser_is_closed() {
         let kept = ok("browser_evaluate", json!({ "script": format!("localStorage.getItem('{name}')") })).await;
         assert!(kept.contains("beforeunload pagehide"), "{name}: {kept}");
     };
+    // The number of the tab whose line in the list names `address`.
+    let number = async |address: &str| {
+        let list = ok("browser_tabs", json!({ "action": "list" })).await;
+        let line = list.lines().find(|l| l.contains(address)).unwrap_or_else(|| panic!("{address}: {list}"));
+        line.split('.').next().and_then(|n| n.trim().parse::<u64>().ok()).unwrap_or_else(|| panic!("{line}"))
+    };
     ok("browser_open", json!({ "url": format!("{base}/leaving?other") })).await;
     ok("browser_tabs", json!({ "action": "new", "url": format!("{base}/second") })).await;
-    ok("browser_tabs", json!({ "action": "close", "index": 1 })).await;
+    ok("browser_tabs", json!({ "action": "close", "index": number("/leaving?other").await })).await;
     saved("other").await;
+    let list = ok("browser_tabs", json!({ "action": "list" })).await;
+    assert!(list.starts_with("1 tab open"), "the tab left is closed: {list}");
     ok("browser_tabs", json!({ "action": "new", "url": format!("{base}/leaving?own") })).await;
-    ok("browser_tabs", json!({ "action": "close", "index": 2 })).await;
+    ok("browser_tabs", json!({ "action": "close", "index": number("/leaving?own").await })).await;
     saved("own").await;
 
     ok("browser_open", json!({ "url": format!("{base}/leaving?behind") })).await;

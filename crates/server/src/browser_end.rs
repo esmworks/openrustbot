@@ -19,7 +19,7 @@ const EMPTY: &str = "about:blank";
 pub(crate) async fn leave(s: &mut Session, tab: &str) {
     let left = async {
         if tab == s.target {
-            s.call("Page.navigate", json!({ "url": EMPTY })).await.map(|_| ())
+            leave_own(s).await
         } else {
             match s.shown() {
                 Some((devtools, _)) => leave_other(&devtools, tab).await,
@@ -36,8 +36,8 @@ async fn leave_all(s: &mut Session) {
         let open = crate::browser_tabs::open_ids(s).await?;
         let shown = s.shown();
         let others = shown.iter().flat_map(|(devtools, on)| open.iter().filter(move |t| *t != on).map(move |t| leave_other(devtools, t)));
-        let (own, _) = tokio::join!(s.call("Page.navigate", json!({ "url": EMPTY })), futures_util::future::join_all(others));
-        own.map(|_| ())
+        let (own, _) = tokio::join!(leave_own(s), futures_util::future::join_all(others));
+        own
     };
     told(tokio::time::timeout(LEAVE, left).await);
 }
@@ -50,7 +50,20 @@ fn told(left: Result<anyhow::Result<()>, tokio::time::error::Elapsed>) {
     }
 }
 
-/// Leaves a tab the bot is not on, over a connection of its own.
+/// Leaves the tab the bot is on. The browser answers before the page has changed, and lets go of a close that comes in
+/// between, so the change is waited for.
+async fn leave_own(s: &mut Session) -> anyhow::Result<()> {
+    s.call("Page.navigate", json!({ "url": EMPTY })).await?;
+    loop {
+        let tree = s.call("Page.getFrameTree", json!({})).await?;
+        if tree.pointer("/frameTree/frame/url").and_then(Value::as_str) == Some(EMPTY) {
+            return Ok(());
+        }
+        s.pump(Duration::from_millis(10)).await?;
+    }
+}
+
+/// Leaves a tab the bot is not on, over a connection of its own, and waits for its page to change ([`leave_own`]).
 async fn leave_other(devtools: &Devtools, tab: &str) -> anyhow::Result<()> {
     let mut ws = devtools.open(tab).await?;
     for (id, method, params) in [(1, "Page.enable", json!({})), (2, "Page.navigate", json!({ "url": EMPTY }))] {
@@ -59,7 +72,13 @@ async fn leave_other(devtools: &Devtools, tab: &str) -> anyhow::Result<()> {
     while let Some(message) = ws.next().await {
         let Message::Text(text) = message? else { continue };
         let Ok(v) = serde_json::from_str::<Value>(text.as_str()) else { continue };
-        if v.get("id").and_then(Value::as_u64) == Some(2) {
+        let refused = v.pointer("/error/message").or(v.pointer("/result/errorText")).filter(|_| v.get("id").and_then(Value::as_u64) == Some(2));
+        if let Some(why) = refused.and_then(Value::as_str) {
+            bail!("The tab did not go to an empty page: {why}");
+        }
+        let frame = v.pointer("/params/frame").filter(|_| v.get("method").and_then(Value::as_str) == Some("Page.frameNavigated"));
+        if frame.is_some_and(|f| f.get("parentId").is_none() && f.get("url").and_then(Value::as_str) == Some(EMPTY)) {
+            let _ = ws.close(None).await;
             return Ok(());
         }
         // A page that asks whether to be left is left; any other question is answered no, as in the bot's own tab.
