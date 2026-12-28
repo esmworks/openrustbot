@@ -2,7 +2,7 @@
 //! each message it gets into an [`Incoming`] the inbox decides about. Nothing is marked read on the phone.
 
 use super::mentions::Mention;
-use super::{Attachment, Event, Incoming, Library, Session};
+use super::{Attachment, Event, Incoming, Library, Missing, Session};
 use async_trait::async_trait;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -10,7 +10,7 @@ use tokio::sync::mpsc;
 use whatsapp_rust::bot::{Bot, BotHandle};
 use whatsapp_rust::features::PresencePolicy;
 use whatsapp_rust::pair_code::PairCodeOptions;
-use whatsapp_rust::types::events::{Event as WaEvent, InboundMessage};
+use whatsapp_rust::types::events::{DecryptFailMode, Event as WaEvent, InboundMessage, UnavailableType, UndecryptableMessage};
 use whatsapp_rust::types::message::MessageInfo;
 use whatsapp_rust::wacore::proto_helpers::MessageExt;
 use whatsapp_rust::wacore::store::DevicePropsOverride;
@@ -54,6 +54,10 @@ impl Library for Real {
                     WaEvent::Messages(batch) => Some(batch.messages.clone()),
                     _ => None,
                 };
+                let missing = match event.as_ref() {
+                    WaEvent::UndecryptableMessage(m) => Some(m.clone()),
+                    _ => None,
+                };
                 let events = events.clone();
                 let messages = messages.clone();
                 let phone_asked = phone_asked.clone();
@@ -65,6 +69,11 @@ impl Library for Real {
                         if let Some(incoming) = incoming(&client, m, &phone_asked).await {
                             let _ = messages.send(incoming);
                         }
+                    }
+                    if let Some(m) = missing
+                        && let Some(incoming) = without_content(&client, &m).await
+                    {
+                        let _ = messages.send(incoming);
                     }
                 }
             });
@@ -116,10 +125,8 @@ async fn person_address(client: &Client, jid: &Jid, alternative: Option<&Jid>) -
     jid.to_non_ad_string()
 }
 
-/// A message as the inbox takes it, or none for what is not a chat's message: statuses, channels, broadcast lists,
-/// reactions, receipts and other protocol traffic.
-async fn incoming(client: &Arc<Client>, m: &InboundMessage, phone: &Arc<super::media::Phone>) -> Option<Incoming> {
-    let info = &m.info;
+/// A message's place as the inbox takes it, with no words or file yet; none for a status, a channel or a broadcast list.
+async fn placed(client: &Client, info: &MessageInfo) -> Option<Incoming> {
     let source = &info.source;
     if info.is_status_stanza || matches!(source.chat.server, Server::Broadcast | Server::Newsletter) {
         return None;
@@ -135,16 +142,6 @@ async fn incoming(client: &Arc<Client>, m: &InboundMessage, phone: &Arc<super::m
         return None;
     };
     let sender = if source.is_from_me { None } else { Some(person_address(client, &source.sender, source.sender_alt.as_ref()).await) };
-    let base = m.message.get_base_message();
-    let text = base.text_content().or_else(|| base.get_caption()).map(str::to_owned).or_else(|| super::unworded::words(base)).unwrap_or_default();
-    let quoted = base.extended_text_message.as_option().and_then(|e| e.context_info.as_option()).and_then(|c| c.stanza_id.clone());
-    let mentioned = base.context_info().map(|c| c.mentioned_jid.as_slice()).unwrap_or_default();
-    let mentions_me = !source.is_from_me && !mentioned.is_empty() && names(mentioned, &[client.pn(), client.lid()]);
-    let mentions = mentions_in(client, &text, mentioned).await;
-    let file = attachment(client, base, info, phone);
-    if text.trim().is_empty() && file.is_none() {
-        return None;
-    }
     Some(Incoming {
         chat,
         group,
@@ -153,12 +150,45 @@ async fn incoming(client: &Arc<Client>, m: &InboundMessage, phone: &Arc<super::m
         sender_name: info.push_name.to_string(),
         from_me: source.is_from_me,
         at: info.timestamp.as_millis(),
-        text,
-        mentions_me,
-        mentions,
-        quoted,
-        file,
+        text: String::new(),
+        mentions_me: false,
+        mentions: vec![],
+        quoted: None,
+        file: None,
+        missing: None,
     })
+}
+
+/// A message WhatsApp told of without its content, so a bot reading the chat knows one is there. What WhatsApp marks to
+/// fail unseen (a reaction, an edit) is let go as it is when it can be read.
+async fn without_content(client: &Client, m: &UndecryptableMessage) -> Option<Incoming> {
+    let missing = missing_of(m.decrypt_fail_mode, m.unavailable_type)?;
+    Some(Incoming { missing: Some(missing), ..placed(client, &m.info).await? })
+}
+
+fn missing_of(mode: DecryptFailMode, unavailable: UnavailableType) -> Option<Missing> {
+    match (mode, unavailable) {
+        (DecryptFailMode::Hide, _) => None,
+        (_, UnavailableType::ViewOnce) => Some(Missing::ViewOnce),
+        _ => Some(Missing::Unreadable),
+    }
+}
+
+/// A message as the inbox takes it, or none for what is not a chat's message: statuses, channels, broadcast lists,
+/// reactions, receipts and other protocol traffic.
+async fn incoming(client: &Arc<Client>, m: &InboundMessage, phone: &Arc<super::media::Phone>) -> Option<Incoming> {
+    let info = &m.info;
+    let base = m.message.get_base_message();
+    let text = base.text_content().or_else(|| base.get_caption()).map(str::to_owned).or_else(|| super::unworded::words(base)).unwrap_or_default();
+    let quoted = base.extended_text_message.as_option().and_then(|e| e.context_info.as_option()).and_then(|c| c.stanza_id.clone());
+    let mentioned = base.context_info().map(|c| c.mentioned_jid.as_slice()).unwrap_or_default();
+    let mentions_me = !info.source.is_from_me && !mentioned.is_empty() && names(mentioned, &[client.pn(), client.lid()]);
+    let mentions = mentions_in(client, &text, mentioned).await;
+    let file = attachment(client, base, info, phone);
+    if text.trim().is_empty() && file.is_none() {
+        return None;
+    }
+    Some(Incoming { text, mentions_me, mentions, quoted, file, ..placed(client, info).await? })
 }
 
 /// Whether the addresses a message mentions hold one of `mine`. WhatsApp names an account by its number or by its
@@ -253,6 +283,20 @@ impl Session for Running {
         Ok(metadata.subject)
     }
 
+    async fn account_of(&self, number: &str) -> anyhow::Result<Option<String>> {
+        let asked = Jid::pn(number);
+        let found = self.client.contacts().is_on_whatsapp(std::slice::from_ref(&asked)).await.map_err(|e| anyhow::anyhow!("cannot ask WhatsApp for the number: {e}"))?;
+        let Some(one) = found.into_iter().next() else { anyhow::bail!("WhatsApp gave no answer for the number") };
+        if let Some(why) = one.contact_error {
+            anyhow::bail!("WhatsApp did not look the number up: {why:?}");
+        }
+        if !one.is_registered {
+            return Ok(None);
+        }
+        let account = [Some(one.jid), one.pn_jid].into_iter().flatten().find(|j| j.server.is_pn_family()).unwrap_or(asked);
+        Ok(Some(account.user_base().to_owned()))
+    }
+
     async fn send_text(&self, chat: &str, text: &str) -> anyhow::Result<String> {
         let sent = self.client.send_text(jid_of(chat)?, text).await.map_err(|e| anyhow::anyhow!("WhatsApp did not take the message: {e}"))?;
         Ok(sent.message_id.to_string())
@@ -277,6 +321,13 @@ impl Session for Running {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_without_its_content_is_told_unless_it_is_to_fail_unseen() {
+        assert_eq!(missing_of(DecryptFailMode::Show, UnavailableType::ViewOnce), Some(Missing::ViewOnce));
+        assert_eq!(missing_of(DecryptFailMode::Show, UnavailableType::Unknown), Some(Missing::Unreadable));
+        assert_eq!(missing_of(DecryptFailMode::Hide, UnavailableType::Unknown), None);
+    }
 
     #[test]
     fn a_mention_is_the_persons_by_their_number_or_their_hidden_id_from_any_device() {

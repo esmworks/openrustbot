@@ -11,7 +11,7 @@
 //! as the link's person's files, as if sent from the app.
 
 use crate::App;
-use crate::chatapp::{Attachment, Heard, Kind, Link, Place};
+use crate::chatapp::{Attachment, Heard, Held, Kind, Link, Place};
 use crate::chatapp_out::say_in;
 use anyhow::Context;
 use futures_util::TryStreamExt;
@@ -252,10 +252,22 @@ pub(crate) enum Fetched {
 }
 
 async fn fetch(app: &App, link: &Link, f: &Attachment) -> Result<(FileInfo, PathBuf), Fetched> {
-    if !file_host_ok(app, link.kind, &f.url) {
+    let asked;
+    let (f, url) = match &f.held {
+        Held::At(url) => (f, url),
+        Held::Ask(id) => {
+            asked = crate::slack::file_named(app, link, id).await.map_err(Fetched::Failed)?;
+            let Held::At(url) = &asked.held else { return Err(Fetched::Failed("the platform gave no address for the file".into())) };
+            if asked.size.is_some_and(|s| s > crate::files::MAX_BYTES) {
+                return Err(Fetched::TooLarge);
+            }
+            (&asked, url)
+        }
+    };
+    if !file_host_ok(app, link.kind, url) {
         return Err(Fetched::Failed("the file is not on the platform's own host".into()));
     }
-    let mut request = app.http.get(&f.url).timeout(Duration::from_secs(120));
+    let mut request = app.http.get(url).timeout(Duration::from_secs(120));
     // Slack's files are private to the workspace: its bot token opens them. Discord's links are signed on their own.
     if link.kind == Kind::Slack {
         request = request.bearer_auth(&link.token);

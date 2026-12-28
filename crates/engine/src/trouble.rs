@@ -55,6 +55,17 @@ pub fn connection_spent(text: &str) -> bool {
     ["websocket_connection_limit_reached", "no response.create frame"].iter().any(|n| lower.contains(n))
 }
 
+/// What a provider says of an account it closed or shut out of the service, as Google does for a breach of its terms.
+/// No status number comes with some of these texts, and another account may still answer.
+const CLOSED_ACCOUNT: &[&str] = &[
+    "disabled in this account",
+    "account has been disabled",
+    "account has been deactivated",
+    "account has been suspended",
+    "account_deactivated",
+    "organization has been disabled",
+];
+
 /// The kind of failure `text` (an engine's error) describes. Matched on words the providers use, because the
 /// engines other than Claude give nothing but the text.
 pub fn classify(text: &str) -> Trouble {
@@ -70,7 +81,7 @@ pub fn classify(text: &str) -> Trouble {
         Kind::Limit
     } else if has(&["credit balance", "billing", "quota", "payment required", "insufficient_funds", "out of credits", "add a payment method"]) || lower.contains("credits") && has(&["run out of", "ran out of"]) || status(&["402"]) {
         Kind::Billing
-    } else if status(&["401", "403"]) || has(&["invalid api key", "invalid x-api-key", "invalid_api_key", "authentication", "unauthorized", "not logged in", "not signed in", "please run /login", "oauth token has expired", "token has been revoked"]) {
+    } else if status(&["401", "403"]) || has(&["invalid api key", "invalid x-api-key", "invalid_api_key", "authentication", "unauthorized", "not logged in", "not signed in", "please run /login", "oauth token has expired", "token has been revoked"]) || has(CLOSED_ACCOUNT) {
         Kind::Auth
     } else if status(&["529", "503", "502", "504"]) || has(&["overloaded", "service unavailable", "temporarily unavailable", "bad gateway", "gateway timeout"]) {
         Kind::Overloaded
@@ -166,6 +177,17 @@ mod tests {
         assert_eq!(kind("connect ECONNREFUSED 127.0.0.1:11434"), Kind::Network);
         assert_eq!(from_status(502), Some(Kind::Overloaded));
         assert_eq!(from_status(410), Some(Kind::ModelGone));
+    }
+
+    #[test]
+    fn an_account_its_provider_closed_is_the_accounts_trouble() {
+        assert_eq!(kind("This service has been disabled in this account for violation of Terms of Service."), Kind::Auth);
+        assert_eq!(kind("This organization has been disabled."), Kind::Auth);
+        assert_eq!(kind("Your account has been deactivated, please check your email"), Kind::Auth);
+        // Something else switched off, or an account that only comes up, is not that.
+        assert_eq!(kind("The browser tool is disabled for this bot"), Kind::Other);
+        assert_eq!(kind("The account has been read; two rows are missing"), Kind::Other);
+        assert_eq!(kind("The service was stopped: this step is disabled"), Kind::Other);
     }
 
     #[test]
