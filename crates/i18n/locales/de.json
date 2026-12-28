@@ -349,6 +349,7 @@
   "file_day_full": "Heute wurden {gb} GB Dateien für dich gespeichert, mehr geht an einem Tag nicht. Versuch es morgen erneut.",
   "not_date_time": "{at} ist kein Datum mit Uhrzeit wie 2027-01-31T09:00.",
   "once_passed": "{at} ist vorbei; wähle einen Zeitpunkt, der noch bevorsteht.",
+  "once_after_end": "{at} liegt nach dem letzten Tag, {day}, sie würde also nie laufen; wähle einen früheren Zeitpunkt oder einen späteren letzten Tag.",
   "limit_bot_turn": "Dieser Durchgang von {bot} hat sein Limit von {limit} pro Durchgang erreicht ({spent} ausgegeben) und wurde deshalb gestoppt. Setze ihn fort, damit er so viel noch einmal ausgeben darf, oder erhöhe das Limit auf seiner Seite.",
   "instructions_doc_address": "Ein Anweisungsdokument wird von einer https://-Adresse gelesen.",
   "instructions_doc_changed": "Das Anweisungsdokument von {bot} hat sich geändert. Sieh dir die Änderung auf seiner Seite unter Erweiterte Einstellungen an und übernimm oder lehne sie ab; bis dahin folgt der Bot seinen Anweisungen unverändert.",

@@ -109,8 +109,10 @@ pub async fn changed(app: &App, chat: &str, connection: &str, tool: &str) {
 }
 
 /// As a turn ends with `end`: the bot's folder is looked at (`turn_files`), the goal held against what the turn did
-/// (`turn_goal`), and both put under its answer. Gives the line put, if any.
+/// (`turn_goal`), and both put under its answer. Gives the line put, if any. Tool calls the turn left running end with
+/// it, before the look, so that none does something after it.
 pub async fn turn_ended(app: &App, chat: &str, end: &End) -> Option<Part> {
+    app.long_calls.turn_ended(chat);
     let turn = app.hub.running_turn(chat).await?;
     crate::turn_files::ended(app, chat, &turn).await;
     let mut items = match gathered(app, chat, &turn).await {

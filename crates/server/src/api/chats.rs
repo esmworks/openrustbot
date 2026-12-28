@@ -39,6 +39,7 @@ pub(crate) async fn remove_chats(app: &crate::App, person: &str, chats: &[String
         chats.push(thread);
     }
     let chats = &chats[..];
+    let sessions = crate::agent_records::of_chats(app, person, chats).await?;
     // A finished run that wrote in a chat that goes is shown in its routine's own chat instead.
     sqlx::query("UPDATE routine_runs SET chat = NULL WHERE chat IN (SELECT value FROM json_each(?))")
         .bind(serde_json::to_string(chats)?)
@@ -49,6 +50,12 @@ pub(crate) async fn remove_chats(app: &crate::App, person: &str, chats: &[String
         crate::chat_gone::forget(app, chat);
         // A group chat's bots also worked in a folder of the chat's own, and shared one at their desks.
         let data = &app.config.data_dir;
+        // What Claude noted on the folders made for this chat alone.
+        for dir in [crate::project_dir::group_dir(data, chat), crate::project_dir::desks_dir(data, chat), crate::project_dir::guest_dir(data, chat)] {
+            if dir.is_dir() {
+                crate::agent_records::forget_folder(app, dir).await;
+            }
+        }
         for dir in [data.join("private").join(chat), crate::project_dir::group_dir(data, chat), crate::project_dir::desks_dir(data, chat)] {
             if let Err(e) = tokio::fs::remove_dir_all(&dir).await
                 && e.kind() != std::io::ErrorKind::NotFound
@@ -57,6 +64,7 @@ pub(crate) async fn remove_chats(app: &crate::App, person: &str, chats: &[String
             }
         }
     }
+    crate::agent_records::forget(app, sessions).await;
     crate::files::remove_unused(app, hashes).await
 }
 

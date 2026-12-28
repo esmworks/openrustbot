@@ -16,4 +16,4 @@ crates/client/src/lib.rs 1485
 crates/server/src/browser.rs 1310
 crates/server/src/leafbot.rs 1015
 crates/server/src/runner.rs 1179
-crates/server/src/tools.rs 1130
+crates/server/src/tools.rs 1114

@@ -254,7 +254,10 @@ pub async fn set_members(app: &App, me: &protocol::Person, chat: &ChatRow, set: 
     }
     let (bots, people) = check(app, &me.id, &set.bots, &set.people).await?;
     let desks = desks::of(app, &chat.id).await?;
+    let seated: Vec<String> = app.hub.group_seats(&chat.id).await?.into_iter().map(|seat| seat.bot.id).filter(|bot| !bots.contains(bot)).collect();
+    let left = crate::agent_records::of_leaving(app, std::slice::from_ref(&chat.id), &seated).await?;
     let made = app.hub.set_group_members(&chat.id, &bots, &people).await?;
+    crate::agent_records::forget(app, left).await;
     for (bot, desk) in desks {
         if !people.is_empty() || !bots.contains(&bot) {
             desks::leave(app, &desk).await;

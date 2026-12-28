@@ -68,6 +68,15 @@ async fn bots_ask_each_other_and_answers_come_back() {
     assert!(list.contains("Bora (id") && list.contains("Bora keeps the books.") && !list.contains("More."), "{list}");
     assert!(list.contains("Cem (id") && !list.contains(&format!("id {})", me.id)), "{list}");
 
+    // One at work is told as such, so that it is not taken for lost when it does not answer at once.
+    assert!(!list.contains("working now"), "{list}");
+    let bora_row = s.app.hub.chat(&bora_main).await.unwrap().unwrap();
+    s.app.hub.start_turn(&bora_row, &[]).await.unwrap();
+    let (_, list) = call(&s, &key, "bots_list", json!({})).await;
+    let busy: Vec<&str> = list.lines().filter(|l| l.contains("working now")).collect();
+    assert!(busy.len() == 1 && busy[0].contains("Bora"), "{list}");
+    s.app.hub.end_turn(&bora_main, &engine::End::Done).await.unwrap();
+
     // Asking waits for the answer.
     let (failed, answer) = call(&s, &key, "bot_ask", json!({ "bot": "bora", "message": "Kaç fatura var?" })).await;
     assert!(!failed, "{answer}");

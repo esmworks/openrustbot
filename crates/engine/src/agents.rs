@@ -29,6 +29,7 @@
 //! the next session is told the recent exchange, like any session that started again. Instructions have no place
 //! in the protocol, so they go in an `<instructions>` block before the first message of a new session.
 
+pub mod forget;
 mod models;
 mod tokens;
 pub(crate) mod opencode;
@@ -184,6 +185,15 @@ fn agent_env(config: &AgentsConfig, spec: &AgentSpec, asking: Option<&Path>) -> 
 
 /// How long a new process may take to start, connect the server's tools and open its session.
 const SETUP_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// What a turn's failure says when the agent took longer than that.
+const NOT_READY: &str = "did not get ready in time";
+
+/// Whether a turn failed as its agent did not get ready in time. That passes when the computer is less busy, and
+/// nothing of the turn was done yet.
+pub fn not_ready(why: &str) -> bool {
+    why.contains(NOT_READY)
+}
 
 /// JSON-RPC's code for an error inside the agent, which a new process may not meet again.
 const INTERNAL_ERROR: i64 = -32603;
@@ -395,7 +405,7 @@ impl Agent {
                             Phase::Config { .. } => " (it was setting the model)",
                             Phase::Authenticate(_) | Phase::Ready { .. } => "",
                         };
-                        let why = format!("{} did not get ready in time{doing}.", self.spec.name);
+                        let why = format!("{} {NOT_READY}{doing}.", self.spec.name);
                         if !self.retry_setup(&why).await {
                             self.fail_setup(&why).await;
                         }

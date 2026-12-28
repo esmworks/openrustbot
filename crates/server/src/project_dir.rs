@@ -40,6 +40,11 @@ pub fn desks_dir(data_dir: &Path, chat: &str) -> PathBuf {
     data_dir.join("desk-workspaces").join(chat)
 }
 
+/// The folder the bot works in while it talks with someone else than its people.
+pub fn guest_dir(data_dir: &Path, chat: &str) -> PathBuf {
+    data_dir.join("guest-workspaces").join(chat)
+}
+
 /// Where the files sent in `chat` are handed to its agent, which must reach them: a group chat's own folder, otherwise
 /// the bot's, beside the files sent to it before. And whether that is the agent's working folder, which a path in the
 /// prompt may be relative to; in a project it is not.
