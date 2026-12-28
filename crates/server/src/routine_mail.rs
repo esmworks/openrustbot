@@ -101,9 +101,9 @@ fn header(message: &Value, name: &str) -> String {
 }
 
 /// The words of the `text/plain` parts, whole message or nested, a blank line between two: what is written under a
-/// picture is a part of its own. An attached file is none of them.
+/// picture is a part of its own. An attached file is none of them, nor what another mail attached to it says.
 pub(crate) fn plain_part(part: &Value) -> Option<String> {
-    if part["filename"].as_str().is_some_and(|n| !n.is_empty()) {
+    if part["filename"].as_str().is_some_and(|n| !n.is_empty()) || part["mimeType"].as_str().is_some_and(|m| m.starts_with("message/")) {
         return None;
     }
     if part["mimeType"].as_str() == Some("text/plain")
@@ -317,7 +317,8 @@ mod tests {
         assert_eq!((m.text.as_str(), m.subject.as_str(), m.at), ("Merhaba dünya", "Hi", 1_700_000_000_000));
         let photo = json!({ "id": "m3", "payload": { "mimeType": "multipart/mixed", "parts": [
             { "mimeType": "text/plain", "filename": "", "body": { "data": enc("Above") } }, { "mimeType": "image/png", "filename": "a.png", "body": {} },
-            { "mimeType": "text/plain", "body": { "data": enc("Under") } }, { "mimeType": "text/plain", "filename": "log.txt", "body": { "data": enc("error 1") } }] } });
+            { "mimeType": "text/plain", "body": { "data": enc("Under") } }, { "mimeType": "text/plain", "filename": "log.txt", "body": { "data": enc("error 1") } },
+            { "mimeType": "message/rfc822", "filename": "", "parts": [{ "mimeType": "text/plain", "body": { "data": enc("Someone else's") } }] }] } });
         assert_eq!(read(&photo).text, "Above\n\nUnder");
         let html_only = json!({ "id": "m2", "snippet": "snip", "payload": { "mimeType": "text/html", "body": { "data": enc("<b>x</b>") } } });
         assert_eq!(read(&html_only).text, "snip");
