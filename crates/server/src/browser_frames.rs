@@ -122,8 +122,51 @@ pub(crate) fn note(s: &mut Session, event: &Value) -> bool {
             }
             true
         }
+        // A press meant to open a file picker opened it in the frame.
+        Some("Page.fileChooserOpened") if event.get("sessionId").is_some() => {
+            s.chooser = picker(event);
+            true
+        }
         _ => event.get("sessionId").is_some(),
     }
+}
+
+/// A file field whose picker was caught before it showed, and the session of the frame it is in; none is the tab's own.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Picker {
+    pub session: Option<String>,
+    pub node: i64,
+}
+
+/// The field a caught picker is for, from the browser's word of it.
+pub(crate) fn picker(event: &Value) -> Option<Picker> {
+    let node = event.pointer("/params/backendNodeId").and_then(Value::as_i64)?;
+    Some(Picker { session: event.get("sessionId").and_then(Value::as_str).map(str::to_owned), node })
+}
+
+/// Has file pickers a press on element `n` opens caught before they show, or shown as usual again: in the tab's document
+/// and in the frames around the element, as each frame the browser runs apart catches only its own.
+pub(crate) async fn catch_pickers(s: &mut Session, n: u64, caught: bool) -> anyhow::Result<()> {
+    let mut sessions: Vec<Option<String>> = vec![None];
+    if let Some(frame) = s.placed.get(&n) {
+        for session in frame.way.iter().map(|hop| &hop.session).chain([&frame.session]) {
+            if !sessions.contains(session) {
+                sessions.push(session.clone());
+            }
+        }
+    }
+    for session in &sessions {
+        let session = session.as_deref();
+        // The tab tells its page's events all along; a frame's are asked for only while its picker is waited for.
+        if caught && session.is_some() {
+            s.call_in(session, "Page.enable", json!({})).await?;
+        }
+        s.call_in(session, "Page.setInterceptFileChooserDialog", json!({ "enabled": caught })).await?;
+        if !caught && session.is_some() {
+            s.call_in(session, "Page.disable", json!({})).await?;
+        }
+    }
+    Ok(())
 }
 
 /// Where point `at` of element `n`'s own document is in the tab's window, found along the way into its frame just

@@ -91,7 +91,7 @@
   "codezal_no_provider": "Máy chủ này không có nhà cung cấp {provider}; mô hình của bot codezal bắt đầu bằng một trong: {providers}.",
   "provider_has_address": "{provider} dùng địa chỉ riêng; chỉ endpoint riêng của bạn mới nhận địa chỉ.",
   "provider_key_needed": "Cần có khóa.",
-  "provider_key_shape": "Khóa là một từ dài tối đa 1000 ký tự.",
+  "provider_key_shape": "Khóa là một từ dài tối đa 1000 ký tự: chỉ gồm chữ cái tiếng Anh, chữ số và dấu đơn giản.",
   "routine_name_length": "Tên quy trình từ 1 đến {max} ký tự.",
   "routine_owner_only": "Chỉ chủ sở hữu của bot mới thiết lập quy trình cho nó.",
   "routine_prompt_length": "Lời nhắc của quy trình từ 1 đến {max} ký tự.",

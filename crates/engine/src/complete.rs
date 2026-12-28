@@ -2,7 +2,7 @@
 //! a small job beside a chat (a second look at a step), not a conversation.
 
 use crate::claude::ClaudeConfig;
-use crate::{ModelUsage, PASSED_ENV, Usage};
+use crate::{ModelUsage, Usage};
 use serde_json::Value;
 use std::path::Path;
 use std::process::Stdio;
@@ -23,11 +23,7 @@ pub async fn claude(config: &ClaudeConfig, scratch: &Path, model: &str, system: 
     std::fs::create_dir_all(scratch)?;
     let mut cmd = crate::platform::command(config.bin.as_ref());
     cmd.env_clear();
-    for key in PASSED_ENV {
-        if let Some(v) = std::env::var_os(key) {
-            cmd.env(key, v);
-        }
-    }
+    cmd.envs(crate::passed_env());
     cmd.env("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", if config.scrub_env { "1" } else { "0" });
     cmd.env("DISABLE_AUTOUPDATER", "1");
     crate::claude::home::folders(&mut cmd, config)?;

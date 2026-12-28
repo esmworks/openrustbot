@@ -32,6 +32,18 @@ start.
   cannot read.
 - A connection's sign-in whose renewal was cut off on its way is asked for again at once, instead of failing until the
   next try.
+- Behind a proxy, agents reach the tools the server gives them again. Codex sent even its calls to this computer to the
+  proxy, so its bots worked without their tools; addresses of the computer itself never go through it now.
+- Token counts of agents that report what they read from their cache beside what they were sent are right.
+- A bot's page says when Slack, Discord or Telegram cannot be reached, and why, until it is reached again. It said it was
+  connected through the whole outage.
+- Signing in again to a connection whose service forgot this app works. It failed every time, until the connection was
+  removed and added anew.
+- A bot can give a file through the button of a form that a page shows from another site, as many job and support forms
+  are.
+- Pictures inside a mail's text are kept with its other files, also when they have no name.
+- An API key pasted with characters that show as nothing is cleaned, and one with a letter no key has is refused at once.
+  Such a key was taken, and every request with it failed.
 
 ## 0.74.0 — 2026-12-28
 

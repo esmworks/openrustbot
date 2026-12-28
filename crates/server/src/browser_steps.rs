@@ -446,8 +446,8 @@ async fn upload(s: &mut Session, n: u64, files: &[String]) -> anyhow::Result<Str
         s.call("DOM.setFileInputFiles", json!({ "files": files, "objectId": object })).await?;
     } else {
         s.chooser = None;
-        s.call("Page.setInterceptFileChooserDialog", json!({ "enabled": true })).await?;
         let caught = async {
+            crate::browser_frames::catch_pickers(s, n, true).await?;
             let at = aim(s, n).await?;
             click(s, n, at, crate::browser_press::How::default()).await?;
             let end = Instant::now() + PICKER;
@@ -458,11 +458,11 @@ async fn upload(s: &mut Session, n: u64, files: &[String]) -> anyhow::Result<Str
         }
         .await;
         // Pickers show as usual again, whatever happened.
-        let _ = s.call("Page.setInterceptFileChooserDialog", json!({ "enabled": false })).await;
-        let Some(node) = caught? else {
+        let _ = crate::browser_frames::catch_pickers(s, n, false).await;
+        let Some(picker) = caught? else {
             bail!("Pressing element {n} opened no file picker; give the number of the file field or of the button that opens one.");
         };
-        s.call("DOM.setFileInputFiles", json!({ "files": files, "backendNodeId": node })).await?;
+        s.call_in(picker.session.as_deref(), "DOM.setFileInputFiles", json!({ "files": files, "backendNodeId": picker.node })).await?;
     }
     let loaded = s.settle(REACT).await?;
     let names: Vec<&str> = files.iter().map(|f| f.rsplit('/').next().unwrap_or(f)).collect();

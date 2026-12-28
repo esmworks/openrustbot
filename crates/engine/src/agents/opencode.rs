@@ -242,7 +242,7 @@ pub(crate) fn command(config: &AgentsConfig, server_dir: &Path, args: &[&str]) -
 
 fn passed(cmd: &mut tokio::process::Command) {
     cmd.env_clear();
-    cmd.envs(crate::PASSED_ENV.iter().filter_map(|key| Some((key, std::env::var_os(key)?))));
+    cmd.envs(crate::passed_env());
 }
 
 #[cfg(test)]

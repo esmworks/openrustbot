@@ -379,6 +379,28 @@ impl std::fmt::Display for Unreachable {
 
 impl std::error::Error for Unreachable {}
 
+/// The authorization server does not know the client any more: it was registered before the service lost or dropped its
+/// registrations, and no sign-in with it can work.
+#[derive(Debug)]
+pub struct ClientGone(pub String);
+
+impl std::fmt::Display for ClientGone {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ClientGone {}
+
+/// Whether an OAuth error code refuses the client itself, and not the code, the token or the scopes.
+pub fn unknown_client(error: &str) -> bool {
+    matches!(error, "invalid_client" | "unauthorized_client" | "invalid_client_id")
+}
+
+fn refused(client_gone: bool, text: String) -> anyhow::Error {
+    if client_gone { ClientGone(text).into() } else { anyhow::anyhow!(text) }
+}
+
 /// How long before a renewal that got no answer is sent again, each time.
 const AGAIN_AFTER: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(3)];
 /// How long a renewal may have taken for it to be sent again: a caller waits for it.
@@ -419,9 +441,12 @@ async fn token_request(client: &reqwest::Client, state: &mut State, mut form: Ve
                 state.secret_basic = !state.secret_basic;
                 v
             }
-            Err(second) => bail!("the authorization server refused: {} (with the client secret sent the other way: {})", first.text, second.text),
+            Err(second) => {
+                let text = format!("the authorization server refused: {} (with the client secret sent the other way: {})", first.text, second.text);
+                return Err(refused([first.error, second.error].iter().flatten().any(|e| unknown_client(e)), text));
+            }
         },
-        Err(first) => bail!("the authorization server refused: {}", first.text),
+        Err(first) => return Err(refused(first.error.as_deref().is_some_and(unknown_client), format!("the authorization server refused: {}", first.text))),
     };
     let access = v.get("access_token").and_then(Value::as_str).context("the authorization server gave no access token")?;
     state.access_token = Some(access.to_owned());
