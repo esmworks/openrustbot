@@ -299,7 +299,8 @@ impl Agent {
             running: false,
             stop_requested: false,
             waiting: None,
-            stream: Stream::default(),
+            // Only Gemini's models were seen to make up the notes of the agent they run in.
+            stream: if spec.id == "antigravity" { Stream::without_invented_notes() } else { Stream::default() },
             calls: acp::Calls::default(),
             asked: HashSet::new(),
             refused: opencode::Refused::default(),
@@ -364,6 +365,11 @@ impl Agent {
         loop {
             if let Some(event) = self.queue.pop_front() {
                 if matches!(event, Event::Ended(_)) {
+                    // However the turn ended, text held back is told before.
+                    if let Some(text) = self.stream.end_text() {
+                        self.queue.push_front(event);
+                        return Some(text);
+                    }
                     self.running = false;
                     self.waiting = None;
                     self.deadline = None;
@@ -601,6 +607,7 @@ impl Agent {
                     return;
                 }
                 let end = acp::end_of(error, reason, self.stop_requested);
+                self.queue.extend(self.stream.end_text());
                 if let Some(usage) = self.usage(v.pointer("/result/usage").unwrap_or(&Value::Null)) {
                     self.queue.push_back(Event::Usage(usage));
                 }

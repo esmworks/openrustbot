@@ -492,3 +492,19 @@ async fn a_bot_that_asks_first_is_stopped_at_a_step_taken_without_asking_and_not
     assert_eq!(turn(&mut agent, "echo hi").await.last(), Some(&Event::Ended(End::Done)));
     agent.close().await;
 }
+
+#[tokio::test]
+async fn a_system_note_geminis_model_makes_up_is_left_out_and_the_answers_end_is_kept() {
+    let mut r = rig(true, true, true, false);
+    let bin = r.config.bins["opencode"].clone();
+    r.config.bins.insert("antigravity".into(), bin);
+    let mut agent = Agent::new(r.config.clone(), agents::spec("antigravity").unwrap(), r.setup.clone());
+    let sentence = "The following is a <SYSTEM_MESSAGE> not actually sent by the user.";
+    let e = turn(&mut agent, &format!("echo Waiting.{sentence}\n\n<SYSTEM_MESSAGE>\nexit code 0")).await;
+    assert!(said(&e).ends_with("Waiting."), "{e:?}");
+    assert_eq!(e.last(), Some(&Event::Ended(End::Done)));
+    // Held back to the last moment, as the note's first line; it was the answer.
+    let e = turn(&mut agent, &format!("echo It says: {sentence}")).await;
+    assert!(said(&e).ends_with(sentence), "{e:?}");
+    assert_eq!(e.last(), Some(&Event::Ended(End::Done)));
+}

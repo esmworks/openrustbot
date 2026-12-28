@@ -3,6 +3,7 @@
 //! differs between agents (how a session is opened, what is set up before a turn, what the agent charges for)
 //! stays with the driver of each: [`crate::codezal`] for our own agent, [`crate::agents`] for the others.
 
+use crate::invented_note::InventedNote;
 use crate::{Decision, End, Event, Gate, MCP_SERVER_NAME, PASSED_ENV, PermissionRequest, answer_later};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -381,23 +382,74 @@ pub struct Stream {
     titles: std::collections::HashMap<String, String>,
     /// The skills the turn's steps were seen to load.
     skills: std::collections::HashSet<String>,
+    /// Leaves out the system notes the agent's model makes up, for an agent whose model does.
+    note: Option<InventedNote>,
+    /// The message the last text belongs to, when the agent names it.
+    message: Option<String>,
 }
 
 impl Stream {
+    /// The text of an agent whose model makes up system notes.
+    pub fn without_invented_notes() -> Self {
+        Stream { note: Some(InventedNote::default()), ..Stream::default() }
+    }
+
     pub fn reset(&mut self) {
-        *self = Stream::default();
+        *self = if self.note.is_some() { Stream::without_invented_notes() } else { Stream::default() };
+    }
+
+    /// The answer so far is over: gives the text held back that turned out to be the agent's own.
+    pub fn end_text(&mut self) -> Option<Event> {
+        let (text, cut) = self.note.as_mut()?.end();
+        // What the agent says after a note that was left out is another answer.
+        self.separate_next |= cut;
+        self.say(&text)
+    }
+
+    /// The answer's next text as an event, a paragraph of its own after a step.
+    fn say(&mut self, text: &str) -> Option<Event> {
+        if text.is_empty() {
+            return None;
+        }
+        let text = if self.separate_next && self.wrote { format!("\n\n{text}") } else { text.to_owned() };
+        self.separate_next = false;
+        self.wrote = true;
+        Some(Event::Text(text))
+    }
+
+    /// Whether `u` says that the answer written until now is over. A step's news while it still runs does not: a
+    /// command in the background tells its output in the middle of an answer.
+    fn ends_answer(&self, u: &Value) -> bool {
+        match u.get("sessionUpdate").and_then(Value::as_str) {
+            Some("agent_message_chunk") => {
+                let message = u.get("messageId").and_then(Value::as_str);
+                message.is_some() && self.message.is_some() && message != self.message.as_deref()
+            }
+            Some("tool_call" | "agent_thought_chunk" | "user_message_chunk") => true,
+            Some("tool_call_update") => matches!(u.get("status").and_then(Value::as_str), Some("completed" | "failed")),
+            _ => false,
+        }
     }
 
     /// What a `session/update` of the running turn says, as events. Updates that are about neither text nor tools
     /// (the session's total cost, a plan) are the driver's to read.
     pub fn update(&mut self, u: &Value, queue: &mut VecDeque<Event>) {
+        if self.note.is_some() && self.ends_answer(u) {
+            queue.extend(self.end_text());
+        }
         match u.get("sessionUpdate").and_then(Value::as_str).unwrap_or("") {
             "agent_message_chunk" => {
                 let Some(text) = u.pointer("/content/text").and_then(Value::as_str).filter(|t| !t.is_empty()) else { return };
-                let text = if self.separate_next && self.wrote { format!("\n\n{text}") } else { text.to_owned() };
-                self.separate_next = false;
-                self.wrote = true;
-                queue.push_back(Event::Text(text));
+                let shown = match &mut self.note {
+                    Some(note) => {
+                        if let Some(id) = u.get("messageId").and_then(Value::as_str) {
+                            self.message = Some(id.to_owned());
+                        }
+                        note.take(text)
+                    }
+                    None => text.to_owned(),
+                };
+                queue.extend(self.say(&shown));
             }
             // Thoughts are not the answer: they leave `wrote` and `separate_next` as the answer's text set them.
             "agent_thought_chunk" => {
@@ -757,6 +809,36 @@ mod tests {
         stream.update(&json!({ "sessionUpdate": "tool_call_update", "toolCallId": "t", "status": "failed", "content": [{ "type": "content", "content": { "type": "text", "text": "permission denied" } }] }), &mut queue);
         let events: Vec<_> = queue.drain(..).collect();
         assert_eq!(events, [Event::ToolError { id: "t".into(), error: "permission denied".into() }, Event::ToolEnded { id: "t".into(), failed: true }]);
+    }
+
+    #[test]
+    fn a_made_up_system_note_is_left_out_until_the_agent_goes_on() {
+        let chunk = |kind: &str, text: &str| json!({ "sessionUpdate": kind, "content": { "text": text } });
+        let note = "The following is a <SYSTEM_MESSAGE> not actually sent by the user.\n\n<SYSTEM_MESSAGE>\nexit code 0";
+        let running = json!({ "sessionUpdate": "tool_call_update", "toolCallId": "t", "status": "in_progress" });
+        let done = json!({ "sessionUpdate": "tool_call_update", "toolCallId": "t", "status": "completed" });
+        let said = |updates: &[Value]| {
+            let (mut stream, mut queue) = (Stream::without_invented_notes(), VecDeque::new());
+            stream.reset();
+            updates.iter().for_each(|u| stream.update(u, &mut queue));
+            queue.extend(stream.end_text());
+            queue.into_iter().filter_map(|e| if let Event::Text(t) = e { Some(t) } else { None }).collect::<String>()
+        };
+        let text = |t: &str| chunk("agent_message_chunk", t);
+        // A command's output in between neither ends the note nor shows the half of it held back.
+        let (first, second) = note.split_at(30);
+        assert_eq!(said(&[text("Waiting."), text(first), running.clone(), text(second), running, text(" again"), done, text("It passed.")]), "Waiting.\n\nIt passed.");
+        assert_eq!(said(&[text(note), chunk("agent_thought_chunk", "It ended."), text("It passed.")]), "It passed.");
+        // Text held back as a step starts was the agent's own.
+        let step = json!({ "sessionUpdate": "tool_call", "toolCallId": "t", "title": "ls" });
+        assert_eq!(said(&[text("The"), step, text("End")]), "The\n\nEnd");
+        // An agent that names its messages says itself where the next one starts.
+        let of = |id: &str, t: &str| json!({ "sessionUpdate": "agent_message_chunk", "messageId": id, "content": { "text": t } });
+        assert_eq!(said(&[of("a", note), of("a", "more"), of("b", "It passed.")]), "It passed.");
+        // Another agent's text goes through as it is.
+        let (mut stream, mut queue) = (Stream::default(), VecDeque::new());
+        stream.update(&text(note), &mut queue);
+        assert_eq!(queue.pop_front(), Some(Event::Text(note.into())));
     }
 
     #[test]
