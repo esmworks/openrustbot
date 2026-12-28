@@ -1,4 +1,5 @@
 import AVFoundation
+import OrbKit
 import SwiftUI
 
 /// Whether a file is a voice note, named as the server tells one from other audio: `voice-<id>.<ext>`.
@@ -24,12 +25,10 @@ final class VoiceNote {
     private var ending: Ended?
     private var interruptions: NSObjectProtocol?
     private var file: URL?
-    /// The loudest the microphone heard, in decibels; −160 until it was first measured.
-    private var loudest: Float = -160
+    private var sound = NoteSound()
+    /// Nothing comes from the microphone: the strip says so while there is still time to say it again.
+    private(set) var muted = false
     private var meter: Timer?
-
-    /// Below this the note held no voice: a model given silence makes up words for it.
-    static let silence: Float = -50
 
     /// What a stopped recording gave.
     enum Finished {
@@ -38,6 +37,8 @@ final class VoiceNote {
         case tooShort
         /// Long enough, but nothing was heard.
         case silent
+        /// Nothing came from the microphone at all.
+        case muted
     }
 
     /// Starts recording, once the person allowed the microphone; what went wrong otherwise. The first time, the
@@ -79,10 +80,15 @@ final class VoiceNote {
             file = url
             started = Date()
             recording = true
-            loudest = -160
-            meter = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            sound = NoteSound()
+            muted = false
+            let meter = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.measure() }
             }
+            // In the common modes, as the default one stands still while the person scrolls the chat, and a voice not
+            // measured would be taken for a muted microphone.
+            RunLoop.main.add(meter, forMode: .common)
+            self.meter = meter
             return nil
         } catch {
             return String(localized: "The recording could not start: \(error.localizedDescription)")
@@ -92,7 +98,9 @@ final class VoiceNote {
     private func measure() {
         guard let recorder, recorder.isRecording else { return }
         recorder.updateMeters()
-        loudest = max(loudest, recorder.peakPower(forChannel: 0))
+        sound.measured(recorder.peakPower(forChannel: 0))
+        let muted = sound.tellsMuted(after: recorder.currentTime)
+        if muted != self.muted { self.muted = muted }
     }
 
     /// Stops recording and gives the note's name and bytes, unless it was too short to hold words or held only
@@ -105,8 +113,11 @@ final class VoiceNote {
         recorder?.stop()
         defer { reset() }
         guard length >= 0.5, let file, let data = try? Data(contentsOf: file) else { return .tooShort }
-        if loudest > -159 && loudest < Self.silence { return .silent }
-        return .note(name: file.lastPathComponent, data: data)
+        return switch sound.held(after: length) {
+        case .sound: .note(name: file.lastPathComponent, data: data)
+        case .quiet: .silent
+        case .nothing: .muted
+        }
     }
 
     private func interrupted() {
@@ -133,6 +144,7 @@ final class VoiceNote {
         started = nil
         stopped = nil
         recording = false
+        muted = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }
@@ -157,6 +169,8 @@ struct RecordingStrip: View {
     let started: Date
     /// When the recorder stopped by itself; the clock stops there and the strip says to send the note.
     var stopped: Date? = nil
+    /// Nothing comes from the microphone.
+    var muted = false
     let cancel: () -> Void
 
     var body: some View {
@@ -174,6 +188,8 @@ struct RecordingStrip: View {
             }
             if stopped != nil {
                 Text("Recording stopped: send the note").font(.system(size: 15)).foregroundStyle(Palette.amber).lineLimit(1)
+            } else if muted {
+                Text("No sound is coming from the microphone").font(.system(size: 15)).foregroundStyle(Palette.amber).lineLimit(2)
             } else {
                 Text("Recording a voice note").font(.system(size: 15)).foregroundStyle(Palette.mutedText).lineLimit(1)
             }

@@ -50,6 +50,8 @@ pub struct Plan {
     accounts: Mutex<HashMap<String, Account>>,
     /// How many questions were asked, which numbers them.
     questions: AtomicU64,
+    /// Moves on each time an account told its whole plan, for what waits until one has room (`plan_gate`).
+    pub(crate) told: tokio::sync::watch::Sender<u64>,
 }
 
 #[derive(Default)]
@@ -65,8 +67,9 @@ struct Account {
 }
 
 impl Account {
-    /// Takes windows the account told, all of them when `whole`; what the apps are then to be told, if it is new.
-    fn hear(&mut self, windows: Vec<engine::plan::PlanWindow>, whole: bool) -> Option<PlanUsage> {
+    /// Takes windows the account told, all of them when `whole`: what the apps are then to be told, if it is new, and
+    /// the plan as it is now.
+    fn hear(&mut self, windows: Vec<engine::plan::PlanWindow>, whole: bool) -> (Option<PlanUsage>, PlanUsage) {
         let windows = windows
             .into_iter()
             .map(|w| PlanWindow { kind: w.kind, label: w.label, used: w.used, resets_at: w.resets_at })
@@ -81,9 +84,9 @@ impl Account {
         // Taken by itself: beside the windows' own change it would be left standing.
         let was_unread = self.unread.take().is_some();
         let changed = was_unread || usage.windows != before;
-        self.usage = Some(usage);
+        self.usage = Some(usage.clone());
         // A turn tells the same windows many times; the apps hear only a change.
-        if changed { self.told() } else { None }
+        (changed.then(|| usage.clone()), usage)
     }
 
     /// The account told no windows: `unread` says why, or is `None` when it has no plan or cannot be asked. What the
@@ -141,8 +144,9 @@ impl Plan {
         if windows.is_empty() {
             return;
         }
-        let told = self.lock().entry(account.to_owned()).or_default().hear(windows, whole);
-        tell(app, account, told);
+        let (news, now) = self.lock().entry(account.to_owned()).or_default().hear(windows, whole);
+        crate::limit_watch::heard(app, account, &now, whole);
+        tell(app, account, news);
     }
 
     /// Asks the CLI for `account`'s plan on a task of its own, unless it was asked for lately, is being asked, or the
@@ -280,24 +284,30 @@ impl Plan {
     /// Takes what came of `question` on `account`: its windows, none for an account that has no plan, or an error.
     /// `no_plan` when the login is known to have none, so that an error says nothing. The apps hear what is new.
     fn settle(&self, app: &App, account: &str, question: u64, read: anyhow::Result<Vec<engine::plan::PlanWindow>>, no_plan: bool) {
-        let told = {
+        let (news, now) = {
             let mut accounts = self.lock();
             let Some(entry) = accounts.get_mut(account).filter(|a| a.asking == Some(question)) else { return };
             entry.asking = None;
             match read {
-                Ok(windows) if !windows.is_empty() => entry.hear(windows, true),
+                Ok(windows) if !windows.is_empty() => {
+                    let (news, now) = entry.hear(windows, true);
+                    (news, Some(now))
+                }
                 Err(e) if !no_plan => {
                     tracing::info!(account, "cannot ask for the plan's usage: {e:#}");
-                    entry.miss(Some(unread_kind(&e)))
+                    (entry.miss(Some(unread_kind(&e))), None)
                 }
                 _ => {
                     tracing::debug!(account, "the account tells no plan; asking again later");
                     entry.next_ask = Some(Instant::now() + ASK_QUIET);
-                    entry.miss(None)
+                    (entry.miss(None), None)
                 }
             }
         };
-        tell(app, account, told);
+        if let Some(now) = now {
+            crate::limit_watch::heard(app, account, &now, true);
+        }
+        tell(app, account, news);
     }
 }
 

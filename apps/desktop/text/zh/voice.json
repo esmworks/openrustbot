@@ -9,6 +9,7 @@
   "voice_mic_denied": "OpenRustBot 无法使用麦克风。请在“系统设置 > 隐私与安全性 > 麦克风”中允许，然后重试。",
   "voice_note": "语音消息",
   "voice_nothing_heard": "录音中没有听到任何话语。",
+  "voice_no_sound": "麦克风没有声音。请检查它是否被静音，以及“系统设置 > 声音”中选择的是哪一个。",
   "voice_too_big": "录音大于 {{mb}} MB。",
   "call_start": "呼叫机器人",
   "call_end": "挂断",

@@ -3,6 +3,36 @@
 
 use super::*;
 
+/// Masks `chat`'s box while the chat waits on a secret (`asked`). The box starts empty then, so a draft written before
+/// is not sent as the secret: it waits in `drafts` and comes back once the card closes, in the secret's place.
+fn mask<A>(edit: &mut TextEdit, drafts: &mut std::collections::HashMap<String, (String, Vec<A>)>, chat: &str, asked: bool) {
+    if edit.is_secure() == asked {
+        return;
+    }
+    let focused = edit.focused;
+    let words = if asked {
+        if !edit.text.trim().is_empty() {
+            add_to_draft(drafts, chat, &edit.text, "\n\n");
+        }
+        String::new()
+    } else {
+        take_words(drafts, chat)
+    };
+    *edit = TextEdit::new(&words);
+    edit.focused = focused;
+    edit.set_secure(asked);
+}
+
+/// Takes the words of the draft kept for `chat`; its files stay.
+pub(crate) fn take_words<A>(drafts: &mut std::collections::HashMap<String, (String, Vec<A>)>, chat: &str) -> String {
+    let Some((words, files)) = drafts.get_mut(chat) else { return String::new() };
+    let words = std::mem::take(words);
+    if files.is_empty() {
+        drafts.remove(chat);
+    }
+    words
+}
+
 impl Host {
     pub(crate) fn send(&mut self, typed: String) {
         let Some(chat) = self.chat.clone() else {
@@ -117,6 +147,10 @@ impl Host {
     /// Shows `chat`; a draft and its files belong to the chat they were written in, so they are kept with it and come
     /// back when it is opened again.
     pub(crate) fn select(&mut self, chat: &str) {
+        // Written in the pane beside, it comes along into the chat's own box.
+        if self.side_chat() == Some(chat) {
+            self.take_side();
+        }
         self.recent_chats.retain(|c| c != chat);
         self.recent_chats.insert(0, chat.to_owned());
         self.recent_chats.truncate(palette::RECENT);
@@ -139,8 +173,12 @@ impl Host {
         }
         self.stop_looking();
         if self.chat.as_deref() != Some(chat) {
-            // A secret being typed (a password a card asks for) is not kept.
-            let written = if self.edit.is_secure() { String::new() } else { self.edit.text.clone() };
+            // A secret being typed (a password a card asks for) is not kept; what was written before it was asked is.
+            let written = if self.edit.is_secure() {
+                self.chat.as_ref().map(|left| take_words(&mut self.drafts, left)).unwrap_or_default()
+            } else {
+                self.edit.text.clone()
+            };
             let files = std::mem::take(&mut self.files);
             let left = self.chat.replace(chat.to_owned());
             let (words, files) = swap_draft(&mut self.drafts, left, chat, written, files);
@@ -194,6 +232,7 @@ impl Host {
             self.drafts.remove(chat);
             self.seen.remove(chat);
         }
+        self.outbox.retain(|u| !chats.contains(&u.chat));
     }
 
     /// Opens a new chat with `bot` and shows it once the server made it. The new chat made before, while it still
@@ -240,17 +279,15 @@ impl Host {
     }
 
     /// The chats the finder shows for what is typed in it, at most a screenful: the chat's id and its line.
-    /// Masks the composer while the chat waits on a secret. The field starts empty either way: a draft written
-    /// before is not sent as the secret, and a secret not sent is not shown once the card closes.
+    /// Masks the composer, and the box of the chat beside, while its chat waits on a secret ([`mask`]).
     pub(crate) fn sync_secret(&mut self) {
-        let secret = self.chat.as_deref().and_then(|c| self.store.waiting_card(c)).is_some_and(is_secret);
-        if self.edit.is_secure() == secret {
-            return;
+        let asked = |chat: &str| self.store.waiting_card(chat).is_some_and(is_secret);
+        if let Some(chat) = &self.chat {
+            mask(&mut self.edit, &mut self.drafts, chat, asked(chat));
         }
-        let focused = self.edit.focused;
-        self.edit = TextEdit::new("");
-        self.edit.focused = focused;
-        self.edit.set_secure(secret);
+        if let Some(side) = &mut self.side {
+            mask(&mut side.edit, &mut self.drafts, &side.chat, asked(&side.chat));
+        }
     }
 
     /// Stops the turn of a thread's chat, which ends the thread as stopped; its bot is not woken for it.
@@ -397,5 +434,32 @@ impl Host {
             self.routine_page.full = false;
         }
         open
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_draft_waits_while_its_box_takes_a_secret_and_the_secret_is_never_among_the_drafts() {
+        let mut drafts = std::collections::HashMap::<String, (String, Vec<u8>)>::new();
+        let mut edit = TextEdit::new("half a thought");
+        mask(&mut edit, &mut drafts, "a", true);
+        assert!(edit.is_secure() && edit.text.is_empty());
+        assert_eq!(drafts["a"].0, "half a thought");
+        edit.replace_text("1234");
+        mask(&mut edit, &mut drafts, "a", true);
+        assert_eq!((edit.text.as_str(), drafts["a"].0.as_str()), ("1234", "half a thought"), "nothing changes while it is typed");
+        mask(&mut edit, &mut drafts, "a", false);
+        assert!(!edit.is_secure() && drafts.is_empty());
+        assert_eq!(edit.text, "half a thought");
+    }
+
+    #[test]
+    fn the_words_of_a_draft_are_taken_without_its_files() {
+        let mut drafts = std::collections::HashMap::from([("a".to_owned(), ("look".to_owned(), vec![1])), ("b".to_owned(), ("hi".to_owned(), vec![]))]);
+        assert_eq!((take_words(&mut drafts, "a"), take_words(&mut drafts, "b"), take_words(&mut drafts, "c")), ("look".into(), "hi".into(), String::new()));
+        assert_eq!(drafts, std::collections::HashMap::from([("a".to_owned(), (String::new(), vec![1]))]));
     }
 }

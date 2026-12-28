@@ -9,6 +9,7 @@
   "voice_mic_denied": "OpenRustBot non può usare il microfono. Consentilo in Impostazioni di Sistema > Privacy e sicurezza > Microfono, poi riprova.",
   "voice_note": "Nota vocale",
   "voice_nothing_heard": "Nessuna parola è stata rilevata nella registrazione.",
+  "voice_no_sound": "Dal microfono non arriva alcun suono. Controlla che non sia disattivato e quale è scelto in Impostazioni di Sistema > Suono.",
   "voice_too_big": "La registrazione supera {{mb}} MB.",
   "call_start": "Chiama il bot",
   "call_end": "Riaggancia",
