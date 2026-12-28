@@ -146,6 +146,11 @@ impl Host {
                                 self.open_computer(&bot);
                             }
                         }
+                        Some("browser") => {
+                            if let Some(bot) = self.open_bot_id().map(str::to_owned) {
+                                self.open_browser(&bot);
+                            }
+                        }
                         Some("pair") => {
                             self.open_settings();
                             self.settings.tab = panels::Tab::Connection;
