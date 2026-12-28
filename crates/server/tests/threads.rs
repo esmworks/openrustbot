@@ -105,8 +105,8 @@ async fn a_thread_that_brings_nothing_new_leaves_no_message_in_the_chat() {
     let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: parent.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
     let mut feed = s.connect(None).await;
 
-    // The script engine answers with the quoted words, which the thread's title carries into the chat's turn too.
-    let (error, text) = call(&s, &key, "thread_start", json!({ "title": "say \"NO_REPLY\"", "task": "Look again" })).await;
+    // The script engine answers "hush" with the quiet word; only the turn told of the thread reads its title.
+    let (error, text) = call(&s, &key, "thread_start", json!({ "title": "hush", "task": "Look again" })).await;
     assert!(!error, "{text}");
     let woken = finished_in(&mut feed, &parent).await;
     assert_eq!(text_of(&woken).trim(), "NO_REPLY");
