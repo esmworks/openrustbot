@@ -106,6 +106,7 @@
   "schedule_unknown": "Bu tür bir zamanlama bu sunucuda çalışamaz.",
   "not_date_time": "{at}, 2027-01-31T09:00 gibi bir tarih ve saat değil.",
   "once_passed": "{at} geçti; ileride bir zaman seçin.",
+  "once_after_end": "{at} zamanı, son gün olan {day} tarihinden sonra; böyle hiç çalışmaz. Daha erken bir zaman ya da daha geç bir son gün seçin.",
   "share_kind": "Bot ya konuşmak ya da düzenlemek için paylaşılır.",
   "shared_to_talk": "Bot sizinle konuşmak için paylaşıldı, değiştirmek için değil.",
   "skill_body": "Becerinin talimatı 1 ile 100000 karakter arasında olmalı.",

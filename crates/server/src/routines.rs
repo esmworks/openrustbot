@@ -136,12 +136,18 @@ fn plan(s: &Schedule, timezone: &str, last: Option<i64>, ends_on: Option<&str>) 
     schedule::check(s).map_err(Error::Refused)?;
     let tz = schedule::time_zone(timezone).map_err(Error::Refused)?;
     let next = next_within(s, &tz, now_ms(), last, ends_on);
-    // A one-time run set for a time gone by would never run: it is refused, not kept silently.
+    // A one-time run set for a time gone by, or for after the routine's last day, would never run: it is refused, not
+    // kept silently.
     if let Schedule::Once { at } = s
         && next.is_none()
-        && schedule::once_ms(s, &tz).is_some_and(|due| due <= now_ms() && last.is_none_or(|l| l < due))
+        && let Some(due) = schedule::once_ms(s, &tz).filter(|due| last.is_none_or(|l| l < *due))
     {
-        return Err(Error::Refused(Text::with(Key::OncePassed, [("at", at.clone())])));
+        if due <= now_ms() {
+            return Err(Error::Refused(Text::with(Key::OncePassed, [("at", at.clone())])));
+        }
+        if let Some(day) = ends_on {
+            return Err(Error::Refused(Text::with(Key::OnceAfterEnd, [("at", at.clone()), ("day", day.to_owned())])));
+        }
     }
     Ok(next)
 }

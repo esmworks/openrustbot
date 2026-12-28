@@ -349,6 +349,7 @@
   "file_day_full": "Hôm nay đã lưu {gb} GB tệp cho bạn, mức tối đa trong một ngày. Hãy thử lại vào ngày mai.",
   "not_date_time": "{at} không phải là ngày giờ dạng 2027-01-31T09:00.",
   "once_passed": "{at} đã qua; hãy chọn một thời điểm sắp tới.",
+  "once_after_end": "{at} là sau ngày cuối cùng, {day}, nên sẽ không bao giờ chạy; hãy chọn thời điểm sớm hơn hoặc ngày cuối muộn hơn.",
   "limit_bot_turn": "Lượt này của {bot} đã chạm giới hạn {limit} mỗi lượt (đã chi {spent}), nên bị dừng. Hãy tiếp tục để nó được chi thêm chừng đó, hoặc tăng giới hạn ở trang của nó.",
   "instructions_doc_address": "Tài liệu hướng dẫn được đọc từ một địa chỉ https://.",
   "instructions_doc_changed": "Tài liệu hướng dẫn của {bot} đã thay đổi. Hãy xem thay đổi ở trang của nó, trong Cài đặt nâng cao, rồi nhận hoặc từ chối; cho đến lúc đó bot vẫn làm theo hướng dẫn hiện có.",
