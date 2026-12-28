@@ -456,9 +456,9 @@ impl SessionTrouble {
 }
 
 /// How a model's service refuses a session's history: a step's result twice, one without the other, a kind of record
-/// it does not take, or reasoning sealed for the organization of another ChatGPT account. The history is
-/// sent with every turn, so each one after it is refused as well.
-const REFUSED_HISTORY: [&str; 9] = [
+/// it does not take, reasoning sealed for the organization of another ChatGPT account, or a call Gemini made without the
+/// signature Google wants back with it. The history is sent with every turn, so each one after it is refused as well.
+const REFUSED_HISTORY: [&str; 10] = [
     "duplicate function_call_output",
     "no tool output found for function call",
     "no tool call found for function call output",
@@ -468,6 +468,7 @@ const REFUSED_HISTORY: [&str; 9] = [
     "tool_use` ids must be unique",
     "invalid_encrypted_content",
     "encrypted content organization_id did not match",
+    "missing a thought_signature",
 ];
 
 /// Whether `why` says a secure connection failed on a certificate this computer does not trust, as a network that
@@ -528,6 +529,8 @@ mod tests {
             Some(SessionTrouble::Full)
         );
         assert_eq!(session_cannot_go_on("Duplicate function_call_output for call_id 'call_9'"), Some(SessionTrouble::Refused));
+        assert_eq!(session_cannot_go_on("Function call is missing a thought_signature in functionCall parts."), Some(SessionTrouble::Refused));
+        assert_eq!(session_cannot_go_on("Request contains an invalid argument."), None, "said of more than the history");
         assert_eq!(session_cannot_go_on("API Error: 400 messages.3.content.1: unsupported content type 'mcp_tool_use'"), Some(SessionTrouble::Refused));
         assert_eq!(session_cannot_go_on("The script was asked to fail."), None);
     }
