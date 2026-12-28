@@ -5,7 +5,7 @@
 mod common;
 
 use common::*;
-use protocol::MessageStatus;
+use protocol::{MessageStatus, ServerMsg};
 
 #[tokio::test]
 async fn a_message_that_waited_goes_to_the_new_session() {
@@ -18,6 +18,8 @@ async fn a_message_that_waited_goes_to_the_new_session() {
     let before = s.app.hub.chat(&chat).await.unwrap().unwrap().session_id;
 
     s.send(&chat, "f2", "slow tool fail-saying: Autocompact is thrashing: the context refilled to the limit").await;
+    // Sent once the turn runs, or both would be one turn's words.
+    while !matches!(feed.next().await, ServerMsg::Delta { .. }) {}
     s.send(&chat, "f3", "recall").await;
     let (_, failed) = feed.until_bot_message().await;
     assert_eq!(failed.status, MessageStatus::Failed, "{failed:?}");
