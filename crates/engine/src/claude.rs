@@ -13,6 +13,7 @@
 //! its commands run in a sandbox that hides only that data and lets them write anywhere else.
 
 mod context;
+pub mod forget;
 pub(crate) mod home;
 mod settings;
 mod steer;

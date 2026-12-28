@@ -79,7 +79,12 @@ pub(crate) async fn bot_ask(app: &App, caller: &Caller, args: &serde_json::Value
             Ok(format!("{text}\n\n(The person has not read this answer; pass on what matters of it.{later})"))
         }
         Ok(Err(_)) => bail!("{} stopped before it answered.", to.name),
-        Err(_) => bail!("{} did not answer within {} minutes.", to.name, ASK_WAIT.as_secs() / 60),
+        Err(_) => bail!(
+            "{} did not answer within {} minutes. It still has your message, so do not send it again or give the work to another bot: \
+             it answers in its chat with you, which bot_chats_read shows with bot set to it. Go on with what you can, and say what is still to come.",
+            to.name,
+            ASK_WAIT.as_secs() / 60
+        ),
     }
 }
 

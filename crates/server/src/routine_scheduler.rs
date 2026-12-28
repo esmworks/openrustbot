@@ -434,17 +434,18 @@ pub async fn tick(app: &App, now: i64) -> anyhow::Result<Option<i64>> {
         if over && kept > 0 {
             sqlx::query("UPDATE routines SET enabled = 0 WHERE id = ?").bind(&routine.id).execute(&mut *tx).await?;
         }
-        sqlx::query(
+        let dropped: Vec<Option<String>> = sqlx::query_scalar(
             "DELETE FROM routine_runs WHERE routine = ? AND status NOT IN ('running', 'waiting') AND id NOT IN
-             (SELECT id FROM routine_runs WHERE routine = ? ORDER BY started_at DESC LIMIT ?)",
+             (SELECT id FROM routine_runs WHERE routine = ? ORDER BY started_at DESC LIMIT ?) RETURNING session",
         )
         .bind(&routine.id)
         .bind(&routine.id)
         .bind(RUNS_KEPT)
-        .execute(&mut *tx)
+        .fetch_all(&mut *tx)
         .await?;
         tx.commit().await?;
         drop(conn);
+        crate::agent_records::forget(app, crate::agent_records::of_runs(dropped.into_iter().flatten().collect())).await;
         if over && kept > 0 && !ran {
             end_held(app, &routine.id, "The routine's last day passed.").await;
         }

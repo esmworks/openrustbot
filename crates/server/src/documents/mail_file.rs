@@ -6,7 +6,7 @@
 //! counts as reading outside the chat (`outside_read`), though the file came from the person.
 
 use crate::App;
-use crate::bot_mail::{FILE_MAX, FILES_MAX, one_line, stored_name, words};
+use crate::bot_mail::{FILE_MAX, FILES_MAX, one_line, stored_name};
 use crate::mcp::{Caller, Tool};
 use anyhow::{Context, bail};
 use mail_parser::{Address, MessageParser, MimeHeaders};
@@ -63,7 +63,7 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     }
     // The parser takes any text for a mail; one with neither a sender nor a date is no mail.
     let mail = MessageParser::default().parse(&raw).filter(|m| m.from().is_some() || m.date().is_some()).context("This file is not a mail that can be read.")?;
-    let text = words(&mail);
+    let text = crate::mail_words::whole(&mail);
     let part: String = text.chars().skip(offset).take(READ_MAX).collect();
     let read = offset + part.chars().count();
     let mut out = json!({

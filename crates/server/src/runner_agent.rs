@@ -127,7 +127,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
     let data = &app.config.data_dir;
     let (place, private_dir) = if chat.guest.is_some() {
         // An empty folder of the chat's own: the agent reads nothing outside its folder.
-        let place = crate::project_dir::Place { workdir: data.join("guest-workspaces").join(&chat.id), extra: vec![], note: None };
+        let place = crate::project_dir::Place { workdir: crate::project_dir::guest_dir(data, &chat.id), extra: vec![], note: None };
         (place, data.join("private").join(&chat.id))
     } else if chat.group {
         // Each bot's session has files only it reads (its key, its resume id), so not one folder for the chat.

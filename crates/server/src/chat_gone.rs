@@ -7,6 +7,7 @@ use std::sync::PoisonError;
 /// Forgets `chat`, which was deleted and whose runner is closed.
 pub(crate) fn forget(app: &App, chat: &str) {
     app.runners.forget(chat);
+    app.long_calls.turn_ended(chat);
     app.hub.set_card_place(chat, None);
     crate::push::chat_gone(app, chat);
     app.chatapps.reacted.lock().unwrap_or_else(PoisonError::into_inner).remove(chat);
