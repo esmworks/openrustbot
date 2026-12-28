@@ -828,8 +828,8 @@ async fn a_bot_reads_chosen_chats_and_what_it_writes_waits_for_the_person() {
     take(&s, &link, Incoming { from_me: true, ..answer("M2", "A3", "Bu olur", 1_800_000_240_000) }).await;
     take(&s, &link, answer("A4", "OLD", "Peki ya bu?", 1_800_000_300_000)).await;
     let read = tool(&s, &key, "whatsapp_read", json!({ "chat": ali })).await.unwrap();
-    assert!(read.contains("me (answers Ali: \"Teklif: (2027) 10 kg\"): Bu olur"), "{read}");
-    assert!(read.contains("Ali (answers an earlier message that is not kept): Peki ya bu?"), "{read}");
+    assert!(read.contains("me (answers Ali (+905551112233): \"Teklif: (2027) 10 kg\"): Bu olur"), "{read}");
+    assert!(read.contains("Ali (+905551112233) (answers an earlier message that is not kept): Peki ya bu?"), "{read}");
     // A chat the person did not choose is not read.
     let refused = tool(&s, &key, "whatsapp_read", json!({ "chat": "905559998877" })).await.unwrap_err();
     assert!(refused.contains("does not let bots read"), "{refused}");
