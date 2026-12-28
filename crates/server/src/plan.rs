@@ -20,6 +20,7 @@ use serde_json::Value;
 use protocol::{DEFAULT_ACCOUNT, ServerMsg};
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// How long the CLI's answer stands before it is asked again. A running chat keeps the five-hour and weekly windows
@@ -47,6 +48,8 @@ pub(crate) async fn heard(app: &App, row: &crate::hub::ChatRow, account: Option<
 #[derive(Default)]
 pub struct Plan {
     accounts: Mutex<HashMap<String, Account>>,
+    /// How many questions were asked, which numbers them.
+    questions: AtomicU64,
 }
 
 #[derive(Default)]
@@ -56,16 +59,54 @@ struct Account {
     unread: Option<&'static str>,
     /// When the CLI may be asked again, so a quiet server does not ask on every turn.
     next_ask: Option<Instant>,
-    asking: bool,
+    /// The number of the question under way. Another one, or none, stands here once the login it was asked of was
+    /// signed out or replaced: its answer is then about an account that is no longer this one.
+    asking: Option<u64>,
 }
 
 impl Account {
+    /// Takes windows the account told, all of them when `whole`; what the apps are then to be told, if it is new.
+    fn hear(&mut self, windows: Vec<engine::plan::PlanWindow>, whole: bool) -> Option<PlanUsage> {
+        let windows = windows
+            .into_iter()
+            .map(|w| PlanWindow { kind: w.kind, label: w.label, used: w.used, resets_at: w.resets_at })
+            .collect();
+        let mut usage = self.usage.take().unwrap_or_default();
+        let before = usage.windows.clone();
+        if whole {
+            usage.take_whole(windows, crate::now_ms());
+        } else {
+            usage.take(windows, crate::now_ms());
+        }
+        // Taken by itself: beside the windows' own change it would be left standing.
+        let was_unread = self.unread.take().is_some();
+        let changed = was_unread || usage.windows != before;
+        self.usage = Some(usage);
+        // A turn tells the same windows many times; the apps hear only a change.
+        if changed { self.told() } else { None }
+    }
+
+    /// The account told no windows: `unread` says why, or is `None` when it has no plan or cannot be asked. What the
+    /// apps are then to be told, if it is new.
+    fn miss(&mut self, unread: Option<&'static str>) -> Option<PlanUsage> {
+        let changed = self.unread != unread;
+        self.unread = unread;
+        changed.then(|| self.told().unwrap_or_default())
+    }
+
     /// What the apps are told of the account; `None` when nothing is known of a plan.
     fn told(&self) -> Option<PlanUsage> {
         if self.usage.is_none() && self.unread.is_none() {
             return None;
         }
         Some(PlanUsage { unread: self.unread.map(str::to_owned), ..self.usage.clone().unwrap_or_default() })
+    }
+}
+
+/// Tells the apps `plan`, when there is news of it.
+fn tell(app: &App, account: &str, plan: Option<PlanUsage>) {
+    if let Some(plan) = plan {
+        app.hub.announce(ServerMsg::Plan { account: account.to_owned(), plan });
     }
 }
 
@@ -100,41 +141,17 @@ impl Plan {
         if windows.is_empty() {
             return;
         }
-        let windows = windows
-            .into_iter()
-            .map(|w| PlanWindow { kind: w.kind, label: w.label, used: w.used, resets_at: w.resets_at })
-            .collect();
-        let changed = {
-            let mut accounts = self.lock();
-            let entry = accounts.entry(account.to_owned()).or_default();
-            let mut usage = entry.usage.take().unwrap_or_default();
-            let before = usage.windows.clone();
-            if whole {
-                usage.take_whole(windows, crate::now_ms());
-            } else {
-                usage.take(windows, crate::now_ms());
-            }
-            // Taken by itself: beside the windows' own change it would be left standing.
-            let was_unread = entry.unread.take().is_some();
-            let changed = was_unread || usage.windows != before;
-            entry.usage = Some(usage.clone());
-            // A turn tells the same windows many times; the apps hear only a change.
-            changed.then_some(usage)
-        };
-        if let Some(plan) = changed {
-            app.hub.announce(ServerMsg::Plan { account: account.to_owned(), plan });
-        }
+        let told = self.lock().entry(account.to_owned()).or_default().hear(windows, whole);
+        tell(app, account, told);
     }
 
     /// Asks the CLI for `account`'s plan on a task of its own, unless it was asked for lately, is being asked, or the
     /// server runs no Claude. An added account is asked with its own credential; one that cannot be read is not asked.
     pub fn refresh(&self, app: &App, account: &str) {
         let EngineChoice::Claude(config) = &app.config.engine else { return };
-        if !self.claim(account) {
-            return;
-        }
+        let Some(question) = self.claim(account) else { return };
         let Some(app) = app.runners.app() else {
-            self.done(account, false);
+            self.drop_question(account, question);
             return;
         };
         let (config, account) = (config.clone(), account.to_owned());
@@ -145,7 +162,7 @@ impl Plan {
                 match crate::ai_accounts::credential(&app, &account).await {
                     Some((_, c)) => Some(c),
                     None => {
-                        app.plan.done(&account, true);
+                        app.plan.settle(&app, &account, question, Ok(vec![]), false);
                         return;
                     }
                 }
@@ -153,20 +170,7 @@ impl Plan {
             let scratch = app.config.data_dir.join("private").join(format!("plan-{}", uuid::Uuid::new_v4()));
             let read = engine::claude::Claude::plan_usage(config, credential, &scratch).await;
             let _ = tokio::fs::remove_dir_all(&scratch).await;
-            match read {
-                Ok(windows) if windows.is_empty() => {
-                    tracing::debug!(account, "the account tells no plan; asking again later");
-                    app.plan.answered(&app, &account, true, None);
-                }
-                Ok(windows) => {
-                    app.plan.done(&account, false);
-                    app.plan.take(&app, &account, windows, true);
-                }
-                Err(e) => {
-                    app.plan.answered(&app, &account, false, Some(unread_kind(&e)));
-                    tracing::info!(account, "cannot ask Claude for the plan's usage: {e:#}");
-                }
-            }
+            app.plan.settle(&app, &account, question, read, false);
         });
     }
 
@@ -198,107 +202,102 @@ impl Plan {
             }
             _ => None,
         };
-        let Some(ask) = ask else { return };
+        let Some(ask) = ask else {
+            self.not_asked(app, account);
+            return;
+        };
         if engine == "opencode" && app.hub.runs_on(engine, ending).await {
             return;
         }
-        if !self.claim(account) {
-            return;
-        }
+        let Some(question) = self.claim(account) else { return };
         let Some(app) = app.runners.app() else {
-            self.done(account, false);
+            self.drop_question(account, question);
             return;
         };
-        let (engine, account) = (engine.to_owned(), account.to_owned());
+        let account = account.to_owned();
         tokio::spawn(async move {
             // A ChatGPT login of an OpenAI key has no plan, and asking again soon would say the same.
             let no_plan = matches!(&ask, Ask::Codex(config) if !engine::codex_plan::has_plan(config));
-            match ask.windows(&app.config.data_dir).await {
-                Ok(windows) if windows.is_empty() => {
-                    tracing::debug!(engine, account, "the account tells no plan; asking again later");
-                    app.plan.answered(&app, &account, true, None);
-                }
-                Ok(windows) => {
-                    app.plan.done(&account, false);
-                    app.plan.take(&app, &account, windows, true);
-                }
-                Err(e) => {
-                    app.plan.answered(&app, &account, no_plan, Some(unread_kind(&e)).filter(|_| !no_plan));
-                    tracing::info!(engine, account, "cannot ask for the plan's usage: {e:#}");
-                }
-            }
+            let read = ask.windows(&app.config.data_dir).await;
+            app.plan.settle(&app, &account, question, read, no_plan);
         });
     }
 
-    /// Forgets what is known of `account`: another login took its place, whose plan is asked for at once.
-    pub fn forget(&self, account: &str) {
-        self.lock().remove(account);
+    /// Forgets what is known of `account`, as it was signed out, removed or signed in anew. The apps are told, as
+    /// another login may have no plan to tell and what they show would stay.
+    pub fn forget(&self, app: &App, account: &str) {
+        let was = self.lock().remove(account).and_then(|a| a.told());
+        tell(app, account, was.map(|_| PlanUsage::default()));
+    }
+
+    /// `account` is not signed in or its CLI is gone, so nothing will be asked: a failure told before would stand for
+    /// good, and a question still under way is about the login it had.
+    fn not_asked(&self, app: &App, account: &str) {
+        let told = self.lock().get_mut(account).and_then(|a| {
+            a.asking = None;
+            a.miss(None)
+        });
+        tell(app, account, told);
     }
 
     /// Asks OpenCode Go for the usage of `person`'s key on a task of its own, unless it was asked for lately or is
     /// being asked. Without a key nothing is asked.
     pub fn refresh_opencode_go(&self, app: &App, person: &str) {
         let account = protocol::plan::opencode_go_plan(person);
-        if !self.claim(&account) {
-            return;
-        }
+        let Some(question) = self.claim(&account) else { return };
         let Some(app) = app.runners.app() else {
-            self.done(&account, false);
+            self.drop_question(&account, question);
             return;
         };
         let person = person.to_owned();
         tokio::spawn(async move {
-            match opencode_go_usage(&app, &person).await {
-                Ok(windows) if windows.is_empty() => app.plan.answered(&app, &account, true, None),
-                Ok(windows) => {
-                    app.plan.done(&account, false);
-                    app.plan.take(&app, &account, windows, true);
-                }
-                Err(e) => {
-                    app.plan.answered(&app, &account, false, Some(unread_kind(&e)));
-                    tracing::info!("cannot ask OpenCode Go for the plan's usage: {e:#}");
-                }
-            }
+            let read = opencode_go_usage(&app, &person).await;
+            app.plan.settle(&app, &account, question, read, false);
         });
     }
 
-    /// Marks `account` as being asked, unless it was asked for lately or is being asked; then `false`.
-    fn claim(&self, account: &str) -> bool {
+    /// Marks `account` as being asked and gives the question's number, unless it was asked for lately or is being asked.
+    fn claim(&self, account: &str) -> Option<u64> {
         let mut accounts = self.lock();
         let entry = accounts.entry(account.to_owned()).or_default();
-        if entry.asking || entry.next_ask.is_some_and(|at| Instant::now() < at) {
-            return false;
+        if entry.asking.is_some() || entry.next_ask.is_some_and(|at| Instant::now() < at) {
+            return None;
         }
-        entry.asking = true;
+        let question = self.questions.fetch_add(1, Ordering::Relaxed);
+        entry.asking = Some(question);
         // Asked, whatever comes of it: a CLI that fails is not asked again at once.
         entry.next_ask = Some(Instant::now() + ASK_EVERY);
-        true
+        Some(question)
     }
 
-    /// The question for `account` is over with no windows told: `unread` says why, or is `None` for an account that has
-    /// no plan. The apps hear when that is new.
-    fn answered(&self, app: &App, account: &str, quiet: bool, unread: Option<&'static str>) {
-        self.done(account, quiet);
+    /// The question could not be asked after all.
+    fn drop_question(&self, account: &str, question: u64) {
+        if let Some(entry) = self.lock().get_mut(account).filter(|a| a.asking == Some(question)) {
+            entry.asking = None;
+        }
+    }
+
+    /// Takes what came of `question` on `account`: its windows, none for an account that has no plan, or an error.
+    /// `no_plan` when the login is known to have none, so that an error says nothing. The apps hear what is new.
+    fn settle(&self, app: &App, account: &str, question: u64, read: anyhow::Result<Vec<engine::plan::PlanWindow>>, no_plan: bool) {
         let told = {
             let mut accounts = self.lock();
-            let entry = accounts.entry(account.to_owned()).or_default();
-            let changed = entry.unread != unread;
-            entry.unread = unread;
-            changed.then(|| entry.told().unwrap_or_default())
+            let Some(entry) = accounts.get_mut(account).filter(|a| a.asking == Some(question)) else { return };
+            entry.asking = None;
+            match read {
+                Ok(windows) if !windows.is_empty() => entry.hear(windows, true),
+                Err(e) if !no_plan => {
+                    tracing::info!(account, "cannot ask for the plan's usage: {e:#}");
+                    entry.miss(Some(unread_kind(&e)))
+                }
+                _ => {
+                    tracing::debug!(account, "the account tells no plan; asking again later");
+                    entry.next_ask = Some(Instant::now() + ASK_QUIET);
+                    entry.miss(None)
+                }
+            }
         };
-        if let Some(plan) = told {
-            app.hub.announce(ServerMsg::Plan { account: account.to_owned(), plan });
-        }
-    }
-
-    /// The question for `account` is over; `quiet` when it cannot say, so it is left for longer.
-    fn done(&self, account: &str, quiet: bool) {
-        let mut accounts = self.lock();
-        let entry = accounts.entry(account.to_owned()).or_default();
-        entry.asking = false;
-        if quiet {
-            entry.next_ask = Some(Instant::now() + ASK_QUIET);
-        }
+        tell(app, account, told);
     }
 }
 
@@ -346,7 +345,13 @@ async fn opencode_go_usage(app: &App, person: &str) -> anyhow::Result<Vec<engine
     }
     anyhow::ensure!(status.as_u16() != 429, Unread::Busy("OpenCode Go was asked too often".into()));
     anyhow::ensure!(status.is_success(), "OpenCode Go answered HTTP {status}");
-    Ok(from_opencode_go(&response.json().await.unwrap_or(Value::Null)))
+    // An answer that breaks off or is no JSON is a failure too: taken for none, it would read as a key without a plan.
+    let answer: Value = response.json().await.map_err(|e| {
+        let slow = e.is_timeout();
+        let words = format!("OpenCode Go's answer could not be read: {}", e.without_url());
+        if slow { Unread::Slow(words).into() } else { anyhow::Error::msg(words) }
+    })?;
+    Ok(from_opencode_go(&answer))
 }
 
 /// Where OpenCode Go tells a key's usage: the API's address without its `openai` part.

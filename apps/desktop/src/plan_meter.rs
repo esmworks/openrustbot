@@ -228,8 +228,9 @@ pub fn menu(s: &Host, p: &Pal) -> Option<El> {
         return None;
     }
     let bot = s.open_bot_id().and_then(|id| s.store.bots().iter().find(|b| b.id == id))?;
-    let plan = plan_for(s, bot)?;
     let now = crate::now_ms();
+    // The plan may turn out to be none while this is open: its button is gone then, and so is what to say.
+    let plan = plan_for(s, bot).filter(|plan| plan.unread.is_some() || plan.current(now).next().is_some())?;
     let mut body = col()
         .key("plan-menu")
         .w(320.0)
