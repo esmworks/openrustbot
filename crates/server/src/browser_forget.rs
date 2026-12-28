@@ -3,6 +3,7 @@
 //! the whole domain, and those of the hosts under it), and what its pages store under the address. The cookies are
 //! shared by the bots on the profile (`browser_sync`), which takes them being gone as a sign-out and passes it on.
 
+use crate::App;
 use crate::browser::Session;
 use anyhow::bail;
 use serde_json::{Value, json};
@@ -10,7 +11,7 @@ use serde_json::{Value, json};
 /// What pages store, besides cookies, which are taken by their names.
 const STORED: &str = "local_storage,indexeddb,websql,service_workers,cache_storage,file_systems,shared_storage,storage_buckets";
 
-pub(crate) async fn forget(s: &mut Session, address: &str) -> anyhow::Result<()> {
+pub(crate) async fn forget(app: &App, bot: &str, s: &mut Session, address: &str) -> anyhow::Result<()> {
     let url = reqwest::Url::parse(address)?;
     let (Some(host), true) = (url.host_str().map(str::to_owned), matches!(url.scheme(), "http" | "https")) else {
         bail!("Only a web page has a site to forget.");
@@ -33,6 +34,9 @@ pub(crate) async fn forget(s: &mut Session, address: &str) -> anyhow::Result<()>
         }
         s.call("Network.deleteCookies", which).await?;
     }
+    // At once rather than when the person gives the browser back, and before the page is read again, which may set new
+    // cookies of its own.
+    crate::browser_sync::sync(app, bot, s).await?;
     if open.as_deref() == Some(origin.as_str()) {
         s.call("Page.reload", json!({})).await?;
     }

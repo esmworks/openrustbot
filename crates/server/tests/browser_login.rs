@@ -293,28 +293,6 @@ async fn a_bot_signs_in_with_the_vault_without_ever_reading_the_password_or_the_
     let form = seen.lock().unwrap().pop().unwrap();
     assert_eq!((form["otp_entry"].len(), form["promo_code"].as_str()), (6, ""), "not the discount code");
 
-    // Nor is it missed where the page names it in another language.
-    for (n, label) in CODE_LABELS.iter().enumerate() {
-        call(&s, &key, "browser_open", json!({ "url": format!("{base}/says/{n}") })).await.unwrap();
-        let (failed, said) = call(&s, &key, "browser_code", json!({})).await.unwrap();
-        assert!(!failed && said.contains("Code accepted"), "{label}: {said}");
-        let form = seen.lock().unwrap().pop().unwrap();
-        assert_eq!((form["field5"].len(), form["z"].as_str()), (6, ""), "{label}");
-    }
-    // The kept password is not set as a page's new one, unless the bot says the field is a sign-in's.
-    for (page, _) in RESETS {
-        let (_, shown) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/reset/{page}") })).await.unwrap();
-        let (failed, said) = call(&s, &key, "browser_login", json!({})).await.unwrap();
-        assert!(failed && said.contains("asks for a new password"), "{page}: {said}");
-        assert_eq!(seen.lock().unwrap().len(), 3, "{page}");
-        if page == "reset-named" {
-            let n = number_of(&shown, "input (password)");
-            let (failed, said) = call(&s, &key, "browser_login", json!({ "password_n": n })).await.unwrap();
-            assert!(!failed && said.contains("Signed in with"), "{said}");
-            assert_eq!(seen.lock().unwrap().pop().unwrap()["a"], "S3cret-Pass!");
-        }
-    }
-
     // A login not kept yet is asked for on the sign-in card, the username the bot named filled in; it is kept and
     // typed, and the bot hears none of it.
     call(&s, &key, "browser_open", json!({ "url": base })).await.unwrap();
@@ -402,6 +380,51 @@ async fn a_bot_signs_in_with_the_vault_without_ever_reading_the_password_or_the_
     assert!(!cards.contains("Bob-Pass") && !cards.contains("Fresh-Pass") && !cards.contains("Carol-Pass"), "{cards}");
     let sealed: Vec<Vec<u8>> = sqlx::query_scalar("SELECT secret FROM vault_logins").fetch_all(&s.app.hub.read).await.unwrap();
     assert!(sealed.iter().all(|b| !String::from_utf8_lossy(b).contains("Pass")));
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_code_is_typed_in_any_language_and_a_kept_password_never_as_a_new_one() {
+    if let Err(why) = server::browser::find_binary() {
+        println!("skipped: no browser to drive here ({why:?})");
+        return;
+    }
+    let seen: Seen = Arc::default();
+    let base = site(seen.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
+    let bot = row.bot.id.clone();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: bot.clone(), person: row.owner.clone() });
+    let (status, body) = s.http("PATCH", &format!("/api/bots/{bot}"), Some(&json!({ "browser": true }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let login = json!({ "site": base, "username": "ada@example.com", "password": "S3cret-Pass!", "totp": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ" });
+    let (status, body) = s.http("POST", "/api/vault/logins", Some(&login.to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+
+    // The code's field is found where the page names it in another language, and not the discount code's beside it.
+    for (n, label) in CODE_LABELS.iter().enumerate() {
+        call(&s, &key, "browser_open", json!({ "url": format!("{base}/says/{n}") })).await.unwrap();
+        let (failed, said) = call(&s, &key, "browser_code", json!({})).await.unwrap();
+        assert!(!failed && said.contains("Code accepted"), "{label}: {said}");
+        let form = seen.lock().unwrap().pop().unwrap();
+        assert_eq!((form["field5"].len(), form["z"].as_str()), (6, ""), "{label}");
+    }
+    // The kept password is not set as a page's new one, unless the bot says the field is a sign-in's.
+    for (page, _) in RESETS {
+        let (_, shown) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/reset/{page}") })).await.unwrap();
+        let (failed, said) = call(&s, &key, "browser_login", json!({})).await.unwrap();
+        assert!(failed && said.contains("asks for a new password"), "{page}: {said}");
+        assert_eq!(seen.lock().unwrap().len(), 0, "{page}");
+        if page == "reset-named" {
+            let n = number_of(&shown, "input (password)");
+            let (failed, said) = call(&s, &key, "browser_login", json!({ "password_n": n })).await.unwrap();
+            assert!(!failed && said.contains("Signed in with"), "{said}");
+            assert_eq!(seen.lock().unwrap().pop().unwrap()["a"], "S3cret-Pass!");
+        }
+    }
     s.shutdown().await;
 }
 
