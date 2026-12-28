@@ -179,6 +179,8 @@ pub struct Codex {
     retry_told: bool,
     /// The turn's summed-up history was told.
     compaction_told: bool,
+    /// The model the turn was given to instead of its own, as told.
+    rerouted: Option<String>,
     tool_servers: crate::codex_tool_servers::ToolServers,
     /// Times the history was summed up since the turn last wrote or took a step, and which of Codex's two ways of
     /// telling it is counted (versions differ; one that tells both is counted once).
@@ -233,6 +235,7 @@ impl Codex {
             named: None,
             retry_told: false,
             compaction_told: false,
+            rerouted: None,
             tool_servers: Default::default(),
             compactions: (0, None),
             gave_up: None,
@@ -463,6 +466,7 @@ impl Codex {
             "item/started" => self.item(&p["item"], false),
             "item/completed" => self.item(&p["item"], true),
             "turn/completed" => self.completed(&p["turn"]),
+            "model/rerouted" => self.moved_model(p),
             _ => {}
         }
     }
@@ -1048,6 +1052,26 @@ mod tests {
         c.notification("item/completed", &json!({ "threadId": "t", "turnId": "u", "item": { "type": "contextCompaction", "id": "c" } }));
         let events: Vec<_> = c.queue.drain(..).collect();
         assert_eq!(events, [Event::Notice(crate::Notice::Compacted)]);
+    }
+
+    #[test]
+    fn a_turn_given_to_another_model_says_so_once() {
+        let mut c = Codex::new(CodexConfig::default(), ChatSetup::default());
+        c.phase = Phase::Ready { start: None };
+        c.thread = Some("t".into());
+        c.running = true;
+        c.turn_known(Some("u"));
+        let moved = |turn: &str| json!({ "threadId": "t", "turnId": turn, "fromModel": "gpt-6", "toModel": "gpt-5.5", "reason": "highRiskCyberActivity" });
+        c.notification("model/rerouted", &moved("another"));
+        c.notification("model/rerouted", &moved("u"));
+        c.notification("model/rerouted", &moved("u"));
+        let events: Vec<_> = c.queue.drain(..).collect();
+        assert_eq!(events, [Event::Notice(crate::Notice::Rerouted { from: "gpt-6".into(), to: "gpt-5.5".into() })]);
+        // The next turn tells it again when it is moved too.
+        c.turn_begins();
+        c.turn_known(Some("v"));
+        c.notification("model/rerouted", &moved("v"));
+        assert_eq!(c.queue.len(), 1);
     }
 
     #[test]

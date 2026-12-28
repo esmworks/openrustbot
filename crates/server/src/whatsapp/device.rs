@@ -157,6 +157,7 @@ async fn placed(client: &Client, info: &MessageInfo) -> Option<Incoming> {
         mentions_me: false,
         mentions: vec![],
         quoted: None,
+        quoted_words: None,
         file: None,
         missing: None,
     })
@@ -182,16 +183,19 @@ fn missing_of(mode: DecryptFailMode, unavailable: UnavailableType) -> Option<Mis
 async fn incoming(client: &Arc<Client>, m: &InboundMessage, phone: &Arc<super::media::Phone>) -> Option<Incoming> {
     let info = &m.info;
     let base = m.message.get_base_message();
-    let text = base.text_content().or_else(|| base.get_caption()).map(str::to_owned).or_else(|| super::unworded::words(base)).unwrap_or_default();
-    let quoted = base.extended_text_message.as_option().and_then(|e| e.context_info.as_option()).and_then(|c| c.stanza_id.clone());
-    let mentioned = base.context_info().map(|c| c.mentioned_jid.as_slice()).unwrap_or_default();
+    let said = |of: &wa::Message| of.text_content().or_else(|| of.get_caption()).map(str::to_owned).or_else(|| super::unworded::words(of));
+    let text = said(base).unwrap_or_default();
+    let context = base.context_info();
+    let quoted = context.and_then(|c| c.stanza_id.clone());
+    let quoted_words = context.and_then(|c| c.quoted_message.as_option()).and_then(|q| said(q.get_base_message()));
+    let mentioned = context.map(|c| c.mentioned_jid.as_slice()).unwrap_or_default();
     let mentions_me = !info.source.is_from_me && !mentioned.is_empty() && names(mentioned, &[client.pn(), client.lid()]);
     let mentions = mentions_in(client, &text, mentioned).await;
     let file = attachment(client, base, info, phone);
     if text.trim().is_empty() && file.is_none() {
         return None;
     }
-    Some(Incoming { text, mentions_me, mentions, quoted, file, ..placed(client, info).await? })
+    Some(Incoming { text, mentions_me, mentions, quoted, quoted_words, file, ..placed(client, info).await? })
 }
 
 /// Whether the addresses a message mentions hold one of `mine`. WhatsApp names an account by its number or by its

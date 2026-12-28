@@ -24,7 +24,7 @@ struct BotQuery: EntityStringQuery {
     func entities(for ids: [String]) async throws -> [BotEntity] { BotEntity.all().filter { ids.contains($0.id) } }
 
     func entities(matching text: String) async throws -> [BotEntity] {
-        BotEntity.all().filter { $0.name.localizedCaseInsensitiveContains(text) }
+        BotEntity.all().filter { holds($0.name, typed: text) }
     }
 
     func suggestedEntities() async throws -> [BotEntity] { BotEntity.all() }

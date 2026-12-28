@@ -16,6 +16,7 @@ mod context;
 pub mod forget;
 pub(crate) mod home;
 mod settings;
+mod spend;
 mod steer;
 mod titles;
 mod totals;
@@ -487,7 +488,7 @@ impl Claude {
         cmd.env("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", if self.config.scrub_env { "1" } else { "0" });
         // The CLI stays at the version its output was tested with, and sums up at the chat's limit: a pause recaches it all.
         cmd.env("DISABLE_AUTOUPDATER", "1").env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", crate::context_limit(self.setup.context_limit).to_string());
-        cmd.envs(self.setup.claude_cache_env().iter().copied()).envs(settings::shell_env(&self.setup));
+        cmd.envs(self.setup.claude_cache_env().iter().copied()).envs(settings::shell_env(&self.setup)).envs([settings::quiet_tools()]);
         home::folders(&mut cmd, &self.config)?;
         if let Some(home) = &home {
             home.env(&mut cmd);
@@ -768,6 +769,8 @@ impl Parser {
                 if let End::Failed(reason) = &end {
                     out.push(Output::Event(Event::Trouble(self.trouble(&v, reason))));
                 }
+                // Put in plain words only now: what kind of failure it is is read from the CLI's own.
+                let end = if let End::Failed(reason) = end { End::Failed(spend::plain(reason)) } else { end };
                 out.push(Output::Event(Event::Ended(end)));
                 out
             }
@@ -1188,6 +1191,11 @@ mod tests {
         assert_eq!(trouble(&[event("rejected"), failed.clone()]), Some(Trouble { kind: Kind::Limit, resets_at: Some(1796350200) }));
         // Without the event the text is all there is: still a limit, with no time.
         assert_eq!(trouble(std::slice::from_ref(&failed)), Some(Trouble::of(Kind::Limit)));
+        // What kind it is is read before the sentence is put in words for a chat, which leaves the limit's name out.
+        let spent = json!({"type": "result", "subtype": "success", "is_error": true, "result": "Usage limit reached, run /usage-credits to continue"}).to_string();
+        assert_eq!(trouble(std::slice::from_ref(&spent)), Some(Trouble::of(Kind::Limit)));
+        let said = Parser::default().feed(&spent).into_iter().find_map(|o| if let Output::Event(Event::Ended(End::Failed(why))) = o { Some(why) } else { None });
+        assert!(said.is_some_and(|why| !why.contains("/usage")));
         let other = json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "result": "boom"}).to_string();
         assert_eq!(trouble(&[event("allowed"), other]), Some(Trouble::of(Kind::Other)));
         let done = json!({"type": "result", "subtype": "success", "is_error": false, "result": "ok"}).to_string();

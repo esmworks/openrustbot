@@ -679,6 +679,7 @@
   "provider_retrying_once": "Usługa modelu nie odpowiedziała; pytam ją ponownie.",
   "tool_servers_failed": "Te serwery narzędzi bota nie uruchomiły się, więc bot pracuje bez ich narzędzi: {names}.",
   "context_compacted": "Rozmowa się wydłużyła, więc {bot} podsumował jej wcześniejszą część, aby kontynuować; szczegóły sprzed dawna mogą umknąć.",
+  "model_rerouted": "OpenAI przekazało tę wiadomość innemu modelowi: zamiast {from} odpowiada {to}.",
   "answer_cut_words": "Odpowiedź {bot} została ucięta: model napisał tyle, ile może naraz. Wyślij „dalej”, aby kontynuował.",
   "answer_cut_steps": "{bot} zatrzymał się: wykonał tyle kroków, ile może w jednej turze. Wyślij „dalej”, aby kontynuował.",
   "session_renewed_lost": "Nie znaleziono wcześniejszej sesji bota {bot}, więc kontynuował w nowej i dostał ostatnią rozmowę.",

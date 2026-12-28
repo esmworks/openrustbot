@@ -679,6 +679,7 @@
   "provider_retrying_once": "Layanan model gagal menjawab; sedang ditanya lagi.",
   "tool_servers_failed": "Server alat bot ini tidak mulai, jadi ia bekerja tanpa alatnya: {names}.",
   "context_compacted": "Percakapan menjadi panjang, jadi {bot} merangkum bagian awalnya untuk melanjutkan; detail dari lama sebelumnya mungkin terlewat.",
+  "model_rerouted": "OpenAI menyerahkan pesan ini ke model lain: {to} menjawab, bukan {from}.",
   "answer_cut_words": "Jawaban {bot} terpotong: model sudah menulis sebanyak yang boleh sekaligus. Kirim \"lanjut\" agar ia meneruskan.",
   "answer_cut_steps": "{bot} berhenti: ia sudah mengambil langkah sebanyak yang boleh dalam satu giliran. Kirim \"lanjut\" agar ia meneruskan.",
   "session_renewed_lost": "Sesi {bot} sebelumnya tidak ditemukan, jadi ia melanjutkan di sesi baru dan diberi tahu percakapan terakhir.",

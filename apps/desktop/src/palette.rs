@@ -7,6 +7,7 @@ use rune_kit::Dialog;
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
+use crate::discover::fold;
 use crate::panels::Tab;
 use crate::text::t;
 use crate::{Host, settings, shell, ui};
@@ -42,11 +43,6 @@ pub(crate) struct Found {
     pub(crate) hit: Hit,
     pub(crate) title: String,
     pub(crate) under: Option<String>,
-}
-
-/// Lower case with Turkish's dotted and dotless i read as one, so "isi" finds "İşi".
-fn fold(s: &str) -> String {
-    s.replace(['İ', 'I'], "i").to_lowercase().replace('ı', "i")
 }
 
 /// How many found messages show, and the fewest letters that ask the server for them.
@@ -499,5 +495,7 @@ mod tests {
     fn dotted_and_dotless_i_are_one_letter_to_the_search() {
         assert!(fold("Ayarlar: Kişiler").contains(&fold("KİŞİ")));
         assert!(fold("Işık").contains(&fold("işik")));
+        assert!(fold("Mygünay Teklif").contains(&fold("gunay")) && fold("Émile Žižek").contains("emile zizek"));
+        assert_ne!(fold("कि"), fold("क"), "a vowel sign is a letter there");
     }
 }

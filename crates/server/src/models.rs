@@ -214,6 +214,34 @@ pub async fn provider(app: &App, person: &str, provider: &str, name: &str, local
     ModelList { models, error: error.map(|e| e.render(locale)) }
 }
 
+/// How long an own endpoint may take to say whether an address of it lists models, while its settings are saved.
+const PROBE: Duration = Duration::from_secs(5);
+
+/// The address to keep for an own endpoint given as `base`. Most answer under `/v1`, which is easily left out: one
+/// given with no path that lists no models there, but does under `/v1`, is kept with it. An endpoint that lists none
+/// at either, or cannot be reached now, is kept as it was given.
+pub(crate) async fn listing_address(app: &App, base: &str, api_key: &str) -> String {
+    let given = base.trim_end_matches('/');
+    if !reqwest::Url::parse(given).is_ok_and(|u| u.path() == "/" && u.query().is_none() && u.fragment().is_none()) {
+        return base.to_owned();
+    }
+    let probe = engine::codezal::Provider { id: "custom".into(), api_key: api_key.into(), base_url: Some(given.into()) };
+    let (_, _, headers) = engine::codezal::endpoint(&probe);
+    let lists = async |address: &str| -> reqwest::Result<bool> {
+        let mut request = app.http.get(format!("{address}/models")).timeout(PROBE).header("accept", "application/json");
+        for (k, v) in &headers {
+            request = request.header(k, v);
+        }
+        let answer = request.send().await?;
+        Ok(answer.status().is_success() && answer.json::<serde_json::Value>().await.ok().and_then(|b| parse(&b, false)).is_some())
+    };
+    let under = format!("{given}/v1");
+    match lists(given).await {
+        Ok(false) if lists(&under).await.unwrap_or(false) => under,
+        _ => base.to_owned(),
+    }
+}
+
 async fn read(app: &App, person: &str, provider: &str, name: &str) -> (Vec<ModelChoice>, Option<Text>) {
     let named = |key: Key| Some(Text::with(key, [("provider", name.to_owned())]));
     let given = match app.hub.provider_key(person, provider).await {

@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-pub const NAME: &str = "react";
+pub const NAME: &str = engine::REACT_TOOL;
 
 /// How long the person's emoji stays put before the bot is told of it.
 pub const WAIT: std::time::Duration = std::time::Duration::from_secs(4);

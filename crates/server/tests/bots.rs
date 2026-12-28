@@ -831,6 +831,15 @@ async fn a_bot_reads_every_bots_setup_and_sets_a_routines_model() {
     let (failed, said) = call(&s, &key, "routine_create", json!({ "bot": "Mira", "name": "x", "prompt": "y", "schedule": daily })).await;
     assert!(failed && said.contains("a card cannot show"), "{said}");
 
+    // A key a kind of schedule does not have is refused, not left out: the routine would run at another time.
+    for (schedule, refused) in [
+        (json!({ "type": "daily", "time": "09:00", "timezone": "Europe/Istanbul" }), "no timezone; the time zone goes beside schedule"),
+        (json!({ "type": "daily", "time": "09:00", "days": [1] }), "no days."),
+    ] {
+        let (failed, said) = call(&s, &key, "routine_create", json!({ "name": "x", "prompt": "y", "schedule": schedule })).await;
+        assert!(failed && said.contains(refused), "{said}");
+    }
+
     // A routine's model, asked for where the person does not read the chat, waits for their yes when the bot asks
     // before its steps; with no turn to show a card in, it is not made.
     s.app.hub.update_bot(&me.id, &protocol::UpdateBot { approval: Some("ask".into()), ..Default::default() }).await.unwrap();

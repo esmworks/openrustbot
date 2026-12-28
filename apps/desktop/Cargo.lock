@@ -4544,6 +4544,7 @@ dependencies = [
  "sha2 0.10.9",
  "system-proxy",
  "tokio",
+ "unicode-normalization",
  "uuid",
  "winapi",
  "wordcraft-doc",

@@ -53,6 +53,8 @@ authenticator = { version = "0.5", default-features = false, features = ["crypto
 serde_cbor = "0.11"
 base64 = "0.22"
 sha2 = "0.10"
+# Takes the accents off names, so one typed without them is found; the server uses the same.
+unicode-normalization = "0.1"
 # Reads the escaped names of the files bots link in their replies (`%20` for a space).
 percent-encoding = "2"
 # Reads the app's own releases to update it, over the TLS the account and relay clients already use.

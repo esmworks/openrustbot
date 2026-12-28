@@ -101,6 +101,8 @@ pub enum Notice {
     /// The answer was cut short by the model's limit on one answer (`steps` false) or on a turn's steps (true); what
     /// was written stays, and "continue" lets the agent go on.
     CutShort { steps: bool },
+    /// The model's service gave the turn to another model than the one chosen (Codex).
+    Rerouted { from: String, to: String },
 }
 
 /// What one turn used, per model, as the engine reports it.
@@ -339,6 +341,8 @@ impl McpEndpoint {
 
 /// The MCP server's name as the agents see it; tool names become `mcp__openrustbot__<tool>`.
 pub const MCP_SERVER_NAME: &str = "openrustbot";
+/// The server's tool that leaves an emoji on the person's message; a turn may end with it and no words.
+pub const REACT_TOOL: &str = "react";
 
 /// How long an agent waits for one of the server's tools. Claude stops at a minute by default, and a bot asking
 /// another bot waits for its answer up to ten minutes.

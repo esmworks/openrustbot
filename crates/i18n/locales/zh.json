@@ -679,6 +679,7 @@
   "provider_retrying_once": "模型服务未能回答；正在重新请求。",
   "tool_servers_failed": "机器人的这些工具服务器没有启动，因此它在没有这些工具的情况下工作：{names}。",
   "context_compacted": "对话变长了，所以 {bot} 总结了前面的部分以继续；很久以前的细节可能会遗漏。",
+  "model_rerouted": "OpenAI 将这条消息交给了另一个模型：由 {to} 代替 {from} 回答。",
   "answer_cut_words": "{bot} 的回答被截断：模型一次能写的已经写满。发送“继续”让它接着写。",
   "answer_cut_steps": "{bot} 停下了：它在一轮中已用完可走的步数。发送“继续”让它接着做。",
   "session_renewed_lost": "找不到 {bot} 之前的会话，所以它在新会话中继续，并被告知了最近的对话。",
