@@ -51,7 +51,7 @@ struct Place {
     /// The way to it on the desktop, as text keys; `@bot` is the bot itself in the list.
     #[serde(default)]
     desktop: Vec<String>,
-    /// The way to it on the phone, as the phone's English texts.
+    /// The way to it on the phone, as the phone's English texts; `@chat` is the menu over a bot's chat.
     #[serde(default)]
     phone: Vec<String>,
     note: Option<String>,
@@ -104,7 +104,7 @@ fn answer(query: &str, language: &str) -> String {
     // A word of the question may be found in a setting that is about something else.
     let mut out = vec!["The closest settings. When none is what was asked for, say there is no such setting that you know of.".to_owned()];
     out.extend(found.iter().map(|p| {
-        let desktop = way(&p.desktop, &NAMES.desktop, language, "right-click the bot in the sidebar");
+        let desktop = if p.desktop.is_empty() { "not on the desktop".to_owned() } else { way(&p.desktop, &NAMES.desktop, language, "right-click the bot in the sidebar") };
         let phone = if p.phone.is_empty() { "not on the phone".to_owned() } else { way(&p.phone, &NAMES.phone, language, "press and hold the bot in the list") };
         let note = p.note.as_ref().map(|n| format!("\n{n}")).unwrap_or_default();
         format!("{}\nDesktop: {desktop}\nPhone: {phone}{note}", p.about)
@@ -113,9 +113,13 @@ fn answer(query: &str, language: &str) -> String {
     out.join("\n\n")
 }
 
-/// The steps to a setting by their names in `language`, in English where it has none.
+/// The steps to a setting by their names in `language`, in English where it has none; `bot` says how a bot's menu opens.
 fn way(steps: &[String], names: &BTreeMap<String, Names>, language: &str, bot: &str) -> String {
-    let named = steps.iter().map(|step| if step == "@bot" { bot } else { name(names, step, language).unwrap_or(step) });
+    let named = steps.iter().map(|step| match step.as_str() {
+        "@bot" => bot,
+        "@chat" => "press the bot's name at the top of its chat",
+        step => name(names, step, language).unwrap_or(step),
+    });
     named.collect::<Vec<_>>().join(" › ")
 }
 
@@ -129,9 +133,9 @@ fn words(text: &str) -> HashSet<String> {
 }
 
 /// Whether two words are one but for their endings: one begins with the other, or both begin alike for most of their
-/// length (notification and notify, bildirim and bildirimleri).
+/// length (notification and notify, bildirim and bildirimleri). A short word is only taken for its plural (key, keys).
 fn alike(a: &str, b: &str) -> bool {
-    if a == b {
+    if a == b || a.strip_suffix('s') == Some(b) || b.strip_suffix('s') == Some(a) {
         return true;
     }
     let (long, short) = (a.chars().count().max(b.chars().count()), a.chars().count().min(b.chars().count()));
@@ -190,9 +194,9 @@ mod tests {
     fn every_step_of_every_setting_has_a_name() {
         assert!(PLACES.len() > 50);
         for place in PLACES.iter() {
-            assert!(!place.desktop.is_empty(), "{}", place.about);
+            assert!(!place.desktop.is_empty() || !place.phone.is_empty(), "{}", place.about);
             for (steps, names) in [(&place.desktop, &NAMES.desktop), (&place.phone, &NAMES.phone)] {
-                for step in steps.iter().filter(|s| *s != "@bot") {
+                for step in steps.iter().filter(|s| !s.starts_with('@')) {
                     for locale in i18n::Locale::ALL {
                         assert!(names.get(step).is_some_and(|said| said.contains_key(locale.tag())), "{step} in {}", locale.tag());
                     }
@@ -212,6 +216,9 @@ mod tests {
             ("monthly spending limit of the server", "usage_limits_title"),
             ("default model for new bots", "defaults_new_bots"),
             ("add an OpenAI API key", "settings_providers_on"),
+            ("OpenAI key", "settings_providers_on"),
+            ("advisor for Claude bots", "defaults_claude_advisor"),
+            ("prompt cache", "defaults_cache"),
             ("pair my phone QR code", "settings_pair_title"),
             ("bot voice read aloud", "bot_form_voice"),
             ("telegram", "chatapps_title"),
@@ -238,6 +245,10 @@ mod tests {
         assert!(said.contains("Desktop: Ayarlar › Görünüm › Tema\nPhone: not on the phone"), "{said}");
         let said = answer("mute a bot", "en");
         assert!(said.contains("Desktop: right-click the bot in the sidebar › Mute\nPhone: press and hold the bot in the list › Mute"), "{said}");
+        let said = answer("bot's own notes", "en");
+        assert!(said.contains("Phone: press the bot's name at the top of its chat › About the bot › Memory"), "{said}");
+        let said = answer("Face ID lock", "en");
+        assert!(said.contains("Desktop: not on the desktop\nPhone: Settings › General › Privacy"), "{said}");
         // A language the apps do not have is told in English.
         assert!(answer("dark theme", "xx").contains("Settings › Appearance › Theme"));
     }

@@ -91,6 +91,19 @@
    "settings_title",
    "settings_section_general",
    "general_work_finder"
+  ],
+  "phone": [
+   "Settings",
+   "General",
+   "Have my assistant follow my work"
+  ]
+ },
+ {
+  "about": "lock the phone app with Face ID or the passcode",
+  "phone": [
+   "Settings",
+   "General",
+   "Privacy"
   ]
  },
  {
@@ -188,12 +201,7 @@
    "settings_title",
    "settings_section_providers",
    "settings_section_subscriptions"
-  ],
-  "phone": [
-   "Settings",
-   "Providers"
-  ],
-  "note": "Signing in is on the desktop."
+  ]
  },
  {
   "about": "API keys of model providers, such as OpenAI, Anthropic, OpenRouter or an endpoint of your own",
@@ -230,11 +238,11 @@
   ]
  },
  {
-  "about": "advisor model a bot asks when it is stuck",
+  "about": "advisor model that bots on Claude ask when they are stuck",
   "desktop": [
    "settings_title",
    "settings_section_providers",
-   "defaults_advisor"
+   "defaults_claude_advisor"
   ],
   "phone": [
    "Settings",
@@ -243,7 +251,20 @@
   ]
  },
  {
-  "about": "context limit, when a chat is summarised, prompt cache",
+  "about": "advisor model that bots on other providers than Claude (codezal) ask when they are stuck",
+  "desktop": [
+   "settings_title",
+   "settings_section_providers",
+   "defaults_advisor"
+  ],
+  "phone": [
+   "Settings",
+   "Providers",
+   "Advisor model for codezal bots"
+  ]
+ },
+ {
+  "about": "context limit, when a chat is summarised",
   "desktop": [
    "settings_title",
    "settings_section_providers",
@@ -253,6 +274,19 @@
    "Settings",
    "Providers",
    "Context limit"
+  ]
+ },
+ {
+  "about": "prompt cache, how long it is kept",
+  "desktop": [
+   "settings_title",
+   "settings_section_providers",
+   "defaults_cache"
+  ],
+  "phone": [
+   "Settings",
+   "Providers",
+   "Prompt cache"
   ]
  },
  {
@@ -272,7 +306,8 @@
   ],
   "phone": [
    "Settings",
-   "AI services"
+   "AI services",
+   "Voice"
   ]
  },
  {
@@ -281,11 +316,6 @@
    "settings_title",
    "settings_section_services",
    "services_speech"
-  ],
-  "phone": [
-   "Settings",
-   "AI services",
-   "Voice"
   ]
  },
  {
@@ -307,10 +337,6 @@
    "settings_title",
    "settings_section_services",
    "services_image"
-  ],
-  "phone": [
-   "Settings",
-   "AI services"
   ]
  },
  {
@@ -319,10 +345,6 @@
    "settings_title",
    "settings_section_services",
    "services_video"
-  ],
-  "phone": [
-   "Settings",
-   "AI services"
   ]
  },
  {
@@ -356,6 +378,7 @@
   "desktop": [
    "settings_title",
    "settings_section_memory",
+   "botpage_advanced",
    "settings_memory_review"
   ],
   "phone": [
@@ -369,6 +392,7 @@
   "desktop": [
    "settings_title",
    "settings_section_memory",
+   "botpage_advanced",
    "settings_memory_loose_ends"
   ],
   "phone": [
@@ -382,6 +406,7 @@
   "desktop": [
    "settings_title",
    "settings_section_memory",
+   "botpage_advanced",
    "settings_memory_remind_from"
   ],
   "phone": [
@@ -476,6 +501,18 @@
   "desktop": [
    "settings_title",
    "settings_section_groups"
+  ]
+ },
+ {
+  "about": "move a bot to a folder",
+  "desktop": [
+   "@bot",
+   "ui_move_to"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Place"
   ]
  },
  {
@@ -733,6 +770,11 @@
    "@bot",
    "ui_bot_settings",
    "botpage_notes"
+  ],
+  "phone": [
+   "@chat",
+   "About the bot",
+   "Memory"
   ]
  },
  {
