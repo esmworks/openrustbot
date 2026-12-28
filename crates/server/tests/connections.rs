@@ -853,7 +853,7 @@ async fn a_sign_in_the_service_forgot_the_app_for_is_made_with_a_new_registratio
     let s = Server::start(dir.path()).await;
     let (f, base) = fake().await;
     let c = made(&s, json!({ "url": format!("{base}/mcp"), "auth": "oauth" })).await;
-    let callback = |query: String| s.http("GET", &format!("/api/connections/oauth/callback?{query}"), None, &[]);
+    let callback = async |query: String| s.http("GET", &format!("/api/connections/oauth/callback?{query}"), None, &[]).await;
     let begin = async || {
         let (status, text) = s.http("POST", &format!("/api/connections/{}/signin", c.id), None, &[]).await;
         assert_eq!(status, 200, "{text}");
