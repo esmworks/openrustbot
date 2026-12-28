@@ -114,6 +114,7 @@ mod assistant_import;
 mod link_preview;
 mod links;
 mod new_messages;
+mod reads;
 mod next_message;
 mod updates;
 mod notices;
@@ -437,8 +438,7 @@ struct Host {
     /// Takes the typing meant for a text box that closed before the typing reached it, which is then dropped: a box
     /// can close and a key come in before the window is drawn again.
     stray_edit: TextEdit,
-    /// When each chat was last looked at, so a bot's newer words show as unread.
-    seen: std::collections::HashMap<String, i64>,
+    reads: reads::Reads,
     /// Words written before the app started are not new to whoever opens it.
     started_ms: i64,
     /// The open bot's library, for its panel.
@@ -672,7 +672,7 @@ impl Host {
             model_accounts: Default::default(),
             account_menu: false,
             stray_edit: TextEdit::new(""),
-            seen: Default::default(),
+            reads: Default::default(),
             started_ms: now_ms(),
             shelf: Default::default(),
             bot_part: None,

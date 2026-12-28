@@ -84,6 +84,13 @@ pub(super) async fn stream(app: AppState, caller: Caller, mut socket: WebSocket)
             socket.send(WsMessage::Text(text(&msg)?.into())).await?;
         }
     }
+    // Nor does how far the person has read. After the backlog, so what it brought is known when this tells what of it was
+    // read elsewhere; a change made meanwhile comes over the live feed, which began before.
+    let reads = app.hub.reads(&me.id).await?;
+    if !reads.is_empty() {
+        let msg = ServerMsg::ChatsRead { person: me.id.clone(), reads };
+        socket.send(WsMessage::Text(text(&msg)?.into())).await?;
+    }
     for engine in ["claude", "antigravity", "codex", "opencode"] {
         if let Some(account) = protocol::plan::own_account(engine) {
             app.plan.refresh_on(&app, engine, account, None).await;

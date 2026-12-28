@@ -343,8 +343,9 @@ impl Host {
         for bot in bots {
             for chat in self.chats_of(bot).into_iter().map(|c| c.id.clone()).collect::<Vec<_>>() {
                 self.marked_unread.remove(&chat);
+                self.tell_read(&chat);
                 let last = self.store.messages(&chat).last().map_or(0, |m| m.created_at);
-                let seen = self.seen.entry(chat).or_insert(0);
+                let seen = self.reads.seen.entry(chat).or_insert(0);
                 *seen = (*seen).max(last.max(self.now_ms));
             }
         }

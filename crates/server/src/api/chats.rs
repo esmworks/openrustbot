@@ -202,6 +202,19 @@ pub(super) async fn set_typing(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// `PUT /api/chats/{chat}/read`: how far the person has read the chat, which their other devices are told.
+pub(super) async fn set_read(
+    State(app): State<AppState>,
+    axum::Extension(me): axum::Extension<Person>,
+    Path(chat): Path<String>,
+    b: Body<protocol::ReadChat>,
+) -> Result<StatusCode, Failure> {
+    let at = body(b)?.at;
+    let chat = member_chat(&app, &me, &chat).await?;
+    app.hub.set_read(&me.id, &chat.id, at).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Pins a message of the chat over it, or unpins.
 pub(super) async fn set_pin(
     State(app): State<AppState>,

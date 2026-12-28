@@ -263,3 +263,24 @@ async fn a_call_the_server_refuses_fails_with_its_words() {
     let _ = stop.send(());
     task.await.unwrap();
 }
+
+#[tokio::test]
+async fn a_chat_read_here_is_told_to_the_persons_other_devices() {
+    let dir = tempfile::tempdir().unwrap();
+    let (endpoint, stop, task) = start(dir.path()).await;
+    let api = Api::new(endpoint.clone());
+    let chat = api.state().await.unwrap().chats[0].id.clone();
+    let mut other = client::connect(endpoint, None);
+    assert_eq!(other.recv().await.unwrap(), Update::Connected);
+    api.read_chat(&chat, 7).await.unwrap();
+    loop {
+        if let Update::Event(ServerMsg::ChatsRead { reads, .. }) = other.recv().await.unwrap() {
+            assert_eq!(reads, [protocol::ChatRead { chat, at: 7 }]);
+            break;
+        }
+    }
+    assert!(client::not_there(&api.read_chat("nothing", 7).await.unwrap_err()));
+    drop(other);
+    let _ = stop.send(());
+    task.await.unwrap();
+}

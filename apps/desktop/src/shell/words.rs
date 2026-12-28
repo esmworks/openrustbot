@@ -137,7 +137,7 @@ impl Host {
         if self.marked_unread.contains(chat) {
             return true;
         }
-        let since = self.seen.get(chat).copied().unwrap_or(self.started_ms).max(self.started_ms);
+        let since = self.reads.seen.get(chat).copied().unwrap_or(self.started_ms).max(self.started_ms);
         // A line of what happened after a bot's reply (a message between bots) leaves the reply unread.
         self.store.messages(chat).iter().rev().find(|m| m.event.is_none()).is_some_and(|m| matches!(m.author, Author::Bot { .. }) && m.created_at > since)
     }

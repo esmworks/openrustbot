@@ -152,6 +152,7 @@ mod import;
 mod live_words;
 mod marks;
 mod messages;
+mod reads;
 mod rerun;
 mod spaces;
 mod together;
@@ -237,6 +238,7 @@ impl Hub {
             | ServerMsg::SkillSuggestionsChanged { person: whose, .. }
             | ServerMsg::ConnectionsChanged { person: whose, .. }
             | ServerMsg::ProfileChanged { person: whose, .. }
+            | ServerMsg::ChatsRead { person: whose, .. }
             | ServerMsg::NoticeChoicesChanged { person: whose } => whose == person,
             ServerMsg::Bot { bot, .. } => owners.use_of(person, &bot.id).is_some(),
             // Only an id, and only for those who may no longer use the bot.

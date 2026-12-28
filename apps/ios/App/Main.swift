@@ -21,6 +21,8 @@ struct MainView: View {
     @State private var api: Api
     /// The pictures this server's bots have as faces, fetched once each for every face on its pages.
     @State private var pictures: BotPictures
+    /// Tells the server what is read on this phone.
+    @State private var reports: ReadReports
     @State private var me: Person?
     @State private var people: [PersonInfo]
     /// The server answered once since this view began, so what is on screen is its own and not only what was kept.
@@ -68,6 +70,7 @@ struct MainView: View {
         let api = Api(route: Self.route(for: server))
         _api = State(initialValue: api)
         _pictures = State(initialValue: BotPictures(api: api))
+        _reports = State(initialValue: ReadReports { chat, at in try await api.readChat(chat, at: at) })
     }
 
     /// Where the server is: its address, or the relay tunnel, asked again before each request.
@@ -116,6 +119,7 @@ struct MainView: View {
         // changes, and the strip stays in place while one chat is swapped for another under it.
         .botRail(store: store, current: shownBot, enabled: switchesBot) { switchBot($0) }
         .environment(pictures)
+        .background { ReadTeller(store: store, reports: reports) }
         .tint(Palette.foreground)
         .overlay {
             if arriving { Arriving { running = false }.transition(.opacity) }

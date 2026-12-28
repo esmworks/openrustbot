@@ -321,6 +321,8 @@ impl Host {
 
     fn dock_leave(&mut self) {
         if let Some(chat) = LOOKING.with_borrow_mut(Option::take).and_then(|l| l.chat) {
+            // The dock shows it over whatever app is in front.
+            self.tell_read(&chat);
             self.seen_until_now(chat);
             self.rebuild();
         }

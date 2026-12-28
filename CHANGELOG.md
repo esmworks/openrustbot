@@ -8,6 +8,12 @@ start.
 
 ## Unreleased
 
+### Added
+
+- A chat read on one device is read on the person's others: the dot goes there too, and the chat opens after what was
+  read. An answer that comes in a window left open stays new on the phone until the person is back at the computer. Each
+  app needs this version, and the server too.
+
 ### Fixed
 
 - A bot signs in again on pages that ask for the password "once more", as many languages say with the same word as
