@@ -61,6 +61,19 @@ const PROMO: &str = r#"<html><head><title>Code</title></head><body><p>Type the c
 const CHANGE: &str = r#"<html><head><title>New password</title></head><body>
 <form action="/signed" method="post"><input type="password" name="pw" value="Fresh-Pass-99"><button>Save</button></form></body></html>"#;
 
+// Pages that set a new password: one whose fields the site marks, one known by its words, one by the repeat beside it.
+const RESETS: [(&str, &str); 3] = [
+    ("reset-marked", r#"<input type="password" name="a" autocomplete="new-password">"#),
+    ("reset-named", r#"<label for="p">Yeni şifreniz</label><input id="p" type="password" name="a">"#),
+    ("reset-paired", r#"<input type="password" name="a" placeholder="Password"><input type="password" name="b" placeholder="Again">"#),
+];
+
+// How sign-in pages in other languages, and one whose field is named for its floating label, name their code.
+const CODE_LABELS: [&str; 16] = [
+    "Doğrulama kodu", "DOĞRULAMA KODU", "6 haneli kodu girin", "Código de verificación", "Código de verificação", "Bestätigungscode", "Code de vérification", "Codice di verifica",
+    "Kode verifikasi", "Kod weryfikacyjny", "Код подтверждения", "Код підтвердження", "Mã xác minh", "请输入验证码", "رمز التحقق", "Code",
+];
+
 async fn site(seen: Seen) -> String {
     use axum::routing::get;
     use axum::response::Html;
@@ -86,6 +99,14 @@ async fn site(seen: Seen) -> String {
         .route("/focus-moved", get(|| async { Html(FOCUS_MOVED) }))
         .route("/promo", get(|| async { Html(PROMO) }))
         .route("/basic", get(basic))
+        .route("/reset/{name}", get(|axum::extract::Path(name): axum::extract::Path<String>| async move {
+            let fields = RESETS.iter().find(|(n, _)| *n == name).unwrap().1;
+            Html(format!(r#"<html><head><title>Reset</title></head><body><form action="/signed" method="post"><input type="email" name="email">{fields}<button>Save</button></form></body></html>"#))
+        }))
+        .route("/says/{n}", get(|axum::extract::Path(n): axum::extract::Path<usize>| async move {
+            let label = CODE_LABELS[n];
+            Html(format!(r#"<html><head><meta charset="utf-8"><title>Code</title></head><body><input type="text" name="q" placeholder="Search"><form action="/coded" method="post"><label for="z">Promo code</label><input id="z" name="z"><label for="floatingLabelInput5">{label}</label><input id="floatingLabelInput5" name="field5"><button>OK</button></form></body></html>"#))
+        }))
         .route("/signed", axum::routing::post(posted(seen.clone(), "Signed in with")))
         .route("/coded", axum::routing::post(posted(seen, "Code accepted")));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -271,6 +292,28 @@ async fn a_bot_signs_in_with_the_vault_without_ever_reading_the_password_or_the_
     assert!(!failed && said.contains("Code accepted"), "{said}");
     let form = seen.lock().unwrap().pop().unwrap();
     assert_eq!((form["otp_entry"].len(), form["promo_code"].as_str()), (6, ""), "not the discount code");
+
+    // Nor is it missed where the page names it in another language.
+    for (n, label) in CODE_LABELS.iter().enumerate() {
+        call(&s, &key, "browser_open", json!({ "url": format!("{base}/says/{n}") })).await.unwrap();
+        let (failed, said) = call(&s, &key, "browser_code", json!({})).await.unwrap();
+        assert!(!failed && said.contains("Code accepted"), "{label}: {said}");
+        let form = seen.lock().unwrap().pop().unwrap();
+        assert_eq!((form["field5"].len(), form["z"].as_str()), (6, ""), "{label}");
+    }
+    // The kept password is not set as a page's new one, unless the bot says the field is a sign-in's.
+    for (page, _) in RESETS {
+        let (_, shown) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/reset/{page}") })).await.unwrap();
+        let (failed, said) = call(&s, &key, "browser_login", json!({})).await.unwrap();
+        assert!(failed && said.contains("asks for a new password"), "{page}: {said}");
+        assert_eq!(seen.lock().unwrap().len(), 3, "{page}");
+        if page == "reset-named" {
+            let n = number_of(&shown, "input (password)");
+            let (failed, said) = call(&s, &key, "browser_login", json!({ "password_n": n })).await.unwrap();
+            assert!(!failed && said.contains("Signed in with"), "{said}");
+            assert_eq!(seen.lock().unwrap().pop().unwrap()["a"], "S3cret-Pass!");
+        }
+    }
 
     // A login not kept yet is asked for on the sign-in card, the username the bot named filled in; it is kept and
     // typed, and the bot hears none of it.
