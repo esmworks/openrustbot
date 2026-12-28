@@ -1,4 +1,5 @@
 {
+  "actions_bot_reaction": "{{bot}} bereaksi dengan {{emoji}}",
   "actions_cancel_reply": "Hentikan balasan",
   "actions_close": "Tutup",
   "actions_copy": "Salin",
@@ -7,6 +8,8 @@
   "actions_delete_words": "Hapus pesan ini dari obrolan? Apa yang sudah dibaca bot tetap ada di bot.",
   "actions_edit_waiting": "Ubah sebelum bot membacanya",
   "actions_failed": "Gagal: {{error}}",
+  "actions_save_skill": "Simpan sebagai keterampilan",
+  "actions_save_skill_started": "Bot sedang menuliskannya sebagai keterampilan; usulannya menunggu Anda di Keterampilan pada panel bot, untuk diterima atau diubah.",
   "actions_fork": "Buat obrolan baru dari sini",
   "actions_go_pinned": "Buka pesan yang disematkan: {{text}}",
   "actions_hide_steps": "Sembunyikan perintah, proses berpikir, dan kata-kata di antaranya",

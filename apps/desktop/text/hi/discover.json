@@ -188,6 +188,13 @@
   "discover_ca_pick": "प्रमाणपत्र चुनें…",
   "discover_ca_kind": "प्रमाणपत्र",
   "discover_ca_not_pem": "यह फ़ाइल PEM प्रमाणपत्र (-----BEGIN CERTIFICATE-----) नहीं है।",
+  "connect_starter_title": "तैयार रूटीन",
+  "connect_starter_what": "{{name}}, हर कार्यदिवस {{time}} बजे।",
+  "connect_starter_on": "{{bot}} के साथ चालू करें और अभी चलाएँ",
+  "connect_starter_no_bot": "पहले यह कनेक्शन अपने किसी बॉट को दें; रूटीन उसी बॉट की तरह चलता है।",
+  "connect_starter_started": "{{name}} चालू है और उसका पहला रन शुरू हो गया है; उसका जवाब बॉट की बातचीत में दिखेगा।",
+  "connect_starter_undone": "रूटीन वापस ले लिया गया।",
+  "connect_starter_made": "यह {{bot}} के साथ पहले से चालू है; आपको यह बॉट के रूटीन में मिलेगा।",
   "discover_from_link": "यह फ़ॉर्म एक लिंक से भरा गया है। लिंक के स्रोत पर भरोसा हो तभी कनेक्ट करें।",
   "discover_link_refused": "इस लिंक का उपयोग नहीं किया जा सकता: लिंक केवल वेब पते वाला MCP सर्वर जोड़ सकता है, बिना कमांड या अपनी कुंजी के।"
 }

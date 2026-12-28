@@ -1,0 +1,18 @@
+{
+  "bot_models_title": "Modelle deiner Bots",
+  "bot_models_hint": "Verbindung, Modell und Aufwand jedes Bots. Eine Änderung wird sofort gespeichert und gilt für alle Chats des Bots.",
+  "bot_models_of": "{{what}}, {{bot}}",
+  "bot_models_connection": "Verbindung",
+  "bot_models_model": "Modell",
+  "bot_models_all": "Alle Bots",
+  "bot_models_keeps": "Unverändert",
+  "bot_models_give": "Allen geben",
+  "bot_models_give_title.one": "{{count}} Bot ändern?",
+  "bot_models_give_title.other": "{{count}} Bots ändern?",
+  "bot_models_give_words": "Die Auswahl erhalten: {{bots}}.",
+  "bot_models_give_words_moves": "Die Auswahl erhalten: {{bots}}. Wer zu einer anderen Verbindung wechselt, beginnt die Sitzungen seiner Chats neu; die Nachrichten bleiben.",
+  "bot_models_given.one": "{{count}} Bot geändert.",
+  "bot_models_given.other": "{{count}} Bots geändert.",
+  "bot_models_not_given": "Nicht geändert: {{why}}",
+  "bot_models_same_already": "Alle deine Bots haben das bereits."
+}

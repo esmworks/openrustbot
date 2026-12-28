@@ -12,5 +12,11 @@
   "defaults_off": "Désactivé",
   "defaults_pick_model": "Choisir un modèle",
   "defaults_server_default": "Défaut du serveur",
-  "defaults_title": "Valeurs par défaut"
+  "defaults_title": "Valeurs par défaut",
+  "defaults_cache": "Cache de prompt",
+  "defaults_cache_hint": "Combien de temps un bot avec une clé d’API Anthropic garde sa conversation en cache après un tour. Une heure coûte à l’écriture le double du prix d’entrée au lieu d’un quart de plus, et est rentable quand les gens réécrivent après une pause de cinq minutes à une heure ; une routine sans rien de prévu bientôt garde cinq minutes dans tous les cas.",
+  "defaults_cache_minutes": "5 minutes",
+  "defaults_cache_hour": "1 heure",
+  "defaults_limit": "Limite de contexte",
+  "defaults_limit_hint": "Une conversation est résumée quand son contexte atteint cette taille. Chaque appel paie tout le contexte : une limite plus petite rend chaque tour moins cher, une plus grande laisse le bot garder davantage de la conversation mot pour mot."
 }

@@ -12,5 +12,11 @@
   "defaults_off": "Aus",
   "defaults_pick_model": "Modell wählen",
   "defaults_server_default": "Standard des Servers",
-  "defaults_title": "Standards"
+  "defaults_title": "Standards",
+  "defaults_cache": "Prompt-Cache",
+  "defaults_cache_hint": "Wie lange ein Bot mit Anthropic-API-Schlüssel seine Unterhaltung nach einem Durchgang im Cache behält. Eine Stunde kostet beim Schreiben das Doppelte des Eingabepreises statt ein Viertel mehr und lohnt sich, wenn man nach einer Pause von fünf Minuten bis einer Stunde weiterschreibt; eine Routine, bei der nichts bald ansteht, bleibt in jedem Fall bei fünf Minuten.",
+  "defaults_cache_minutes": "5 Minuten",
+  "defaults_cache_hour": "1 Stunde",
+  "defaults_limit": "Kontextlimit",
+  "defaults_limit_hint": "Ein Chat wird zusammengefasst, sobald sein Kontext diese Größe erreicht. Jeder Aufruf bezahlt den gesamten Kontext: Ein kleineres Limit macht jeden Durchgang günstiger, ein größeres lässt den Bot mehr der Unterhaltung wörtlich behalten."
 }

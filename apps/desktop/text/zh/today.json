@@ -61,12 +61,15 @@
   "today_week_runs_done.other": "{{count}} 次例程运行已完成",
   "today_week_runs_failed.other": "{{count}} 次例程运行失败",
   "today_week_turns.other": "你的机器人运行了 {{count}} 轮",
+  "today_alerts": "例程提醒",
+  "today_alert_due": "{{routine}} · 截止 {{when}}",
   "today_routine_ideas": "可以设为例行任务",
   "today_routine_idea_days": "过去四周中有 {{days}} 天手动发给 {{bot}}",
   "today_routine_idea_make": "设为例行任务",
   "today_routine_idea_later": "以后再说",
   "today_arrivals": "服务器新成员",
   "today_arrival_when": "{{day}} 加入",
+  "today_routine_idea_never": "不要建议",
   "today_loose_ends": "待跟进",
   "today_loose_end_deadline": "截止",
   "today_loose_end_reply": "待回复",
@@ -74,5 +77,7 @@
   "today_loose_end_idea": "想法",
   "today_loose_end_done": "关闭",
   "today_loose_end_due": "{{kind}} · {{when}}",
+  "today_alert_done": "完成",
+  "today_alert_unwanted": "不要此类提醒",
   "today_put_off": "稍后"
 }

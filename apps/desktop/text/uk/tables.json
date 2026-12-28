@@ -11,6 +11,8 @@
   "tables_delete_words.other": "Видалити таблицю «{{name}}» та її {{count}} рядка? Застосунки, що показують цю таблицю, більше її не знайдуть. Це не можна скасувати.",
   "tables_download": "Завантажити CSV",
   "tables_found.one": "Знайдено рядків: {{count}}",
+  "tables_found.few": "Знайдено рядків: {{count}}",
+  "tables_found.many": "Знайдено рядків: {{count}}",
   "tables_found.other": "Знайдено рядків: {{count}}",
   "tables_head.few": "{{count}} рядки · {{columns}}",
   "tables_head.many": "{{count}} рядків · {{columns}}",

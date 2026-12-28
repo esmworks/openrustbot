@@ -62,5 +62,8 @@
   "whatsapp_unlink": "Scollega",
   "whatsapp_unlink_title": "Scollegare {{account}}?",
   "whatsapp_unlink_words": "Il dispositivo esce dai Dispositivi collegati del telefono, le sue chiavi vengono eliminate dal server, così come i messaggi conservati da esso.",
-  "whatsapp_words": "whatsapp telefono numero dispositivo collegato messaggi"
+  "whatsapp_words": "whatsapp telefono numero dispositivo collegato messaggi",
+  "whatsapp_state_unknown": "In uno stato che questa app non conosce; aggiorna l’app",
+  "whatsapp_reads_unknown": "Una scelta che questa app non conosce",
+  "whatsapp_reads_unknown_hint": "Aggiorna l’app per vedere o cambiare cosa leggono i bot da questo account."
 }

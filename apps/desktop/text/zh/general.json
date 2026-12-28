@@ -40,5 +40,8 @@
   "person_rules_ask_hint": "先询问的机器人总会就这些步骤询问，即使机器人自己的列表允许。",
   "person_rules_ask_title": "在你的所有机器人上始终询问",
   "person_rules_block_hint": "你先询问的机器人绝不执行的步骤：在每个机器人自己的列表之前，不弹卡片直接拒绝。拥有完全权限的机器人不受任何列表约束。写法与机器人的规则相同，例如 Bash(git push) 或 WebFetch。",
-  "person_rules_block_title": "在你先询问的机器人上绝不"
+  "person_rules_block_title": "在你先询问的机器人上绝不",
+  "general_work_finder_title": "助手",
+  "general_work_finder": "让助手跟进我的工作",
+  "general_work_finder_hint": "工作日的上午、午后和 17:50，它会查看你对机器人说过的话以及你连接的应用（邮件、日历、WhatsApp 等）。它找出需要你做的事，尽可能先做好准备（例如写好回复或做好搜索），并把未完成的事项放到“今天”。在你发话之前，它不会发送或更改任何内容。它会消耗你的 AI 额度。"
 }

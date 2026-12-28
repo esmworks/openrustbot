@@ -41,5 +41,12 @@
   "services_live_hint": "Gọi một bot từ cuộc trò chuyện và nói chuyện với nó. Giọng này chỉ nghe và nói: điều bạn yêu cầu được gửi vào cuộc trò chuyện như tin nhắn của bạn, bot làm việc ở đó và giọng nói đọc câu trả lời. Âm thanh cuộc gọi được gửi đến nhà cung cấp này bằng khóa của bạn; không có gì từ cuộc trò chuyện hay ghi chú của bot được gửi.",
   "services_live_no_provider": "Thêm khóa Google Gemini hoặc OpenAI trong Nhà cung cấp để gọi các bot của bạn.",
   "services_live_model": "Mô hình, vd. gemini-4-live hoặc gpt-live-1.1",
-  "services_live_voice_hint": "Giọng nó dùng để nói, như Kore cho Gemini hoặc marin cho OpenAI. Để trống là giọng của nhà cung cấp. Thay đổi áp dụng từ cuộc gọi tiếp theo."
+  "services_live_voice_hint": "Giọng nó dùng để nói, như Kore cho Gemini hoặc marin cho OpenAI. Để trống là giọng của nhà cung cấp. Thay đổi áp dụng từ cuộc gọi tiếp theo.",
+  "services_live_voice_default": "Giọng riêng của OpenAI",
+  "services_live_voice_other": "Nhập giọng khác…",
+  "services_voice_female": "Nữ",
+  "services_voice_male": "Nam",
+  "services_live_voice_own": "Tên giọng",
+  "services_live_voice_own_hint": "Dành cho giọng OpenAI mới thêm mà danh sách chưa có: nhập tên đúng như bảng điều khiển của OpenAI hiển thị.",
+  "services_live_voice_own_placeholder": "ví dụ: marin"
 }

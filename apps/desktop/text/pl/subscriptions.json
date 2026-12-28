@@ -24,5 +24,10 @@
   "subs_sign_out": "Wyloguj",
   "subs_sign_out_title": "Wylogować z {{name}}?",
   "subs_sign_out_words": "Logowanie serwera do {{name}} zostanie usunięte. Boty, które z niego korzystają, nie odpowiedzą, dopóki ktoś nie zaloguje się ponownie.",
-  "subs_waiting": "Czekam na stronę; zaktualizuje się sama, gdy skończysz."
+  "subs_waiting": "Czekam na stronę; zaktualizuje się sama, gdy skończysz.",
+  "subs_hint_here": "Boty na Claude, Codex, OpenCode i Gemini (Antigravity) działają na tych logowaniach do twoich własnych subskrypcji. Gdy Claude Code lub Codex jest zainstalowany na tym komputerze, OpenRustBot uruchamia go z istniejącym logowaniem; w przeciwnym razie pobiera przetestowaną wersję i loguje ją raz dla wszystkich botów.",
+  "subs_none_here": "Na tym komputerze nie ma subskrypcji do zalogowania.",
+  "subs_not_installed_here": "{{cli}} nie jest jeszcze na tym komputerze; trwa pobieranie",
+  "subs_install_failed_here": "Nie udało się zainstalować {{cli}}: {{error}}. OpenRustBot spróbuje ponownie przy następnym uruchomieniu",
+  "subs_sign_out_words_here": "Logowanie {{name}} na tym komputerze zostaje usunięte. Boty, które z niego korzystają, nie odpowiedzą, dopóki ktoś nie zaloguje się ponownie."
 }

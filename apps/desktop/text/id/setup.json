@@ -25,5 +25,7 @@
   "setup_skip": "Lewati penyiapan",
   "setup_step_ai": "AI",
   "setup_step_bots": "Bot siap pakai",
-  "setup_step_model": "Model"
+  "setup_step_model": "Model",
+  "setup_model_no_bot_here": "Anda belum punya bot sendiri di komputer ini. Tambahkan bot siap pakai di langkah berikutnya.",
+  "setup_first_bot_name": "Asisten"
 }

@@ -1,4 +1,5 @@
 {
+  "actions_bot_reaction": "{{bot}} 回应了 {{emoji}}",
   "actions_cancel_reply": "停止回复",
   "actions_close": "关闭",
   "actions_copy": "复制",
@@ -7,6 +8,8 @@
   "actions_delete_words": "从会话中删除这条消息？机器人已经读到的内容仍会保留。",
   "actions_edit_waiting": "在机器人读取之前编辑",
   "actions_failed": "失败：{{error}}",
+  "actions_save_skill": "存为技能",
+  "actions_save_skill_started": "机器人正在把它写成技能；提议会在机器人面板的“技能”中等你接受或修改。",
   "actions_fork": "从这里新建会话",
   "actions_go_pinned": "前往置顶消息：{{text}}",
   "actions_hide_steps": "隐藏命令、思考和中间的话",

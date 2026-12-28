@@ -1,0 +1,22 @@
+{
+  "bot_models_title": "Моделі ваших ботів",
+  "bot_models_hint": "Підключення, модель і зусилля кожного бота. Зміна зберігається одразу, для всіх чатів бота.",
+  "bot_models_of": "{{what}}, {{bot}}",
+  "bot_models_connection": "Підключення",
+  "bot_models_model": "Модель",
+  "bot_models_all": "Усі боти",
+  "bot_models_keeps": "Як є",
+  "bot_models_give": "Застосувати до всіх",
+  "bot_models_give_title.one": "Змінити ботів: {{count}}?",
+  "bot_models_give_title.few": "Змінити ботів: {{count}}?",
+  "bot_models_give_title.many": "Змінити ботів: {{count}}?",
+  "bot_models_give_title.other": "Змінити ботів: {{count}}?",
+  "bot_models_give_words": "Вибір буде застосовано до: {{bots}}.",
+  "bot_models_give_words_moves": "Вибір буде застосовано до: {{bots}}. У тих, хто переходить на інше підключення, сеанси чатів почнуться заново; повідомлення залишаться.",
+  "bot_models_given.one": "Змінено {{count}} бот.",
+  "bot_models_given.few": "Змінено {{count}} боти.",
+  "bot_models_given.many": "Змінено {{count}} ботів.",
+  "bot_models_given.other": "Змінено {{count}} бота.",
+  "bot_models_not_given": "Не змінено: {{why}}",
+  "bot_models_same_already": "У всіх ваших ботів це вже так."
+}

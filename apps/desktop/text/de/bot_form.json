@@ -28,6 +28,8 @@
   "bot_form_mode_auto_hint": "Vor einem Schritt, der eine Freigabekarte zeigen würde, liest ein kleines Modell deine eigenen Nachrichten: Ein Schritt, der klar tut, worum du gebeten hast, läuft ohne Nachfrage weiter; bei Zweifeln erscheint die Karte mit seiner Begründung. Es prüft auch Notizen, die nach dem Lesen von etwas außerhalb des Chats geschrieben werden. Der Schritt und deine letzten Nachrichten gehen über die Claude-Anmeldung dieses Servers an Claude; jeder Blick kostet etwa so viel wie eine kurze Nachricht.",
   "bot_form_mode_full": "Voller Zugriff",
   "bot_form_mode_full_hint": "Arbeitet ohne Nachfrage. Ein Schritt, bei dem eine Regel immer Nachfragen verlangt, wartet weiterhin auf dich.",
+  "bot_form_folder_only": "Nur eigene Ordner",
+  "bot_form_folder_only_hint": "Ein: Er arbeitet in jedem Chat nur in seinen eigenen Ordnern. Aus: In deinen eigenen Chats auf einem Server, den du betreibst, liest und ändert er Dateien überall auf dem Computer; die Daten des Servers selbst bleiben gesperrt. In den Chats anderer bleibt er immer in seinen Ordnern.",
   "bot_form_mode_plan": "Erst planen",
   "bot_form_mode_plan_hint": "Jede Aufgabe beginnt mit einem Plan auf einer Karte; nichts wird geändert, bis du ihn freigibst, dann führt der Bot ihn ohne weitere Nachfrage aus. Nur Claude.",
   "bot_form_models_reading": "Modelle werden gelesen…",

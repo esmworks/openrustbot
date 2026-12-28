@@ -62,5 +62,8 @@
   "whatsapp_unlink": "Verknüpfung aufheben",
   "whatsapp_unlink_title": "{{account}} trennen?",
   "whatsapp_unlink_words": "Das Gerät verschwindet aus den verknüpften Geräten des Telefons, seine Schlüssel werden vom Server gelöscht, ebenso die von ihm aufbewahrten Nachrichten.",
-  "whatsapp_words": "whatsapp telefon nummer verknüpftes gerät nachrichten"
+  "whatsapp_words": "whatsapp telefon nummer verknüpftes gerät nachrichten",
+  "whatsapp_state_unknown": "In einem Zustand, den diese App nicht kennt; aktualisiere die App",
+  "whatsapp_reads_unknown": "Eine Auswahl, die diese App nicht kennt",
+  "whatsapp_reads_unknown_hint": "Aktualisiere die App, um zu sehen oder zu ändern, was Bots aus diesem Konto lesen."
 }

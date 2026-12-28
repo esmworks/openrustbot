@@ -12,5 +12,11 @@
   "defaults_off": "Desligado",
   "defaults_pick_model": "Escolha um modelo",
   "defaults_server_default": "Padrão do servidor",
-  "defaults_title": "Padrões"
+  "defaults_title": "Padrões",
+  "defaults_cache": "Cache de prompts",
+  "defaults_cache_hint": "Por quanto tempo um bot com uma chave de API da Anthropic mantém a conversa em cache depois de um turno. Uma hora custa o dobro do preço de entrada na gravação, em vez de um quarto a mais, e compensa quando as pessoas voltam a escrever após uma pausa de cinco minutos a uma hora; uma rotina sem nada previsto para breve mantém cinco minutos de qualquer forma.",
+  "defaults_cache_minutes": "5 minutos",
+  "defaults_cache_hour": "1 hora",
+  "defaults_limit": "Limite de contexto",
+  "defaults_limit_hint": "Uma conversa é resumida quando o contexto chega a este tamanho. Cada chamada paga pelo contexto inteiro, então um limite menor deixa cada turno mais barato, e um maior deixa o bot guardar mais da conversa palavra por palavra."
 }

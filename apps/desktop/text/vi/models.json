@@ -14,5 +14,6 @@
   "models_note": "Mô hình của bot; được dùng trong mọi cuộc trò chuyện của bot này.",
   "models_reading": "Đang đọc mô hình…",
   "models_search": "Tìm mô hình",
-  "models_use": "Dùng “{{model}}”"
+  "models_use": "Dùng “{{model}}”",
+  "models_default_named": "Mặc định ({{model}})"
 }

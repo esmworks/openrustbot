@@ -25,5 +25,7 @@
   "setup_skip": "Salta la configurazione",
   "setup_step_ai": "IA",
   "setup_step_bots": "Bot pronti",
-  "setup_step_model": "Modello"
+  "setup_step_model": "Modello",
+  "setup_model_no_bot_here": "Su questo computer non hai ancora un bot tuo. Aggiungine uno già pronto nel passo successivo.",
+  "setup_first_bot_name": "Assistente"
 }

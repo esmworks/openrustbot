@@ -16,5 +16,7 @@
   "cards_skip": "Salta",
   "cards_skipped": "Saltata.",
   "cards_unchecked": "No",
-  "cards_unknown": "Una scheda che questa app non può mostrare."
+  "cards_unknown": "Una scheda che questa app non può mostrare.",
+  "items_card_waits": "Rispondi prima alla scheda in attesa; un messaggio inviato ora verrebbe preso come risposta.",
+  "items_open_link": "Apri"
 }

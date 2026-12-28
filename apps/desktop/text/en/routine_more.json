@@ -139,7 +139,7 @@
   "routine_problem_signin": "Its runs stopped because the bot's AI account is signed out; sign in again in Settings and they go on.",
   "routine_run_given": "Words to give the run",
   "routine_run_given_example": "Optional: the run reads them as a call to its address would give them",
-  "routine_run_retries_at": "Tried again by itself {{time}}.",
+  "routine_run_retries_at": "Will be tried again by itself {{time}}.",
   "routine_status_skipped_times.one": "{{count}} time",
   "routine_status_skipped_times.other": "{{count}} times in a row",
   "routine_step_back_to": "Back to {{step}}",

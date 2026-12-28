@@ -25,5 +25,7 @@
   "setup_skip": "Pular configuração",
   "setup_step_ai": "IA",
   "setup_step_bots": "Bots prontos",
-  "setup_step_model": "Modelo"
+  "setup_step_model": "Modelo",
+  "setup_model_no_bot_here": "Você ainda não tem um bot seu neste computador. Adicione um pronto no próximo passo.",
+  "setup_first_bot_name": "Assistente"
 }

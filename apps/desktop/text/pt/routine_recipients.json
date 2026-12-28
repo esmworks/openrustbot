@@ -1,0 +1,7 @@
+{
+  "routine_recipients": "Números de WhatsApp para os quais ela pode escrever sozinha",
+  "routine_recipients_hint": "Uma execução desta rotina envia uma mensagem de WhatsApp a estes números na hora, sem esperar você pressionar Enviar. Cada um é o número de uma pessoa com o código do país, não um grupo; no máximo {{max}}. Sem nenhum, toda mensagem espera por você como antes.",
+  "routine_recipients_number": "Número",
+  "routine_recipients_add": "Adicionar um número",
+  "routine_recipients_drop": "Remover o número"
+}

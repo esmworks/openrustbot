@@ -16,5 +16,7 @@
   "cards_skip": "跳过",
   "cards_skipped": "已跳过。",
   "cards_unchecked": "否",
-  "cards_unknown": "此应用无法显示的卡片。"
+  "cards_unknown": "此应用无法显示的卡片。",
+  "items_card_waits": "请先回答正在等待的卡片；现在发送的消息会被当作它的回答。",
+  "items_open_link": "打开"
 }

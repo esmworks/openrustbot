@@ -24,5 +24,10 @@
   "subs_sign_out": "Se déconnecter",
   "subs_sign_out_title": "Se déconnecter de {{name}} ?",
   "subs_sign_out_words": "La connexion du serveur à {{name}} est supprimée. Les bots qui l'utilisent ne pourront plus répondre tant que personne ne se reconnecte.",
-  "subs_waiting": "En attente de la page ; cela se met à jour tout seul quand vous avez fini."
+  "subs_waiting": "En attente de la page ; cela se met à jour tout seul quand vous avez fini.",
+  "subs_hint_here": "Les bots sur Claude, Codex, OpenCode et Gemini (Antigravity) fonctionnent avec ces connexions à vos propres abonnements. Si Claude Code ou Codex est installé sur cet ordinateur, OpenRustBot l’utilise avec la connexion existante ; sinon il télécharge la version testée et la connecte une fois pour tous les bots.",
+  "subs_none_here": "Il n’y a aucun abonnement à connecter sur cet ordinateur.",
+  "subs_not_installed_here": "{{cli}} n’est pas encore sur cet ordinateur ; il est en cours de téléchargement",
+  "subs_install_failed_here": "{{cli}} n’a pas pu être installé : {{error}}. OpenRustBot réessaie à son prochain démarrage",
+  "subs_sign_out_words_here": "La connexion {{name}} sur cet ordinateur est supprimée. Les bots qui l’utilisent ne peuvent pas répondre tant que personne ne se reconnecte."
 }

@@ -16,5 +16,7 @@
   "cards_skip": "Pular",
   "cards_skipped": "Ignorado.",
   "cards_unchecked": "Não",
-  "cards_unknown": "Um cartão que este app não consegue mostrar."
+  "cards_unknown": "Um cartão que este app não consegue mostrar.",
+  "items_card_waits": "Responda primeiro ao cartão que está esperando; uma mensagem agora seria tomada como resposta dele.",
+  "items_open_link": "Abrir"
 }

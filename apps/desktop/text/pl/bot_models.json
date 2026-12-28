@@ -1,0 +1,22 @@
+{
+  "bot_models_title": "Modele twoich botów",
+  "bot_models_hint": "Połączenie, model i wysiłek każdego bota. Zmiana zapisuje się od razu i dotyczy wszystkich rozmów bota.",
+  "bot_models_of": "{{what}}, {{bot}}",
+  "bot_models_connection": "Połączenie",
+  "bot_models_model": "Model",
+  "bot_models_all": "Wszystkie boty",
+  "bot_models_keeps": "Bez zmian",
+  "bot_models_give": "Ustaw wszystkim",
+  "bot_models_give_title.one": "Zmienić {{count}} bota?",
+  "bot_models_give_title.few": "Zmienić {{count}} boty?",
+  "bot_models_give_title.many": "Zmienić {{count}} botów?",
+  "bot_models_give_title.other": "Zmienić {{count}} bota?",
+  "bot_models_give_words": "Wybór zostanie ustawiony dla: {{bots}}.",
+  "bot_models_give_words_moves": "Wybór zostanie ustawiony dla: {{bots}}. Boty, które przechodzą na inne połączenie, zaczynają sesje swoich rozmów od nowa; wiadomości zostają.",
+  "bot_models_given.one": "Zmieniono {{count}} bota.",
+  "bot_models_given.few": "Zmieniono {{count}} boty.",
+  "bot_models_given.many": "Zmieniono {{count}} botów.",
+  "bot_models_given.other": "Zmieniono {{count}} bota.",
+  "bot_models_not_given": "Nie zmieniono: {{why}}",
+  "bot_models_same_already": "Wszystkie twoje boty już to mają."
+}

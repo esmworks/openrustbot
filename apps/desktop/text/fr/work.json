@@ -1,0 +1,15 @@
+{
+  "work_title": "Suivi du travail",
+  "work_on": "Suit votre travail",
+  "work_off": "Pas de suivi",
+  "work_off_hint": "Activé, il passe en revue vos conversations et les apps connectées en semaine, le matin, après midi et à 17 h 50, et trouve ce qui vous revient.",
+  "work_last": "Dernière revue : {{when}}",
+  "work_next": "Prochaine revue : {{when}}",
+  "work_look_now": "Regarder maintenant",
+  "work_failed": "Sa dernière revue de votre travail n’a pas abouti",
+  "work_found": "Ce que suit votre assistant",
+  "work_mark_going": "Examine votre travail",
+  "work_mark_done": "A examiné votre travail",
+  "work_mark_changed": "Suivi du travail modifié",
+  "work_mark_stopped": "Suivi du travail arrêté après des échecs répétés"
+}

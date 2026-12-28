@@ -70,5 +70,11 @@
   "routine_check_arrived_mail": "Seulement si un mail est arrivé",
   "routine_check_arrived_mail_hint": "Ne s’exécute à son heure que si un mail est arrivé à l’adresse du bot depuis la dernière exécution.",
   "routine_check_arrived_whatsapp": "Seulement si un WhatsApp est arrivé",
-  "routine_check_arrived_whatsapp_hint": "Ne s’exécute à son heure que si un message WhatsApp est arrivé sur votre compte depuis la dernière exécution."
+  "routine_check_arrived_whatsapp_hint": "Ne s’exécute à son heure que si un message WhatsApp est arrivé sur votre compte depuis la dernière exécution.",
+  "routine_check_arrived_waiting": "Seulement si une carte attend depuis 12 heures",
+  "routine_check_arrived_waiting_hint": "S’exécute à son heure seulement si une question ou approbation de vos bots est restée sans réponse 12 heures depuis sa dernière exécution.",
+  "routine_check_arrived_failed": "Seulement si un tour d’un bot a échoué",
+  "routine_check_arrived_failed_hint": "S’exécute à son heure seulement si un tour d’un de vos bots a échoué depuis sa dernière exécution.",
+  "routine_check_arrived_stuck": "Seulement si une tâche est bloquée",
+  "routine_check_arrived_stuck_hint": "S’exécute à son heure seulement si une tâche est restée en cours ou bloquée un jour, sans changement, depuis sa dernière exécution."
 }

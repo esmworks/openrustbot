@@ -196,6 +196,13 @@
   "discover_ca_pick": "Wybierz certyfikat…",
   "discover_ca_kind": "Certyfikat",
   "discover_ca_not_pem": "Ten plik nie jest certyfikatem PEM (-----BEGIN CERTIFICATE-----).",
+  "connect_starter_title": "Gotowa rutyna",
+  "connect_starter_what": "{{name}}, w każdy dzień roboczy o {{time}}.",
+  "connect_starter_on": "Włącz z botem {{bot}} i uruchom teraz",
+  "connect_starter_no_bot": "Najpierw przydziel to połączenie któremuś z twoich botów; rutyna działa jako ten bot.",
+  "connect_starter_started": "Rutyna {{name}} jest włączona i ruszyło jej pierwsze uruchomienie; odpowiedź pojawi się w rozmowie bota.",
+  "connect_starter_undone": "Rutyna została wycofana.",
+  "connect_starter_made": "Jest już włączona z botem {{bot}}; znajdziesz ją wśród jego rutyn.",
   "discover_from_link": "Ten formularz wypełnił link. Połącz tylko, jeśli ufasz źródłu linku.",
   "discover_link_refused": "Nie można użyć tego linku: link może dodać tylko serwer MCP pod adresem internetowym, bez polecenia i bez własnego klucza."
 }

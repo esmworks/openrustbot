@@ -28,6 +28,8 @@
   "bot_form_mode_auto_hint": "Prima di un passo che mostrerebbe una scheda di approvazione, un piccolo modello legge i tuoi messaggi: un passo che fa chiaramente ciò che hai chiesto prosegue senza chiedere, e uno su cui ha dubbi mostra la scheda con il motivo. Controlla anche le note scritte dopo che il bot ha letto qualcosa fuori dalla chat. Il passo e i tuoi ultimi messaggi vanno a Claude con l’accesso Claude di questo server; ogni controllo costa circa quanto un breve messaggio.",
   "bot_form_mode_full": "Accesso completo",
   "bot_form_mode_full_hint": "Lavora senza chiedere. Un passo per cui una regola dice di chiedere sempre aspetta comunque te.",
+  "bot_form_folder_only": "Solo le sue cartelle",
+  "bot_form_folder_only_hint": "Attivo: lavora solo nelle sue cartelle, in ogni conversazione. Disattivato: nelle tue conversazioni, su un server che gestisci tu, legge e modifica file ovunque nel computer; i dati del server restano chiusi. Nelle conversazioni degli altri resta sempre nelle sue cartelle.",
   "bot_form_mode_plan": "Prima un piano",
   "bot_form_mode_plan_hint": "Ogni compito inizia con un piano mostrato in una scheda; nulla viene modificato finché non lo approvi, poi il bot lo esegue senza chiedere di nuovo. Solo Claude.",
   "bot_form_models_reading": "Lettura dei modelli…",

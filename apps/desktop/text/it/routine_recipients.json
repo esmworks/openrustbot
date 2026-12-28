@@ -1,0 +1,7 @@
+{
+  "routine_recipients": "Numeri WhatsApp a cui può scrivere da sola",
+  "routine_recipients_hint": "Un’esecuzione di questa routine invia subito un messaggio WhatsApp a questi numeri, senza aspettare che tu prema Invia. Ognuno è il numero di una persona con il prefisso internazionale, non un gruppo; al massimo {{max}}. Se non ce ne sono, ogni messaggio ti aspetta come prima.",
+  "routine_recipients_number": "Numero",
+  "routine_recipients_add": "Aggiungi un numero",
+  "routine_recipients_drop": "Rimuovi il numero"
+}

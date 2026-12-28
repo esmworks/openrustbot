@@ -28,6 +28,8 @@
   "bot_form_mode_auto_hint": "Antes de un paso que mostraría una tarjeta de aprobación, un modelo pequeño lee tus propios mensajes: un paso que hace claramente lo que pediste sigue sin preguntar, y uno del que duda muestra la tarjeta con su motivo. También revisa las notas escritas después de que el bot leyera algo de fuera del chat. El paso y tus últimos mensajes van a Claude con el inicio de sesión de Claude de este servidor; cada revisión cuesta más o menos lo que un mensaje corto.",
   "bot_form_mode_full": "Acceso total",
   "bot_form_mode_full_hint": "Trabaja sin preguntar. Un paso sobre el que una regla dice que siempre se pregunte sigue esperándote.",
+  "bot_form_folder_only": "Solo sus carpetas",
+  "bot_form_folder_only_hint": "Activado: solo trabaja en sus carpetas, en todos los chats. Desactivado: en tus propios chats, en un servidor que administras, lee y cambia archivos en cualquier parte del ordenador; los datos del propio servidor siguen cerrados. En los chats de otras personas siempre se queda en sus carpetas.",
   "bot_form_mode_plan": "Plan primero",
   "bot_form_mode_plan_hint": "Cada tarea empieza con un plan mostrado en una tarjeta; nada cambia hasta que lo apruebes, y entonces el bot lo lleva a cabo sin volver a preguntar. Solo Claude.",
   "bot_form_models_reading": "Leyendo los modelos…",

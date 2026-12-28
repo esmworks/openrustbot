@@ -25,5 +25,7 @@
   "setup_skip": "Пропустити налаштування",
   "setup_step_ai": "ШІ",
   "setup_step_bots": "Готові боти",
-  "setup_step_model": "Модель"
+  "setup_step_model": "Модель",
+  "setup_model_no_bot_here": "На цьому комп’ютері у вас ще немає власного бота. Додайте готового на наступному кроці.",
+  "setup_first_bot_name": "Асистент"
 }

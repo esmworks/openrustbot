@@ -25,5 +25,7 @@
   "setup_skip": "Einrichtung überspringen",
   "setup_step_ai": "KI",
   "setup_step_bots": "Fertige Bots",
-  "setup_step_model": "Modell"
+  "setup_step_model": "Modell",
+  "setup_model_no_bot_here": "Du hast auf diesem Computer noch keinen eigenen Bot. Füge im nächsten Schritt einen fertigen hinzu.",
+  "setup_first_bot_name": "Assistent"
 }

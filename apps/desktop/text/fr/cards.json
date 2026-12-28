@@ -16,5 +16,7 @@
   "cards_skip": "Passer",
   "cards_skipped": "Ignorée.",
   "cards_unchecked": "Non",
-  "cards_unknown": "Une carte que cette application ne peut pas afficher."
+  "cards_unknown": "Une carte que cette application ne peut pas afficher.",
+  "items_card_waits": "Répondez d’abord à la carte en attente ; un message envoyé maintenant serait pris comme sa réponse.",
+  "items_open_link": "Ouvrir"
 }

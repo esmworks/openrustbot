@@ -74,12 +74,15 @@
   "today_week_runs_failed.other": "{{count}} रूटीन रन विफल रहे",
   "today_week_turns.one": "आपके बॉट {{count}} बार चले",
   "today_week_turns.other": "आपके बॉट {{count}} बार चले",
+  "today_alerts": "रूटीन अलर्ट",
+  "today_alert_due": "{{routine}} · नियत समय {{when}}",
   "today_routine_ideas": "रूटीन बन सकते हैं",
   "today_routine_idea_days": "पिछले चार हफ़्तों के {{days}} दिनों में {{bot}} को हाथ से",
   "today_routine_idea_make": "रूटीन बनाएँ",
   "today_routine_idea_later": "अभी नहीं",
   "today_arrivals": "सर्वर पर नए",
   "today_arrival_when": "{{day}} को जुड़े",
+  "today_routine_idea_never": "सुझाव न दें",
   "today_loose_ends": "फ़ॉलो-अप के लिए",
   "today_loose_end_deadline": "समय-सीमा",
   "today_loose_end_reply": "जवाब देना है",
@@ -87,5 +90,7 @@
   "today_loose_end_idea": "विचार",
   "today_loose_end_done": "बंद करें",
   "today_loose_end_due": "{{kind}} · {{when}}",
+  "today_alert_done": "हो गया",
+  "today_alert_unwanted": "ऐसे और नहीं",
   "today_put_off": "बाद में"
 }

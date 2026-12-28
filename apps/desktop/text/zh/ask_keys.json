@@ -6,6 +6,7 @@
   "ask_keys_copy": "复制",
   "ask_keys_once": "{{name}} 的密钥。只在此刻显示：请复制到脚本中。",
   "ask_keys_command_hint": "向机器人提问并等待回答。添加 \"wait\": 300 可等待超过两分钟。",
+  "ask_keys_mcp_hint": "将你的机器人作为工具添加到 Claude Code（bots_list、bot_ask）。Codex、Cursor 和其他代理可用同一地址和密钥，通过 HTTP 将其作为 MCP 服务器接入。",
   "ask_keys_example_text": "我今天的日历上有什么？",
   "ask_keys_none": "还没有密钥。",
   "ask_keys_used": "上次使用 {{time}}",

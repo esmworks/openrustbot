@@ -94,6 +94,8 @@
   "botpage_tab_emoji": "Biểu tượng cảm xúc",
   "botpage_emoji": "Biểu tượng {{emoji}}",
   "botpage_emoji_write": "Hoặc tự nhập",
+  "botpage_computer_own": "Máy tính riêng",
+  "botpage_computer_own_hint": "Một máy Linux riêng cho bot này, tách biệt với máy Mac này. Không có nó, bot làm việc trên máy Mac này; hãy cấp cho bot nào bạn muốn tách riêng. Khi tắt, tệp của nó vẫn được giữ.",
   "botpage_watch_page": "Chờ {{page}} thay đổi",
   "botpage_watch_page_holds": "Chờ {{page}} hiển thị: {{words}}",
   "botpage_watch_file": "Chờ tệp {{file}}",

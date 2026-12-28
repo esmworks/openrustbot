@@ -157,7 +157,7 @@ fn item(p: &Pal, key: &str, glyph: &'static Icon, label: impl Into<String>, dang
         .radius(10.0)
         .center_y()
         .hover(p.layer3)
-        .child(icon(glyph, 16.0).color(color))
+        .child(crate::shell::along_line(glyph, 16.0).color(color))
         .child(text(label).font(style(14.0, 500.0)).color(color).grow(1.0))
 }
 

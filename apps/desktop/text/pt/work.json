@@ -1,0 +1,15 @@
+{
+  "work_title": "Acompanhamento do trabalho",
+  "work_on": "Acompanhando seu trabalho",
+  "work_off": "Sem acompanhamento",
+  "work_off_hint": "Se ligado, nos dias úteis, de manhã, depois do meio-dia e às 17:50, ele revê suas conversas e os apps que você conectou e encontra o que cabe a você fazer.",
+  "work_last": "Última verificação: {{when}}",
+  "work_next": "Próxima verificação: {{when}}",
+  "work_look_now": "Verificar agora",
+  "work_failed": "A última verificação do seu trabalho não terminou",
+  "work_found": "O que seu assistente está acompanhando",
+  "work_mark_going": "Verificando seu trabalho",
+  "work_mark_done": "Verificou seu trabalho",
+  "work_mark_changed": "Acompanhamento do trabalho atualizado",
+  "work_mark_stopped": "Acompanhamento do trabalho parado depois de falhar várias vezes"
+}

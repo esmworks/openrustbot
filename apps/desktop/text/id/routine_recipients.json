@@ -1,0 +1,7 @@
+{
+  "routine_recipients": "Nomor WhatsApp yang boleh ditulisi sendiri",
+  "routine_recipients_hint": "Eksekusi rutin ini langsung mengirim pesan WhatsApp ke nomor-nomor ini, tanpa menunggu Anda menekan Kirim. Masing-masing adalah nomor seseorang dengan kode negara, bukan grup; maksimal {{max}}. Jika tidak ada, setiap pesan menunggu Anda seperti sebelumnya.",
+  "routine_recipients_number": "Nomor",
+  "routine_recipients_add": "Tambah nomor",
+  "routine_recipients_drop": "Hapus nomor"
+}

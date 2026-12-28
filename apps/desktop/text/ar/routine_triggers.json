@@ -70,5 +70,11 @@
   "routine_check_arrived_mail": "فقط إن وصل بريد",
   "routine_check_arrived_mail_hint": "تعمل في موعدها فقط إن وصل بريد إلى عنوان الروبوت منذ آخر تشغيل.",
   "routine_check_arrived_whatsapp": "فقط إن وصلت رسالة واتساب",
-  "routine_check_arrived_whatsapp_hint": "تعمل في موعدها فقط إن وصلت رسالة واتساب إلى حسابك منذ آخر تشغيل."
+  "routine_check_arrived_whatsapp_hint": "تعمل في موعدها فقط إن وصلت رسالة واتساب إلى حسابك منذ آخر تشغيل.",
+  "routine_check_arrived_waiting": "فقط حين تكون بطاقة منتظرة منذ 12 ساعة",
+  "routine_check_arrived_waiting_hint": "يعمل في موعده فقط إن بقي سؤال أو طلب موافقة من بوتاتك دون رد 12 ساعة منذ آخر تشغيل له.",
+  "routine_check_arrived_failed": "فقط حين يفشل دور أحد البوتات",
+  "routine_check_arrived_failed_hint": "يعمل في موعده فقط إن فشل دور لأحد بوتاتك منذ آخر تشغيل له.",
+  "routine_check_arrived_stuck": "فقط حين تتعثر مهمة",
+  "routine_check_arrived_stuck_hint": "يعمل في موعده فقط إن بقيت مهمة قيد العمل أو محجوبة يومًا كاملًا دون تغيير منذ آخر تشغيل له."
 }

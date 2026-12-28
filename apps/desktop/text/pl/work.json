@@ -1,0 +1,15 @@
+{
+  "work_title": "Śledzenie pracy",
+  "work_on": "Śledzi twoją pracę",
+  "work_off": "Nie śledzi",
+  "work_off_hint": "Po włączeniu w dni robocze, rano, po południu i o 17:50, przegląda twoje rozmowy i połączone aplikacje i znajduje to, co jest do zrobienia po twojej stronie.",
+  "work_last": "Ostatnie sprawdzenie: {{when}}",
+  "work_next": "Następne sprawdzenie: {{when}}",
+  "work_look_now": "Sprawdź teraz",
+  "work_failed": "Ostatni przegląd twojej pracy nie został ukończony",
+  "work_found": "Co śledzi twój asystent",
+  "work_mark_going": "Przegląda twoją pracę",
+  "work_mark_done": "Przejrzano twoją pracę",
+  "work_mark_changed": "Zmieniono śledzenie pracy",
+  "work_mark_stopped": "Śledzenie pracy zatrzymane po wielokrotnych niepowodzeniach"
+}

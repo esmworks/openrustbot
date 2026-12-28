@@ -1,0 +1,22 @@
+{
+  "bot_models_title": "Модели ваших ботов",
+  "bot_models_hint": "Подключение, модель и усилие каждого бота. Изменение сохраняется сразу, для всех чатов бота.",
+  "bot_models_of": "{{what}}, {{bot}}",
+  "bot_models_connection": "Подключение",
+  "bot_models_model": "Модель",
+  "bot_models_all": "Все боты",
+  "bot_models_keeps": "Как есть",
+  "bot_models_give": "Применить ко всем",
+  "bot_models_give_title.one": "Изменить ботов: {{count}}?",
+  "bot_models_give_title.few": "Изменить ботов: {{count}}?",
+  "bot_models_give_title.many": "Изменить ботов: {{count}}?",
+  "bot_models_give_title.other": "Изменить ботов: {{count}}?",
+  "bot_models_give_words": "Выбор будет применён к: {{bots}}.",
+  "bot_models_give_words_moves": "Выбор будет применён к: {{bots}}. У тех, кто переходит на другое подключение, сеансы чатов начнутся заново; сообщения останутся.",
+  "bot_models_given.one": "Изменён {{count}} бот.",
+  "bot_models_given.few": "Изменено {{count}} бота.",
+  "bot_models_given.many": "Изменено {{count}} ботов.",
+  "bot_models_given.other": "Изменено {{count}} бота.",
+  "bot_models_not_given": "Не изменено: {{why}}",
+  "bot_models_same_already": "У всех ваших ботов это уже так."
+}

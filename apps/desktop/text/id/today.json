@@ -61,12 +61,15 @@
   "today_week_runs_done.other": "{{count}} eksekusi rutin selesai",
   "today_week_runs_failed.other": "{{count}} eksekusi rutin gagal",
   "today_week_turns.other": "Bot Anda berjalan {{count}} kali",
+  "today_alerts": "Peringatan rutin",
+  "today_alert_due": "{{routine}} · tenggat {{when}}",
   "today_routine_ideas": "Bisa jadi rutinitas",
   "today_routine_idea_days": "Ke {{bot}} secara manual pada {{days}} hari dalam empat minggu terakhir",
   "today_routine_idea_make": "Buat rutinitas",
   "today_routine_idea_later": "Nanti saja",
   "today_arrivals": "Baru di server",
   "today_arrival_when": "Bergabung {{day}}",
+  "today_routine_idea_never": "Jangan usulkan",
   "today_loose_ends": "Untuk ditindaklanjuti",
   "today_loose_end_deadline": "Tenggat",
   "today_loose_end_reply": "Balasan yang perlu dikirim",
@@ -74,5 +77,7 @@
   "today_loose_end_idea": "Ide",
   "today_loose_end_done": "Tutup",
   "today_loose_end_due": "{{kind}} · {{when}}",
+  "today_alert_done": "Selesai",
+  "today_alert_unwanted": "Jangan tampilkan yang begini",
   "today_put_off": "Nanti"
 }

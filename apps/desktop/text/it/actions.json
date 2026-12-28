@@ -1,4 +1,5 @@
 {
+  "actions_bot_reaction": "{{bot}} ha reagito con {{emoji}}",
   "actions_cancel_reply": "Non rispondere più",
   "actions_close": "Chiudi",
   "actions_copy": "Copia",
@@ -7,6 +8,8 @@
   "actions_delete_words": "Eliminare questo messaggio dalla conversazione? Quello che il bot ne ha già letto resta al bot.",
   "actions_edit_waiting": "Modifica prima che il bot lo legga",
   "actions_failed": "Non riuscito: {{error}}",
+  "actions_save_skill": "Salva come competenza",
+  "actions_save_skill_started": "Il bot la sta scrivendo come competenza; la proposta ti aspetta in Competenze, nel pannello del bot, da accettare o modificare.",
   "actions_fork": "Crea una nuova conversazione da qui",
   "actions_go_pinned": "Vai al messaggio fissato: {{text}}",
   "actions_hide_steps": "Nascondi i comandi, il ragionamento e le parole intermedie",

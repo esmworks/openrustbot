@@ -41,5 +41,12 @@
   "services_live_hint": "Позвоните боту из чата и поговорите с ним. Этот голос только слушает и говорит: ваша просьба уходит в чат как ваше сообщение, бот выполняет работу там, а голос произносит его ответ. Звук звонка уходит этому провайдеру с вашим ключом; ничего из чата или заметок бота не уходит.",
   "services_live_no_provider": "Добавьте ключ Google Gemini или OpenAI в разделе «Провайдеры», чтобы звонить своим ботам.",
   "services_live_model": "Модель, напр. gemini-4-live или gpt-live-1.1",
-  "services_live_voice_hint": "Голос, которым он говорит, например Kore для Gemini или marin для OpenAI. Пусто — голос провайдера. Изменение действует со следующего звонка."
+  "services_live_voice_hint": "Голос, которым он говорит, например Kore для Gemini или marin для OpenAI. Пусто — голос провайдера. Изменение действует со следующего звонка.",
+  "services_live_voice_default": "Собственный голос OpenAI",
+  "services_live_voice_other": "Указать другой голос…",
+  "services_voice_female": "Женский",
+  "services_voice_male": "Мужской",
+  "services_live_voice_own": "Название голоса",
+  "services_live_voice_own_hint": "Для голоса, который OpenAI добавила, а в списке его ещё нет: название так, как в консоли OpenAI.",
+  "services_live_voice_own_placeholder": "напр. marin"
 }

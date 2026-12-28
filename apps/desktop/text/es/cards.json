@@ -16,5 +16,7 @@
   "cards_skip": "Omitir",
   "cards_skipped": "Omitida.",
   "cards_unchecked": "No",
-  "cards_unknown": "Una tarjeta que esta aplicación no puede mostrar."
+  "cards_unknown": "Una tarjeta que esta aplicación no puede mostrar.",
+  "items_card_waits": "Responde primero a la tarjeta pendiente; un mensaje ahora se tomaría como su respuesta.",
+  "items_open_link": "Abrir"
 }

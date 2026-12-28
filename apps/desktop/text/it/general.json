@@ -40,5 +40,8 @@
   "person_rules_ask_hint": "Passi su cui i tuoi bot che chiedono prima chiedono sempre, anche se l'elenco proprio di un bot li consente.",
   "person_rules_ask_title": "Chiedi sempre, su tutti i tuoi bot",
   "person_rules_block_hint": "Passi che i tuoi bot che chiedono prima non compiono mai: rifiutati senza scheda, prima degli elenchi propri di ogni bot. Un bot con accesso completo non segue alcun elenco. Scritti come le regole di un bot, ad es. Bash(git push) o WebFetch.",
-  "person_rules_block_title": "Mai, sui tuoi bot che chiedono prima"
+  "person_rules_block_title": "Mai, sui tuoi bot che chiedono prima",
+  "general_work_finder_title": "Assistente",
+  "general_work_finder": "Fai seguire il mio lavoro al mio assistente",
+  "general_work_finder_hint": "Nei giorni feriali, al mattino, dopo mezzogiorno e alle 17:50, ripassa ciò che hai detto ai tuoi bot e le app che hai collegato (email, calendario, WhatsApp e altre). Trova ciò che spetta a te, prepara quello che può, come una risposta o una ricerca, e mette in Oggi ciò che è aperto. Non invia né modifica nulla finché non lo dici tu. Consuma la tua quota IA."
 }

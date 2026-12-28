@@ -24,5 +24,10 @@
   "subs_sign_out": "Đăng xuất",
   "subs_sign_out_title": "Đăng xuất khỏi {{name}}?",
   "subs_sign_out_words": "Phiên đăng nhập {{name}} của máy chủ sẽ bị xóa. Các bot dùng nó sẽ không trả lời được cho đến khi có người đăng nhập lại.",
-  "subs_waiting": "Đang chờ trang; mục này tự cập nhật khi bạn xong."
+  "subs_waiting": "Đang chờ trang; mục này tự cập nhật khi bạn xong.",
+  "subs_hint_here": "Các bot dùng Claude, Codex, OpenCode và Gemini (Antigravity) chạy bằng các đăng nhập này vào gói đăng ký của chính bạn. Khi Claude Code hoặc Codex đã cài trên máy tính này, OpenRustBot chạy nó với đăng nhập sẵn có; nếu không, ứng dụng tải phiên bản đã được thử nghiệm và đăng nhập một lần cho mọi bot.",
+  "subs_none_here": "Không có gói đăng ký nào để đăng nhập trên máy tính này.",
+  "subs_not_installed_here": "{{cli}} chưa có trên máy tính này; đang tải về",
+  "subs_install_failed_here": "Không cài đặt được {{cli}}: {{error}}. OpenRustBot sẽ thử lại khi khởi động lần sau",
+  "subs_sign_out_words_here": "Đăng nhập {{name}} trên máy tính này sẽ bị gỡ. Các bot chạy bằng đăng nhập này không thể trả lời cho đến khi có người đăng nhập lại."
 }

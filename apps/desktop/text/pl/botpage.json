@@ -94,6 +94,8 @@
   "botpage_tab_emoji": "Emoji",
   "botpage_emoji": "Emoji {{emoji}}",
   "botpage_emoji_write": "Albo wpisz własne",
+  "botpage_computer_own": "Własny komputer",
+  "botpage_computer_own_hint": "Osobna maszyna z Linuksem dla tego bota, oddzielona od tego Maca. Bez niej boty pracują na tym Macu; przydziel ją botowi, którego chcesz trzymać osobno. Po wyłączeniu jej pliki zostają.",
   "botpage_watch_page": "Czeka, aż {{page}} się zmieni",
   "botpage_watch_page_holds": "Czeka, aż {{page}} pokaże: {{words}}",
   "botpage_watch_file": "Czeka na plik {{file}}",

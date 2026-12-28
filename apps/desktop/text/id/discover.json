@@ -187,6 +187,13 @@
   "discover_ca_pick": "Pilih sertifikat…",
   "discover_ca_kind": "Sertifikat",
   "discover_ca_not_pem": "File itu bukan sertifikat PEM (-----BEGIN CERTIFICATE-----).",
+  "connect_starter_title": "Rutin siap pakai",
+  "connect_starter_what": "{{name}}, setiap hari kerja pukul {{time}}.",
+  "connect_starter_on": "Aktifkan dengan {{bot}} dan jalankan sekarang",
+  "connect_starter_no_bot": "Berikan dulu koneksi ini kepada salah satu bot Anda; rutin berjalan sebagai bot tersebut.",
+  "connect_starter_started": "{{name}} sudah aktif dan eksekusi pertamanya dimulai; jawabannya muncul di obrolan bot.",
+  "connect_starter_undone": "Rutin dibatalkan.",
+  "connect_starter_made": "Sudah aktif dengan {{bot}}; Anda bisa menemukannya di rutin bot.",
   "discover_from_link": "Formulir ini diisi oleh sebuah tautan. Hubungkan hanya jika Anda memercayai asal tautan itu.",
   "discover_link_refused": "Tautan ini tidak dapat digunakan: tautan hanya boleh menambahkan server MCP di alamat web, tanpa perintah atau kunci sendiri."
 }

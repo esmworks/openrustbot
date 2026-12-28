@@ -8,6 +8,8 @@
   "actions_delete_words": "Diese Nachricht aus dem Chat löschen? Was der Bot davon schon gelesen hat, bleibt beim Bot.",
   "actions_edit_waiting": "Bearbeiten, bevor der Bot es liest",
   "actions_failed": "Fehlgeschlagen: {{error}}",
+  "actions_save_skill": "Als Skill speichern",
+  "actions_save_skill_started": "Der Bot schreibt das als Skill auf; der Vorschlag wartet unter Skills im Bot-Bereich darauf, dass du ihn annimmst oder änderst.",
   "actions_fork": "Ab hier einen neuen Chat abzweigen",
   "actions_go_pinned": "Zur angehefteten Nachricht: {{text}}",
   "actions_hide_steps": "Befehle, Überlegungen und Zwischentexte ausblenden",

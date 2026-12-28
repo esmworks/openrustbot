@@ -14,5 +14,6 @@
   "models_note": "نموذج البوت؛ يُستخدم في كل محادثات هذا البوت.",
   "models_reading": "جارٍ قراءة النماذج…",
   "models_search": "بحث في النماذج",
-  "models_use": "استخدام «{{model}}»"
+  "models_use": "استخدام «{{model}}»",
+  "models_default_named": "الافتراضي ({{model}})"
 }

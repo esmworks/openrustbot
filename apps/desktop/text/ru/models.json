@@ -14,5 +14,6 @@
   "models_note": "Модель бота; она используется во всех разговорах этого бота.",
   "models_reading": "Чтение моделей…",
   "models_search": "Поиск моделей",
-  "models_use": "Использовать «{{model}}»"
+  "models_use": "Использовать «{{model}}»",
+  "models_default_named": "По умолчанию ({{model}})"
 }

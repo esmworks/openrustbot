@@ -24,5 +24,10 @@
   "subs_sign_out": "Cerrar sesión",
   "subs_sign_out_title": "¿Cerrar sesión en {{name}}?",
   "subs_sign_out_words": "Se elimina el inicio de sesión del servidor en {{name}}. Los bots que lo usan no podrán responder hasta que alguien vuelva a iniciar sesión.",
-  "subs_waiting": "Esperando a la página; esto se actualiza solo cuando termines."
+  "subs_waiting": "Esperando a la página; esto se actualiza solo cuando termines.",
+  "subs_hint_here": "Los bots de Claude, Codex, OpenCode y Gemini (Antigravity) funcionan con estos inicios de sesión de tus propias suscripciones. Si Claude Code o Codex está instalado en este ordenador, OpenRustBot lo ejecuta con la sesión que ya tiene; si no, descarga la versión con la que se probó e inicia sesión una sola vez para todos los bots.",
+  "subs_none_here": "No hay suscripciones en las que iniciar sesión en este ordenador.",
+  "subs_not_installed_here": "{{cli}} aún no está en este ordenador; se está descargando",
+  "subs_install_failed_here": "No se pudo instalar {{cli}}: {{error}}. OpenRustBot lo volverá a intentar la próxima vez que arranque",
+  "subs_sign_out_words_here": "Se elimina el inicio de sesión de {{name}} en este ordenador. Los bots que lo usan no pueden responder hasta que alguien vuelva a iniciar sesión."
 }

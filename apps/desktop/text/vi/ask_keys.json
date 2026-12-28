@@ -6,6 +6,7 @@
   "ask_keys_copy": "Sao chép",
   "ask_keys_once": "Khóa cho {{name}}. Chỉ hiển thị lúc này: hãy sao chép vào tập lệnh.",
   "ask_keys_command_hint": "Hỏi bot và chờ câu trả lời. Thêm \"wait\": 300 để chờ lâu hơn hai phút.",
+  "ask_keys_mcp_hint": "Thêm các bot của bạn vào Claude Code dưới dạng công cụ (bots_list, bot_ask). Codex, Cursor và các agent khác dùng cùng địa chỉ và khóa đó như một máy chủ MCP qua HTTP.",
   "ask_keys_example_text": "Hôm nay lịch của tôi có gì?",
   "ask_keys_none": "Chưa có khóa nào.",
   "ask_keys_used": "Dùng lần cuối {{time}}",

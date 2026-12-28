@@ -62,5 +62,8 @@
   "whatsapp_unlink": "Putuskan tautan",
   "whatsapp_unlink_title": "Lepaskan {{account}}?",
   "whatsapp_unlink_words": "Perangkat keluar dari Perangkat tertaut di ponsel, kuncinya dihapus dari server, begitu pula pesan yang disimpan darinya.",
-  "whatsapp_words": "whatsapp telepon nomor perangkat tertaut pesan"
+  "whatsapp_words": "whatsapp telepon nomor perangkat tertaut pesan",
+  "whatsapp_state_unknown": "Dalam keadaan yang tidak dikenal aplikasi ini; perbarui aplikasi",
+  "whatsapp_reads_unknown": "Pilihan yang tidak dikenal aplikasi ini",
+  "whatsapp_reads_unknown_hint": "Perbarui aplikasi untuk melihat atau mengubah apa yang dibaca bot dari akun ini."
 }

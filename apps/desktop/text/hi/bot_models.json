@@ -1,0 +1,18 @@
+{
+  "bot_models_title": "आपके बॉट के मॉडल",
+  "bot_models_hint": "हर बॉट का कनेक्शन, मॉडल और प्रयास। बदलाव तुरंत सहेजा जाता है और बॉट की सभी बातचीतों पर लागू होता है।",
+  "bot_models_of": "{{what}}, {{bot}}",
+  "bot_models_connection": "कनेक्शन",
+  "bot_models_model": "मॉडल",
+  "bot_models_all": "सभी बॉट",
+  "bot_models_keeps": "जैसा है",
+  "bot_models_give": "सभी को दें",
+  "bot_models_give_title.one": "{{count}} बॉट बदलें?",
+  "bot_models_give_title.other": "{{count}} बॉट बदलें?",
+  "bot_models_give_words": "यह चुनाव इन्हें दिया जाएगा: {{bots}}।",
+  "bot_models_give_words_moves": "यह चुनाव इन्हें दिया जाएगा: {{bots}}। जो दूसरे कनेक्शन पर जाते हैं, वे अपनी बातचीतों के सत्र नए सिरे से शुरू करते हैं; संदेश बने रहते हैं।",
+  "bot_models_given.one": "{{count}} बॉट बदला गया।",
+  "bot_models_given.other": "{{count}} बॉट बदले गए।",
+  "bot_models_not_given": "नहीं बदला गया: {{why}}",
+  "bot_models_same_already": "आपके सभी बॉट के पास यह पहले से है।"
+}

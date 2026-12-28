@@ -41,5 +41,12 @@
   "services_live_hint": "Telepon bot dari obrolan dan bicaralah dengannya. Suara ini hanya mendengar dan berbicara: yang Anda minta masuk ke obrolan sebagai pesan Anda, bot mengerjakannya di sana, dan suara mengucapkan jawabannya. Audio panggilan dikirim ke penyedia ini dengan kunci Anda; tidak ada isi obrolan atau catatan bot yang dikirim.",
   "services_live_no_provider": "Tambahkan kunci Google Gemini atau OpenAI di Penyedia untuk menelepon bot Anda.",
   "services_live_model": "Model, mis. gemini-4-live atau gpt-live-1.1",
-  "services_live_voice_hint": "Suara yang dipakainya, seperti Kore untuk Gemini atau marin untuk OpenAI. Kosong berarti suara penyedia sendiri. Perubahan berlaku pada panggilan berikutnya."
+  "services_live_voice_hint": "Suara yang dipakainya, seperti Kore untuk Gemini atau marin untuk OpenAI. Kosong berarti suara penyedia sendiri. Perubahan berlaku pada panggilan berikutnya.",
+  "services_live_voice_default": "Suara bawaan OpenAI",
+  "services_live_voice_other": "Tulis suara lain…",
+  "services_voice_female": "Perempuan",
+  "services_voice_male": "Laki-laki",
+  "services_live_voice_own": "Nama suara",
+  "services_live_voice_own_hint": "Untuk suara tambahan OpenAI yang belum ada di daftar: namanya seperti yang ditampilkan konsol OpenAI.",
+  "services_live_voice_own_placeholder": "mis. marin"
 }

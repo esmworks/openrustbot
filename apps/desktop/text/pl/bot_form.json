@@ -28,6 +28,8 @@
   "bot_form_mode_auto_hint": "Przed krokiem, który pokazałby kartę zgody, mały model czyta twoje własne wiadomości: krok, który wyraźnie robi to, o co prosisz, idzie dalej bez pytania, a przy wątpliwościach pojawia się karta z uzasadnieniem. Sprawdza też notatki zapisane po tym, jak bot przeczytał coś spoza czatu. Krok i twoje ostatnie wiadomości trafiają do Claude przez logowanie Claude tego serwera; każde sprawdzenie kosztuje mniej więcej tyle, co krótka wiadomość.",
   "bot_form_mode_full": "Pełny dostęp",
   "bot_form_mode_full_hint": "Działa bez pytania. Krok, o który reguła każe zawsze pytać, nadal czeka na ciebie.",
+  "bot_form_folder_only": "Tylko własne foldery",
+  "bot_form_folder_only_hint": "Włączone: pracuje tylko we własnych folderach, w każdej rozmowie. Wyłączone: w twoich rozmowach, na serwerze, który prowadzisz, czyta i zmienia pliki w dowolnym miejscu komputera; dane serwera pozostają zamknięte. W rozmowach innych osób zawsze trzyma się swoich folderów.",
   "bot_form_mode_plan": "Najpierw plan",
   "bot_form_mode_plan_hint": "Każde zadanie zaczyna się od planu pokazanego na karcie; nic nie jest zmieniane, dopóki go nie zatwierdzisz, a potem bot wykonuje go bez ponownego pytania. Tylko Claude.",
   "bot_form_models_reading": "Wczytuję modele…",

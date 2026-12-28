@@ -14,5 +14,6 @@
   "models_note": "Model bota; jest używany we wszystkich rozmowach tego bota.",
   "models_reading": "Wczytywanie modeli…",
   "models_search": "Szukaj modeli",
-  "models_use": "Użyj „{{model}}”"
+  "models_use": "Użyj „{{model}}”",
+  "models_default_named": "Domyślny ({{model}})"
 }

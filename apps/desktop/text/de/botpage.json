@@ -94,6 +94,8 @@
   "botpage_tab_emoji": "Emoji",
   "botpage_emoji": "Emoji {{emoji}}",
   "botpage_emoji_write": "Oder selbst eingeben",
+  "botpage_computer_own": "Eigener Computer",
+  "botpage_computer_own_hint": "Ein separater Linux-Rechner für diesen Bot, getrennt von diesem Mac. Bots arbeiten auch ohne ihn auf diesem Mac; gib ihn einem Bot, den du getrennt halten willst. Ausgeschaltet bleiben seine Dateien erhalten.",
   "botpage_watch_page": "Wartet, bis sich {{page}} ändert",
   "botpage_watch_page_holds": "Wartet, bis {{page}} enthält: {{words}}",
   "botpage_watch_file": "Wartet auf die Datei {{file}}",

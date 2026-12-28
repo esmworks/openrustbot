@@ -12,5 +12,11 @@
   "defaults_off": "Tắt",
   "defaults_pick_model": "Chọn một mô hình",
   "defaults_server_default": "Mặc định của máy chủ",
-  "defaults_title": "Mặc định"
+  "defaults_title": "Mặc định",
+  "defaults_cache": "Bộ nhớ đệm prompt",
+  "defaults_cache_hint": "Bot dùng khóa API Anthropic giữ cuộc trò chuyện trong bộ nhớ đệm bao lâu sau một lượt. Mức một giờ tốn gấp đôi giá đầu vào khi ghi thay vì chỉ thêm một phần tư, và có lợi khi mọi người viết tiếp sau khoảng nghỉ từ năm phút đến một giờ; quy trình không có lần chạy nào sắp tới vẫn giữ năm phút trong cả hai trường hợp.",
+  "defaults_cache_minutes": "5 phút",
+  "defaults_cache_hour": "1 giờ",
+  "defaults_limit": "Giới hạn ngữ cảnh",
+  "defaults_limit_hint": "Cuộc trò chuyện được tóm tắt khi ngữ cảnh đạt kích thước này. Mỗi lệnh gọi đều trả phí cho toàn bộ ngữ cảnh, nên giới hạn nhỏ hơn làm mỗi lượt rẻ hơn, còn giới hạn lớn hơn cho bot giữ được nhiều nội dung trò chuyện nguyên văn hơn."
 }

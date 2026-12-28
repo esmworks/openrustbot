@@ -62,5 +62,8 @@
   "whatsapp_unlink": "取消关联",
   "whatsapp_unlink_title": "取消关联 {{account}}？",
   "whatsapp_unlink_words": "该设备会从手机的“已关联设备”中移除，它的密钥会从服务器删除，从它保存的消息也会被删除。",
-  "whatsapp_words": "whatsapp 电话 号码 关联设备 消息"
+  "whatsapp_words": "whatsapp 电话 号码 关联设备 消息",
+  "whatsapp_state_unknown": "处于此应用无法识别的状态；请更新应用",
+  "whatsapp_reads_unknown": "此应用无法识别的选项",
+  "whatsapp_reads_unknown_hint": "更新应用即可查看或更改机器人从此账号读取的内容。"
 }

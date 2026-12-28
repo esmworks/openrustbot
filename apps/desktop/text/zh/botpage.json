@@ -94,6 +94,8 @@
   "botpage_tab_emoji": "表情",
   "botpage_emoji": "表情 {{emoji}}",
   "botpage_emoji_write": "或自己输入",
+  "botpage_computer_own": "专属电脑",
+  "botpage_computer_own_hint": "为此机器人单独准备的 Linux 机器，与这台 Mac 分开。没有它时，机器人就在这台 Mac 上工作；想隔离哪个机器人，就给它配一台。关闭后其文件会保留。",
   "botpage_watch_page": "等待 {{page}} 变化",
   "botpage_watch_page_holds": "等待 {{page}} 出现:{{words}}",
   "botpage_watch_file": "等待文件 {{file}}",

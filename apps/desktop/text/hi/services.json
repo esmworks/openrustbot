@@ -41,5 +41,12 @@
   "services_live_hint": "चैट से किसी बॉट को कॉल करें और उससे बात करें। यह आवाज़ केवल सुनती और बोलती है: आप जो माँगते हैं वह आपके संदेश के रूप में चैट में जाता है, बॉट वहीं काम करता है, और आवाज़ उसका उत्तर बोलती है। कॉल की ऑडियो आपकी कुंजी के साथ इस प्रदाता को जाती है; चैट या बॉट के नोट्स में से कुछ नहीं जाता।",
   "services_live_no_provider": "अपने बॉट्स को कॉल करने के लिए प्रदाताओं में Google Gemini या OpenAI कुंजी जोड़ें।",
   "services_live_model": "मॉडल, जैसे gemini-4-live या gpt-live-1.1",
-  "services_live_voice_hint": "वह आवाज़ जिसमें यह बोलता है, जैसे Gemini के लिए Kore या OpenAI के लिए marin। खाली होने पर प्रदाता की अपनी आवाज़। बदलाव अगली कॉल में लागू होता है।"
+  "services_live_voice_hint": "वह आवाज़ जिसमें यह बोलता है, जैसे Gemini के लिए Kore या OpenAI के लिए marin। खाली होने पर प्रदाता की अपनी आवाज़। बदलाव अगली कॉल में लागू होता है।",
+  "services_live_voice_default": "OpenAI की अपनी आवाज़",
+  "services_live_voice_other": "कोई और आवाज़ लिखें…",
+  "services_voice_female": "महिला",
+  "services_voice_male": "पुरुष",
+  "services_live_voice_own": "आवाज़ का नाम",
+  "services_live_voice_own_hint": "OpenAI की जोड़ी ऐसी आवाज़ के लिए जो अभी सूची में नहीं है: उसका नाम जैसा OpenAI के कंसोल में दिखता है।",
+  "services_live_voice_own_placeholder": "जैसे: marin"
 }

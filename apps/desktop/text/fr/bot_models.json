@@ -1,0 +1,18 @@
+{
+  "bot_models_title": "Modèles de vos bots",
+  "bot_models_hint": "Connexion, modèle et effort de chaque bot. Une modification est enregistrée aussitôt, pour toutes les conversations du bot.",
+  "bot_models_of": "{{what}}, {{bot}}",
+  "bot_models_connection": "Connexion",
+  "bot_models_model": "Modèle",
+  "bot_models_all": "Tous les bots",
+  "bot_models_keeps": "Inchangé",
+  "bot_models_give": "Donner à tous",
+  "bot_models_give_title.one": "Modifier {{count}} bot ?",
+  "bot_models_give_title.other": "Modifier {{count}} bots ?",
+  "bot_models_give_words": "Le choix est donné à : {{bots}}.",
+  "bot_models_give_words_moves": "Le choix est donné à : {{bots}}. Ceux qui passent à une autre connexion recommencent les sessions de leurs conversations ; les messages restent.",
+  "bot_models_given.one": "{{count}} bot modifié.",
+  "bot_models_given.other": "{{count}} bots modifiés.",
+  "bot_models_not_given": "Non modifié : {{why}}",
+  "bot_models_same_already": "Tous vos bots l’ont déjà."
+}

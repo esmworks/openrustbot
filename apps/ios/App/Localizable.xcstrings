@@ -345,10 +345,88 @@
     "A call whose alert a run is still on, or that already woke the routine three times today, is not run. Each one held is a line in its history." : {
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يُشغَّل استدعاء لا يزال تشغيلٌ يعالج تنبيهه، أو سبق أن أيقظ الروتين ثلاث مرات اليوم. كل استدعاء محجوز سطر في سجلّه."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Aufruf, an dessen Alarm noch ein Lauf arbeitet oder der die Routine heute schon dreimal geweckt hat, wird nicht ausgeführt. Jeder zurückgehaltene ist eine Zeile im Verlauf."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una llamada cuya alerta todavía está atendiendo una ejecución, o que ya despertó la rutina tres veces hoy, no se ejecuta. Cada llamada retenida es una línea en su historial."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un appel dont l’alerte est encore traitée par une exécution, ou qui a déjà réveillé la routine trois fois aujourd’hui, n’est pas exécuté. Chaque appel retenu est une ligne dans son historique."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "जिस कॉल के अलर्ट पर अभी कोई रन काम कर रहा है, या जिसने आज रूटीन को पहले ही तीन बार जगाया है, वह नहीं चलाई जाती। रोकी गई हर कॉल उसके इतिहास में एक पंक्ति होती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panggilan yang peringatannya masih ditangani sebuah eksekusi, atau yang sudah membangunkan rutin tiga kali hari ini, tidak dijalankan. Setiap yang ditahan menjadi satu baris di riwayatnya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una chiamata con un avviso su cui un’esecuzione è ancora al lavoro, o che oggi ha già svegliato la routine tre volte, non viene eseguita. Ogni chiamata trattenuta è una riga nella cronologia."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wywołanie z alertem, nad którym wciąż pracuje uruchomienie albo który już trzy razy dziś obudził rutynę, nie jest uruchamiane. Każde wstrzymane wywołanie to wiersz w jej historii."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uma chamada cujo alerta ainda está sendo tratado por uma execução, ou que já acordou a rotina três vezes hoje, não é executada. Cada chamada segurada é uma linha no histórico."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вызов не запускается, если его оповещение ещё обрабатывается запуском или уже трижды за сегодня будило рутину. Каждый задержанный вызов попадает строкой в историю."
+          }
+        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bir çalışmanın hâlâ üzerinde olduğu ya da bugün rutini üç kez uyandırmış bir uyarının çağrısı çalıştırılmaz. Bekletilen her çağrı geçmişte bir satır olur."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Виклик не запускається, якщо його сповіщення ще опрацьовує запуск або воно вже тричі за сьогодні будило рутину. Кожен притриманий виклик стає рядком в історії."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lệnh gọi có cảnh báo mà một lần chạy vẫn đang xử lý, hoặc đã đánh thức quy trình ba lần trong hôm nay, sẽ không được chạy. Mỗi lệnh bị giữ là một dòng trong lịch sử."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果某个调用的警报仍在运行处理中，或今天已经唤起例程三次，则不再运行。每个被拦下的调用在历史记录中占一行。"
           }
         }
       }
@@ -356,10 +434,88 @@
     "Hold back repeated alerts" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حجز التنبيهات المتكررة"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiederholte Alarme zurückhalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retener alertas repetidas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retenir les alertes répétées"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "दोहराए गए अलर्ट रोकें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tahan peringatan berulang"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trattieni gli avvisi ripetuti"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wstrzymuj powtarzające się alerty"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segurar alertas repetidos"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задерживать повторные оповещения"
+          }
+        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tekrar eden uyarıları beklet"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Притримувати повторні сповіщення"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giữ lại cảnh báo lặp"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拦下重复警报"
           }
         }
       }
@@ -996,10 +1152,88 @@
     "Answer the card that waits first; a message now would be taken as its answer." : {
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أجب أولًا عن البطاقة المنتظرة؛ فأي رسالة ترسلها الآن ستُعدّ جوابًا عنها."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beantworte zuerst die wartende Karte; eine Nachricht würde jetzt als ihre Antwort gelten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Responde primero a la tarjeta pendiente; un mensaje ahora se tomaría como su respuesta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Répondez d’abord à la carte en attente ; un message envoyé maintenant serait pris comme sa réponse."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पहले इंतज़ार कर रहे कार्ड का जवाब दें; अभी भेजा गया संदेश उसका जवाब माना जाएगा।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jawab dulu kartu yang menunggu; pesan sekarang akan dianggap sebagai jawabannya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rispondi prima alla scheda in attesa; un messaggio inviato ora verrebbe preso come risposta."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Najpierw odpowiedz na czekającą kartę; wiadomość wysłana teraz zostałaby uznana za odpowiedź na nią."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Responda primeiro ao cartão que está esperando; uma mensagem agora seria tomada como resposta dele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала ответьте на ожидающую карточку; сообщение сейчас будет принято за её ответ."
+          }
+        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Önce bekleyen kartı yanıtlayın; şimdi gönderilen bir mesaj onun yanıtı sayılır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спочатку дайте відповідь на картку, що чекає; повідомлення зараз буде сприйнято як відповідь на неї."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hãy trả lời thẻ đang chờ trước; tin nhắn gửi bây giờ sẽ bị coi là câu trả lời cho thẻ đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先回答正在等待的卡片；现在发送的消息会被当作它的回答。"
           }
         }
       }
@@ -32801,16 +33035,88 @@
     "The bot reacted with %@" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تفاعل البوت بـ %@"
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Bot hat mit %@ reagiert"
           }
         },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El bot reaccionó con %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le bot a réagi avec %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बॉट ने %@ से प्रतिक्रिया दी"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot bereaksi dengan %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il bot ha reagito con %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot reaguje: %@"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O bot reagiu com %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Реакция бота: %@"
+          }
+        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bot %@ ile tepki verdi"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Реакція бота: %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot đã bày tỏ cảm xúc %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "机器人回应了 %@"
           }
         }
       }
@@ -95618,10 +95924,88 @@
     "5 minutes" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 دقائق"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 Minuten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 minutos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 minutes"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 मिनट"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 menit"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 minuti"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 minut"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 minutos"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 минут"
+          }
+        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "5 dakika"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 хвилин"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 phút"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 分钟"
           }
         }
       }
@@ -95629,10 +96013,88 @@
     "1 hour" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ساعة واحدة"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Stunde"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 hora"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 heure"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 घंटा"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 jam"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 ora"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 godzina"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 hora"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 час"
+          }
+        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 saat"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 година"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 giờ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 小时"
           }
         }
       }
@@ -95640,10 +96102,88 @@
     "Costs" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التكاليف"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kosten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Costes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coûts"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "लागत"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biaya"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Costi"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koszty"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custos"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расходы"
+          }
+        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Maliyet"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Витрати"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chi phí"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "费用"
           }
         }
       }
@@ -95651,10 +96191,88 @@
     "Every call pays for the whole context, so a smaller limit makes each turn cheaper. An hour of cache costs twice the input price to write instead of a quarter more, and pays when people write again after a pause of five minutes to an hour; a routine with nothing due soon keeps five minutes either way." : {
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "كل استدعاء يدفع ثمن السياق كاملًا، فالحد الأصغر يجعل كل دور أرخص. كتابة ساعة في الذاكرة المؤقتة تكلّف ضعف سعر الإدخال بدلًا من ربع إضافي، وتستحق ذلك حين يعاود الناس الكتابة بعد توقف من خمس دقائق إلى ساعة؛ أما الروتين الذي لا موعد قريبًا له فيحتفظ بخمس دقائق في الحالتين."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder Aufruf bezahlt den gesamten Kontext: Ein kleineres Limit macht jeden Durchgang günstiger. Eine Stunde Cache kostet beim Schreiben das Doppelte des Eingabepreises statt ein Viertel mehr und lohnt sich, wenn man nach einer Pause von fünf Minuten bis einer Stunde weiterschreibt; eine Routine, bei der nichts bald ansteht, bleibt in jedem Fall bei fünf Minuten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada llamada paga por todo el contexto, así que un límite menor abarata cada turno. Una hora de caché cuesta el doble del precio de entrada al escribirla, en vez de un cuarto más, y compensa cuando la gente vuelve a escribir tras una pausa de entre cinco minutos y una hora; una rutina sin nada pendiente en breve usa cinco minutos en cualquier caso."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque appel paie tout le contexte : une limite plus petite rend chaque tour moins cher. Une heure de cache coûte à l’écriture le double du prix d’entrée au lieu d’un quart de plus, et est rentable quand les gens réécrivent après une pause de cinq minutes à une heure ; une routine sans rien de prévu bientôt garde cinq minutes dans tous les cas."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "हर कॉल पूरे संदर्भ का शुल्क देती है, इसलिए छोटी सीमा से हर टर्न सस्ता होता है। एक घंटे का कैश लिखने में इनपुट की कीमत का दोगुना लगता है, जबकि छोटी अवधि में सिर्फ़ चौथाई ज़्यादा; यह तब फ़ायदेमंद है जब लोग पाँच मिनट से एक घंटे के विराम के बाद फिर लिखते हैं। जिस रूटीन का जल्द कोई काम बाकी नहीं, वह दोनों ही स्थिति में पाँच मिनट रखता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setiap panggilan membayar seluruh konteks, jadi batas yang lebih kecil membuat tiap giliran lebih murah. Cache satu jam berbiaya dua kali harga input untuk menulis, bukan seperempat lebih mahal, dan menguntungkan bila orang menulis lagi setelah jeda lima menit sampai satu jam; rutin yang tidak segera jatuh tempo tetap memakai lima menit."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ogni chiamata paga l’intero contesto, quindi un limite più basso rende ogni turno più economico. Scrivere la cache di un’ora costa il doppio del prezzo di input invece di un quarto in più, e conviene quando le persone riscrivono dopo una pausa da cinque minuti a un’ora; una routine senza nulla in programma a breve usa comunque cinque minuti."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Każde wywołanie płaci za cały kontekst, więc mniejszy limit obniża koszt każdej tury. Zapis w pamięci podręcznej na godzinę kosztuje dwukrotność ceny wejścia zamiast o jedną czwartą więcej i opłaca się, gdy ludzie piszą znowu po przerwie od pięciu minut do godziny; rutyna, która nie ma w najbliższym czasie zaplanowanych uruchomień, i tak używa pięciu minut."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada chamada paga pelo contexto inteiro, então um limite menor deixa cada turno mais barato. Uma hora de cache custa o dobro do preço de entrada na gravação, em vez de um quarto a mais, e compensa quando as pessoas voltam a escrever após uma pausa de cinco minutos a uma hora; uma rotina sem nada previsto para breve mantém cinco minutos de qualquer forma."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каждый вызов оплачивает весь контекст, поэтому меньший лимит удешевляет каждый ход. Запись кэша на час стоит вдвое дороже входных токенов, а не на четверть дороже, и окупается, когда люди пишут снова после паузы от пяти минут до часа; рутина, у которой в ближайшее время нет запусков, в любом случае хранит пять минут."
+          }
+        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Her çağrı bütün bağlamın ücretini öder; küçük sınır her turu ucuzlatır. Bir saatlik önbelleği yazmak girdi fiyatının iki katı tutar, beş dakikalık ise dörtte bir fazlası; bir saat, insanlar beş dakika ile bir saat arası bir aradan sonra yazınca kârlıdır. Yakında başka çalışması olmayan rutinler her durumda beş dakika kullanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кожен виклик оплачує весь контекст, тому менше обмеження здешевлює кожен хід. Запис кешу на годину коштує вдвічі дорожче за вхідні токени, а не на чверть дорожче, і окупається, коли люди пишуть знову після паузи від п’яти хвилин до години; рутина, яка не має запусків найближчим часом, у будь-якому разі тримає п’ять хвилин."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mỗi lệnh gọi đều trả phí cho toàn bộ ngữ cảnh, nên giới hạn nhỏ hơn làm mỗi lượt rẻ hơn. Bộ nhớ đệm một giờ tốn gấp đôi giá đầu vào khi ghi thay vì chỉ thêm một phần tư, và có lợi khi mọi người viết tiếp sau khoảng nghỉ từ năm phút đến một giờ; quy trình không có lần chạy nào sắp tới vẫn giữ năm phút trong cả hai trường hợp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每次调用都要为整个上下文付费，因此上限越小，每轮越便宜。缓存一小时的写入价格是输入价格的两倍（五分钟则只多四分之一），当人们在停顿五分钟到一小时后再次发消息时才划算；近期没有待运行任务的例程无论如何都只保留五分钟。"
           }
         }
       }
@@ -95662,10 +96280,88 @@
     "Prompt cache" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مدة الذاكرة المؤقتة"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prompt-Cache"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caché de prompts"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache de prompt"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "प्रॉम्प्ट कैश"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache prompt"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache del prompt"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pamięć podręczna promptu"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache de prompts"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кэш промпта"
+          }
+        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Önbellek süresi"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кеш промпта"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bộ nhớ đệm prompt"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提示缓存"
           }
         }
       }
@@ -95673,10 +96369,88 @@
     "For bots on an Anthropic API key." : {
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "للبوتات التي تعمل بمفتاح Anthropic API."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für Bots mit Anthropic-API-Schlüssel."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para bots con una clave de API de Anthropic."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour les bots avec une clé d’API Anthropic."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anthropic API कुंजी वाले बॉट के लिए।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untuk bot dengan kunci API Anthropic."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per i bot con una chiave API Anthropic."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dla botów na kluczu API Anthropic."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para bots com uma chave de API da Anthropic."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для ботов на API-ключе Anthropic."
+          }
+        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anthropic API anahtarıyla çalışan botlar için."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для ботів на API-ключі Anthropic."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dành cho bot dùng khóa API Anthropic."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适用于使用 Anthropic API 密钥的机器人。"
           }
         }
       }
@@ -95684,10 +96458,88 @@
     "Context limit" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حد السياق"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontextlimit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Límite de contexto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limite de contexte"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "संदर्भ सीमा"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batas konteks"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limite del contesto"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limit kontekstu"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limite de contexto"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лимит контекста"
+          }
+        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bağlam sınırı"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обмеження контексту"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giới hạn ngữ cảnh"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上下文上限"
           }
         }
       }
@@ -95695,10 +96547,88 @@
     "A chat is summarised once its context reaches this size." : {
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تُلخَّص المحادثة حين يبلغ سياقها هذا الحجم."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Chat wird zusammengefasst, sobald sein Kontext diese Größe erreicht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un chat se resume cuando su contexto alcanza este tamaño."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une conversation est résumée quand son contexte atteint cette taille."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बातचीत का संदर्भ इस आकार तक पहुँचने पर उसका सार बनाया जाता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obrolan diringkas begitu konteksnya mencapai ukuran ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una conversazione viene riassunta quando il suo contesto raggiunge questa dimensione."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozmowa jest streszczana, gdy jej kontekst osiągnie ten rozmiar."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uma conversa é resumida quando o contexto chega a este tamanho."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чат сжимается в сводку, когда контекст достигает этого размера."
+          }
+        },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sohbet bu boyuta gelince özetlenir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чат стискається в підсумок, коли контекст сягає цього розміру."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuộc trò chuyện được tóm tắt khi ngữ cảnh đạt kích thước này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话的上下文达到此大小时会被总结。"
           }
         }
       }

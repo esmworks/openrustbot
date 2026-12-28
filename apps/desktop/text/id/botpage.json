@@ -94,6 +94,8 @@
   "botpage_tab_emoji": "Emoji",
   "botpage_emoji": "Emoji {{emoji}}",
   "botpage_emoji_write": "Atau tulis sendiri",
+  "botpage_computer_own": "Komputer sendiri",
+  "botpage_computer_own_hint": "Mesin Linux terpisah untuk bot ini, di luar Mac ini. Tanpa itu bot bekerja di Mac ini; berikan kepada bot yang ingin Anda pisahkan. Jika dimatikan, filenya tetap ada.",
   "botpage_watch_page": "Menunggu {{page}} berubah",
   "botpage_watch_page_holds": "Menunggu {{page}} memuat: {{words}}",
   "botpage_watch_file": "Menunggu berkas {{file}}",

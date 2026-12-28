@@ -1,0 +1,15 @@
+{
+  "work_title": "Pemantauan pekerjaan",
+  "work_on": "Mengikuti pekerjaan Anda",
+  "work_off": "Tidak mengikuti",
+  "work_off_hint": "Jika diaktifkan, asisten memeriksa obrolan dan aplikasi yang Anda hubungkan pada hari kerja, pagi, selepas siang, dan pukul 17.50, lalu menemukan apa yang harus Anda kerjakan.",
+  "work_last": "Terakhir diperiksa: {{when}}",
+  "work_next": "Pemeriksaan berikutnya: {{when}}",
+  "work_look_now": "Periksa sekarang",
+  "work_failed": "Pemeriksaan terakhir atas pekerjaan Anda tidak selesai",
+  "work_found": "Yang diikuti asisten Anda",
+  "work_mark_going": "Sedang memeriksa pekerjaan Anda",
+  "work_mark_done": "Pekerjaan Anda sudah diperiksa",
+  "work_mark_changed": "Pemantauan pekerjaan diperbarui",
+  "work_mark_stopped": "Pemantauan pekerjaan dihentikan setelah gagal berulang kali"
+}

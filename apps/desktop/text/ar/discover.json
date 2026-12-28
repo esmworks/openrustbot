@@ -204,6 +204,13 @@
   "discover_ca_pick": "اختر شهادة…",
   "discover_ca_kind": "شهادة",
   "discover_ca_not_pem": "هذا الملف ليس شهادة PEM (-----BEGIN CERTIFICATE-----).",
+  "connect_starter_title": "روتين جاهز",
+  "connect_starter_what": "{{name}}، كل يوم عمل الساعة {{time}}.",
+  "connect_starter_on": "تفعيله مع {{bot}} وتشغيله الآن",
+  "connect_starter_no_bot": "أعطِ هذا الاتصال لأحد بوتاتك أولًا؛ فالروتين يعمل باسم ذلك البوت.",
+  "connect_starter_started": "فُعِّل {{name}} وبدأ تشغيله الأول؛ وسيظهر جوابه في محادثة البوت.",
+  "connect_starter_undone": "سُحب الروتين.",
+  "connect_starter_made": "هو مفعّل بالفعل مع {{bot}}؛ تجده ضمن روتينات البوت.",
   "discover_from_link": "تم ملء هذا النموذج من رابط. لا تتصل إلا إذا كنت تثق بمصدر الرابط.",
   "discover_link_refused": "لا يمكن استخدام هذا الرابط: يمكن للرابط أن يضيف خادم MCP على عنوان ويب فقط، دون أمر أو مفتاح خاص به."
 }

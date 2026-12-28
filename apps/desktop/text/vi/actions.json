@@ -1,4 +1,5 @@
 {
+  "actions_bot_reaction": "{{bot}} đã bày tỏ cảm xúc {{emoji}}",
   "actions_cancel_reply": "Dừng trả lời",
   "actions_close": "Đóng",
   "actions_copy": "Sao chép",
@@ -7,6 +8,8 @@
   "actions_delete_words": "Xóa tin nhắn này khỏi cuộc trò chuyện? Những gì bot đã đọc được vẫn ở lại với bot.",
   "actions_edit_waiting": "Sửa trước khi bot đọc",
   "actions_failed": "Không thành công: {{error}}",
+  "actions_save_skill": "Lưu thành kỹ năng",
+  "actions_save_skill_started": "Bot đang viết nó thành kỹ năng; đề xuất sẽ chờ bạn ở mục Kỹ năng trong bảng của bot, để chấp nhận hoặc thay đổi.",
   "actions_fork": "Tạo cuộc trò chuyện mới từ đây",
   "actions_go_pinned": "Đến tin nhắn đã ghim: {{text}}",
   "actions_hide_steps": "Ẩn các lệnh, suy nghĩ và lời nói giữa chừng",

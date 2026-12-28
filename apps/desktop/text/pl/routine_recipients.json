@@ -1,0 +1,7 @@
+{
+  "routine_recipients": "Numery WhatsApp, na które może pisać sama",
+  "routine_recipients_hint": "Uruchomienie tej rutyny wysyła wiadomość WhatsApp na te numery od razu, nie czekając na naciśnięcie „Wyślij”. Każdy to numer osoby z kodem kraju, nie grupa; najwyżej {{max}}. Bez numerów każda wiadomość czeka na ciebie jak dotąd.",
+  "routine_recipients_number": "Numer",
+  "routine_recipients_add": "Dodaj numer",
+  "routine_recipients_drop": "Usuń numer"
+}

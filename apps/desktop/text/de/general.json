@@ -40,5 +40,8 @@
   "person_rules_ask_hint": "Schritte, bei denen deine Bots, die zuerst fragen, immer fragen, auch wenn die eigene Liste eines Bots sie erlaubt.",
   "person_rules_ask_title": "Immer fragen, bei allen deinen Bots",
   "person_rules_block_hint": "Schritte, die deine Bots, die zuerst fragen, nie ausführen: ohne Karte abgelehnt, vor den eigenen Listen jedes Bots. Ein Bot mit vollem Zugriff hält sich an keine Liste. Geschrieben wie die Regeln eines Bots, z. B. Bash(git push) oder WebFetch.",
-  "person_rules_block_title": "Nie, bei deinen Bots, die zuerst fragen"
+  "person_rules_block_title": "Nie, bei deinen Bots, die zuerst fragen",
+  "general_work_finder_title": "Assistent",
+  "general_work_finder": "Mein Assistent soll meine Arbeit verfolgen",
+  "general_work_finder_hint": "Werktags morgens, nach Mittag und um 17:50 Uhr geht er durch, was du deinen Bots gesagt hast und die verbundenen Apps (Mail, Kalender, WhatsApp und andere). Er findet, was du zu tun hast, bereitet vor, was er kann, etwa eine Antwort oder eine Suche, und setzt Offenes auf Heute. Er sendet und ändert nichts, bis du es sagst. Er verbraucht dein KI-Kontingent."
 }

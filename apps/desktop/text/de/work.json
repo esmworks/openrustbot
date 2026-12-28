@@ -1,0 +1,15 @@
+{
+  "work_title": "Arbeit verfolgen",
+  "work_on": "Verfolgt deine Arbeit",
+  "work_off": "Verfolgt nicht",
+  "work_off_hint": "Eingeschaltet geht er werktags morgens, nach Mittag und um 17:50 Uhr deine Chats und die verbundenen Apps durch und findet, was du zu tun hast.",
+  "work_last": "Letzte Prüfung: {{when}}",
+  "work_next": "Nächste Prüfung: {{when}}",
+  "work_look_now": "Jetzt nachsehen",
+  "work_failed": "Die letzte Prüfung deiner Arbeit wurde nicht abgeschlossen",
+  "work_found": "Was dein Assistent verfolgt",
+  "work_mark_going": "Sieht deine Arbeit durch",
+  "work_mark_done": "Hat deine Arbeit durchgesehen",
+  "work_mark_changed": "Arbeitsverfolgung geändert",
+  "work_mark_stopped": "Arbeitsverfolgung nach wiederholten Fehlschlägen gestoppt"
+}

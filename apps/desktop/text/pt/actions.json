@@ -1,4 +1,5 @@
 {
+  "actions_bot_reaction": "{{bot}} reagiu com {{emoji}}",
   "actions_cancel_reply": "Parar de responder",
   "actions_close": "Fechar",
   "actions_copy": "Copiar",
@@ -7,6 +8,8 @@
   "actions_delete_words": "Excluir esta mensagem da conversa? O que o bot já leu dela fica com o bot.",
   "actions_edit_waiting": "Editar antes de o bot ler",
   "actions_failed": "Falhou: {{error}}",
+  "actions_save_skill": "Salvar como habilidade",
+  "actions_save_skill_started": "O bot está escrevendo isso como habilidade; a proposta espera por você em Habilidades, no painel do bot, para aceitar ou alterar.",
   "actions_fork": "Criar uma nova conversa a partir daqui",
   "actions_go_pinned": "Ir para a mensagem fixada: {{text}}",
   "actions_hide_steps": "Ocultar os comandos, o raciocínio e as palavras intermediárias",

@@ -40,5 +40,8 @@
   "person_rules_ask_hint": "Étapes pour lesquelles vos bots qui demandent d'abord demandent toujours, même si la liste propre d'un bot les autorise.",
   "person_rules_ask_title": "Toujours demander, sur tous vos bots",
   "person_rules_block_hint": "Étapes que vos bots qui demandent d'abord ne font jamais : refusées sans carte, avant les listes propres à chaque bot. Un bot en accès complet ne suit aucune liste. Écrites comme les règles d'un bot, p. ex. Bash(git push) ou WebFetch.",
-  "person_rules_block_title": "Jamais, sur vos bots qui demandent d'abord"
+  "person_rules_block_title": "Jamais, sur vos bots qui demandent d'abord",
+  "general_work_finder_title": "Assistant",
+  "general_work_finder": "Mon assistant suit mon travail",
+  "general_work_finder_hint": "En semaine, le matin, après midi et à 17 h 50, il passe en revue ce que vous avez dit à vos bots et les apps connectées (mail, agenda, WhatsApp et autres). Il trouve ce qui vous revient, prépare ce qu’il peut, comme une réponse ou une recherche, et met ce qui reste ouvert dans Aujourd’hui. Il n’envoie et ne modifie rien sans votre accord. Il consomme votre quota d’IA."
 }

@@ -94,6 +94,8 @@
   "botpage_tab_emoji": "Эмодзи",
   "botpage_emoji": "Эмодзи {{emoji}}",
   "botpage_emoji_write": "Или введите своё",
+  "botpage_computer_own": "Свой компьютер",
+  "botpage_computer_own_hint": "Отдельная Linux-машина для этого бота, не связанная с этим Mac. Боты работают на этом Mac и без неё; выделите её боту, которого хотите держать отдельно. При выключении её файлы остаются.",
   "botpage_watch_page": "Ждёт изменения {{page}}",
   "botpage_watch_page_holds": "Ждёт, когда на {{page}} появится: {{words}}",
   "botpage_watch_file": "Ждёт файл {{file}}",

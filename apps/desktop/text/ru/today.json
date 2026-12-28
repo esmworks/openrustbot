@@ -100,12 +100,15 @@
   "today_week_turns.many": "Ваши боты сделали {{count}} ходов",
   "today_week_turns.one": "Ваши боты сделали {{count}} ход",
   "today_week_turns.other": "Ваши боты сделали {{count}} хода",
+  "today_alerts": "Оповещения рутин",
+  "today_alert_due": "{{routine}} · срок {{when}}",
   "today_routine_ideas": "Могли бы стать рутинами",
   "today_routine_idea_days": "Боту {{bot}} вручную в {{days}} дн. за последние четыре недели",
   "today_routine_idea_make": "Сделать рутину",
   "today_routine_idea_later": "Не сейчас",
   "today_arrivals": "Новые на сервере",
   "today_arrival_when": "Присоединился {{day}}",
+  "today_routine_idea_never": "Не предлагать",
   "today_loose_ends": "Не забыть",
   "today_loose_end_deadline": "Срок",
   "today_loose_end_reply": "Нужно ответить",
@@ -113,5 +116,7 @@
   "today_loose_end_idea": "Идея",
   "today_loose_end_done": "Закрыть",
   "today_loose_end_due": "{{kind}} · {{when}}",
+  "today_alert_done": "Готово",
+  "today_alert_unwanted": "Больше таких не надо",
   "today_put_off": "Позже"
 }

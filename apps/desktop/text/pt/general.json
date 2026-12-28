@@ -40,5 +40,8 @@
   "person_rules_ask_hint": "Passos sobre os quais seus bots que perguntam antes sempre perguntam, mesmo que a lista própria de um bot os permita.",
   "person_rules_ask_title": "Sempre perguntar, em todos os seus bots",
   "person_rules_block_hint": "Passos que seus bots que perguntam antes nunca dão: recusados sem cartão, antes das listas próprias de cada bot. Um bot com acesso total não segue nenhuma lista. Escritos como as regras de um bot, p. ex. Bash(git push) ou WebFetch.",
-  "person_rules_block_title": "Nunca, nos seus bots que perguntam antes"
+  "person_rules_block_title": "Nunca, nos seus bots que perguntam antes",
+  "general_work_finder_title": "Assistente",
+  "general_work_finder": "Quero que meu assistente acompanhe meu trabalho",
+  "general_work_finder_hint": "Nos dias úteis, de manhã, depois do meio-dia e às 17:50, ele revê o que você disse aos seus bots e os apps que você conectou (e-mail, agenda, WhatsApp e outros). Ele encontra o que cabe a você fazer, prepara o que puder, como uma resposta ou uma pesquisa, e coloca o que está pendente em Hoje. Não envia nem altera nada até você mandar. Usa a sua cota de IA."
 }

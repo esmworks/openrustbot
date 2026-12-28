@@ -1,0 +1,16 @@
+{
+  "bot_models_title": "Model bot Anda",
+  "bot_models_hint": "Koneksi, model, dan upaya tiap bot. Perubahan langsung disimpan, untuk semua obrolan bot.",
+  "bot_models_of": "{{what}}, {{bot}}",
+  "bot_models_connection": "Koneksi",
+  "bot_models_model": "Model",
+  "bot_models_all": "Semua bot",
+  "bot_models_keeps": "Tetap seperti sekarang",
+  "bot_models_give": "Terapkan ke semua",
+  "bot_models_give_title.other": "Ubah {{count}} bot?",
+  "bot_models_give_words": "Pilihan ini diterapkan ke: {{bots}}.",
+  "bot_models_give_words_moves": "Pilihan ini diterapkan ke: {{bots}}. Bot yang pindah ke koneksi lain memulai ulang sesi obrolannya; pesan tetap ada.",
+  "bot_models_given.other": "{{count}} bot diubah.",
+  "bot_models_not_given": "Tidak diubah: {{why}}",
+  "bot_models_same_already": "Semua bot Anda sudah memakainya."
+}

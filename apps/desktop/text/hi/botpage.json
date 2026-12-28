@@ -94,6 +94,8 @@
   "botpage_tab_emoji": "इमोजी",
   "botpage_emoji": "इमोजी {{emoji}}",
   "botpage_emoji_write": "या खुद लिखें",
+  "botpage_computer_own": "अपना अलग कंप्यूटर",
+  "botpage_computer_own_hint": "इस Mac से अलग, इस बॉट के लिए एक अलग Linux मशीन। बॉट इसके बिना इस Mac पर काम करते हैं; जिस बॉट को अलग रखना चाहें, उसे यह दें। बंद करने पर उसकी फ़ाइलें बनी रहती हैं।",
   "botpage_watch_page": "{{page}} बदलने का इंतज़ार",
   "botpage_watch_page_holds": "{{page}} पर यह आने का इंतज़ार: {{words}}",
   "botpage_watch_file": "फ़ाइल {{file}} का इंतज़ार",

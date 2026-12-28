@@ -6,6 +6,7 @@
   "ask_keys_copy": "نسخ",
   "ask_keys_once": "المفتاح الخاص بـ {{name}}. يظهر الآن فقط: انسخه إلى البرنامج النصي.",
   "ask_keys_command_hint": "يسأل روبوتًا وينتظر جوابه. أضف \"wait\": 300 للانتظار أكثر من دقيقتين.",
+  "ask_keys_mcp_hint": "يضيف بوتاتك إلى Claude Code كأدوات (bots_list، bot_ask). ويأخذ Codex وCursor وغيرهما من الوكلاء العنوان والمفتاح نفسيهما كخادم MCP عبر HTTP.",
   "ask_keys_example_text": "ماذا في تقويمي اليوم؟",
   "ask_keys_none": "لا توجد مفاتيح بعد.",
   "ask_keys_used": "آخر استخدام {{time}}",

@@ -24,5 +24,10 @@
   "subs_sign_out": "Abmelden",
   "subs_sign_out_title": "Von {{name}} abmelden?",
   "subs_sign_out_words": "Die Anmeldung des Servers bei {{name}} wird entfernt. Bots, die damit laufen, können erst wieder antworten, wenn sich jemand erneut anmeldet.",
-  "subs_waiting": "Warte auf die Seite; das aktualisiert sich von selbst, wenn du fertig bist."
+  "subs_waiting": "Warte auf die Seite; das aktualisiert sich von selbst, wenn du fertig bist.",
+  "subs_hint_here": "Bots mit Claude, Codex, OpenCode und Gemini (Antigravity) laufen über diese Anmeldungen bei deinen eigenen Abos. Ist Claude Code oder Codex auf diesem Computer installiert, führt OpenRustBot es mit der vorhandenen Anmeldung aus; sonst lädt es die getestete Version herunter und meldet sie einmal für alle Bots an.",
+  "subs_none_here": "Auf diesem Computer gibt es keine Abos zum Anmelden.",
+  "subs_not_installed_here": "{{cli}} ist noch nicht auf diesem Computer; wird heruntergeladen",
+  "subs_install_failed_here": "{{cli}} konnte nicht installiert werden: {{error}}. OpenRustBot versucht es beim nächsten Start erneut",
+  "subs_sign_out_words_here": "Die {{name}}-Anmeldung auf diesem Computer wird entfernt. Bots, die darüber laufen, können nicht antworten, bis sich jemand neu anmeldet."
 }

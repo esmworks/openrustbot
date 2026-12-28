@@ -1,0 +1,16 @@
+{
+  "bot_models_title": "机器人的模型",
+  "bot_models_hint": "每个机器人的连接、模型和投入程度。更改立即保存，适用于该机器人的所有会话。",
+  "bot_models_of": "{{what}}，{{bot}}",
+  "bot_models_connection": "连接",
+  "bot_models_model": "模型",
+  "bot_models_all": "所有机器人",
+  "bot_models_keeps": "保持不变",
+  "bot_models_give": "应用到全部",
+  "bot_models_give_title.other": "更改 {{count}} 个机器人？",
+  "bot_models_give_words": "所选设置将应用到：{{bots}}。",
+  "bot_models_give_words_moves": "所选设置将应用到：{{bots}}。改用其他连接的机器人，其各个会话将从头建立新的会话状态；消息保留。",
+  "bot_models_given.other": "已更改 {{count}} 个机器人。",
+  "bot_models_not_given": "未更改：{{why}}",
+  "bot_models_same_already": "你的所有机器人都已是该设置。"
+}

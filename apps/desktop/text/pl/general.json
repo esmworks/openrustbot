@@ -40,5 +40,8 @@
   "person_rules_ask_hint": "Kroki, o które twoje boty pytające najpierw zawsze pytają, nawet gdy własna lista bota na nie pozwala.",
   "person_rules_ask_title": "Zawsze pytaj, we wszystkich twoich botach",
   "person_rules_block_hint": "Kroki, których twoje boty pytające najpierw nigdy nie robią: odrzucane bez karty, przed własnymi listami każdego bota. Bot z pełnym dostępem nie podlega żadnej liście. Zapisywane jak reguły bota, np. Bash(git push) lub WebFetch.",
-  "person_rules_block_title": "Nigdy, w twoich botach pytających najpierw"
+  "person_rules_block_title": "Nigdy, w twoich botach pytających najpierw",
+  "general_work_finder_title": "Asystent",
+  "general_work_finder": "Niech mój asystent śledzi moją pracę",
+  "general_work_finder_hint": "W dni robocze, rano, po południu i o 17:50, przegląda to, co piszesz do swoich botów, oraz połączone aplikacje (poczta, kalendarz, WhatsApp i inne). Znajduje to, co jest do zrobienia po twojej stronie, przygotowuje, co może, na przykład odpowiedź lub wyszukiwanie, a otwarte sprawy umieszcza w Dzisiaj. Niczego nie wysyła ani nie zmienia, dopóki mu nie każesz. Zużywa twój limit AI."
 }

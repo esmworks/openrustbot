@@ -40,5 +40,8 @@
   "person_rules_ask_hint": "Langkah yang selalu ditanyakan bot Anda yang bertanya dulu, meski daftar milik bot mengizinkannya.",
   "person_rules_ask_title": "Selalu tanya, di semua bot Anda",
   "person_rules_block_hint": "Langkah yang tidak pernah diambil bot Anda yang bertanya dulu: ditolak tanpa kartu, sebelum daftar milik tiap bot. Bot dengan akses penuh tidak terikat daftar apa pun. Ditulis seperti aturan bot, mis. Bash(git push) atau WebFetch.",
-  "person_rules_block_title": "Jangan pernah, di bot Anda yang bertanya dulu"
+  "person_rules_block_title": "Jangan pernah, di bot Anda yang bertanya dulu",
+  "general_work_finder_title": "Asisten",
+  "general_work_finder": "Minta asisten saya mengikuti pekerjaan saya",
+  "general_work_finder_hint": "Pada hari kerja, pagi, selepas siang, dan pukul 17.50, asisten memeriksa apa yang Anda sampaikan kepada bot dan aplikasi yang Anda hubungkan (email, kalender, WhatsApp, dan lainnya). Ia menemukan apa yang harus Anda kerjakan, menyiapkan yang bisa disiapkan, seperti jawaban atau pencarian, dan menaruh yang masih terbuka di Hari ini. Ia tidak mengirim atau mengubah apa pun sebelum Anda memintanya. Ini memakai kuota AI Anda."
 }

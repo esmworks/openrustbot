@@ -14,5 +14,6 @@
   "models_note": "O modelo do bot; é usado em todas as conversas deste bot.",
   "models_reading": "Lendo os modelos…",
   "models_search": "Buscar modelos",
-  "models_use": "Usar “{{model}}”"
+  "models_use": "Usar “{{model}}”",
+  "models_default_named": "Padrão ({{model}})"
 }

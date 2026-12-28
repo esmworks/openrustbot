@@ -94,6 +94,8 @@
   "botpage_tab_emoji": "رمز تعبيري",
   "botpage_emoji": "رمز تعبيري {{emoji}}",
   "botpage_emoji_write": "أو اكتب واحدًا",
+  "botpage_computer_own": "حاسوب خاص به",
+  "botpage_computer_own_hint": "جهاز Linux منفصل لهذا البوت، بمعزل عن هذا الـ Mac. تعمل البوتات على هذا الـ Mac من دونه؛ أعطِه لبوت تريد أن يبقى معزولًا. وعند إيقافه تبقى ملفاته.",
   "botpage_watch_page": "ينتظر تغيّر {{page}}",
   "botpage_watch_page_holds": "ينتظر أن تعرض {{page}}: {{words}}",
   "botpage_watch_file": "ينتظر الملف {{file}}",

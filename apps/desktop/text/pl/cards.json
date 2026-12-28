@@ -16,5 +16,7 @@
   "cards_skip": "Pomiń",
   "cards_skipped": "Pominięto.",
   "cards_unchecked": "Nie",
-  "cards_unknown": "Karta, której ta aplikacja nie potrafi pokazać."
+  "cards_unknown": "Karta, której ta aplikacja nie potrafi pokazać.",
+  "items_card_waits": "Najpierw odpowiedz na czekającą kartę; wiadomość wysłana teraz zostałaby uznana za odpowiedź na nią.",
+  "items_open_link": "Otwórz"
 }

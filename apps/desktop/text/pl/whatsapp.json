@@ -62,5 +62,8 @@
   "whatsapp_unlink": "Rozłącz",
   "whatsapp_unlink_title": "Odłączyć {{account}}?",
   "whatsapp_unlink_words": "Urządzenie znika z listy Połączonych urządzeń w telefonie, jego klucze są usuwane z serwera, tak samo jak zachowane z niego wiadomości.",
-  "whatsapp_words": "whatsapp telefon numer połączone urządzenie wiadomości"
+  "whatsapp_words": "whatsapp telefon numer połączone urządzenie wiadomości",
+  "whatsapp_state_unknown": "W stanie, którego ta aplikacja nie zna; zaktualizuj aplikację",
+  "whatsapp_reads_unknown": "Wybór, którego ta aplikacja nie zna",
+  "whatsapp_reads_unknown_hint": "Zaktualizuj aplikację, aby zobaczyć lub zmienić, co boty czytają z tego konta."
 }

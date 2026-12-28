@@ -93,7 +93,14 @@ fn main() {
         }
         for (key, (area, text)) in texts {
             let source = english(en, key).unwrap_or_else(|| panic!("{id}/{area}.json has {key}, which English does not"));
-            assert_eq!(placeholders(text), placeholders(source), "{id} {key}: the placeholders differ from English");
+            let (mut has, mut wanted) = (placeholders(text), placeholders(source));
+            // Whether none, one and two are written as a number or said in the word itself is each language's own: a
+            // Russian "one" is 21 as well and needs the number, an Arabic "two" is an ending.
+            if [".zero", ".one", ".two"].iter().any(|c| key.ends_with(c)) {
+                has.remove("count");
+                wanted.remove("count");
+            }
+            assert_eq!(has, wanted, "{id} {key}: the placeholders differ from English");
         }
         let flat: BTreeMap<&str, &str> = texts.iter().map(|(k, (_, t))| (k.as_str(), t.as_str())).collect();
         std::fs::write(catalog.join("app").join(format!("{id}.json")), serde_json::to_string(&flat).unwrap()).unwrap();

@@ -70,5 +70,11 @@
   "routine_check_arrived_mail": "Solo si llegó correo",
   "routine_check_arrived_mail_hint": "A su hora solo corre si llegó correo a la dirección del bot desde la última ejecución.",
   "routine_check_arrived_whatsapp": "Solo si llegó un WhatsApp",
-  "routine_check_arrived_whatsapp_hint": "A su hora solo corre si llegó un mensaje de WhatsApp a tu cuenta desde la última ejecución."
+  "routine_check_arrived_whatsapp_hint": "A su hora solo corre si llegó un mensaje de WhatsApp a tu cuenta desde la última ejecución.",
+  "routine_check_arrived_waiting": "Solo si una tarjeta lleva 12 horas esperando",
+  "routine_check_arrived_waiting_hint": "Se ejecuta a su hora solo si una pregunta o aprobación de tus bots lleva 12 horas sin respuesta desde su última ejecución.",
+  "routine_check_arrived_failed": "Solo si falló un turno de un bot",
+  "routine_check_arrived_failed_hint": "Se ejecuta a su hora solo si falló un turno de alguno de tus bots desde su última ejecución.",
+  "routine_check_arrived_stuck": "Solo si una tarea está atascada",
+  "routine_check_arrived_stuck_hint": "Se ejecuta a su hora solo si una tarea lleva un día sin cambios en curso o bloqueada desde su última ejecución."
 }

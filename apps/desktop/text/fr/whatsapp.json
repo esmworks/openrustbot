@@ -62,5 +62,8 @@
   "whatsapp_unlink": "Dissocier",
   "whatsapp_unlink_title": "Dissocier {{account}} ?",
   "whatsapp_unlink_words": "L’appareil quitte les Appareils associés du téléphone, ses clés sont supprimées du serveur, ainsi que les messages conservés depuis ce compte.",
-  "whatsapp_words": "whatsapp téléphone numéro appareil connecté messages"
+  "whatsapp_words": "whatsapp téléphone numéro appareil connecté messages",
+  "whatsapp_state_unknown": "Dans un état que cette app ne connaît pas ; mettez l’app à jour",
+  "whatsapp_reads_unknown": "Un choix que cette app ne connaît pas",
+  "whatsapp_reads_unknown_hint": "Mettez l’app à jour pour voir ou modifier ce que les bots lisent de ce compte."
 }

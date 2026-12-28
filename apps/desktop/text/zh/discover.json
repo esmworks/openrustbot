@@ -187,6 +187,13 @@
   "discover_ca_pick": "选择证书…",
   "discover_ca_kind": "证书",
   "discover_ca_not_pem": "该文件不是 PEM 证书（-----BEGIN CERTIFICATE-----）。",
+  "connect_starter_title": "现成例程",
+  "connect_starter_what": "{{name}}，每个工作日 {{time}}。",
+  "connect_starter_on": "用 {{bot}} 开启并立即运行",
+  "connect_starter_no_bot": "请先将此连接交给你的某个机器人；例程会以该机器人的身份运行。",
+  "connect_starter_started": "{{name}} 已开启，首次运行已开始；回复会显示在机器人的会话中。",
+  "connect_starter_undone": "已撤销该例程。",
+  "connect_starter_made": "已用 {{bot}} 开启；可在机器人的例程中找到它。",
   "discover_from_link": "此表单由链接填写。仅在你信任该链接来源时才连接。",
   "discover_link_refused": "无法使用此链接：链接只能添加位于网址上的 MCP 服务器，不能带有命令或自己的密钥。"
 }

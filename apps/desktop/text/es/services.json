@@ -41,5 +41,12 @@
   "services_live_hint": "Llama a un bot desde el chat y habla con él. Esta voz solo escucha y habla: lo que pides va al chat como tu mensaje, el bot hace el trabajo allí y la voz dice su respuesta. El audio de la llamada va a este proveedor con tu clave; nada del chat ni de las notas del bot.",
   "services_live_no_provider": "Añade una clave de Google Gemini u OpenAI en Proveedores para llamar a tus bots.",
   "services_live_model": "Modelo, p. ej. gemini-4-live o gpt-live-1.1",
-  "services_live_voice_hint": "La voz con la que habla, como Kore para Gemini o marin para OpenAI. Vacío es la del proveedor. Un cambio se aplica en la próxima llamada."
+  "services_live_voice_hint": "La voz con la que habla, como Kore para Gemini o marin para OpenAI. Vacío es la del proveedor. Un cambio se aplica en la próxima llamada.",
+  "services_live_voice_default": "La voz propia de OpenAI",
+  "services_live_voice_other": "Escribir otra voz…",
+  "services_voice_female": "Femenina",
+  "services_voice_male": "Masculina",
+  "services_live_voice_own": "Nombre de la voz",
+  "services_live_voice_own_hint": "Para una voz que OpenAI ha añadido y aún no está en la lista: su nombre tal como lo muestra la consola de OpenAI.",
+  "services_live_voice_own_placeholder": "p. ej. marin"
 }

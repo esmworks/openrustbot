@@ -1,0 +1,18 @@
+{
+  "bot_models_title": "Modelos de tus bots",
+  "bot_models_hint": "La conexión, el modelo y el esfuerzo de cada bot. Un cambio se guarda al momento, para todos los chats del bot.",
+  "bot_models_of": "{{what}}, {{bot}}",
+  "bot_models_connection": "Conexión",
+  "bot_models_model": "Modelo",
+  "bot_models_all": "Todos los bots",
+  "bot_models_keeps": "Como está",
+  "bot_models_give": "Aplicar a todos",
+  "bot_models_give_title.one": "¿Cambiar {{count}} bot?",
+  "bot_models_give_title.other": "¿Cambiar {{count}} bots?",
+  "bot_models_give_words": "La elección se aplica a: {{bots}}.",
+  "bot_models_give_words_moves": "La elección se aplica a: {{bots}}. Los que pasan a otra conexión inician de nuevo las sesiones de sus chats; los mensajes se conservan.",
+  "bot_models_given.one": "{{count}} bot cambiado.",
+  "bot_models_given.other": "{{count}} bots cambiados.",
+  "bot_models_not_given": "Sin cambiar: {{why}}",
+  "bot_models_same_already": "Todos tus bots ya lo tienen."
+}

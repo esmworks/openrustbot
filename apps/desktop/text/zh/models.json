@@ -14,5 +14,6 @@
   "models_note": "机器人的模型；用于这个机器人的所有对话。",
   "models_reading": "正在读取模型…",
   "models_search": "搜索模型",
-  "models_use": "使用“{{model}}”"
+  "models_use": "使用“{{model}}”",
+  "models_default_named": "默认（{{model}}）"
 }

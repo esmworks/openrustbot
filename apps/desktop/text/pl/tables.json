@@ -11,6 +11,8 @@
   "tables_delete_words.other": "Usunąć tabelę „{{name}}” i jej {{count}} wiersza? Aplikacje pokazujące tę tabelę nie znajdą jej więcej. Tego nie można cofnąć.",
   "tables_download": "Pobierz CSV",
   "tables_found.one": "Znaleziono {{count}} wiersz",
+  "tables_found.few": "Znaleziono {{count}} wiersze",
+  "tables_found.many": "Znaleziono {{count}} wierszy",
   "tables_found.other": "Znaleziono {{count}} wierszy",
   "tables_head.few": "{{count}} wiersze · {{columns}}",
   "tables_head.many": "{{count}} wierszy · {{columns}}",

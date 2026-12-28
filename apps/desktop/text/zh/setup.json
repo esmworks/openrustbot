@@ -25,5 +25,7 @@
   "setup_skip": "跳过设置",
   "setup_step_ai": "AI",
   "setup_step_bots": "现成的机器人",
-  "setup_step_model": "模型"
+  "setup_step_model": "模型",
+  "setup_model_no_bot_here": "你在这台电脑上还没有自己的机器人。请在下一步添加一个现成的机器人。",
+  "setup_first_bot_name": "助手"
 }

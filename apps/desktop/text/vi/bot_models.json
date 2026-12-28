@@ -1,0 +1,16 @@
+{
+  "bot_models_title": "Mô hình của các bot",
+  "bot_models_hint": "Kết nối, mô hình và mức nỗ lực của từng bot. Thay đổi được lưu ngay, áp dụng cho mọi cuộc trò chuyện của bot.",
+  "bot_models_of": "{{what}}, {{bot}}",
+  "bot_models_connection": "Kết nối",
+  "bot_models_model": "Mô hình",
+  "bot_models_all": "Mọi bot",
+  "bot_models_keeps": "Giữ nguyên",
+  "bot_models_give": "Áp dụng cho tất cả",
+  "bot_models_give_title.other": "Đổi {{count}} bot?",
+  "bot_models_give_words": "Lựa chọn được áp dụng cho: {{bots}}.",
+  "bot_models_give_words_moves": "Lựa chọn được áp dụng cho: {{bots}}. Những bot chuyển sang kết nối khác sẽ bắt đầu lại phiên trong các cuộc trò chuyện; tin nhắn vẫn còn.",
+  "bot_models_given.other": "Đã đổi {{count}} bot.",
+  "bot_models_not_given": "Chưa đổi: {{why}}",
+  "bot_models_same_already": "Mọi bot của bạn đều đã như vậy."
+}

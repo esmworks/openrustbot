@@ -70,5 +70,11 @@
   "routine_check_arrived_mail": "Nur wenn Mail kam",
   "routine_check_arrived_mail_hint": "Läuft zu ihrer Zeit nur, wenn seit dem letzten Lauf Mail an die Adresse des Bots kam.",
   "routine_check_arrived_whatsapp": "Nur wenn eine WhatsApp-Nachricht kam",
-  "routine_check_arrived_whatsapp_hint": "Läuft zu ihrer Zeit nur, wenn seit dem letzten Lauf eine WhatsApp-Nachricht an dein Konto kam."
+  "routine_check_arrived_whatsapp_hint": "Läuft zu ihrer Zeit nur, wenn seit dem letzten Lauf eine WhatsApp-Nachricht an dein Konto kam.",
+  "routine_check_arrived_waiting": "Nur wenn eine Karte 12 Stunden gewartet hat",
+  "routine_check_arrived_waiting_hint": "Läuft zu ihrer Zeit nur, wenn eine Frage oder Freigabe deiner Bots seit dem letzten Lauf 12 Stunden unbeantwortet ist.",
+  "routine_check_arrived_failed": "Nur wenn ein Durchgang eines Bots fehlgeschlagen ist",
+  "routine_check_arrived_failed_hint": "Läuft zu ihrer Zeit nur, wenn seit dem letzten Lauf ein Durchgang eines deiner Bots fehlgeschlagen ist.",
+  "routine_check_arrived_stuck": "Nur wenn eine Aufgabe feststeckt",
+  "routine_check_arrived_stuck_hint": "Läuft zu ihrer Zeit nur, wenn seit dem letzten Lauf eine Aufgabe einen Tag lang unverändert in Arbeit oder blockiert war."
 }

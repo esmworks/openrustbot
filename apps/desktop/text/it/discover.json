@@ -188,6 +188,13 @@
   "discover_ca_pick": "Scegli certificato…",
   "discover_ca_kind": "Certificato",
   "discover_ca_not_pem": "Quel file non è un certificato PEM (-----BEGIN CERTIFICATE-----).",
+  "connect_starter_title": "Routine pronta",
+  "connect_starter_what": "{{name}}, ogni giorno feriale alle {{time}}.",
+  "connect_starter_on": "Attiva con {{bot}} ed esegui ora",
+  "connect_starter_no_bot": "Prima assegna questa connessione a uno dei tuoi bot; la routine viene eseguita da quel bot.",
+  "connect_starter_started": "{{name}} è attiva e la prima esecuzione è partita; la risposta compare nella conversazione del bot.",
+  "connect_starter_undone": "La routine è stata ritirata.",
+  "connect_starter_made": "È già attiva con {{bot}}; la trovi tra le routine del bot.",
   "discover_from_link": "Un link ha compilato questo modulo. Collegalo solo se ti fidi della provenienza del link.",
   "discover_link_refused": "Questo link non può essere usato: un link può aggiungere solo un server MCP a un indirizzo web, senza comandi né chiavi proprie."
 }

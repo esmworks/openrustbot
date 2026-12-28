@@ -1,4 +1,5 @@
 {
+  "actions_bot_reaction": "{{bot}} reaguje: {{emoji}}",
   "actions_cancel_reply": "Przestań odpowiadać",
   "actions_close": "Zamknij",
   "actions_copy": "Kopiuj",
@@ -7,6 +8,8 @@
   "actions_delete_words": "Skasować tę wiadomość z rozmowy? To, co bot już z niej przeczytał, zostaje u bota.",
   "actions_edit_waiting": "Edytuj, zanim bot to przeczyta",
   "actions_failed": "Nie udało się: {{error}}",
+  "actions_save_skill": "Zapisz jako umiejętność",
+  "actions_save_skill_started": "Bot spisuje to jako umiejętność; propozycja czeka na ciebie w sekcji Umiejętności w panelu bota, do przyjęcia lub zmiany.",
   "actions_fork": "Utwórz nową rozmowę od tego miejsca",
   "actions_go_pinned": "Przejdź do przypiętej wiadomości: {{text}}",
   "actions_hide_steps": "Ukryj polecenia, rozumowanie i słowa pośrednie",

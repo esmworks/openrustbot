@@ -1,0 +1,8 @@
+{
+  "servers_bot_setup_button": "用 {{bot}} 设置",
+  "servers_bot_setup_failed": "账号未返回安装码：{{why}}",
+  "servers_bot_setup_hint": "{{bot}} 会通过 SSH 连接你的 Linux 机器，安装 OpenRustBot，并将服务器关联到你的 openrustbot.com 账号。任务会写进你与 {{bot}} 的会话；在你发送之前不会运行任何东西。",
+  "servers_bot_setup_name": "新服务器",
+  "servers_bot_setup_task": "通过 SSH 连接我的 Linux 服务器，并在上面把 OpenRustBot 安装为服务器。\n\n1. 通过 SSH 连接。如果连不上，告诉我缺什么（用户名、密钥或密码）。\n2. 机器必须运行 Ubuntu 22.04、Debian 12 或更新版本。否则请停下并告诉我。\n3. 运行此命令。它不会提问，需要几分钟。如果你是 root 且机器没有 sudo，请去掉 sudo：\n\n{{command}}\n\n4. 命令最后会输出一行 \"OpenRustBot is ready.\"，随后说明服务器已关联到我的 openrustbot.com 账号。如果它说服务器无法关联，或安装码被拒绝，请告诉我：我会生成新的安装码。\n5. 安装码只能在 15 分钟内使用一次。不要保存到任何地方，也不要回写给我。\n6. 完成后告诉我服务器的地址。不要在会话中写出它的访问密钥：服务器会显示在“设置 > 连接”的 openrustbot.com 卡片中（点按“刷新”，再点按“添加”）。\n\nSSH 地址（user@host）：",
+  "servers_bot_setup_title": "机器上还没有服务器？"
+}

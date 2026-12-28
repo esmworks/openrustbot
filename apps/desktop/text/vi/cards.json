@@ -16,5 +16,7 @@
   "cards_skip": "Bỏ qua",
   "cards_skipped": "Đã bỏ qua.",
   "cards_unchecked": "Không",
-  "cards_unknown": "Một thẻ mà ứng dụng này không thể hiển thị."
+  "cards_unknown": "Một thẻ mà ứng dụng này không thể hiển thị.",
+  "items_card_waits": "Hãy trả lời thẻ đang chờ trước; tin nhắn gửi bây giờ sẽ bị coi là câu trả lời cho thẻ đó.",
+  "items_open_link": "Mở"
 }

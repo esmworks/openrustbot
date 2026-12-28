@@ -62,5 +62,8 @@
   "whatsapp_unlink": "Desconectar",
   "whatsapp_unlink_title": "Desvincular {{account}}?",
   "whatsapp_unlink_words": "O dispositivo sai dos Dispositivos vinculados do telefone, as chaves dele são excluídas do servidor, e as mensagens guardadas dele também.",
-  "whatsapp_words": "whatsapp telefone número aparelho conectado mensagens"
+  "whatsapp_words": "whatsapp telefone número aparelho conectado mensagens",
+  "whatsapp_state_unknown": "Em um estado que este app não conhece; atualize o app",
+  "whatsapp_reads_unknown": "Uma opção que este app não conhece",
+  "whatsapp_reads_unknown_hint": "Atualize o app para ver ou mudar o que os bots leem desta conta."
 }

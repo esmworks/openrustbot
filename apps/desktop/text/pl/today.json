@@ -100,12 +100,15 @@
   "today_week_turns.many": "Twoje boty pracowały {{count}} razy",
   "today_week_turns.one": "Twoje boty pracowały {{count}} raz",
   "today_week_turns.other": "Twoje boty pracowały {{count}} razu",
+  "today_alerts": "Alerty rutyn",
+  "today_alert_due": "{{routine}} · termin {{when}}",
   "today_routine_ideas": "Mogłyby być rutynami",
   "today_routine_idea_days": "Do {{bot}} ręcznie w {{days}} dni z ostatnich czterech tygodni",
   "today_routine_idea_make": "Utwórz rutynę",
   "today_routine_idea_later": "Nie teraz",
   "today_arrivals": "Nowi na serwerze",
   "today_arrival_when": "Dołączył(a) {{day}}",
+  "today_routine_idea_never": "Nie proponuj",
   "today_loose_ends": "Do załatwienia",
   "today_loose_end_deadline": "Termin",
   "today_loose_end_reply": "Odpowiedź do wysłania",
@@ -113,5 +116,7 @@
   "today_loose_end_idea": "Pomysł",
   "today_loose_end_done": "Zamknij",
   "today_loose_end_due": "{{kind}} · {{when}}",
+  "today_alert_done": "Gotowe",
+  "today_alert_unwanted": "Bez takich więcej",
   "today_put_off": "Później"
 }

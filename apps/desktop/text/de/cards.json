@@ -16,5 +16,7 @@
   "cards_skip": "Überspringen",
   "cards_skipped": "Übersprungen.",
   "cards_unchecked": "Nein",
-  "cards_unknown": "Eine Karte, die diese App nicht anzeigen kann."
+  "cards_unknown": "Eine Karte, die diese App nicht anzeigen kann.",
+  "items_card_waits": "Beantworte zuerst die wartende Karte; eine Nachricht würde jetzt als ihre Antwort gelten.",
+  "items_open_link": "Öffnen"
 }

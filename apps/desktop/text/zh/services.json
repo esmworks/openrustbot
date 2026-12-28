@@ -41,5 +41,12 @@
   "services_live_hint": "在对话中呼叫机器人并与它交谈。这个语音只负责听和说：你的请求会作为你的消息进入对话，机器人在那里完成工作，语音再说出它的回答。通话音频会用你的密钥发送给此提供商；对话内容和机器人的笔记都不会发送。",
   "services_live_no_provider": "在“提供商”中添加 Google Gemini 或 OpenAI 密钥即可呼叫你的机器人。",
   "services_live_model": "模型，例如 gemini-4-live 或 gpt-live-1.1",
-  "services_live_voice_hint": "它说话用的声音，例如 Gemini 用 Kore，OpenAI 用 marin。留空则使用提供商自己的声音。更改从下一次通话起生效。"
+  "services_live_voice_hint": "它说话用的声音，例如 Gemini 用 Kore，OpenAI 用 marin。留空则使用提供商自己的声音。更改从下一次通话起生效。",
+  "services_live_voice_default": "OpenAI 自带语音",
+  "services_live_voice_other": "填写其他语音…",
+  "services_voice_female": "女声",
+  "services_voice_male": "男声",
+  "services_live_voice_own": "语音名称",
+  "services_live_voice_own_hint": "用于 OpenAI 新增而列表中尚未收录的语音：按 OpenAI 控制台显示的名称填写。",
+  "services_live_voice_own_placeholder": "例如 marin"
 }

@@ -1,0 +1,15 @@
+{
+  "work_title": "工作跟进",
+  "work_on": "正在跟进你的工作",
+  "work_off": "未跟进",
+  "work_off_hint": "开启后，它会在工作日的上午、午后和 17:50 查看你的会话和你连接的应用，找出需要你做的事。",
+  "work_last": "上次查看：{{when}}",
+  "work_next": "下次查看：{{when}}",
+  "work_look_now": "立即查看",
+  "work_failed": "上一次查看你的工作未能完成",
+  "work_found": "助手正在跟进的事项",
+  "work_mark_going": "正在查看你的工作",
+  "work_mark_done": "已查看你的工作",
+  "work_mark_changed": "工作跟进已更新",
+  "work_mark_stopped": "工作跟进在反复失败后已停止"
+}

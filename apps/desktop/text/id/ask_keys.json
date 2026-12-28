@@ -6,6 +6,7 @@
   "ask_keys_copy": "Salin",
   "ask_keys_once": "Kunci untuk {{name}}. Hanya ditampilkan sekarang: salin ke skrip.",
   "ask_keys_command_hint": "Bertanya kepada bot dan menunggu jawabannya. Tambahkan \"wait\": 300 untuk menunggu lebih dari dua menit.",
+  "ask_keys_mcp_hint": "Menambahkan bot Anda ke Claude Code sebagai alat (bots_list, bot_ask). Codex, Cursor, dan agen lain memakai alamat dan kunci yang sama sebagai server MCP lewat HTTP.",
   "ask_keys_example_text": "Apa yang ada di kalender saya hari ini?",
   "ask_keys_none": "Belum ada kunci.",
   "ask_keys_used": "Terakhir dipakai {{time}}",

@@ -62,5 +62,8 @@
   "whatsapp_unlink": "लिंक हटाएँ",
   "whatsapp_unlink_title": "{{account}} को अनलिंक करें?",
   "whatsapp_unlink_words": "डिवाइस फ़ोन के लिंक किए गए डिवाइस से हट जाता है, उसकी कुंजियाँ सर्वर से हटा दी जाती हैं, और उससे रखे गए संदेश भी।",
-  "whatsapp_words": "whatsapp फ़ोन नंबर लिंक डिवाइस संदेश"
+  "whatsapp_words": "whatsapp फ़ोन नंबर लिंक डिवाइस संदेश",
+  "whatsapp_state_unknown": "ऐसी स्थिति में जिसे यह ऐप नहीं जानता; ऐप अपडेट करें",
+  "whatsapp_reads_unknown": "ऐसा विकल्प जिसे यह ऐप नहीं जानता",
+  "whatsapp_reads_unknown_hint": "बॉट इस खाते से क्या पढ़ते हैं, यह देखने या बदलने के लिए ऐप अपडेट करें।"
 }

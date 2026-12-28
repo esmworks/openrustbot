@@ -28,6 +28,8 @@
   "bot_form_mode_auto_hint": "Trước một bước lẽ ra sẽ hiện thẻ phê duyệt, một mô hình nhỏ đọc chính tin nhắn của bạn: bước nào rõ ràng làm đúng điều bạn yêu cầu thì đi tiếp mà không hỏi, còn bước nó nghi ngờ sẽ hiện thẻ kèm lý do. Nó cũng kiểm tra ghi chú được viết sau khi bot đọc thứ gì đó từ ngoài cuộc trò chuyện. Bước và các tin nhắn gần nhất của bạn được gửi tới Claude qua đăng nhập Claude của máy chủ này; mỗi lần xem tốn khoảng bằng một tin nhắn ngắn.",
   "bot_form_mode_full": "Toàn quyền truy cập",
   "bot_form_mode_full_hint": "Làm việc mà không hỏi. Bước nào có quy tắc luôn phải hỏi vẫn chờ bạn.",
+  "bot_form_folder_only": "Chỉ các thư mục của nó",
+  "bot_form_folder_only_hint": "Bật: bot chỉ làm việc trong thư mục riêng, ở mọi cuộc trò chuyện. Tắt: trong cuộc trò chuyện của chính bạn, trên máy chủ do bạn quản lý, bot đọc và sửa tệp ở bất cứ đâu trên máy tính; dữ liệu của máy chủ vẫn bị đóng. Trong cuộc trò chuyện của người khác, bot luôn ở trong thư mục của mình.",
   "bot_form_mode_plan": "Lập kế hoạch trước",
   "bot_form_mode_plan_hint": "Mỗi nhiệm vụ bắt đầu bằng một kế hoạch hiện trên thẻ; không có gì bị thay đổi cho đến khi bạn phê duyệt, sau đó bot thực hiện mà không hỏi lại. Chỉ dành cho Claude.",
   "bot_form_models_reading": "Đang đọc danh sách mô hình…",

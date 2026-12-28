@@ -1,0 +1,7 @@
+{
+  "routine_recipients": "WhatsApp-Nummern, an die sie selbst schreiben darf",
+  "routine_recipients_hint": "Ein Lauf dieser Routine sendet sofort eine WhatsApp-Nachricht an diese Nummern, ohne darauf zu warten, dass du Senden drückst. Jede ist die Nummer einer Person mit Ländervorwahl, keine Gruppe; höchstens {{max}}. Ohne Nummern wartet jede Nachricht wie bisher auf dich.",
+  "routine_recipients_number": "Nummer",
+  "routine_recipients_add": "Nummer hinzufügen",
+  "routine_recipients_drop": "Nummer entfernen"
+}

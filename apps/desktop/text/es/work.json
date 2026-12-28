@@ -1,0 +1,15 @@
+{
+  "work_title": "Seguimiento del trabajo",
+  "work_on": "Siguiendo tu trabajo",
+  "work_off": "Sin seguimiento",
+  "work_off_hint": "Si se activa, los días laborables, por la mañana, después del mediodía y a las 17:50, revisa tus chats y las apps que conectaste y encuentra lo que te toca hacer.",
+  "work_last": "Última revisión: {{when}}",
+  "work_next": "Próxima revisión: {{when}}",
+  "work_look_now": "Revisar ahora",
+  "work_failed": "La última revisión de tu trabajo no terminó",
+  "work_found": "Lo que tu asistente está siguiendo",
+  "work_mark_going": "Revisando tu trabajo",
+  "work_mark_done": "Revisó tu trabajo",
+  "work_mark_changed": "Seguimiento del trabajo actualizado",
+  "work_mark_stopped": "Seguimiento del trabajo detenido tras fallar una y otra vez"
+}

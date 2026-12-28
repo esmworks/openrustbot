@@ -1,0 +1,8 @@
+{
+  "servers_bot_setup_button": "Thiết lập cùng {{bot}}",
+  "servers_bot_setup_failed": "Tài khoản không cấp mã cài đặt: {{why}}",
+  "servers_bot_setup_hint": "{{bot}} kết nối đến máy Linux của bạn qua SSH, cài OpenRustBot và liên kết máy chủ với tài khoản openrustbot.com của bạn. Nhiệm vụ được viết sẵn trong cuộc trò chuyện của bạn với {{bot}}; không có gì chạy cho đến khi bạn gửi.",
+  "servers_bot_setup_name": "Máy chủ mới",
+  "servers_bot_setup_task": "Kết nối đến máy chủ Linux của tôi qua SSH và cài OpenRustBot lên đó làm máy chủ.\n\n1. Kết nối qua SSH. Nếu không được, cho tôi biết còn thiếu gì (tên người dùng, khóa hay mật khẩu).\n2. Máy phải chạy Ubuntu 22.04, Debian 12 hoặc mới hơn. Nếu không, hãy dừng lại và báo cho tôi.\n3. Chạy lệnh này. Lệnh không hỏi gì và mất vài phút. Nếu bạn là root và máy không có sudo thì bỏ sudo đi:\n\n{{command}}\n\n4. Lệnh kết thúc bằng dòng \"OpenRustBot is ready.\" rồi báo rằng máy chủ đã được liên kết với tài khoản openrustbot.com của tôi. Nếu nó báo không liên kết được máy chủ, hoặc mã cài đặt bị từ chối, hãy cho tôi biết: tôi sẽ tạo mã mới.\n5. Mã cài đặt chỉ dùng được một lần trong 15 phút. Đừng lưu ở đâu và đừng viết lại cho tôi.\n6. Khi xong, cho tôi biết địa chỉ máy chủ. Đừng viết khóa truy cập của nó vào cuộc trò chuyện: máy chủ hiện trong thẻ openrustbot.com ở Cài đặt > Kết nối (nhấn Làm mới, rồi Thêm).\n\nĐịa chỉ SSH (user@host): ",
+  "servers_bot_setup_title": "Máy chưa có máy chủ?"
+}

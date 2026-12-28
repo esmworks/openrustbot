@@ -25,5 +25,7 @@
   "setup_skip": "Bỏ qua thiết lập",
   "setup_step_ai": "AI",
   "setup_step_bots": "Bot có sẵn",
-  "setup_step_model": "Mô hình"
+  "setup_step_model": "Mô hình",
+  "setup_model_no_bot_here": "Bạn chưa có bot nào của riêng mình trên máy tính này. Hãy thêm một bot dựng sẵn ở bước tiếp theo.",
+  "setup_first_bot_name": "Trợ lý"
 }

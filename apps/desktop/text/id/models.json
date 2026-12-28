@@ -14,5 +14,6 @@
   "models_note": "Model bot; digunakan di semua obrolan bot ini.",
   "models_reading": "Membaca model…",
   "models_search": "Cari model",
-  "models_use": "Gunakan \"{{model}}\""
+  "models_use": "Gunakan \"{{model}}\"",
+  "models_default_named": "Bawaan ({{model}})"
 }

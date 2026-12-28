@@ -1,0 +1,8 @@
+{
+  "servers_bot_setup_button": "Configurer avec {{bot}}",
+  "servers_bot_setup_failed": "Aucun code d’installation n’est venu du compte : {{why}}",
+  "servers_bot_setup_hint": "{{bot}} se connecte à votre machine Linux en SSH, installe OpenRustBot et relie le serveur à votre compte openrustbot.com. La tâche est écrite dans votre conversation avec {{bot}} ; rien ne s’exécute tant que vous ne l’envoyez pas.",
+  "servers_bot_setup_name": "Nouveau serveur",
+  "servers_bot_setup_task": "Connecte-toi à mon serveur Linux en SSH et installes-y OpenRustBot en tant que serveur.\n\n1. Connecte-toi en SSH. Si tu ne peux pas, dis-moi ce qui manque (l’utilisateur, une clé ou un mot de passe).\n2. La machine doit tourner sous Ubuntu 22.04, Debian 12 ou plus récent. Sinon, arrête-toi et dis-le-moi.\n3. Lance cette commande. Elle ne pose aucune question et prend quelques minutes. Si tu es root et que la machine n’a pas sudo, enlève le sudo :\n\n{{command}}\n\n4. La commande se termine par la ligne « OpenRustBot is ready. » puis indique que le serveur est relié à mon compte openrustbot.com. Si elle indique que le serveur n’a pas pu être relié, ou que le code d’installation a été refusé, dis-le-moi : je créerai un nouveau code.\n5. Le code d’installation ne sert qu’une fois et pendant 15 minutes. Ne l’enregistre nulle part et ne me le réécris pas.\n6. Quand c’est fait, donne-moi l’adresse du serveur. N’écris pas sa clé d’accès dans la conversation : le serveur apparaît dans la carte openrustbot.com de Réglages > Connexion (avec Actualiser, puis Ajouter).\n\nAdresse SSH (user@host) : ",
+  "servers_bot_setup_title": "Pas encore de serveur sur la machine ?"
+}

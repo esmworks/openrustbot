@@ -11,6 +11,8 @@
   "tables_delete_words.other": "Удалить таблицу «{{name}}» и её {{count}} строки? Приложения, показывающие эту таблицу, больше не найдут её. Это нельзя отменить.",
   "tables_download": "Скачать CSV",
   "tables_found.one": "Найдено строк: {{count}}",
+  "tables_found.few": "Найдено строк: {{count}}",
+  "tables_found.many": "Найдено строк: {{count}}",
   "tables_found.other": "Найдено строк: {{count}}",
   "tables_head.few": "{{count}} строки · {{columns}}",
   "tables_head.many": "{{count}} строк · {{columns}}",

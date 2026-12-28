@@ -40,5 +40,8 @@
   "person_rules_ask_hint": "Những bước mà các bot hỏi trước của bạn luôn hỏi, kể cả khi danh sách riêng của bot cho phép.",
   "person_rules_ask_title": "Luôn hỏi, trên mọi bot của bạn",
   "person_rules_block_hint": "Những bước các bot hỏi trước của bạn không bao giờ thực hiện: bị từ chối mà không có thẻ, trước danh sách riêng của từng bot. Bot có toàn quyền không tuân theo danh sách nào. Viết như quy tắc của bot, ví dụ Bash(git push) hoặc WebFetch.",
-  "person_rules_block_title": "Không bao giờ, trên các bot hỏi trước của bạn"
+  "person_rules_block_title": "Không bao giờ, trên các bot hỏi trước của bạn",
+  "general_work_finder_title": "Trợ lý",
+  "general_work_finder": "Để trợ lý theo dõi công việc của tôi",
+  "general_work_finder_hint": "Vào các ngày trong tuần, buổi sáng, sau buổi trưa và lúc 17:50, trợ lý xem lại những gì bạn đã nói với các bot và các ứng dụng bạn đã kết nối (thư, lịch, WhatsApp và các ứng dụng khác). Nó tìm ra việc bạn cần làm, chuẩn bị những gì có thể, như câu trả lời hay tìm kiếm, và đưa việc còn mở vào Hôm nay. Nó không gửi hay thay đổi gì cho đến khi bạn bảo. Nó dùng hạn mức AI của bạn."
 }

@@ -25,5 +25,7 @@
   "setup_skip": "सेटअप छोड़ें",
   "setup_step_ai": "एआई",
   "setup_step_bots": "तैयार बॉट",
-  "setup_step_model": "मॉडल"
+  "setup_step_model": "मॉडल",
+  "setup_model_no_bot_here": "इस कंप्यूटर पर अभी आपका अपना कोई बॉट नहीं है। अगले चरण में कोई तैयार बॉट जोड़ें।",
+  "setup_first_bot_name": "असिस्टेंट"
 }

@@ -188,6 +188,13 @@
   "discover_ca_pick": "Zertifikat wählen…",
   "discover_ca_kind": "Zertifikat",
   "discover_ca_not_pem": "Diese Datei ist kein PEM-Zertifikat (-----BEGIN CERTIFICATE-----).",
+  "connect_starter_title": "Fertige Routine",
+  "connect_starter_what": "{{name}}, jeden Werktag um {{time}}.",
+  "connect_starter_on": "Mit {{bot}} einschalten und jetzt ausführen",
+  "connect_starter_no_bot": "Gib diese Verbindung zuerst einem deiner Bots; die Routine läuft als dieser Bot.",
+  "connect_starter_started": "{{name}} ist eingeschaltet und der erste Lauf hat begonnen; die Antwort erscheint im Chat des Bots.",
+  "connect_starter_undone": "Die Routine wurde zurückgenommen.",
+  "connect_starter_made": "Bereits mit {{bot}} eingeschaltet; du findest sie unter den Routinen des Bots.",
   "discover_from_link": "Ein Link hat dieses Formular ausgefüllt. Verbinde dich nur, wenn du der Quelle des Links vertraust.",
   "discover_link_refused": "Dieser Link kann nicht verwendet werden: Ein Link darf nur einen MCP-Server unter einer Webadresse hinzufügen, ohne Befehl und ohne eigenen Schlüssel."
 }

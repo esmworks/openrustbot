@@ -126,12 +126,15 @@
   "today_week_turns.other": "عملت بوتاتك {{count}} مرة",
   "today_week_turns.two": "عملت بوتاتك {{count}} مرتين",
   "today_week_turns.zero": "عملت بوتاتك {{count}} مرة",
+  "today_alerts": "تنبيهات الروتينات",
+  "today_alert_due": "{{routine}} · الموعد {{when}}",
   "today_routine_ideas": "قد تصبح مهامّ دورية",
   "today_routine_idea_days": "إلى {{bot}} يدويًا في {{days}} أيام من الأسابيع الأربعة الماضية",
   "today_routine_idea_make": "أنشئ مهمة دورية",
   "today_routine_idea_later": "ليس الآن",
   "today_arrivals": "جدد على الخادم",
   "today_arrival_when": "انضم في {{day}}",
+  "today_routine_idea_never": "لا تقترح",
   "today_loose_ends": "للمتابعة",
   "today_loose_end_deadline": "موعد نهائي",
   "today_loose_end_reply": "رد عليك",
@@ -139,5 +142,7 @@
   "today_loose_end_idea": "فكرة",
   "today_loose_end_done": "إغلاق",
   "today_loose_end_due": "{{kind}} · {{when}}",
+  "today_alert_done": "تم",
+  "today_alert_unwanted": "لا أريد مثل هذا",
   "today_put_off": "لاحقًا"
 }

@@ -70,5 +70,11 @@
   "routine_check_arrived_mail": "सिर्फ़ जब मेल आया हो",
   "routine_check_arrived_mail_hint": "अपने समय पर तभी चलता है जब पिछले रन के बाद बॉट के पते पर मेल आया हो।",
   "routine_check_arrived_whatsapp": "सिर्फ़ जब WhatsApp संदेश आया हो",
-  "routine_check_arrived_whatsapp_hint": "अपने समय पर तभी चलता है जब पिछले रन के बाद आपके खाते पर WhatsApp संदेश आया हो।"
+  "routine_check_arrived_whatsapp_hint": "अपने समय पर तभी चलता है जब पिछले रन के बाद आपके खाते पर WhatsApp संदेश आया हो।",
+  "routine_check_arrived_waiting": "सिर्फ़ जब कोई कार्ड 12 घंटे से इंतज़ार में हो",
+  "routine_check_arrived_waiting_hint": "अपने समय पर तभी चलता है जब आपके बॉट का कोई सवाल या अनुमोदन पिछले रन के बाद से 12 घंटे तक बिना जवाब रहा हो।",
+  "routine_check_arrived_failed": "सिर्फ़ जब किसी बॉट का टर्न विफल हुआ हो",
+  "routine_check_arrived_failed_hint": "अपने समय पर तभी चलता है जब पिछले रन के बाद से आपके किसी बॉट का टर्न विफल हुआ हो।",
+  "routine_check_arrived_stuck": "सिर्फ़ जब कोई कार्य अटका हो",
+  "routine_check_arrived_stuck_hint": "अपने समय पर तभी चलता है जब पिछले रन के बाद से कोई कार्य एक दिन तक काम में या अवरुद्ध, बिना बदलाव के पड़ा रहा हो।"
 }

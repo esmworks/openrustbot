@@ -70,5 +70,11 @@
   "routine_check_arrived_mail": "Solo se è arrivata posta",
   "routine_check_arrived_mail_hint": "Parte all’ora prevista solo se dall’ultima esecuzione è arrivata posta all’indirizzo del bot.",
   "routine_check_arrived_whatsapp": "Solo se è arrivato un WhatsApp",
-  "routine_check_arrived_whatsapp_hint": "Parte all’ora prevista solo se dall’ultima esecuzione è arrivato un messaggio WhatsApp al tuo account."
+  "routine_check_arrived_whatsapp_hint": "Parte all’ora prevista solo se dall’ultima esecuzione è arrivato un messaggio WhatsApp al tuo account.",
+  "routine_check_arrived_waiting": "Solo se una scheda aspetta da 12 ore",
+  "routine_check_arrived_waiting_hint": "Viene eseguita al suo orario solo se una domanda o un’approvazione dei tuoi bot è rimasta senza risposta per 12 ore dall’ultima esecuzione.",
+  "routine_check_arrived_failed": "Solo se un turno di un bot è fallito",
+  "routine_check_arrived_failed_hint": "Viene eseguita al suo orario solo se un turno di uno dei tuoi bot è fallito dall’ultima esecuzione.",
+  "routine_check_arrived_stuck": "Solo se un compito è bloccato",
+  "routine_check_arrived_stuck_hint": "Viene eseguita al suo orario solo se un compito è rimasto in lavorazione o bloccato per un giorno, senza cambiare, dall’ultima esecuzione."
 }

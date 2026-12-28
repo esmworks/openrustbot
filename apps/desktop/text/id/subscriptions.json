@@ -24,5 +24,10 @@
   "subs_sign_out": "Keluar",
   "subs_sign_out_title": "Keluar dari {{name}}?",
   "subs_sign_out_words": "Proses masuk server ke {{name}} dihapus. Bot yang memakainya tidak dapat menjawab sampai seseorang masuk lagi.",
-  "subs_waiting": "Menunggu halaman; ini diperbarui sendiri saat Anda selesai."
+  "subs_waiting": "Menunggu halaman; ini diperbarui sendiri saat Anda selesai.",
+  "subs_hint_here": "Bot di Claude, Codex, OpenCode, dan Gemini (Antigravity) berjalan dengan login langganan Anda sendiri. Jika Claude Code atau Codex terpasang di komputer ini, OpenRustBot menjalankannya dengan login yang sudah ada; jika tidak, OpenRustBot mengunduh versi yang sudah diujinya dan login sekali untuk semua bot.",
+  "subs_none_here": "Tidak ada langganan untuk dimasuki di komputer ini.",
+  "subs_not_installed_here": "{{cli}} belum ada di komputer ini; sedang diunduh",
+  "subs_install_failed_here": "{{cli}} tidak bisa dipasang: {{error}}. OpenRustBot akan mencoba lagi saat berikutnya dimulai",
+  "subs_sign_out_words_here": "Login {{name}} di komputer ini dihapus. Bot yang memakainya tidak dapat menjawab sampai seseorang masuk lagi."
 }

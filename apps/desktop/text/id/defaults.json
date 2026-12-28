@@ -12,5 +12,11 @@
   "defaults_off": "Mati",
   "defaults_pick_model": "Pilih model",
   "defaults_server_default": "Default server",
-  "defaults_title": "Default"
+  "defaults_title": "Default",
+  "defaults_cache": "Cache prompt",
+  "defaults_cache_hint": "Berapa lama bot dengan kunci API Anthropic menyimpan percakapannya di cache setelah satu giliran. Cache satu jam berbiaya dua kali harga input untuk menulis, bukan seperempat lebih mahal, dan menguntungkan bila orang menulis lagi setelah jeda lima menit sampai satu jam; rutin yang tidak segera jatuh tempo tetap memakai lima menit.",
+  "defaults_cache_minutes": "5 menit",
+  "defaults_cache_hour": "1 jam",
+  "defaults_limit": "Batas konteks",
+  "defaults_limit_hint": "Obrolan diringkas begitu konteksnya mencapai ukuran ini. Setiap panggilan membayar seluruh konteks, jadi batas yang lebih kecil membuat tiap giliran lebih murah, dan batas yang lebih besar membuat bot menyimpan lebih banyak percakapan kata demi kata."
 }

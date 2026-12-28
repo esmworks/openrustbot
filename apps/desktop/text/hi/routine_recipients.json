@@ -1,0 +1,7 @@
+{
+  "routine_recipients": "WhatsApp नंबर जिन्हें यह खुद लिख सकता है",
+  "routine_recipients_hint": "इस रूटीन का रन इन नंबरों को आपके भेजें दबाने का इंतज़ार किए बिना तुरंत WhatsApp संदेश भेजता है। हर नंबर देश कोड सहित किसी व्यक्ति का हो, ग्रुप का नहीं; अधिकतम {{max}}। कोई न हो तो पहले की तरह हर संदेश आपका इंतज़ार करता है।",
+  "routine_recipients_number": "नंबर",
+  "routine_recipients_add": "नंबर जोड़ें",
+  "routine_recipients_drop": "नंबर हटाएँ"
+}

@@ -12,5 +12,11 @@
   "defaults_off": "Wyłączony",
   "defaults_pick_model": "Wybierz model",
   "defaults_server_default": "Domyślny serwera",
-  "defaults_title": "Domyślne"
+  "defaults_title": "Domyślne",
+  "defaults_cache": "Pamięć podręczna promptu",
+  "defaults_cache_hint": "Jak długo bot na kluczu API Anthropic trzyma rozmowę w pamięci podręcznej po turze. Zapis na godzinę kosztuje dwukrotność ceny wejścia zamiast o jedną czwartą więcej i opłaca się, gdy ludzie piszą znowu po przerwie od pięciu minut do godziny; rutyna, która nie ma w najbliższym czasie zaplanowanych uruchomień, i tak używa pięciu minut.",
+  "defaults_cache_minutes": "5 minut",
+  "defaults_cache_hour": "1 godzina",
+  "defaults_limit": "Limit kontekstu",
+  "defaults_limit_hint": "Rozmowa jest streszczana, gdy jej kontekst osiągnie ten rozmiar. Każde wywołanie płaci za cały kontekst, więc mniejszy limit obniża koszt każdej tury, a większy pozwala botowi zachować więcej rozmowy słowo w słowo."
 }

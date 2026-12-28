@@ -74,12 +74,15 @@
   "today_week_runs_failed.other": "{{count}} esecuzioni di routine non riuscite",
   "today_week_turns.one": "I tuoi bot hanno lavorato {{count}} volta",
   "today_week_turns.other": "I tuoi bot hanno lavorato {{count}} volte",
+  "today_alerts": "Avvisi delle routine",
+  "today_alert_due": "{{routine}} · scadenza {{when}}",
   "today_routine_ideas": "Potrebbero essere routine",
   "today_routine_idea_days": "A {{bot}} a mano in {{days}} giorni delle ultime quattro settimane",
   "today_routine_idea_make": "Crea una routine",
   "today_routine_idea_later": "Non ora",
   "today_arrivals": "Nuovi sul server",
   "today_arrival_when": "Entrato il {{day}}",
+  "today_routine_idea_never": "Non suggerire",
   "today_loose_ends": "Da seguire",
   "today_loose_end_deadline": "Scadenza",
   "today_loose_end_reply": "Risposta da dare",
@@ -87,5 +90,7 @@
   "today_loose_end_idea": "Idea",
   "today_loose_end_done": "Chiudi",
   "today_loose_end_due": "{{kind}} · {{when}}",
+  "today_alert_done": "Fatto",
+  "today_alert_unwanted": "Niente più così",
   "today_put_off": "Più tardi"
 }

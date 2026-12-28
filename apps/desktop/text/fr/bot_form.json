@@ -28,6 +28,8 @@
   "bot_form_mode_auto_hint": "Avant une étape qui afficherait une carte d’approbation, un petit modèle lit tes propres messages : une étape qui fait clairement ce que tu as demandé continue sans demander, et une étape dont il doute affiche la carte avec sa raison. Il vérifie aussi les notes écrites après que le bot a lu quelque chose hors du chat. L’étape et tes derniers messages vont à Claude via la connexion Claude de ce serveur ; chaque examen coûte à peu près un court message.",
   "bot_form_mode_full": "Accès complet",
   "bot_form_mode_full_hint": "Travaille sans demander. Une étape pour laquelle une règle impose de toujours demander vous attend quand même.",
+  "bot_form_folder_only": "Seulement ses dossiers",
+  "bot_form_folder_only_hint": "Activé : il travaille uniquement dans ses propres dossiers, dans toutes les conversations. Désactivé : dans vos propres conversations, sur un serveur que vous gérez, il lit et modifie des fichiers partout sur l’ordinateur ; les données du serveur restent fermées. Dans les conversations des autres, il reste toujours dans ses dossiers.",
   "bot_form_mode_plan": "Planifier d’abord",
   "bot_form_mode_plan_hint": "Chaque tâche commence par un plan présenté sur une carte ; rien n’est modifié avant votre approbation, puis le bot l’exécute sans redemander. Claude uniquement.",
   "bot_form_models_reading": "Lecture des modèles…",

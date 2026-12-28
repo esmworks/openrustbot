@@ -70,5 +70,11 @@
   "routine_check_arrived_mail": "Tylko gdy przyszedł mail",
   "routine_check_arrived_mail_hint": "O swojej porze działa tylko, jeśli od ostatniego uruchomienia przyszedł mail na adres bota.",
   "routine_check_arrived_whatsapp": "Tylko gdy przyszła wiadomość WhatsApp",
-  "routine_check_arrived_whatsapp_hint": "O swojej porze działa tylko, jeśli od ostatniego uruchomienia na Twoje konto przyszła wiadomość WhatsApp."
+  "routine_check_arrived_whatsapp_hint": "O swojej porze działa tylko, jeśli od ostatniego uruchomienia na Twoje konto przyszła wiadomość WhatsApp.",
+  "routine_check_arrived_waiting": "Tylko gdy karta czeka od 12 godzin",
+  "routine_check_arrived_waiting_hint": "Uruchamia się o swojej porze tylko wtedy, gdy pytanie lub prośba o zatwierdzenie od twoich botów pozostaje bez odpowiedzi od 12 godzin od ostatniego uruchomienia.",
+  "routine_check_arrived_failed": "Tylko gdy tura bota się nie powiodła",
+  "routine_check_arrived_failed_hint": "Uruchamia się o swojej porze tylko wtedy, gdy od ostatniego uruchomienia nie powiodła się tura któregoś z twoich botów.",
+  "routine_check_arrived_stuck": "Tylko gdy zadanie utknęło",
+  "routine_check_arrived_stuck_hint": "Uruchamia się o swojej porze tylko wtedy, gdy od ostatniego uruchomienia jakieś zadanie przez dzień tkwiło bez zmian w toku lub zablokowane."
 }

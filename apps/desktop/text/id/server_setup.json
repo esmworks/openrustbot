@@ -1,0 +1,8 @@
+{
+  "servers_bot_setup_button": "Siapkan dengan {{bot}}",
+  "servers_bot_setup_failed": "Akun tidak mengirim kode pemasangan: {{why}}",
+  "servers_bot_setup_hint": "{{bot}} terhubung ke mesin Linux Anda lewat SSH, memasang OpenRustBot, dan menautkan server ke akun openrustbot.com Anda. Tugas ini ditulis di obrolan Anda dengan {{bot}}; tidak ada yang berjalan sebelum Anda mengirimnya.",
+  "servers_bot_setup_name": "Server baru",
+  "servers_bot_setup_task": "Hubungkan ke server Linux saya lewat SSH dan pasang OpenRustBot di sana sebagai server.\n\n1. Hubungkan lewat SSH. Jika tidak bisa, beri tahu saya apa yang kurang (pengguna, kunci, atau kata sandi).\n2. Mesin harus menjalankan Ubuntu 22.04, Debian 12, atau lebih baru. Jika tidak, berhenti dan beri tahu saya.\n3. Jalankan perintah ini. Perintah ini tidak bertanya apa pun dan butuh beberapa menit. Jika Anda root dan mesin tidak punya sudo, hilangkan sudo:\n\n{{command}}\n\n4. Perintah berakhir dengan baris \"OpenRustBot is ready.\" lalu menyatakan bahwa server sudah ditautkan ke akun openrustbot.com saya. Jika dikatakan server tidak bisa ditautkan, atau kode pemasangan ditolak, beri tahu saya: saya akan membuat kode baru.\n5. Kode pemasangan berlaku sekali dan selama 15 menit. Jangan simpan di mana pun dan jangan tulis kembali kepada saya.\n6. Setelah selesai, beri tahu saya alamat server. Jangan tulis kunci aksesnya di obrolan: server muncul di kartu openrustbot.com pada Pengaturan > Koneksi (tekan Segarkan, lalu Tambah).\n\nAlamat SSH (user@host): ",
+  "servers_bot_setup_title": "Belum ada server di mesin itu?"
+}

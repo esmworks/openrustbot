@@ -1,0 +1,7 @@
+{
+  "routine_recipients": "Số WhatsApp được phép tự nhắn",
+  "routine_recipients_hint": "Một lần chạy của quy trình này gửi ngay tin nhắn WhatsApp đến các số này, không chờ bạn nhấn Gửi. Mỗi số là số của một người kèm mã quốc gia, không phải nhóm; tối đa {{max}}. Nếu không có số nào, mọi tin nhắn vẫn chờ bạn như trước.",
+  "routine_recipients_number": "Số",
+  "routine_recipients_add": "Thêm số",
+  "routine_recipients_drop": "Gỡ số này"
+}

@@ -1,0 +1,7 @@
+{
+  "routine_recipients": "可自行发消息的 WhatsApp 号码",
+  "routine_recipients_hint": "此例程运行时会立即向这些号码发送 WhatsApp 消息，无需等你点按“发送”。每个号码须为个人号码并带国家代码，不能是群组；最多 {{max}} 个。若未添加任何号码，每条消息仍像以前一样等你确认。",
+  "routine_recipients_number": "号码",
+  "routine_recipients_add": "添加号码",
+  "routine_recipients_drop": "移除该号码"
+}

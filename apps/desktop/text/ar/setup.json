@@ -25,5 +25,7 @@
   "setup_skip": "تخطي الإعداد",
   "setup_step_ai": "الذكاء الاصطناعي",
   "setup_step_bots": "بوتات جاهزة",
-  "setup_step_model": "النموذج"
+  "setup_step_model": "النموذج",
+  "setup_model_no_bot_here": "ليس لديك بوت خاص بك على هذا الحاسوب بعد. أضف بوتًا جاهزًا في الخطوة التالية.",
+  "setup_first_bot_name": "المساعد"
 }

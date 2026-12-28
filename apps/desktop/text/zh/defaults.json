@@ -12,5 +12,11 @@
   "defaults_off": "关闭",
   "defaults_pick_model": "选择模型",
   "defaults_server_default": "服务器默认",
-  "defaults_title": "默认设置"
+  "defaults_title": "默认设置",
+  "defaults_cache": "提示缓存",
+  "defaults_cache_hint": "使用 Anthropic API 密钥的机器人在一轮结束后将对话缓存多久。缓存一小时的写入价格是输入价格的两倍（五分钟则只多四分之一），当人们在停顿五分钟到一小时后再次发消息时才划算；近期没有待运行任务的例程无论如何都只保留五分钟。",
+  "defaults_cache_minutes": "5 分钟",
+  "defaults_cache_hour": "1 小时",
+  "defaults_limit": "上下文上限",
+  "defaults_limit_hint": "会话的上下文达到此大小时会被总结。每次调用都要为整个上下文付费，因此上限越小，每轮越便宜；上限越大，机器人能逐字保留的对话内容越多。"
 }

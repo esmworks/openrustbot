@@ -24,5 +24,10 @@
   "subs_sign_out": "退出登录",
   "subs_sign_out_title": "退出 {{name}}？",
   "subs_sign_out_words": "服务器上的 {{name}} 登录将被移除。使用它的机器人在有人重新登录之前无法回复。",
-  "subs_waiting": "正在等待页面；完成后这里会自动更新。"
+  "subs_waiting": "正在等待页面；完成后这里会自动更新。",
+  "subs_hint_here": "使用 Claude、Codex、OpenCode 和 Gemini（Antigravity）的机器人通过这些登录使用你自己的订阅。如果这台电脑上已安装 Claude Code 或 Codex，OpenRustBot 会用它已有的登录运行；否则会下载经过测试的版本，并为所有机器人登录一次。",
+  "subs_none_here": "这台电脑上没有可登录的订阅。",
+  "subs_not_installed_here": "这台电脑上还没有 {{cli}}；正在下载",
+  "subs_install_failed_here": "无法安装 {{cli}}：{{error}}。OpenRustBot 下次启动时会重试",
+  "subs_sign_out_words_here": "将移除这台电脑上的 {{name}} 登录。使用它的机器人在有人重新登录之前无法回复。"
 }

@@ -1,4 +1,5 @@
 {
+  "actions_bot_reaction": "{{bot}} ने {{emoji}} से प्रतिक्रिया दी",
   "actions_cancel_reply": "जवाब देना रोकें",
   "actions_close": "बंद करें",
   "actions_copy": "कॉपी करें",
@@ -7,6 +8,8 @@
   "actions_delete_words": "यह संदेश बातचीत से हटाएँ? बॉट ने इससे जो पहले पढ़ लिया, वह बॉट के पास रहेगा।",
   "actions_edit_waiting": "बॉट के पढ़ने से पहले बदलें",
   "actions_failed": "विफल: {{error}}",
+  "actions_save_skill": "कौशल के रूप में सहेजें",
+  "actions_save_skill_started": "बॉट इसे कौशल के रूप में लिख रहा है; प्रस्ताव बॉट के पैनल में कौशल के अंतर्गत आपका इंतज़ार करता है, जिसे आप स्वीकार करें या बदलें।",
   "actions_fork": "यहाँ से नई बातचीत बनाएँ",
   "actions_go_pinned": "पिन किए गए संदेश पर जाएँ: {{text}}",
   "actions_hide_steps": "कमांड, सोच-विचार और बीच के शब्द छिपाएँ",

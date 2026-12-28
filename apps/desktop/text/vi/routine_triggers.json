@@ -70,5 +70,11 @@
   "routine_check_arrived_mail": "Chỉ khi có thư đến",
   "routine_check_arrived_mail_hint": "Chỉ chạy đúng giờ nếu từ lần chạy trước có thư đến địa chỉ của bot.",
   "routine_check_arrived_whatsapp": "Chỉ khi có tin WhatsApp",
-  "routine_check_arrived_whatsapp_hint": "Chỉ chạy đúng giờ nếu từ lần chạy trước có tin WhatsApp đến tài khoản của bạn."
+  "routine_check_arrived_whatsapp_hint": "Chỉ chạy đúng giờ nếu từ lần chạy trước có tin WhatsApp đến tài khoản của bạn.",
+  "routine_check_arrived_waiting": "Chỉ khi một thẻ đã chờ 12 giờ",
+  "routine_check_arrived_waiting_hint": "Chỉ chạy đúng giờ nếu một câu hỏi hoặc yêu cầu phê duyệt của bot chưa được trả lời suốt 12 giờ kể từ lần chạy trước.",
+  "routine_check_arrived_failed": "Chỉ khi một lượt của bot thất bại",
+  "routine_check_arrived_failed_hint": "Chỉ chạy đúng giờ nếu có một lượt của một bot của bạn thất bại kể từ lần chạy trước.",
+  "routine_check_arrived_stuck": "Chỉ khi một nhiệm vụ bị kẹt",
+  "routine_check_arrived_stuck_hint": "Chỉ chạy đúng giờ nếu một nhiệm vụ đã ở trạng thái đang làm hoặc bị chặn suốt một ngày, không thay đổi, kể từ lần chạy trước."
 }

@@ -14,5 +14,6 @@
   "models_note": "बॉट का मॉडल; यह इस बॉट की सभी बातचीतों में इस्तेमाल होता है।",
   "models_reading": "मॉडल पढ़े जा रहे हैं…",
   "models_search": "मॉडल खोजें",
-  "models_use": "“{{model}}” इस्तेमाल करें"
+  "models_use": "“{{model}}” इस्तेमाल करें",
+  "models_default_named": "डिफ़ॉल्ट ({{model}})"
 }

@@ -1,0 +1,7 @@
+{
+  "routine_recipients": "Números de WhatsApp a los que puede escribir sola",
+  "routine_recipients_hint": "Una ejecución de esta rutina envía un mensaje de WhatsApp a estos números al momento, sin esperar a que pulses Enviar. Cada uno es el número de una persona con su prefijo de país, no un grupo; como máximo {{max}}. Si no hay ninguno, cada mensaje te espera como antes.",
+  "routine_recipients_number": "Número",
+  "routine_recipients_add": "Añadir un número",
+  "routine_recipients_drop": "Quitar el número"
+}

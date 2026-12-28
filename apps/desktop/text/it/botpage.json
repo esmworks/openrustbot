@@ -94,6 +94,8 @@
   "botpage_tab_emoji": "Emoji",
   "botpage_emoji": "Emoji {{emoji}}",
   "botpage_emoji_write": "Oppure scrivine uno",
+  "botpage_computer_own": "Il suo computer",
+  "botpage_computer_own_hint": "Una macchina Linux separata per questo bot, distinta da questo Mac. Senza, i bot lavorano su questo Mac; assegnala a un bot che vuoi tenere separato. Se la disattivi, i suoi file restano.",
   "botpage_watch_page": "Aspetta che {{page}} cambi",
   "botpage_watch_page_holds": "Aspetta che {{page}} riporti: {{words}}",
   "botpage_watch_file": "Aspetta il file {{file}}",

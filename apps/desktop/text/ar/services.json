@@ -41,5 +41,12 @@
   "services_live_hint": "اتصل ببوت من المحادثة وتحدّث معه. هذا الصوت يستمع ويتحدث فقط: ما تطلبه يذهب إلى المحادثة كرسالتك، ويؤدي البوت العمل هناك، ويقول الصوت إجابته. يذهب صوت المكالمة إلى هذا المزوّد بمفتاحك؛ ولا يذهب شيء من المحادثة أو ملاحظات البوت.",
   "services_live_no_provider": "أضف مفتاح Google Gemini أو OpenAI في المزوّدين للاتصال ببوتاتك.",
   "services_live_model": "النموذج، مثل gemini-4-live أو gpt-live-1.1",
-  "services_live_voice_hint": "الصوت الذي يتحدث به، مثل Kore لـ Gemini أو marin لـ OpenAI. الفارغ هو صوت المزوّد نفسه. يسري التغيير في المكالمة التالية."
+  "services_live_voice_hint": "الصوت الذي يتحدث به، مثل Kore لـ Gemini أو marin لـ OpenAI. الفارغ هو صوت المزوّد نفسه. يسري التغيير في المكالمة التالية.",
+  "services_live_voice_default": "صوت OpenAI الافتراضي",
+  "services_live_voice_other": "اكتب صوتًا آخر…",
+  "services_voice_female": "أنثى",
+  "services_voice_male": "ذكر",
+  "services_live_voice_own": "اسم الصوت",
+  "services_live_voice_own_hint": "لصوت أضافته OpenAI ولا تتضمنه القائمة بعد: اسمه كما تعرضه وحدة تحكم OpenAI.",
+  "services_live_voice_own_placeholder": "مثل marin"
 }

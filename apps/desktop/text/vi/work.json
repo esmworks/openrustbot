@@ -1,0 +1,15 @@
+{
+  "work_title": "Theo dõi công việc",
+  "work_on": "Đang theo dõi công việc của bạn",
+  "work_off": "Không theo dõi",
+  "work_off_hint": "Khi bật, trợ lý xem lại các cuộc trò chuyện và ứng dụng bạn đã kết nối vào các ngày trong tuần, buổi sáng, sau buổi trưa và lúc 17:50, rồi tìm ra việc bạn cần làm.",
+  "work_last": "Lần xem gần nhất: {{when}}",
+  "work_next": "Lần xem tiếp theo: {{when}}",
+  "work_look_now": "Xem ngay",
+  "work_failed": "Lần xem công việc gần nhất chưa hoàn tất",
+  "work_found": "Những việc trợ lý đang theo dõi",
+  "work_mark_going": "Đang xem công việc của bạn",
+  "work_mark_done": "Đã xem công việc của bạn",
+  "work_mark_changed": "Đã cập nhật theo dõi công việc",
+  "work_mark_stopped": "Theo dõi công việc đã dừng sau nhiều lần thất bại liên tiếp"
+}

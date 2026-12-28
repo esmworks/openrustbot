@@ -24,5 +24,10 @@
   "subs_sign_out": "Sair",
   "subs_sign_out_title": "Sair de {{name}}?",
   "subs_sign_out_words": "O login do servidor em {{name}} é removido. Os bots que o usam não poderão responder até que alguém entre novamente.",
-  "subs_waiting": "Esperando a página; isto se atualiza sozinho quando você terminar."
+  "subs_waiting": "Esperando a página; isto se atualiza sozinho quando você terminar.",
+  "subs_hint_here": "Os bots no Claude, Codex, OpenCode e Gemini (Antigravity) funcionam com estes logins nas suas próprias assinaturas. Quando o Claude Code ou o Codex está instalado neste computador, o OpenRustBot o executa com o login que ele já tem; caso contrário, baixa a versão com que foi testado e faz o login uma vez para todos os bots.",
+  "subs_none_here": "Não há assinaturas para entrar neste computador.",
+  "subs_not_installed_here": "{{cli}} ainda não está neste computador; está sendo baixado",
+  "subs_install_failed_here": "Não foi possível instalar {{cli}}: {{error}}. O OpenRustBot tenta de novo na próxima vez que iniciar",
+  "subs_sign_out_words_here": "O login de {{name}} neste computador é removido. Os bots que rodam com ele não podem responder até alguém entrar de novo."
 }

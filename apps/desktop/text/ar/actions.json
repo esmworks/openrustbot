@@ -1,4 +1,5 @@
 {
+  "actions_bot_reaction": "تفاعل {{bot}} بـ {{emoji}}",
   "actions_cancel_reply": "إيقاف الرد",
   "actions_close": "إغلاق",
   "actions_copy": "نسخ",
@@ -7,6 +8,8 @@
   "actions_delete_words": "حذف هذه الرسالة من المحادثة؟ ما قرأه البوت منها يبقى مع البوت.",
   "actions_edit_waiting": "عدّل قبل أن يقرأه البوت",
   "actions_failed": "فشل: {{error}}",
+  "actions_save_skill": "حفظ كمهارة",
+  "actions_save_skill_started": "يكتب البوت هذا كمهارة؛ سينتظرك الاقتراح ضمن «المهارات» في لوحة البوت، لتقبله أو تعدّله.",
   "actions_fork": "إنشاء محادثة جديدة من هنا",
   "actions_go_pinned": "الانتقال إلى الرسالة المثبّتة: {{text}}",
   "actions_hide_steps": "إخفاء الأوامر والتفكير والكلمات الوسيطة",

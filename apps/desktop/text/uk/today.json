@@ -100,12 +100,15 @@
   "today_week_turns.many": "Ваші боти зробили {{count}} ходів",
   "today_week_turns.one": "Ваші боти зробили {{count}} хід",
   "today_week_turns.other": "Ваші боти зробили {{count}} ходу",
+  "today_alerts": "Сповіщення рутин",
+  "today_alert_due": "{{routine}} · термін {{when}}",
   "today_routine_ideas": "Могли б стати рутинами",
   "today_routine_idea_days": "Боту {{bot}} вручну в {{days}} дн. за останні чотири тижні",
   "today_routine_idea_make": "Зробити рутину",
   "today_routine_idea_later": "Не зараз",
   "today_arrivals": "Нові на сервері",
   "today_arrival_when": "Приєднався {{day}}",
+  "today_routine_idea_never": "Не пропонувати",
   "today_loose_ends": "Не забути",
   "today_loose_end_deadline": "Термін",
   "today_loose_end_reply": "Треба відповісти",
@@ -113,5 +116,7 @@
   "today_loose_end_idea": "Ідея",
   "today_loose_end_done": "Закрити",
   "today_loose_end_due": "{{kind}} · {{when}}",
+  "today_alert_done": "Готово",
+  "today_alert_unwanted": "Більше таких не треба",
   "today_put_off": "Пізніше"
 }

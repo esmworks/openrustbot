@@ -1,0 +1,15 @@
+{
+  "work_title": "Monitoraggio del lavoro",
+  "work_on": "Segue il tuo lavoro",
+  "work_off": "Non lo segue",
+  "work_off_hint": "Se attivato, nei giorni feriali, al mattino, dopo mezzogiorno e alle 17:50, ripassa le tue conversazioni e le app che hai collegato e trova ciò che spetta a te.",
+  "work_last": "Ultimo controllo: {{when}}",
+  "work_next": "Prossimo controllo: {{when}}",
+  "work_look_now": "Controlla ora",
+  "work_failed": "L’ultimo controllo del tuo lavoro non è andato a termine",
+  "work_found": "Cosa sta seguendo il tuo assistente",
+  "work_mark_going": "Sta controllando il tuo lavoro",
+  "work_mark_done": "Ha controllato il tuo lavoro",
+  "work_mark_changed": "Monitoraggio del lavoro aggiornato",
+  "work_mark_stopped": "Monitoraggio del lavoro fermato dopo ripetuti errori"
+}

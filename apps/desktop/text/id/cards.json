@@ -16,5 +16,7 @@
   "cards_skip": "Lewati",
   "cards_skipped": "Dilewati.",
   "cards_unchecked": "Tidak",
-  "cards_unknown": "Kartu yang tidak dapat ditampilkan aplikasi ini."
+  "cards_unknown": "Kartu yang tidak dapat ditampilkan aplikasi ini.",
+  "items_card_waits": "Jawab dulu kartu yang menunggu; pesan sekarang akan dianggap sebagai jawabannya.",
+  "items_open_link": "Buka"
 }

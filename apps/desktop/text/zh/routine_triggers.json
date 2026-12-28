@@ -70,5 +70,11 @@
   "routine_check_arrived_mail": "仅在收到邮件时",
   "routine_check_arrived_mail_hint": "仅当上次运行后有邮件发到机器人的地址时才按时运行。",
   "routine_check_arrived_whatsapp": "仅在收到 WhatsApp 消息时",
-  "routine_check_arrived_whatsapp_hint": "仅当上次运行后你的账号收到 WhatsApp 消息时才按时运行。"
+  "routine_check_arrived_whatsapp_hint": "仅当上次运行后你的账号收到 WhatsApp 消息时才按时运行。",
+  "routine_check_arrived_waiting": "仅当有卡片已等待 12 小时",
+  "routine_check_arrived_waiting_hint": "仅当你的机器人的某个问题或批准请求自上次运行以来已 12 小时无人回应时，才按时运行。",
+  "routine_check_arrived_failed": "仅当某个机器人的一轮失败",
+  "routine_check_arrived_failed_hint": "仅当你的某个机器人自上次运行以来有一轮失败时，才按时运行。",
+  "routine_check_arrived_stuck": "仅当有任务卡住",
+  "routine_check_arrived_stuck_hint": "仅当某个任务自上次运行以来处于进行中或受阻状态满一天且毫无变化时，才按时运行。"
 }

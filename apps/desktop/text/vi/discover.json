@@ -187,6 +187,13 @@
   "discover_ca_pick": "Chọn chứng chỉ…",
   "discover_ca_kind": "Chứng chỉ",
   "discover_ca_not_pem": "Tệp đó không phải chứng chỉ PEM (-----BEGIN CERTIFICATE-----).",
+  "connect_starter_title": "Quy trình dựng sẵn",
+  "connect_starter_what": "{{name}}, mỗi ngày trong tuần lúc {{time}}.",
+  "connect_starter_on": "Bật với {{bot}} và chạy ngay",
+  "connect_starter_no_bot": "Trước tiên hãy cấp kết nối này cho một bot của bạn; quy trình sẽ chạy dưới danh nghĩa bot đó.",
+  "connect_starter_started": "{{name}} đã bật và lần chạy đầu tiên đã bắt đầu; câu trả lời hiện trong cuộc trò chuyện của bot.",
+  "connect_starter_undone": "Đã hoàn tác quy trình.",
+  "connect_starter_made": "Đã được bật với {{bot}}; bạn tìm thấy nó trong các quy trình của bot.",
   "discover_from_link": "Một liên kết đã điền biểu mẫu này. Chỉ kết nối nếu bạn tin tưởng nơi gửi liên kết.",
   "discover_link_refused": "Không thể dùng liên kết này: liên kết chỉ được thêm máy chủ MCP tại một địa chỉ web, không kèm lệnh hay khóa riêng."
 }

@@ -62,5 +62,8 @@
   "whatsapp_unlink": "Hủy liên kết",
   "whatsapp_unlink_title": "Hủy liên kết {{account}}?",
   "whatsapp_unlink_words": "Thiết bị rời khỏi mục Thiết bị đã liên kết của điện thoại, khóa của nó bị xóa khỏi máy chủ, các tin nhắn giữ lại từ nó cũng vậy.",
-  "whatsapp_words": "whatsapp điện thoại số thiết bị liên kết tin nhắn"
+  "whatsapp_words": "whatsapp điện thoại số thiết bị liên kết tin nhắn",
+  "whatsapp_state_unknown": "Đang ở trạng thái mà ứng dụng này không biết; hãy cập nhật ứng dụng",
+  "whatsapp_reads_unknown": "Một lựa chọn mà ứng dụng này không biết",
+  "whatsapp_reads_unknown_hint": "Cập nhật ứng dụng để xem hoặc thay đổi những gì bot đọc từ tài khoản này."
 }

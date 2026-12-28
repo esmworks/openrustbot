@@ -70,5 +70,11 @@
   "routine_check_arrived_mail": "Hanya jika ada email masuk",
   "routine_check_arrived_mail_hint": "Berjalan pada waktunya hanya jika ada email ke alamat bot sejak jalan terakhir.",
   "routine_check_arrived_whatsapp": "Hanya jika ada pesan WhatsApp",
-  "routine_check_arrived_whatsapp_hint": "Berjalan pada waktunya hanya jika ada pesan WhatsApp ke akun Anda sejak jalan terakhir."
+  "routine_check_arrived_whatsapp_hint": "Berjalan pada waktunya hanya jika ada pesan WhatsApp ke akun Anda sejak jalan terakhir.",
+  "routine_check_arrived_waiting": "Hanya jika sebuah kartu sudah menunggu 12 jam",
+  "routine_check_arrived_waiting_hint": "Berjalan pada waktunya hanya jika pertanyaan atau persetujuan dari bot Anda tidak dijawab selama 12 jam sejak eksekusi terakhirnya.",
+  "routine_check_arrived_failed": "Hanya jika giliran bot gagal",
+  "routine_check_arrived_failed_hint": "Berjalan pada waktunya hanya jika ada giliran salah satu bot Anda yang gagal sejak eksekusi terakhirnya.",
+  "routine_check_arrived_stuck": "Hanya jika ada tugas yang macet",
+  "routine_check_arrived_stuck_hint": "Berjalan pada waktunya hanya jika ada tugas yang tetap dikerjakan atau terhambat selama sehari, tanpa perubahan, sejak eksekusi terakhirnya."
 }
