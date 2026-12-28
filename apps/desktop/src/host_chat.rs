@@ -230,7 +230,7 @@ impl Host {
             self.view.expanded.forget_session(chat);
             self.view.working.forget_session(chat);
             self.drafts.remove(chat);
-            self.seen.remove(chat);
+            self.reads.forget(chat);
         }
         self.outbox.retain(|u| !chats.contains(&u.chat));
     }
@@ -343,7 +343,10 @@ impl Host {
         self.marked_unread.remove(&chat);
         let last = self.store.messages(&chat).last().map_or(0, |m| m.created_at);
         let at = self.now_ms.max(last);
-        let seen = self.seen.entry(chat).or_insert(0);
+        if self.window_focused {
+            self.tell_read(&chat);
+        }
+        let seen = self.reads.seen.entry(chat).or_insert(0);
         *seen = (*seen).max(at);
     }
 

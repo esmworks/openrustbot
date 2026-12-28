@@ -96,7 +96,9 @@ public final class ChatStore {
     /// feed brings every chat's messages.
     public private(set) var latest: [String: ChatMessage] = [:]
     /// The chats a bot wrote in, other than the open one, since the app started.
-    public private(set) var unread: Set<String> = []
+    public internal(set) var unread: Set<String> = []
+    /// How far the server said each chat is read, on whichever of the person's devices (`Reads.swift`).
+    public internal(set) var reads: [String: Int64] = [:]
     /// What the feed brings again on connecting was there before the app started, and is not new.
     private let started: Int64
     /// When each chat was last on screen: the feed brings it again on every chat opened, and a message seen is not new.
@@ -131,7 +133,7 @@ public final class ChatStore {
 
     /// Chats with words that came while the app was not running, which the feed brings without saying they are new.
     public func markUnread(_ waiting: Set<String>) {
-        unread.formUnion(waiting.filter { $0 != chat || !showing })
+        unread.formUnion(waiting.filter { ($0 != chat || !showing) && !isRead($0) })
     }
 
     /// The open chat went off screen: what a bot writes in it from now on is new.
@@ -322,6 +324,7 @@ public final class ChatStore {
                 latest = [:]
                 cards = [:]
                 unread = []
+                reads = [:]
                 lastRev = nil
                 caughtUp = false
                 connectedAt = nil
@@ -430,6 +433,7 @@ public final class ChatStore {
                 drafts[gone] = nil
                 unsent[gone] = nil
                 seen[gone] = nil
+                reads[gone] = nil
             }
             unconfirmed.removeAll { d.chats.contains($0.chat) }
             cards = cards.filter { !d.chats.contains($0.value.chat) }
@@ -469,6 +473,8 @@ public final class ChatStore {
             if lives[w.chat]?.turn == w.turn { lives[w.chat]?.writing = w }
         case .typing(let t):
             heardTyping(t)
+        case .chatsRead(let r):
+            heardReads(r)
         case .unknown:
             break
         }

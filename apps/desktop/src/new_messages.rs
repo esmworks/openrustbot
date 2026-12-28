@@ -53,7 +53,7 @@ fn first_new(messages: &[ChatMessage], me: Option<&str>, since: i64) -> Option<u
 impl Host {
     /// The person comes onto `chat`: what came since they last read it is new, by the rule the list's dot follows.
     pub(crate) fn place_new(&mut self, chat: &str) {
-        let since = self.seen.get(chat).copied().unwrap_or(self.started_ms).max(self.started_ms);
+        let since = self.reads.seen.get(chat).copied().unwrap_or(self.started_ms).max(self.started_ms);
         let messages = self.store.messages(chat);
         let new = first_new(messages, self.me.as_ref().map(|m| m.id.as_str()), since);
         self.new_messages.place(chat, messages, new);

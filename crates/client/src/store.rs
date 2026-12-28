@@ -8,6 +8,7 @@
 use protocol::{Bot, BotPlace, Card, CardState, Chat, ChatMessage, ComputerState, Group, Part, Routine, ServerMsg, Task};
 use std::collections::HashMap;
 
+mod reads;
 mod typing;
 mod waiting;
 mod writing;
@@ -308,6 +309,7 @@ impl ChatStore {
                 | ServerMsg::Waiting { .. }
                 | ServerMsg::Writing { .. }
                 | ServerMsg::Typing { .. }
+                | ServerMsg::ChatsRead { .. }
         ) {
             self.changes += 1;
         }
@@ -470,7 +472,8 @@ impl ChatStore {
             ServerMsg::Waiting { chat, messages, other_work } => self.set_waiting(chat, messages, other_work),
             ServerMsg::Writing { chat, turn, id, path, lines, text } => self.set_writing(&chat, &turn, writing::Writing { step: id, path, lines, text }),
             ServerMsg::Typing { chat, person, on } => self.typing.set(chat, person, on, std::time::Instant::now()),
-            ServerMsg::Unknown => {}
+            // What the window has read is kept with it, beside what it showed.
+            ServerMsg::ChatsRead { .. } | ServerMsg::Unknown => {}
         }
     }
 }

@@ -286,6 +286,9 @@ impl Host {
                     ) {
                         self.actions.version += 1;
                     }
+                    if let ServerMsg::ChatsRead { reads, .. } = &event {
+                        self.heard_reads(reads);
+                    }
                     let deleted_in = match &event {
                         ServerMsg::MessagesDeleted { chat, .. } => Some(chat.clone()),
                         _ => None,

@@ -803,6 +803,30 @@
             "on"
           ],
           "description": "`person` is writing in `chat`, or with `on: false` stopped without sending; carries no `rev`, and the others who\nread the chat are sent it. It is sent again every few seconds while they write, so a client shows it for six\nseconds after the last one, and no longer once a message of theirs comes: nothing says that an app was closed\nhalf way through a sentence. A client that connects is not told who was writing."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "person": {
+              "type": "string"
+            },
+            "reads": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ChatRead"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "chats.read"
+            }
+          },
+          "required": [
+            "type",
+            "person",
+            "reads"
+          ],
+          "description": "How far `person` has read these chats, on whichever of their devices; only that person is sent it. It carries no\n`rev`, so a client from before it does not wait for a change it cannot read. A client that connects is sent all\nof theirs, after the changes since it was last there; a time earlier than the one it knows changes nothing."
         }
       ],
       "description": "From the server to a client, over the WebSocket."
@@ -4659,6 +4683,24 @@
         "id"
       ],
       "description": "A person's message its bot has yet to read. `POST /api/messages/{id}/now` stops the running turn for it."
+    },
+    "ChatRead": {
+      "type": "object",
+      "properties": {
+        "chat": {
+          "type": "string"
+        },
+        "at": {
+          "type": "integer",
+          "format": "int64",
+          "description": "What was written up to this time is read."
+        }
+      },
+      "required": [
+        "chat",
+        "at"
+      ],
+      "description": "How far a person has read a chat, on whichever of their devices."
     },
     "ClientMsg": {
       "oneOf": [
@@ -13667,6 +13709,19 @@
         "on"
       ],
       "description": "`POST /api/chats/{chat}/typing`: the person writes in a chat others read too (sent at most every three seconds while\nthey do), or stopped without sending. What they write is not sent."
+    },
+    "ReadChat": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "description": "`PUT /api/chats/{chat}/read`: the person has read the chat up to `at`, the `created_at` of the last message they saw."
     },
     "WhatsAppStatus": {
       "type": "object",

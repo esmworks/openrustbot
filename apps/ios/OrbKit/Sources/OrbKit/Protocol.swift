@@ -356,6 +356,16 @@ public struct ServerMsgTyping: Codable, Sendable, Equatable {
     }
 }
 
+public struct ServerMsgChatsRead: Codable, Sendable, Equatable {
+    public var person: String
+    public var reads: [ChatRead]
+
+    public init(person: String, reads: [ChatRead]) {
+        self.person = person
+        self.reads = reads
+    }
+}
+
 /// From the server to a client, over the WebSocket.
 public enum ServerMsg: Codable, Sendable, Equatable {
     /// The first message after `subscribe`: the `rev` of the last change it sends this client now (or `since`, when
@@ -445,6 +455,10 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// seconds after the last one, and no longer once a message of theirs comes: nothing says that an app was closed
     /// half way through a sentence. A client that connects is not told who was writing.
     case typing(ServerMsgTyping)
+    /// How far `person` has read these chats, on whichever of their devices; only that person is sent it. It carries no
+    /// `rev`, so a client from before it does not wait for a change it cannot read. A client that connects is sent all
+    /// of theirs, after the changes since it was last there; a time earlier than the one it knows changes nothing.
+    case chatsRead(ServerMsgChatsRead)
     /// A `type` this app does not know yet.
     case unknown(String)
 
@@ -484,6 +498,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case "waiting": self = .waiting(try ServerMsgWaiting(from: decoder))
         case "writing": self = .writing(try ServerMsgWriting(from: decoder))
         case "typing": self = .typing(try ServerMsgTyping(from: decoder))
+        case "chats.read": self = .chatsRead(try ServerMsgChatsRead(from: decoder))
         default: self = .unknown(tag)
         }
     }
@@ -522,6 +537,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case .waiting(let v): try c.encode("waiting", forKey: .tag); try v.encode(to: encoder)
         case .writing(let v): try c.encode("writing", forKey: .tag); try v.encode(to: encoder)
         case .typing(let v): try c.encode("typing", forKey: .tag); try v.encode(to: encoder)
+        case .chatsRead(let v): try c.encode("chats.read", forKey: .tag); try v.encode(to: encoder)
         case .unknown(let t): try c.encode(t, forKey: .tag)
         }
     }
@@ -3244,6 +3260,18 @@ public struct WaitingMessage: Codable, Sendable, Equatable {
     public init(id: String, inTurn: Bool? = nil) {
         self.id = id
         self.inTurn = inTurn
+    }
+}
+
+/// How far a person has read a chat, on whichever of their devices.
+public struct ChatRead: Codable, Sendable, Equatable {
+    public var chat: String
+    /// What was written up to this time is read.
+    public var at: Int64
+
+    public init(chat: String, at: Int64) {
+        self.chat = chat
+        self.at = at
     }
 }
 
@@ -8766,6 +8794,15 @@ public struct SetTyping: Codable, Sendable, Equatable {
 
     public init(on: Bool) {
         self.on = on
+    }
+}
+
+/// `PUT /api/chats/{chat}/read`: the person has read the chat up to `at`, the `created_at` of the last message they saw.
+public struct ReadChat: Codable, Sendable, Equatable {
+    public var at: Int64
+
+    public init(at: Int64) {
+        self.at = at
     }
 }
 

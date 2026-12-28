@@ -94,6 +94,7 @@ pub(crate) fn on_focus(s: &mut Host, focused: bool) {
     if focused {
         s.openrustbot_look_again();
         s.back_in_window();
+        s.mark_seen();
     }
     if !focused {
         s.left_window();
@@ -137,6 +138,9 @@ pub(crate) fn poll(s: &mut Host, now: f64, tx: &mut Tx) -> bool {
     let drained = s.drain();
     // Asked after the news is in, as an answer brings the end nearer.
     let opened = arriving::lifted(s, opening, now, tx);
+    if opened {
+        s.mark_seen();
+    }
     if let Some(words) = crate::office_pages::to_copy(s) {
         tx.copy(words);
     }

@@ -162,6 +162,11 @@ pub enum ServerMsg {
     /// half way through a sentence. A client that connects is not told who was writing.
     #[serde(rename = "typing")]
     Typing { chat: String, person: Person, on: bool },
+    /// How far `person` has read these chats, on whichever of their devices; only that person is sent it. It carries no
+    /// `rev`, so a client from before it does not wait for a change it cannot read. A client that connects is sent all
+    /// of theirs, after the changes since it was last there; a time earlier than the one it knows changes nothing.
+    #[serde(rename = "chats.read")]
+    ChatsRead { person: String, reads: Vec<ChatRead> },
     /// A type this version does not know.
     #[serde(other)]
     #[schemars(skip)]
@@ -203,6 +208,7 @@ impl ServerMsg {
             | ServerMsg::Waiting { .. }
             | ServerMsg::Writing { .. }
             | ServerMsg::Typing { .. }
+            | ServerMsg::ChatsRead { .. }
             | ServerMsg::Unknown => None,
         }
     }
@@ -457,6 +463,7 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<BotShares>();
     generator.subschema_for::<SetTogether>();
     generator.subschema_for::<SetTyping>();
+    generator.subschema_for::<ReadChat>();
     generator.subschema_for::<WhatsAppStatus>();
     generator.subschema_for::<LinkWhatsApp>();
     generator.subschema_for::<WhatsAppLinks>();

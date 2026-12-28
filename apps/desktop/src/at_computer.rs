@@ -73,6 +73,18 @@ fn to_report(idle: Duration, bot: Option<Duration>, reported: Option<Duration>) 
     u32::try_from(idle.as_millis().div_ceil(1000)).ok()
 }
 
+/// How long after the last touch the person still counts as looking at the screen.
+const LOOKS_FOR: Duration = Duration::from_secs(60);
+
+/// Whether the person is at this computer now, as far as the system tells; a bot's own press says nothing of them.
+pub(crate) fn here() -> bool {
+    imp::idle().is_none_or(|idle| looks(idle, crate::mac_control::since_press()))
+}
+
+fn looks(idle: Duration, bot: Option<Duration>) -> bool {
+    idle < LOOKS_FOR && bot.is_none_or(|b| idle + BOTS_OWN < b)
+}
+
 /// The level to report for a computer that is used; `shown` is how long ago it was last reported to show news. None right
 /// after it stopped showing them: the server then goes by the last touch in the window.
 fn to_show(wanted: PushLevel, allowed: bool, in_front: bool, shown: Option<Duration>) -> Option<PushLevel> {
@@ -234,6 +246,14 @@ mod tests {
         assert_eq!(to_report(s(20), None, Some(s(8))), None, "not used since");
         assert_eq!(to_report(s(2), Some(s(2)), None), None, "the bot pressed last");
         assert_eq!(to_report(s(2), Some(s(40)), None), Some(2), "the person did, after the bot");
+    }
+
+    #[test]
+    fn a_person_who_left_or_a_bots_press_reads_nothing() {
+        let s = Duration::from_secs;
+        assert!(looks(s(5), None) && looks(s(5), Some(s(40))));
+        assert!(!looks(LOOKS_FOR, None), "left the computer");
+        assert!(!looks(s(2), Some(s(2))), "the bot pressed last");
     }
 
     #[test]

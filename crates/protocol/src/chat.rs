@@ -407,8 +407,7 @@ pub struct SetPin {
     pub message: Option<String>,
 }
 
-/// The person has read a chat up to `at`, the `created_at` of the last message they saw. No route takes it yet: it is
-/// meant for `PUT /api/chats/{chat}/read`.
+/// `PUT /api/chats/{chat}/read`: the person has read the chat up to `at`, the `created_at` of the last message they saw.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ReadChat {
