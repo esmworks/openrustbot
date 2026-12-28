@@ -30,13 +30,16 @@ pub async fn list(app: &App, routine: &str) -> anyhow::Result<WhatsAppRecipients
 }
 
 /// Whether a run of `routine` may write to `chat` from `link` without a card: the chat is a direct number on the list
-/// the person set for that link. `chat` is compared as kept, so `+90 555 …` and `90555…` are one number.
+/// the person set for that link. `chat` is compared as kept, so `+90 555 …` and `90555…` are one number, and so are the
+/// two ways a Brazilian or Mexican line is written (`numbers.rs`).
 pub async fn allows(app: &App, routine: &str, link: &str, chat: &str) -> anyhow::Result<bool> {
     let Some(number) = number_of(chat) else { return Ok(false) };
-    let found: Option<i64> = sqlx::query_scalar("SELECT 1 FROM routine_whatsapp_recipients WHERE routine = ? AND link = ? AND number = ?")
+    let other = super::numbers::other_form(&number);
+    let found: Option<i64> = sqlx::query_scalar("SELECT 1 FROM routine_whatsapp_recipients WHERE routine = ? AND link = ? AND number IN (?, ?) LIMIT 1")
         .bind(routine)
         .bind(link)
         .bind(number)
+        .bind(other)
         .fetch_optional(&app.hub.read)
         .await?;
     Ok(found.is_some())

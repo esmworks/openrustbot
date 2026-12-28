@@ -185,6 +185,9 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
                 if value.is_empty() {
                     bail!("Field {n} is empty; there is no password to keep.");
                 }
+                if only_a_mask(&value) {
+                    bail!("Field {n} holds only mask characters, which the page put there in place of a password; nothing was kept. Type the new password into it first, or have the person add it in their vault.");
+                }
                 s.hide_value(value.clone(), PASSWORD_HIDDEN);
                 anyhow::Ok((value, site.clone()))
             })
@@ -215,6 +218,12 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
 
 pub(crate) async fn bot_name(app: &App, caller: &Caller) -> String {
     app.hub.bot(&caller.bot).await.ok().flatten().map(|(_, b)| b.name).unwrap_or_default()
+}
+
+/// Whether a password field holds nothing but the stars or dots a page fills it with to stand for the password it has:
+/// kept, they would take the place of the real one.
+fn only_a_mask(value: &str) -> bool {
+    !value.is_empty() && value.chars().all(|c| matches!(c, '*' | '•' | '●' | '·' | '∙' | '⬤' | '○'))
 }
 
 fn unix() -> u64 {
@@ -730,6 +739,12 @@ mod tests {
         let two = [login("ada", Some("work")), login("bob", None)];
         let why = choose(&two, None, "browser_code").unwrap_err().to_string();
         assert!(why.contains("browser_code again") && why.contains("- ada (example.com; when to use: work)") && why.contains("- bob (example.com)"), "{why}");
+    }
+
+    #[test]
+    fn stars_a_page_shows_for_its_password_are_no_password() {
+        assert!(only_a_mask("********") && only_a_mask("••••••"));
+        assert!(!only_a_mask("") && !only_a_mask("p*ssw*rd") && !only_a_mask("***a"));
     }
 
     #[test]

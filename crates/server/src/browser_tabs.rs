@@ -117,6 +117,7 @@ pub(crate) async fn select(s: &mut Session, app: &App, bot: &str, tab: &str) -> 
 /// Closes tab `tab`; the bot drives another, or a new blank one when it was the last.
 pub(crate) async fn close(s: &mut Session, app: &App, bot: &str, tab: &str) -> anyhow::Result<()> {
     let all = ours(s, tab).await?;
+    crate::browser_end::leave(s, tab).await;
     if tab == s.target {
         // Over the connection to another tab: the one closed takes its own connection with it.
         match all.iter().rev().find(|t| t.id != tab) {

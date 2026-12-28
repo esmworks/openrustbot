@@ -246,6 +246,7 @@ pub async fn put(
     if given.rule == Some(WhatsAppRule::Unknown) {
         return Err(bad(Key::WhatsappSetting));
     }
+    let chat = super::numbers::ruled(&app, &id, chat).await?;
     set_rule(&app, &id, &chat, given.rule).await?;
     Ok(Json(WhatsAppChats { chats: list(&app, &id, link.reads, None).await? }))
 }

@@ -208,10 +208,12 @@ pub async fn get(State(app): State<Arc<App>>, axum::Extension(me): axum::Extensi
 /// The person pressed Send: the draft's own words go to its own chat.
 pub async fn post_send(State(app): State<Arc<App>>, axum::Extension(me): axum::Extension<Person>, UrlPath(id): UrlPath<String>) -> Result<Json<WhatsAppDrafts>, Failure> {
     let (link, chat, text) = draft_of(&app, &me.id, &id).await?;
+    // A draft written while the account was not connected holds the number as it was given.
+    let chat = super::numbers::reached(&app, &link, chat).await?;
     // Taken from `draft` to `sending` once, so two presses send it once.
     let taken = {
         let mut w = app.hub.writer().await;
-        sqlx::query("UPDATE whatsapp_drafts SET state = 'sending' WHERE id = ? AND state = 'draft'").bind(&id).execute(&mut *w).await.map_err(anyhow::Error::from)?.rows_affected()
+        sqlx::query("UPDATE whatsapp_drafts SET state = 'sending', chat = ? WHERE id = ? AND state = 'draft'").bind(&chat).bind(&id).execute(&mut *w).await.map_err(anyhow::Error::from)?.rows_affected()
     };
     if taken == 0 {
         return Err(no_draft());

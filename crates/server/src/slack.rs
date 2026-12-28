@@ -4,7 +4,7 @@
 
 use crate::App;
 use i18n::{Key, Text};
-use crate::chatapp::{Account, Attachment, CallError, Heard, Kind, Link, Place, handle, load, nap, plain, set_error, show_outage};
+use crate::chatapp::{Account, Attachment, CallError, Heard, Held, Kind, Link, Place, handle, load, nap, plain, set_error, show_outage};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use std::sync::Arc;
@@ -813,6 +813,13 @@ const THREAD_BEFORE: usize = 20;
 const THREAD_PAGE: &str = "200";
 const THREAD_PAGES: usize = 10;
 
+/// The file Slack named by `id` and told nothing else of, as it does for one shared in a channel with another
+/// workspace.
+pub(crate) async fn file_named(app: &App, link: &Link, id: &str) -> Result<Attachment, String> {
+    let got = call(app, "files.info", &link.token, &[("file", id)]).await.map_err(|e| e.to_string())?;
+    got.get("file").and_then(attachment).ok_or_else(|| "Slack does not hold the file".to_owned())
+}
+
 /// A file shared in a message, unless it is one Slack does not hold (an external or deleted file).
 fn attachment(f: &Value) -> Option<Attachment> {
     if matches!(f["mode"].as_str(), Some("external" | "tombstone" | "hidden_by_limit")) {
@@ -827,7 +834,10 @@ fn attachment(f: &Value) -> Option<Attachment> {
         name,
         mime: mime.map(str::to_owned),
         size: f["size"].as_u64(),
-        url: f["url_private_download"].as_str().or(f["url_private"].as_str())?.to_owned(),
+        held: match f["url_private_download"].as_str().or(f["url_private"].as_str()) {
+            Some(url) => Held::At(url.to_owned()),
+            None => Held::Ask(f["id"].as_str()?.to_owned()),
+        },
     })
 }
 
@@ -926,9 +936,13 @@ mod tests {
     #[test]
     fn files_slack_does_not_hold_are_left() {
         let f = json!({ "name": "a.pdf", "mimetype": "application/pdf", "size": 3, "url_private_download": "https://files.slack.com/a" });
-        assert_eq!(attachment(&f).unwrap().url, "https://files.slack.com/a");
+        assert_eq!(attachment(&f).unwrap().held, Held::At("https://files.slack.com/a".into()));
         assert!(attachment(&json!({ "name": "x", "mode": "external", "url_private": "https://x" })).is_none());
         assert!(attachment(&json!({ "name": "x" })).is_none());
+        assert!(attachment(&json!({ "id": "F1", "mode": "tombstone" })).is_none());
+        // One only named is asked for.
+        let named = json!({ "id": "F1", "mode": "file_access", "file_access": "check_file_info", "created": 0, "user": "" });
+        assert_eq!(attachment(&named).unwrap().held, Held::Ask("F1".into()));
     }
 
     #[test]

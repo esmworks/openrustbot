@@ -40,6 +40,16 @@ start.
 - A one-time routine whose last day is before its time is refused with the reason. It was saved and never ran.
 - A bot sees which of the person's other bots are working now, and is told that one that did not answer in time still
   has its message, so that the same work is not given twice.
+- A bot moves to its backup account when a provider closed the account it runs on, as Google does for a breach of its
+  terms. It stopped with the provider's error.
+- A page that fills its password field with stars no longer has them kept in the vault as the password.
+- A file sent in a Slack channel shared with another workspace reaches the bot, voice clips too. Such a message, when it
+  had no words, got no answer.
+- A WhatsApp message whose content only the phone gets, as one to be seen once, keeps its place in what a bot reads, so
+  the bot knows it is there.
+- A WhatsApp message to a Brazilian or Mexican number goes to the way of writing it that has the account; it went to the
+  one the bot was given, which may reach nobody.
+- Sites that save a sign-in only as their page is left get to do so before a bot's tab or browser is closed.
 
 ## 0.75.0 — 2026-12-28
 
