@@ -19,6 +19,7 @@ pub(super) async fn poll(app: Arc<App>, bot: String) {
     let mut stopping = app.stopping.subscribe();
     let mut backoff = 1;
     let mut unreached = 0;
+    let mut ask_at_once = false;
     // The update that could not be taken, and how many times it was tried.
     let mut failing: Option<(i64, u32)> = None;
     loop {
@@ -40,13 +41,15 @@ pub(super) async fn poll(app: Arc<App>, bot: String) {
             }
         };
         let client = Client::new(&app, &link.token);
-        // While the link shows a fault, an answer at once tells that it has passed.
-        let held = if link.error.is_some() { 0 } else { POLL_SECS };
+        // After a try that did not reach Telegram, an answer at once tells that it is back. Not after another program's
+        // conflict: a poll that does not wait meets none, and would take back a warning that still holds.
+        let held = if ask_at_once { 0 } else { POLL_SECS };
         let asked = json!({ "offset": link.cursor, "timeout": held, "allowed_updates": ["message", "callback_query"] });
         let got = tokio::select! {
             got = client.call("getUpdates", asked, Duration::from_secs(POLL_SECS + 15)) => got,
             _ = crate::stopped(&mut stopping) => return,
         };
+        ask_at_once = matches!(got, Err(CallError::Other(_)));
         let wait = match got {
             Ok(updates) => {
                 (backoff, unreached) = (1, 0);

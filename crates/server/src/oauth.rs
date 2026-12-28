@@ -443,7 +443,9 @@ async fn token_request(client: &reqwest::Client, state: &mut State, mut form: Ve
             }
             Err(second) => {
                 let text = format!("the authorization server refused: {} (with the client secret sent the other way: {})", first.text, second.text);
-                return Err(refused([first.error, second.error].iter().flatten().any(|e| unknown_client(e)), text));
+                // A refusal of the code or token comes only after the client is taken: one of the two ways was the wrong one.
+                let known = second.error.as_deref() == Some("invalid_grant");
+                return Err(refused(!known && [first.error, second.error].iter().flatten().any(|e| unknown_client(e)), text));
             }
         },
         Err(first) => return Err(refused(first.error.as_deref().is_some_and(unknown_client), format!("the authorization server refused: {}", first.text))),
@@ -641,6 +643,17 @@ mod tests {
         let e = exchange(&reqwest::Client::new(), &mut state, "bad", "v", "https://example.com/cb").await.unwrap_err();
         assert_eq!(e.to_string(), "the authorization server refused: invalid_grant");
         assert!(state.secret_basic);
+    }
+
+    /// The secret sent the wrong way is refused as an unknown client's; the code refused the other way shows it is known.
+    #[tokio::test]
+    async fn a_refused_code_does_not_make_the_client_one_the_service_forgot() {
+        let mut state = State { token_endpoint: header_only_token_endpoint().await, client_id: "cid".into(), client_secret: Some("s+cr:t".into()), ..Default::default() };
+        let e = exchange(&reqwest::Client::new(), &mut state, "bad", "v", "https://example.com/cb").await.unwrap_err();
+        assert!(e.to_string().contains("invalid_grant") && e.downcast_ref::<ClientGone>().is_none(), "{e}");
+        state.client_secret = Some("another".into());
+        let e = exchange(&reqwest::Client::new(), &mut state, "good", "v", "https://example.com/cb").await.unwrap_err();
+        assert!(e.downcast_ref::<ClientGone>().is_some(), "{e}");
     }
 
     /// A registration endpoint that answers 400 to a client naming a grant not in `taken`, and counts what it was asked.
