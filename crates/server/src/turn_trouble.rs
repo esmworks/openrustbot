@@ -17,36 +17,48 @@ const REST_UNKNOWN_MS: i64 = 60 * 60 * 1000;
 /// Added to a reset time the provider gave, so the first turn after it does not meet the limit again.
 const REST_GRACE_MS: i64 = 30 * 1000;
 
+/// How far a window's time to start over may lie from the one its provider named with the limit, for both to be the same.
+const SAME_RESET_MS: i64 = 5 * 60 * 1000;
+
 /// The accounts that hit a limit lately, by id, and until when each rests. Kept in memory: after a restart an
 /// account is tried again and rests again when it still cannot answer.
 #[derive(Default)]
-pub struct Resting(std::sync::Mutex<HashMap<String, i64>>, std::sync::Mutex<std::collections::HashSet<String>>);
+pub struct Resting(std::sync::Mutex<HashMap<String, Rest>>);
+
+struct Rest {
+    until: i64,
+    /// The provider named no time, so the account may answer before.
+    guessed: bool,
+    /// The plan's window that is full, once the plan told of one that starts over when the account may answer again.
+    window: Option<String>,
+}
 
 impl Resting {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Rest>> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// `account` rests until the time its provider named.
     pub fn rest(&self, account: &str, until_ms: i64) {
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(account.to_owned(), until_ms);
-        self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(account);
+        self.lock().insert(account.to_owned(), Rest { until: until_ms, guessed: false, window: None });
     }
 
     /// `account` rests for a while guessed, its provider having named no time: it may answer before.
     pub fn rest_guessed(&self, account: &str, until_ms: i64) {
-        self.rest(account, until_ms);
-        self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(account.to_owned());
+        self.lock().insert(account.to_owned(), Rest { until: until_ms, guessed: true, window: None });
     }
 
     /// `account` rests no more, nor does its Go subscription: another login took its place, or it is gone.
     pub fn free(&self, engine: &str, account: &str) {
-        for key in [account.to_owned(), go_key(engine, account)] {
-            self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&key);
-            self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&key);
-        }
+        let mut map = self.lock();
+        map.remove(account);
+        map.remove(&go_key(engine, account));
     }
 
     pub fn is_resting(&self, account: &str, now_ms: i64) -> bool {
-        let mut map = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut map = self.lock();
         match map.get(account) {
-            Some(until) if *until > now_ms => true,
+            Some(rest) if rest.until > now_ms => true,
             Some(_) => {
                 map.remove(account);
                 false
@@ -54,15 +66,41 @@ impl Resting {
             None => false,
         }
     }
-}
 
-impl Resting {
     /// When `account` may answer again, while it rests until a time its provider named.
     pub fn until(&self, account: &str, now_ms: i64) -> Option<i64> {
-        if self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(account) {
-            return None;
+        self.lock().get(account).filter(|r| !r.guessed && r.until > now_ms).map(|r| r.until)
+    }
+
+    /// The accounts that rest until a time their provider named, themselves or their Go subscription.
+    pub fn named(&self, now_ms: i64) -> Vec<String> {
+        let go = format!("/{OPENCODE_GO}");
+        self.lock().iter().filter(|(_, r)| !r.guessed && r.until > now_ms).map(|(key, _)| key.strip_suffix(&go).unwrap_or(key).to_owned()).collect()
+    }
+
+    /// Takes what the plan of `account` says now, `whole` when the account was asked and told all of it. The account
+    /// rests no more, and this answers true, when the window that was full has room again well before its time and no
+    /// other that holds the whole account is full. The window is known by its time, which the provider named with the
+    /// limit; until the plan told of it, nothing it says of the others frees the account.
+    pub fn heard(&self, account: &str, plan: &protocol::plan::PlanUsage, whole: bool, now_ms: i64) -> bool {
+        let mut map = self.lock();
+        let mut freed = false;
+        for key in [account.to_owned(), format!("{account}/{OPENCODE_GO}")] {
+            let Some(rest) = map.get_mut(&key).filter(|r| !r.guessed && r.until > now_ms) else { continue };
+            let full = |w: &&protocol::plan::PlanWindow| w.used.is_some_and(|u| u >= crate::plan_gate::HOLD);
+            let Some(window) = &rest.window else {
+                let named = rest.until - REST_GRACE_MS;
+                rest.window = plan.windows.iter().filter(full).find(|w| w.resets_at.is_some_and(|at| (at - named).abs() <= SAME_RESET_MS)).map(|w| w.kind.clone());
+                continue;
+            };
+            let has_room = plan.windows.iter().any(|w| w.kind == *window && w.used.is_some_and(|u| u < crate::plan_gate::HOLD));
+            let other_full = plan.windows.iter().filter(full).any(|w| crate::plan_gate::WINDOWS.contains(&w.kind.as_str()));
+            if whole && has_room && !other_full {
+                map.remove(&key);
+                freed = true;
+            }
         }
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(account).copied().filter(|u| *u > now_ms)
+        freed
     }
 }
 
@@ -140,7 +178,7 @@ pub fn start_account(resting: &Resting, engine: &str, bot: &protocol::Bot, model
 pub(crate) async fn account_now(app: &App, chat: &ChatRow) -> Option<String> {
     own_account(&chat.engine)?;
     let model = crate::routine_model::for_limits(app, chat).await;
-    Some(start_account(&app.runners.resting, &chat.engine, &chat.bot, model.as_deref(), crate::now_ms()))
+    Some(crate::early_backup::account(app, &chat.engine, &chat.bot, model.as_deref(), crate::now_ms()))
 }
 
 /// The account the chat's agent moves to before its next turn, when that is not `on`, the one it runs on. An agent whose
@@ -370,6 +408,9 @@ pub async fn recover(app: &App, chat: &ChatRow, a: &mut Attempt, why: &str, cut:
     if !cut && untrusted_certificate(why) {
         return Recovery::Failed(format!("{why}\n\n{}", Text::with(Key::CertificateUntrusted, []).render(i18n::Locale::En)));
     }
+    if !cut && let Some(text) = leave_thrashing(app, chat, a, why).await {
+        return Recovery::Failed(text);
+    }
     if cut || seen.kind == Kind::Other {
         return Recovery::Pass;
     }
@@ -385,6 +426,10 @@ pub async fn recover(app: &App, chat: &ChatRow, a: &mut Attempt, why: &str, cut:
         let (key, until) = (rest_key(&chat.engine, current, Some(model)), rest_until(now, known));
         if known.is_some() {
             app.runners.resting.rest(&key, until);
+            // The turn often tells its plan's full window before it fails on it.
+            if let Some(plan) = app.plan.of(current) {
+                app.runners.resting.heard(current, &plan, false, now);
+            }
         } else {
             app.runners.resting.rest_guessed(&key, until);
         }
@@ -459,13 +504,33 @@ pub async fn recover(app: &App, chat: &ChatRow, a: &mut Attempt, why: &str, cut:
     }
 }
 
+/// A turn that took steps in a session that fills again right after each summing up is not run again, and the next one
+/// would take steps and stop the same way: the chat's next message goes to a new session, told the recent conversation.
+/// Gives what the failure then says. A routine's run has a session of its own, which the chat's is not left for.
+async fn leave_thrashing(app: &App, chat: &ChatRow, a: &Attempt, why: &str) -> Option<String> {
+    let of_run = app.runners.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&chat.id).is_some_and(|t| t.run.is_some());
+    if !why.to_lowercase().contains(THRASHING) || a.stopped || of_run {
+        return None;
+    }
+    if let Err(e) = app.hub.renew_session(&chat.id).await {
+        tracing::error!(chat = chat.id, "cannot give the chat a new session: {e:#}");
+        return None;
+    }
+    match app.hub.chat(&chat.id).await {
+        Ok(Some(row)) => app.runners.reload(&row).await,
+        Ok(None) => {}
+        Err(e) => tracing::error!(chat = chat.id, "cannot read the chat's new session: {e:#}"),
+    }
+    Some(format!("{why}\n\n{}", Text::from(Key::SessionLeftFull).render(app.locale_of(&chat.owner))))
+}
+
 /// Whether `why` says the agent cannot go on in the chat's session: the session is gone, or holds more than the
 /// model can take in. A new session told the recent conversation can.
 pub fn session_cannot_go_on(why: &str) -> Option<SessionTrouble> {
     let lower = why.to_lowercase();
     if lower.contains("no conversation found") {
         Some(SessionTrouble::Lost)
-    } else if ["prompt is too long", "context length", "context window", "context_length_exceeded", "too many tokens", "request_too_large", "request too large", "exceeds the maximum number of tokens", "inline media budget exceeded"]
+    } else if ["prompt is too long", "context length", "context window", "context_length_exceeded", "too many tokens", "request_too_large", "request too large", "exceeds the maximum number of tokens", "inline media budget exceeded", THRASHING]
         .iter()
         .any(|n| lower.contains(n))
     {
@@ -497,13 +562,18 @@ impl SessionTrouble {
     }
 }
 
+/// How Claude Code ends a turn whose session fills again right after each time it was summed up.
+const THRASHING: &str = "autocompact is thrashing";
+
 /// How a model's service refuses a session's history: a step's result twice, one without the other, a kind of record
-/// it does not take, or reasoning sealed for the organization of another ChatGPT account. The history is
+/// it does not take, a picture it cannot read, or reasoning sealed for the organization of another ChatGPT account. The history is
 /// sent with every turn, so each one after it is refused as well.
-const REFUSED_HISTORY: [&str; 9] = [
+const REFUSED_HISTORY: [&str; 11] = [
     "duplicate function_call_output",
     "no tool output found for function call",
     "no tool call found for function call output",
+    "no tool call found for custom tool call output",
+    "invalid image in your last message",
     "unsupported content type 'mcp_tool_use'",
     "`tool_use` ids were found without `tool_result`",
     "unexpected `tool_use_id` found in `tool_result`",
@@ -570,6 +640,9 @@ mod tests {
             Some(SessionTrouble::Full)
         );
         assert_eq!(session_cannot_go_on("Duplicate function_call_output for call_id 'call_9'"), Some(SessionTrouble::Refused));
+        assert_eq!(session_cannot_go_on("No tool call found for custom tool call output with call_id call_7."), Some(SessionTrouble::Refused));
+        assert_eq!(session_cannot_go_on("Invalid image in your last message. Please remove it and try again."), Some(SessionTrouble::Refused));
+        assert_eq!(session_cannot_go_on("Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact."), Some(SessionTrouble::Full));
         assert_eq!(session_cannot_go_on("API Error: 400 messages.3.content.1: unsupported content type 'mcp_tool_use'"), Some(SessionTrouble::Refused));
         assert_eq!(session_cannot_go_on("The script was asked to fail."), None);
     }
@@ -732,6 +805,33 @@ mod tests {
         resting.free("codex", "codex");
         assert!(!resting.is_resting("opencode", 0) && !resting.is_resting("opencode/opencode-go", 0) && !resting.is_resting("codex", 0));
         assert!(resting.is_resting("b/opencode-go", 0), "another account's");
+    }
+
+    #[test]
+    fn an_account_rests_no_more_once_its_plan_shows_room_in_the_window_that_was_full() {
+        use protocol::plan::{PlanUsage, PlanWindow};
+        let plan = |windows: &[(&str, f64, i64)]| PlanUsage {
+            windows: windows.iter().map(|(kind, used, at)| PlanWindow { kind: (*kind).into(), label: None, used: Some(*used), resets_at: Some(*at) }).collect(),
+            at: 0,
+        };
+        let day = 86_400_000;
+        let resting = Resting::default();
+        resting.rest("a", 3 * day + REST_GRACE_MS);
+        // A plan with room everywhere says nothing before the full window was seen in it.
+        assert!(!resting.heard("a", &plan(&[("five_hour", 0.1, 1_000), ("seven_day", 0.4, 5 * day)]), true, 0));
+        assert!(!resting.heard("a", &plan(&[("five_hour", 0.1, 1_000), ("seven_day", 1.0, 3 * day)]), false, 0));
+        assert_eq!(resting.named(0), ["a"]);
+        // What a turn on another model tells is not the whole plan, a plan without the window tells nothing of it, and
+        // another full window holds the account as well.
+        assert!(!resting.heard("a", &plan(&[("seven_day", 0.4, 3 * day)]), false, 0));
+        assert!(!resting.heard("a", &plan(&[("five_hour", 0.1, 1_000)]), true, 0));
+        assert!(!resting.heard("a", &plan(&[("five_hour", 1.0, 1_000), ("seven_day", 0.4, 3 * day)]), true, 0));
+        assert!(resting.is_resting("a", 0));
+        assert!(resting.heard("a", &plan(&[("five_hour", 0.1, 1_000), ("seven_day", 0.4, 3 * day)]), true, 0));
+        assert!(!resting.is_resting("a", 0));
+        // A guessed rest is no limit the plan could lift.
+        resting.rest_guessed("a", 1_000);
+        assert!(!resting.heard("a", &plan(&[("seven_day", 0.4, 3 * day)]), true, 0) && resting.is_resting("a", 0));
     }
 
     #[test]

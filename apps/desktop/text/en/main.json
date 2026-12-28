@@ -60,6 +60,7 @@
   "os_notice_waits": "{{bot}} is waiting for you",
   "outbox_composer_busy": "Send or clear what you are writing first, then edit the message that did not go.",
   "outbox_edit": "Edit",
+  "outbox_files_gone": "The app closed before it went, and its files were not kept. Press Edit to add them again.",
   "outbox_not_sent": "Not sent: {{words}}",
   "outbox_remove": "Remove",
   "outbox_retry": "Send again",

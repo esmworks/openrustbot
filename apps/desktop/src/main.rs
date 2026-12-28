@@ -23,7 +23,7 @@
 //! the menu of the open bot's chats (`chats:icon` and `chats:snooze` with that part open), `--open log` the open chat's action log, `--open exchanges` its lines of messages between two bots opened, `--open side:<title>` that chat beside the one on screen, `--open models` (or `models:<provider>`) the model menu, `--open plan` the plan's usage under its button, `--open file:<id>:<name>` a file sent in the open chat, a picture or a video over the window and another in the pane beside it (`--select <words>` selecting them on its pages, `--zoom <percent>` shown at that size), `models:effort` with
 //! its effort's choices open. `--servers <file>` gives the list of servers (a headless run has none without it);
 //! `--open group-new`, `group-edit` and `group-members` show the page that makes a group chat, the one that changes
-//! who is in the open one, and its members beside it; `--open computer` the open bot's computer filling the window;
+//! who is in the open one, and its members beside it; `--open computer` the open bot's computer filling the window, `--open browser` its browser;
 //! `--open problem:<id>` the server's problems with that one open; `--open server:<name>` (or `server:here`) moves to that server and `--open server-add:<link>` adds one;
 //! `--setup` decides the server's setup as for a person (`setup`), and `--setup ai`, `model` or `bots` shows it on that step;
 //! `--open connection-add:gmail`, `connection-add:<address>`, `key-add`, `login-add`, `contact-add` and `card-add` open those forms, `login-import:<file>` the vault's import with that file read, `import:<backup>`
@@ -89,6 +89,7 @@ mod screen_native;
 mod screen_pick;
 mod plan_meter;
 mod key_ceremony;
+mod kept_words;
 mod keys;
 mod general;
 mod login_item;
@@ -480,6 +481,8 @@ struct Host {
     recent_chats: Vec<String>,
     /// Messages on their way, and those that did not go (`outbox`).
     outbox: Vec<outbox::Unsent>,
+    /// What of both is kept over a restart (`kept_words`).
+    kept: kept_words::Kept,
     /// Attached files on their way to the server, or there (`early_upload`).
     uploads: early_upload::Uploads,
     /// Text of the chat selected, for the bar over the composer (`selection_bar`).
@@ -695,6 +698,7 @@ impl Host {
             shortcuts_open: false,
             recent_chats: Vec::new(),
             outbox: Vec::new(),
+            kept: Default::default(),
             uploads: Default::default(),
             selected: None,
             group: Default::default(),
@@ -954,6 +958,7 @@ fn main() {
         }
     }
     app.run();
+    kept_words::flush();
     // A new version that was downloaded and not restarted into goes in now, for the next start.
     if !headless {
         updates::install_on_quit();

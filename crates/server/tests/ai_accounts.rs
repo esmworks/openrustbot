@@ -134,9 +134,16 @@ async fn a_bots_accounts_are_checked_and_leave_it_when_the_account_is_deleted() 
         (json!({ "backupAccounts": ["default", "default"] }), "the default twice"),
         (json!({ "account": "nope" }), "an account that is not there"),
         (json!({ "backupAccounts": ["1", "2", "3", "4", "5", "6"] }), "six backups"),
+        (json!({ "backupAtLeft": 51 }), "more than half of the plan left unused"),
     ] {
         let (status, body) = set_bot(&s, &bot, change).await;
         assert_eq!(status, 400, "{why}: {body}");
+    }
+    // How much of the plan is left when it moves is kept with them, and 0 takes it away again.
+    for (left, kept) in [(10, Some(10)), (0, None)] {
+        let (status, body) = set_bot(&s, &bot, json!({ "backupAtLeft": left })).await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(serde_json::from_str::<protocol::Bot>(&body).unwrap().backup_at_left, kept);
     }
     // Moving to an account that was a backup takes it out of the backups.
     let (status, body) = set_bot(&s, &bot, json!({ "account": b.id })).await;

@@ -74,7 +74,10 @@ impl Host {
                         self.chat_chosen = true;
                     }
                     self.store.set_me(&state.me.id);
-                    self.me = Some(state.me);
+                    let first = self.me.replace(state.me).is_none();
+                    if first {
+                        self.bring_words_back();
+                    }
                     self.send_written_offline();
                     // The chat shown on arriving is not opened through `select`, so its bot's list is read here.
                     self.read_open_bot_models();
@@ -146,6 +149,11 @@ impl Host {
                                 self.open_computer(&bot);
                             }
                         }
+                        Some("browser") => {
+                            if let Some(bot) = self.open_bot_id().map(str::to_owned) {
+                                self.open_browser(&bot);
+                            }
+                        }
                         Some("pair") => {
                             self.open_settings();
                             self.settings.tab = panels::Tab::Connection;
@@ -185,6 +193,7 @@ impl Host {
                 #[cfg(target_os = "macos")]
                 Incoming::Engine(event) => self.engine_event(event),
                 Incoming::Exit => {}
+                Incoming::NewBotSkills(list, said) => self.new_bot_skills_loaded(list, said),
                 // What came with it in this batch is the last server's and goes with it.
                 Incoming::Switch { endpoint, open, local_data, state } => {
                     self.switch_to(endpoint, open, local_data, state);
@@ -380,6 +389,8 @@ impl Host {
 
 /// What the network thread passes to the window.
 pub(crate) enum Incoming {
+    /// The names of the skills the person's new bots are given, and what was said of a change to them.
+    NewBotSkills(Vec<protocol::NewBotSkill>, Option<String>),
     State(protocol::ServerState),
     /// The lists read again after the feed caught up, for the changes it passed over meanwhile.
     Catalog(protocol::ServerState),

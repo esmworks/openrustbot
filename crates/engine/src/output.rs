@@ -61,17 +61,27 @@ pub fn last_words(tail: &[String]) -> Option<String> {
 pub fn stopped_unexpectedly(tail: &[String], signal: Option<i32>) -> String {
     let cause = match signal {
         Some(9) => Some("it was killed, most often because the computer ran short of memory"),
-        Some(4) => Some("it used an instruction this processor does not have, so it may be built for another kind of computer"),
+        Some(4) => Some(WRONG_PROCESSOR),
         Some(11) => Some("it crashed"),
-        _ if tail.iter().any(|l| l.contains("bwrap:") && l.contains("namespace")) => Some("the sandbox it runs in could not start; it needs user namespaces, which this computer does not allow"),
+        _ if tail.iter().any(|l| l.contains("bwrap:") && l.contains("namespace")) => Some(NO_SANDBOX),
         _ => None,
     };
     match (cause, last_words(tail)) {
-        (Some(cause), Some(last)) => format!("The agent stopped unexpectedly: {cause}. It said: {last}"),
-        (Some(cause), None) => format!("The agent stopped unexpectedly: {cause}."),
-        (None, Some(last)) => format!("The agent stopped unexpectedly: {last}"),
-        (None, None) => "The agent stopped unexpectedly.".into(),
+        (Some(cause), Some(last)) => format!("{STOPPED}: {cause}. It said: {last}"),
+        (Some(cause), None) => format!("{STOPPED}: {cause}."),
+        (None, Some(last)) => format!("{STOPPED}: {last}"),
+        (None, None) => format!("{STOPPED}."),
     }
+}
+
+const STOPPED: &str = "The agent stopped unexpectedly";
+const WRONG_PROCESSOR: &str = "it used an instruction this processor does not have, so it may be built for another kind of computer";
+const NO_SANDBOX: &str = "the sandbox it runs in could not start; it needs user namespaces, which this computer does not allow";
+
+/// Whether `why` is what [`stopped_unexpectedly`] says of an agent that may run well the next time: not of one this
+/// computer cannot run at all.
+pub fn may_run_next_time(why: &str) -> bool {
+    why.starts_with(STOPPED) && !why.contains(WRONG_PROCESSOR) && !why.contains(NO_SANDBOX)
 }
 
 /// The signal that ended a process, where there are signals.
@@ -262,6 +272,16 @@ mod tests {
         assert!(stopped_unexpectedly(&[], Some(4)).contains("another kind of computer"));
         let sandbox = stopped_unexpectedly(&lines(&["bwrap: No permissions to create a new namespace"]), None);
         assert!(sandbox.contains("user namespaces"), "{sandbox}");
+        for (tail, signal, again) in [
+            (vec![], None, true),
+            (vec!["Error: something"], Some(9), true),
+            (vec![], Some(11), true),
+            (vec![], Some(4), false),
+            (vec!["bwrap: No permissions to create a new namespace"], None, false),
+        ] {
+            assert_eq!(may_run_next_time(&stopped_unexpectedly(&lines(&tail), signal)), again, "{tail:?} {signal:?}");
+        }
+        assert!(!may_run_next_time("The site refused the form."));
         assert!(!stopped_unexpectedly(&lines(&["bwrap: execvp foo: No such file or directory"]), None).contains("namespaces"));
         #[cfg(unix)]
         {

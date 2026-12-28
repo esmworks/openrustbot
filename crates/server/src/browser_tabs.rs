@@ -7,10 +7,14 @@ use crate::browser::{Session, check_url, page, with_page};
 use crate::mcp::Tool;
 use anyhow::{Context, bail};
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How many tabs the bot may have open at once.
 const TABS_MAX: usize = 10;
+/// How long a page is kept open for the person when the bot names no time, and at most, in minutes: a browser takes
+/// hundreds of megabytes, and nobody may come.
+const KEEP: u64 = 30;
+const KEEP_MAX: u64 = 60;
 
 pub fn tools() -> Vec<Tool> {
     vec![Tool {
@@ -18,14 +22,17 @@ pub fn tools() -> Vec<Tool> {
         description: "Your browser's tabs. list: the open tabs, numbered, and which you are on. new: open a tab (at url, \
                       or empty) and go on in it. select: go on in tab index. close: close tab index; when it is the one \
                       you are on you go on in another. A tab a site opens with its script is in the list; links you \
-                      click open in the tab you are on. \
+                      click open in the tab you are on. keep: your browser closes a few minutes after your last step; when the \
+                      person is to look at the page or do something on it later (a code to scan, a sign-in), keep it \
+                      open for minutes. \
                       Returns the list, or the page of the tab you are on now.",
         input_schema: json!({
             "type": "object",
             "properties": {
-                "action": { "type": "string", "enum": ["list", "new", "select", "close"] },
+                "action": { "type": "string", "enum": ["list", "new", "select", "close", "keep"] },
                 "index": { "type": "integer", "minimum": 1, "description": "The tab's number from the list." },
-                "url": { "type": "string", "description": "For new: the full address, starting with http:// or https://." }
+                "url": { "type": "string", "description": "For new: the full address, starting with http:// or https://." },
+                "minutes": { "type": "integer", "minimum": 0, "maximum": KEEP_MAX, "description": "For keep: how long, 30 when left out; 0 keeps it no more." }
             },
             "required": ["action"]
         }),
@@ -76,7 +83,23 @@ pub async fn call(app: &App, bot: &str, args: &Value) -> anyhow::Result<String> 
             close(s, app, bot, &tab).await?;
             Ok(format!("Tab {} was closed.\n\n{}", index.unwrap_or(1), listed(&tabs(s).await?, &s.target)))
         }
-        other => bail!("{other:?} is not something done with tabs; use list, new, select or close."),
+        // The computer's Chrome is not closed after a quiet spell: its page stays while the computer is on.
+        "keep" if s.desktop() => Ok("The page is in the Chrome of your computer, where it stays open while the computer is on.".to_owned()),
+        "keep" => {
+            let minutes = args["minutes"].as_u64().unwrap_or(KEEP).min(KEEP_MAX);
+            let open = tabs(s).await?;
+            // A browser left alone was closed, and this step started a new one: there is nothing in it to keep.
+            if minutes != 0 && open.iter().all(|t| t.url == "about:blank") {
+                bail!("There is no page to keep: your browser was closed after your last step, or opened none. Open the page again, then keep it.");
+            }
+            s.kept_open = (minutes > 0).then(|| Instant::now() + Duration::from_secs(minutes * 60));
+            let said = match minutes {
+                0 => "The page is not kept open any more; your browser closes a few minutes after your last step.".to_owned(),
+                _ => format!("The page stays open for {minutes} minutes, unless the computer runs short of memory. The person opens your browser in the app, from your panel."),
+            };
+            Ok(format!("{said}\n\n{}", listed(&open, &s.target)))
+        }
+        other => bail!("{other:?} is not something done with tabs; use list, new, select, close or keep."),
     })
     .await
 }

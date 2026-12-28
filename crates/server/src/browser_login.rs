@@ -160,7 +160,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
             let done = with_page(app, bot, async |s| {
                 let field = match n {
                     Some(n) => numbered(s, n).await?,
-                    None => found(s, CODE_FIELD).await?.context("No code field was found; give its number as n.")?,
+                    None => found(s, &code_field()).await?.context("No code field was found; give its number as n.")?,
                 };
                 check_field(s, &field, Kind::Code, &opened.view.site).await?;
                 s.hide_value(code.clone(), CODE_HIDDEN);
@@ -332,25 +332,67 @@ pub(crate) async fn found(s: &mut Session, body: &str) -> anyhow::Result<Option<
 
 const VISIBLE: &str = "const seen = e => !!e && !e.disabled && (e.offsetWidth > 0 || e.offsetHeight > 0 || e.getClientRects().length > 0);";
 
-/// The password field of a sign-in: on a page that also offers to make an account, the one the site marks as for the
-/// current password, else one not marked as for a new one, else the first.
+/// The password field of a sign-in, `p`: the one the site marks as for the current password, else one that asks for no
+/// new password. A field asks for a new one when the site marks it so, when its name or its words say so, or when it is
+/// one of a pair in its form, as a new password and its repeat are: the kept password typed there would be set as the
+/// new one. `asks_new` says the page has only such fields.
 const PICK_PASSWORD: &str = "const passwords = [...document.querySelectorAll('input[type=password]')].filter(seen);
-    const p = passwords.find(e => e.autocomplete === 'current-password') || passwords.find(e => e.autocomplete !== 'new-password') || passwords[0];";
+    const marks = e => (e.autocomplete || '').split(/\\s+/);
+    const said = e => [e.name, e.id, ...[...(e.labels || [])].map(l => l.textContent), e.getAttribute('aria-label') || '', e.placeholder].join(' ').normalize('NFC').toLowerCase();
+    const says_new = e => /new.?(pass|pw)|yeni|nuev[ao]|(^|[^a-z])nov[ao]|nouveau|neues|nuova|nowe|новый|новий|नया|baru|mới|جديد|新(的)?密[码碼]/.test(said(e));
+    const paired = e => passwords.filter(o => o.form === e.form).length === 2;
+    const p = passwords.find(e => marks(e).includes('current-password')) || passwords.find(e => !marks(e).includes('new-password') && !says_new(e) && !paired(e)) || null;
+    const asks_new = !p && passwords.length > 0;";
 
 fn password_field() -> String {
-    format!("{VISIBLE} {PICK_PASSWORD} return p || null;")
+    format!("{VISIBLE} {PICK_PASSWORD} return p;")
+}
+
+/// What the bot is told of a page whose password fields are all for a new password.
+const ASKS_NEW: &str = "The page asks for a new password, not for the one kept, so the password was not typed. If it is a sign-in after all, give password_n.";
+
+async fn asks_new_password(s: &mut Session) -> anyhow::Result<bool> {
+    let r = s.evaluate(json!({ "expression": script(&format!("{VISIBLE} {PICK_PASSWORD} return asks_new;")), "returnByValue": true })).await?;
+    Ok(r.pointer("/result/value").and_then(Value::as_bool).unwrap_or(false))
 }
 
 /// The field a sign-in code goes in. A field's name and id are matched by the parts of a sign-in code's name; its label,
 /// placeholder and spoken name are prose ("Postal code", "Promo code"), so there only words that mean a sign-in code
-/// count. A field the page marks for an address, a card or a phone number is never taken.
-const CODE_FIELD: &str = "const seen = e => !!e && !e.disabled && (e.offsetWidth > 0 || e.offsetHeight > 0 || e.getClientRects().length > 0);
+/// count, in the languages of `SAYS_CODE`, or a label that is the word "code" alone. A field the page marks for an
+/// address, a card or a phone number is never taken, nor one for the letters of a picture.
+fn code_field() -> String {
+    format!(
+        "{VISIBLE} {SAYS_CODE}
     const fields = [...document.querySelectorAll('input')].filter(e => seen(e) && ['text', 'tel', 'number', 'password', ''].includes(e.type));
     const boxes = fields.filter(e => e.maxLength === 1);
-    const other = e => /(^|\\s)(cc-|postal|address|street|country|tel|email|username|bday|transaction|name|given|family|organization)/.test(e.autocomplete || '');
+    const other = e => /(^|\\s)(cc-|postal|address|street|country|tel|email|username|bday|transaction|name|given|family|organization)/.test(e.autocomplete || '') || /captcha/i.test(e.name + ' ' + e.id);
     const named = e => !other(e) && (/otp|2fa|twofa|tfa|mfa|totp|one.?time|passcode|verif|auth.?code|sms.?code|login.?code/i.test(e.name + ' ' + e.id) || /^(code|pin|token)$/i.test(e.name) || /^(code|pin|token)$/i.test(e.id));
-    const labelled = e => !other(e) && /\\b(otp|2fa|mfa|totp|one-time|passcode|(verification|authentication|authenticator|sign-in|login) code)\\b/i.test([...(e.labels || [])].map(l => l.textContent).join(' ') + ' ' + (e.getAttribute('aria-label') || '') + ' ' + e.placeholder);
-    return fields.find(e => e.autocomplete === 'one-time-code') || fields.find(named) || fields.find(labelled) || (boxes.length >= 4 ? boxes[0] : null) || (fields.length === 1 ? fields[0] : null);";
+    const words = e => [...[...(e.labels || [])].map(l => l.textContent), e.getAttribute('aria-label') || '', e.placeholder || ''].map(w => w.normalize('NFC').trim());
+    const labelled = e => !other(e) && words(e).some(w => says_code.test(w) && !of_a_picture.test(w));
+    const only_code = e => !other(e) && words(e).some(w => just_code.test(w));
+    return fields.find(e => e.autocomplete === 'one-time-code') || fields.find(named) || fields.find(labelled) || (boxes.length >= 4 ? boxes[0] : null) || fields.find(only_code) || (fields.length === 1 ? fields[0] : null);"
+    )
+}
+
+/// How sign-in pages name their code, in the languages the server speaks. A card's security code ("güvenlik kodu",
+/// "código de seguridad") is left out, and so is the code in a picture, which many Chinese pages call by the same word.
+const SAYS_CODE: &str = r"const says_code = new RegExp([
+        '\\b(otp|2fa|mfa|totp|one-time|passcode|(verification|authentication|authenticator|sign-in|login|\\d-digit) code)\\b',
+        '(doğrulama|onay|giriş|tek kullanımlık|haneli) kod',
+        '(bestätigungs|verifizierungs|authentifizierungs|anmelde|einmal)-?code',
+        'c[oó]digo (de )?(verifica|autentica|confirma|inicio de sesi|acces|un solo uso|uso [uú]nico)',
+        'code (de |d.)?(v[ée]rification|authentification|confirmation|connexion|validation)|code [àa] usage unique',
+        'codice (di )?(verifica|autenticazione|conferma|accesso|monouso)',
+        'kode (verifikasi|autentikasi|konfirmasi|masuk)',
+        'kod (weryfikac|uwierzytelni|potwierdz|jednorazow)|jednorazowy kod',
+        'код (подтвержд|провер|аутентиф|доступ|підтвердж|перевір|автентиф)|(проверочный|одноразовый|одноразовий) код',
+        'mã (xác minh|xác thực|xác nhận)',
+        '验证码|驗證碼|校验码|动态码|動態碼',
+        '(सत्यापन|प्रमाणीकरण) कोड|ओटीपी',
+        '(رمز|كود) (التحقق|التأكيد|المصادقة|الدخول)',
+    ].join('|'), 'i');
+    const just_code = /^(enter (the |your )?)?(code|kod|kodu|c[oó]digo|codice|kode|код|mã|कोड|رمز|代码|代碼)\s*[:*]?$/i;
+    const of_a_picture = /captcha|图形|圖形|图片|圖片/i;";
 
 /// A code asked one digit to a box: the boxes of one character from `this` on, the `i`th focused when there is one.
 /// Gives how many there are.
@@ -595,6 +637,9 @@ async fn sign_in(s: &mut Session, login: &Opened, user_n: Option<u64>, pass_n: O
         Some(n) => Some(numbered(s, n).await?),
         None => found(s, &password_field()).await?,
     };
+    if pass.is_none() && asks_new_password(s).await? {
+        bail!(ASKS_NEW);
+    }
     let user = match user_n {
         Some(n) => Some(numbered(s, n).await?),
         None => found(s, &username_field(pass.is_some())).await?,
@@ -633,7 +678,11 @@ async fn sign_in(s: &mut Session, login: &Opened, user_n: Option<u64>, pass_n: O
         s.pump(Duration::from_millis(250)).await?;
     };
     let Some(pass) = pass else {
+        let asks_new = asks_new_password(s).await?;
         let now = page(s, true).await?;
+        if asks_new {
+            return Ok(format!("The username {who} was typed and Enter pressed. {ASKS_NEW}\n\n{now}"));
+        }
         return Ok(format!("The username {who} was typed and Enter pressed, but no password field came. If the page asks for it later, call browser_login again.\n\n{now}"));
     };
     check_field(s, &pass, Kind::Password, site).await?;

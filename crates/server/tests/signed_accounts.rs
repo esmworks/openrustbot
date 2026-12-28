@@ -278,6 +278,22 @@ async fn a_turn_whose_connection_was_too_old_is_answered_by_the_same_account_ove
     std::fs::write(dir.path().join("aged"), "").unwrap();
     assert_eq!(answer(&s, &mut feed, &made.chat.id, "n2", "devam").await, "ran on first");
     assert_eq!(std::fs::read_to_string(dir.path().join("prompts-first")).unwrap().matches("devam").count(), 2);
+
+    // A routine's run in the main chat, whose agent is one of its own, as well.
+    let body = json!({ "name": "Bak", "prompt": "Bak.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC", "enabled": false });
+    let (status, body) = s.http("POST", &format!("/api/bots/{}/routines", made.bot.id), Some(&body.to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let routine: protocol::Routine = serde_json::from_str(&body).unwrap();
+    std::fs::write(dir.path().join("aged"), "").unwrap();
+    let (status, body) = s.http("POST", &format!("/api/routines/{}/run", routine.id), None, &[]).await;
+    assert_eq!(status, 200, "{body}");
+    until("the run's end", async || {
+        let (_, runs) = s.http("GET", &format!("/api/routines/{}/runs", routine.id), None, &[]).await;
+        assert!(!runs.contains("\"failed\""), "{runs}");
+        runs.contains("\"done\"")
+    })
+    .await;
+    assert!(!dir.path().join("aged").exists(), "the run met the old connection");
     s.shutdown().await;
 }
 

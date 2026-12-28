@@ -59,6 +59,7 @@
   "os_notice_waits": "{{bot}} menunggu jawabanmu",
   "outbox_composer_busy": "Kirim atau hapus dulu apa yang sedang Anda tulis, lalu ubah pesan yang tidak terkirim.",
   "outbox_edit": "Ubah",
+  "outbox_files_gone": "Aplikasi tertutup sebelum pesan terkirim dan berkasnya tidak disimpan. Tekan Ubah untuk menambahkannya lagi.",
   "outbox_not_sent": "Tidak terkirim: {{words}}",
   "outbox_remove": "Hapus",
   "outbox_retry": "Kirim lagi",

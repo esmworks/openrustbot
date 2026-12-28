@@ -55,5 +55,9 @@
   "browser_point": "Señalar una parte de la página",
   "browser_point_stop": "Dejar de señalar",
   "browser_point_forget": "No es sobre esta parte",
-  "browser_point_part": "La parte marcada"
+  "browser_point_part": "La parte marcada",
+  "browser_forget": "Olvidar este sitio",
+  "browser_forget_title": "¿Olvidar {{site}}?",
+  "browser_forget_words": "Se borra lo que {{site}} guarda en este navegador, incluido el inicio de sesión. Tus otros bots que comparten este perfil también cierran sesión en él. Los demás sitios quedan como están.",
+  "browser_forget_yes": "Olvidar"
 }

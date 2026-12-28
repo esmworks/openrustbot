@@ -13,6 +13,7 @@ use session_view::palette::Pal;
 use crate::Host;
 use crate::text::t;
 
+mod forget;
 pub(crate) mod glance;
 mod point;
 
@@ -539,6 +540,7 @@ fn toolbar(p: &Pal, w: &Watched, held: bool, side: Option<bool>, status: Option<
         .child(tool(p, "forward", &FORWARD, t!("browser_forward"), held && forward, BrowserAsk::Forward))
         .child(tool(p, "reload", &RELOAD, t!("browser_reload"), held, BrowserAsk::Reload))
         .child(el().key("address").grow(1.0).min_w(0.0).h(32.0).ml(8.0).px(12.0).radius(8.0).center_y().fill(rune::Color::WHITE.alpha(0.08)).child(field))
+        .children(forget::button(p, w, held))
         .children(status.map(|status| status.ml(8.0).max_w(260.0)))
         .children(point::toggle(p, w, side.is_some()))
         .children(side.filter(|shown| !shown).map(|_| chat_toggle(p, false)))

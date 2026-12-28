@@ -60,6 +60,7 @@
   "os_notice_waits": "{{bot}} attend ta réponse",
   "outbox_composer_busy": "Envoyez ou effacez d’abord ce que vous écrivez, puis modifiez le message qui n’est pas parti.",
   "outbox_edit": "Modifier",
+  "outbox_files_gone": "L’app s’est fermée avant l’envoi et ses fichiers n’ont pas été gardés. Appuyez sur Modifier pour les ajouter à nouveau.",
   "outbox_not_sent": "Non envoyé : {{words}}",
   "outbox_remove": "Retirer",
   "outbox_retry": "Renvoyer",

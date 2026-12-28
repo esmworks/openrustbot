@@ -155,16 +155,28 @@ pub(crate) async fn catch_pickers(s: &mut Session, n: u64, caught: bool) -> anyh
             }
         }
     }
+    let mut failed = None;
     for session in &sessions {
-        let session = session.as_deref();
-        // The tab tells its page's events all along; a frame's are asked for only while its picker is waited for.
-        if caught && session.is_some() {
-            s.call_in(session, "Page.enable", json!({})).await?;
+        let done = catch_in(s, session.as_deref(), caught).await;
+        // Let go of in every frame, also after one that does not answer: a picker left caught opens for no one.
+        if caught {
+            done?;
+        } else if let Err(e) = done {
+            failed.get_or_insert(e);
         }
-        s.call_in(session, "Page.setInterceptFileChooserDialog", json!({ "enabled": caught })).await?;
-        if !caught && session.is_some() {
-            s.call_in(session, "Page.disable", json!({})).await?;
-        }
+    }
+    failed.map_or(Ok(()), Err)
+}
+
+/// [`catch_pickers`] in one session; none is the tab's own.
+async fn catch_in(s: &mut Session, session: Option<&str>, caught: bool) -> anyhow::Result<()> {
+    // The tab tells its page's events all along; a frame's are asked for only while its picker is waited for.
+    if caught && session.is_some() {
+        s.call_in(session, "Page.enable", json!({})).await?;
+    }
+    s.call_in(session, "Page.setInterceptFileChooserDialog", json!({ "enabled": caught })).await?;
+    if !caught && session.is_some() {
+        s.call_in(session, "Page.disable", json!({})).await?;
     }
     Ok(())
 }

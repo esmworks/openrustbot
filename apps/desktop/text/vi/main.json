@@ -59,6 +59,7 @@
   "os_notice_waits": "{{bot}} đang chờ bạn trả lời",
   "outbox_composer_busy": "Hãy gửi hoặc xóa những gì bạn đang viết trước, rồi sửa tin nhắn chưa gửi được.",
   "outbox_edit": "Sửa",
+  "outbox_files_gone": "Ứng dụng đã đóng trước khi gửi và các tệp không được giữ lại. Nhấn Sửa để thêm lại.",
   "outbox_not_sent": "Chưa gửi: {{words}}",
   "outbox_remove": "Gỡ",
   "outbox_retry": "Gửi lại",

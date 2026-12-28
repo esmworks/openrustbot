@@ -6,10 +6,55 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
-## 0.75.0 — 2026-12-28
+## Unreleased
 
 ### Fixed
 
+- A laptop taken from a network with a proxy to one without, or the other way, keeps its bots working. The proxy was read
+  once, as the server started, and the server goes on after the app is closed.
+- The proxy of one network interface alone, such as a VPN's, is no longer taken for the whole computer's, and a model on
+  the local network whose name has no dot is reached without the proxy where the settings say so.
+- The desktop's update check leaves the proxy out for the addresses the computer's settings leave out.
+- Correcting the username of a login a site refused changes that login. It was kept as a second one, and the bot then had
+  to ask which to use.
+- A Codex turn that meets a connection too old to be used is asked again over a new one. It ended with the advice to check
+  the internet connection.
+- A bot reading another bot's chat is told that work still runs there however many chats that bot works in.
+- `<br>` in a table's cell breaks the line in the bot dock and in answers about the screen too.
+
+## 0.75.0 — 2026-12-28
+
+### Added
+
+- A bot may keep its page open for the person, up to an hour: a code to scan or a sign-in left for them was often gone
+  when they came, as the browser closes a few minutes after the bot's last step. A shortage of memory still closes it.
+- What is written in the desktop app and not sent is there again after a restart, in each chat, and so are the messages
+  that had not gone yet. Files are not kept: a message that had some waits, and says so.
+- A bot with backup accounts can move to the next one a little before the limit, with 2 to 30% of its plan left, so a
+  limit no longer stops it halfway through a piece of work. A chat at work when it moves says so, and the bot goes back
+  to its own account once that plan starts over. The choice is on the bot's page, with its backup accounts.
+- A skill can be given to every new bot: the button is on the skill's line in the box of a bot's skills. A new bot gets
+  the skill as that bot has it then.
+- One site can be forgotten in a bot's browser, its sign-in included, from the bar over the page. The other sites stay
+  signed in.
+- A bot that asks a question may say on the card what it does if nobody answers; it then goes on after ten minutes and
+  says what it assumed, instead of waiting an hour. It does so only for choices that are easy to undo.
+- A bot reads places, polls, contacts and stickers sent on WhatsApp, and gets round videos as files. It was told
+  nothing of them.
+
+### Fixed
+
+- Work that waits for an account at its limit goes on as soon as the account has room again: when the plan is bought up
+  or the limit is lifted before its time. It waited for the time first said.
+- A recording made while the microphone was muted is no longer sent, on the desktop and the phone, where words were made
+  up for it. The app says that no sound comes while there is time to record again.
+- A routine whose agent crashed before its first step starts once more a few minutes later, instead of at its next time.
+- In a WhatsApp chat a bot reads whom a message names, instead of a row of digits.
+- When a thread's or a task's report says only what the person already read in the chat, the bot may leave it there
+  without another message and notice. Work that stopped before it was done is always told.
+- A password or a code a bot asks for in the chat beside the main one is typed masked, as in the main one, and what was
+  written there comes back when the pane is opened again.
+- A bot that asks a question with an option no card can show in full is told so, instead of the option losing a part.
 - Behind a proxy, agents reach the tools the server gives them again. Codex sent even its calls to this computer to the
   proxy, so its bots worked without their tools; addresses of the computer itself never go through it now.
 - Token counts of agents that report what they read from their cache beside what they were sent are right.
@@ -22,17 +67,16 @@ start.
 - Pictures inside a mail's text are kept with its other files, also when they have no name.
 - An API key pasted with characters that show as nothing is cleaned, and one with a letter no key has is refused at once.
   Such a key was taken, and every request with it failed.
-- A laptop taken from a network with a proxy to one without, or the other way, keeps its bots working. The proxy was read
-  once, as the server started, and the server goes on after the app is closed.
-- The proxy of one network interface alone, such as a VPN's, is no longer taken for the whole computer's, and a model on
-  the local network whose name has no dot is reached without the proxy where the settings say so.
-- The desktop's update check leaves the proxy out for the addresses the computer's settings leave out.
-- Correcting the username of a login a site refused changes that login. It was kept as a second one, and the bot then had
-  to ask which to use.
-- A Codex turn that meets a connection too old to be used is asked again over a new one. It ended with the advice to check
-  the internet connection.
-- A bot reading another bot's chat is told that work still runs there however many chats that bot works in.
-- `<br>` in a table's cell breaks the line in the bot dock and in answers about the screen too.
+- A page that asks for a new password no longer gets the one kept in the vault, which the site would have set again as
+  the new one; the bot is told what the page asks for.
+- The field for a sign-in code is found on pages in other languages too, not only by its English label.
+- A chat whose session filled up again right after each time it was summed up stopped at every message. The next message
+  goes to a new session that is told the recent conversation. So does one whose session holds a picture the AI's service
+  cannot read.
+- A connection's sign-in whose renewal was cut off on its way is asked for again at once, instead of failing until the
+  next try.
+- The phone's list of bots shows at once which bots were muted or unmuted on a computer, also when it happened while
+  the phone was away.
 
 ## 0.74.0 — 2026-12-28
 

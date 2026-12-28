@@ -55,5 +55,9 @@
   "browser_point": "पेज के किसी हिस्से की ओर इशारा करें",
   "browser_point_stop": "इशारा बंद करें",
   "browser_point_forget": "इस हिस्से के बारे में नहीं",
-  "browser_point_part": "चिह्नित हिस्सा"
+  "browser_point_part": "चिह्नित हिस्सा",
+  "browser_forget": "यह साइट भूल जाएँ",
+  "browser_forget_title": "{{site}} को भूल जाएँ?",
+  "browser_forget_words": "{{site}} इस ब्राउज़र में जो रखता है, साइन-इन सहित, हट जाएगा। यह ब्राउज़र प्रोफ़ाइल साझा करने वाले आपके अन्य बॉट भी इससे साइन आउट हो जाएँगे। बाकी साइटें वैसी ही रहेंगी।",
+  "browser_forget_yes": "भूल जाएँ"
 }

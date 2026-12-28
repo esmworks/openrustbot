@@ -21,6 +21,14 @@ const SHORTEST: f64 = 0.6;
 /// The loudest a dictation may stay, in dBFS, and still be silence: a quiet room peaks well under it, speech well
 /// over. Silence sent to a speech model comes back as words it made up, so it is not sent.
 const SILENCE_DB: f32 = -50.0;
+/// No signal at all: a muted microphone, or an input nothing is plugged into. The quietest room is well over it, while
+/// a recorder given nothing reads -120 or -160.
+const NO_SIGNAL_DB: f32 = -110.0;
+/// How long a recording may give no signal before it is taken for a muted microphone, in seconds. The recorder reads
+/// the same until its first measurement, and a wireless microphone may take a moment to start.
+const MUTED_AFTER: f64 = 1.5;
+/// When the person is told while they still speak: later, as a microphone that starts slowly is no fault.
+const TELL_MUTED_AFTER: f64 = 4.0;
 
 /// A Lucide icon, drawn with Lucide's stroke like the ones in `shell`.
 macro_rules! lucide_icon {
@@ -61,6 +69,11 @@ pub(crate) struct Voice {
     on: Option<(Recorder, Purpose, PathBuf)>,
     /// The loudest peak heard in the recording so far, in dBFS.
     loudest: f32,
+    /// For how long of the recording the level was read, in seconds, and when last, on the window's clock.
+    measured: f64,
+    read_at: Option<f64>,
+    /// The person was told that nothing comes from the microphone during this recording.
+    told_muted: bool,
     /// A recording is being turned into words.
     transcribing: bool,
     /// The person's settings, once loaded; dictation needs a chosen model, a call a live voice.
@@ -153,11 +166,22 @@ fn button_for(s: &Host, p: &Pal, purpose: Purpose) -> El {
     }
 }
 
-/// Whether a recording whose loudest peak was `loudest` dBFS held no sound worth writing out. A recording whose
-/// level was never read (`f32::MIN`), or read only at the recorder's floor of -160, as before it publishes one, is
-/// not taken for silence: a real room is never that quiet.
+/// Whether a recording whose loudest peak was `loudest` dBFS held no sound worth writing out, though the microphone
+/// gave some: one with no signal at all is [`muted`], or too short to tell.
 fn silent(loudest: f32) -> bool {
-    loudest > -159.0 && loudest < SILENCE_DB
+    loudest > NO_SIGNAL_DB && loudest < SILENCE_DB
+}
+
+/// How much of the time since the level was last read (`before`) a reading `now` speaks for. A covered window is not
+/// polled, and what was said meanwhile was heard by nobody here: a long gap counts as the end of it.
+fn covered(before: Option<f64>, now: f64) -> f64 {
+    before.map_or(0.0, |before| (now - before).clamp(0.0, 0.5))
+}
+
+/// Whether nothing came from the microphone in the `seconds` its level was read for. A level never read (`f32::MIN`)
+/// says nothing of it.
+fn muted(loudest: f32, seconds: f64) -> bool {
+    loudest > f32::MIN && loudest <= NO_SIGNAL_DB && seconds >= MUTED_AFTER
 }
 
 impl Host {
@@ -194,6 +218,9 @@ impl Host {
         recorder.start();
         self.voice.on = Some((recorder, purpose, path));
         self.voice.loudest = f32::MIN;
+        self.voice.measured = 0.0;
+        self.voice.read_at = None;
+        self.voice.told_muted = false;
     }
 
     /// Ends the recording and uses what it caught.
@@ -208,6 +235,17 @@ impl Host {
             if let Err(why) = recording {
                 self.voice_say(t!("voice_failed", why = why));
             }
+            return;
+        }
+        // Sent, a model would make up words for it, and as a note it holds nothing to hear.
+        // One not listened to for a good part is let through: something may have been said then.
+        let unread = recording.as_ref().map_or(0.0, |r| r.duration - self.voice.measured);
+        if unread < MUTED_AFTER && muted(self.voice.loudest, self.voice.measured) {
+            let _ = std::fs::remove_file(&file);
+            if !self.voice.told_muted {
+                self.voice_say(t!("voice_no_sound").into());
+            }
+            self.rebuild();
             return;
         }
         if purpose == Purpose::Dictation && silent(self.voice.loudest) {
@@ -290,6 +328,9 @@ impl Host {
         let calling = self.call_poll(now, tx);
         let Some((recorder, _, _)) = &self.voice.on else { return calling };
         self.voice.loudest = self.voice.loudest.max(recorder.level().peak_db());
+        // Nothing is recorded while macOS asks for the microphone or it is still opening, so that time says nothing.
+        let more = covered(self.voice.read_at.replace(now), now);
+        self.voice.measured = (self.voice.measured + more).min(recorder.elapsed());
         // A page over the chat ends the recording: words caught on, unseen, would surprise the person later.
         if self.screen != crate::panels::Screen::Chat {
             self.voice_finish();
@@ -311,6 +352,12 @@ impl Host {
                 true
             }
             _ => {
+                // Told once, while there is still time to unmute it and say it again.
+                let seconds = self.voice.measured;
+                if !self.voice.told_muted && seconds >= TELL_MUTED_AFTER && muted(self.voice.loudest, seconds) {
+                    self.voice.told_muted = true;
+                    self.voice_say(t!("voice_no_sound").into());
+                }
                 tx.wake_at(now + 0.25);
                 true
             }
@@ -336,7 +383,25 @@ mod tests {
         assert!(silent(-70.0));
         assert!(!silent(-20.0));
         assert!(!silent(f32::MIN));
-        assert!(!silent(-160.0));
+    }
+
+    #[test]
+    fn a_microphone_that_gives_nothing_for_a_while_is_muted() {
+        assert!(muted(-160.0, 2.0));
+        // Before the recorder's first measurement it reads the same, so a short recording is not judged by it.
+        assert!(!muted(-160.0, 0.8));
+        assert!(!muted(f32::MIN, 20.0), "never read");
+        assert!(!muted(-70.0, 20.0), "a quiet room is not a muted microphone");
+        assert!(!muted(-20.0, 20.0));
+    }
+
+    #[test]
+    fn time_the_level_was_not_read_for_does_not_make_a_microphone_muted() {
+        // Read once at the start, then the window was covered while the person spoke for twenty seconds.
+        let measured = covered(None, 100.0) + covered(Some(100.0), 120.0);
+        assert!(!muted(-160.0, measured));
+        let read: f64 = (0..10).map(|n| covered(Some(100.0 + f64::from(n) * 0.25), 100.25 + f64::from(n) * 0.25)).sum();
+        assert!(muted(-160.0, read));
     }
 
     #[test]

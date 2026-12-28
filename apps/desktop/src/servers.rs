@@ -109,7 +109,11 @@ impl Host {
         };
         let forgotten = self.forget_on_leave.take().and_then(|id| {
             let name = servers.remotes.iter().find(|r| r.id == id)?.name.clone();
-            servers.remove(&id).then_some(name)
+            servers.remove(&id).then_some((id, name))
+        });
+        let forgotten = forgotten.map(|(id, name)| {
+            crate::kept_words::forget_server(&id);
+            name
         });
         let saved = servers.save();
         // A tunnel through openrustbot.com is for the server it goes to; any other one does without it.
@@ -222,6 +226,7 @@ impl Host {
         if !self.servers.remove(id) {
             return;
         }
+        crate::kept_words::forget_server(id);
         self.said = Some(match self.servers.save() {
             Ok(()) => t!("servers_forgotten", name = name),
             Err(e) => t!("servers_forgotten_unsaved", name = name, error = e),

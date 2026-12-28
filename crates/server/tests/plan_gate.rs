@@ -164,3 +164,49 @@ async fn a_held_wake_is_dropped_once_the_person_writes_and_kept_ones_go_on_after
     until("the kept wake goes on", || async { parked(&s, &other.id).await == 0 && turns(&s, &other.id).await > 0 }).await;
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn work_goes_on_early_once_the_plan_shows_room_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let row = claude_chat(&s, None).await;
+    let lifts = server::now_ms() + 3 * 86_400_000;
+    let week = |used: f64| vec![engine::plan::PlanWindow { kind: "seven_day".into(), label: None, used: Some(used), resets_at: Some(lifts) }];
+    s.app.runners.resting.rest("default", lifts + 30_000);
+    s.app.plan.take(&s.app, "default", week(1.0), false);
+    wake(&s, &row, "go on with the report").await;
+    until("the wake waits", || async { parked(&s, &row.id).await == 1 }).await;
+
+    // A run of the bot's routine that failed at the limit waits for it as well.
+    let body = serde_json::json!({ "name": "Rapor", "prompt": "all is well", "schedule": { "type": "manual" }, "timezone": "UTC" }).to_string();
+    let (status, text) = s.http("POST", &format!("/api/bots/{}/routines", row.bot.id), Some(&body), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let routine: protocol::Routine = serde_json::from_str(&text).unwrap();
+    {
+        use sqlx::Connection;
+        let mut conn = sqlx::SqliteConnection::connect(&format!("sqlite://{}", dir.path().join("openrustbot.sqlite").display())).await.unwrap();
+        sqlx::query("INSERT INTO routine_runs (id, routine, status, started_at, ended_at, resume_at, retried) VALUES ('waits', ?, 'failed', ?, ?, ?, 1)")
+            .bind(&routine.id)
+            .bind(server::now_ms())
+            .bind(server::now_ms())
+            .bind(server::now_ms() + 3_600_000)
+            .execute(&mut conn)
+            .await
+            .unwrap();
+    }
+
+    // Asked again, the plan is as full as before: both wait on.
+    s.app.plan.take(&s.app, "default", week(1.0), true);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!((parked(&s, &row.id).await, turns(&s, &row.id).await), (1, 0));
+
+    // The person moved to a larger plan.
+    s.app.plan.take(&s.app, "default", week(0.3), true);
+    until("the wake goes on, days before the time named", || async { parked(&s, &row.id).await == 0 && turns(&s, &row.id).await > 0 }).await;
+    until("the run is taken up", || async {
+        let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM routine_runs WHERE id = 'waits' AND resume_at IS NOT NULL").fetch_one(&s.app.hub.read).await.unwrap();
+        left == 0
+    })
+    .await;
+    s.shutdown().await;
+}

@@ -54,5 +54,10 @@
   "skills_waiting.zero": "{{count}} اقتراح مهارة ينتظر قرارك",
   "skills_when": "متى تُستخدم",
   "skills_when_placeholder": "عند طلب تقرير أسبوعي",
-  "skills_unreadable": "لا يحتوي ملف SKILL.md على ترويسة اسم ووصف يستطيع البوت قراءتها. عدّله لإضافتها."
+  "skills_unreadable": "لا يحتوي ملف SKILL.md على ترويسة اسم ووصف يستطيع البوت قراءتها. عدّله لإضافتها.",
+  "skills_new_bots": "تحصل عليه البوتات الجديدة أيضًا",
+  "skills_new_bots_on": "منحه لكل بوت جديد",
+  "skills_new_bots_off": "التوقف عن منحه للبوتات الجديدة",
+  "skills_new_bots_given": "سيحصل كل بوت جديد على {{name}}.",
+  "skills_new_bots_left": "لن تحصل البوتات الجديدة على {{name}} بعد الآن، ويبقى لدى من يملكه."
 }

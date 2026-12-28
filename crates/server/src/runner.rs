@@ -40,6 +40,8 @@ pub(crate) enum Origin {
     /// A follow-up waking its bot, or work coming back to it: nothing to tell. The marks of what
     /// started what comes back.
     Wake(Marks),
+    /// Finished work that came back to its bot, which may leave it untold (`work_back`).
+    Report(Marks),
     /// The id of the meeting.
     Meeting(String),
     /// The id of the routine's trial.
@@ -48,17 +50,6 @@ pub(crate) enum Origin {
     Thread(String, Marks),
     /// The person's emoji on one of the bot's messages: an answer of only the quiet word is taken out.
     Reaction,
-}
-
-/// Whether an answer of only the quiet word is taken out of the chat: a routine's, a bot's to the person's emoji, and
-/// a bot's to another bot's message that wants no answer, which it reads where the person reads it and so answers only
-/// when the person should hear of it.
-fn may_stay_quiet(origin: &Origin) -> bool {
-    match origin {
-        Origin::Routine(_) | Origin::Reaction => true,
-        Origin::Bot(from) => matches!(from.reply, Reply::None),
-        _ => false,
-    }
 }
 
 /// The effort of a bot that names none: medium, which is enough for most turns and costs less than the high that
@@ -373,9 +364,9 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 crate::turn_trouble::say(&app, &chat, &line.render(app.locale_of(&chat.owner))).await;
             }
         }
-        // A turn on the fallback account or in a run's session is not cut: after the restart it would go on in the
-        // chat's own session, which did not do its work. `cut` closes the agent itself before it settles the cut.
-        if between.due() && running && parked.is_none() && crate::restart_turns::cut(&app, &chat, &mut driver).await {
+        // Not cut: a turn on the fallback account or in a run's session, as the chat's own did not do its work, and one that
+        // may stay quiet, as it would go on as the person's, which shows the quiet word. `cut` closes the agent first.
+        if between.due() && running && parked.is_none() && !crate::quiet_hold::may_stay_quiet(&answering) && crate::restart_turns::cut(&app, &chat, &mut driver).await {
             running = false;
         }
         let draining = *app.draining.borrow();
@@ -426,7 +417,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     Marks { asked: held || crate::asked_words::among(&app, &taken).await, shared: false }
                 }
                 Origin::Bot(f) => f.marks,
-                Origin::Thread(_, marks) | Origin::Wake(marks) => *marks,
+                Origin::Thread(_, marks) | Origin::Wake(marks) | Origin::Report(marks) => *marks,
                 _ => Marks::default(),
             };
             let info = TurnInfo { person: matches!(from, Origin::Person), continues: text == CONTINUE_PROMPT, run, page, marks, ..TurnInfo::new(from.depth(), from.budget()) };
@@ -465,13 +456,13 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             // The person's profile and notes, when the session has not seen them as they are now.
             let context = if run_turn.is_none() { crate::turn_context::unsent(&app, &chat).await } else { None };
             let text = crate::memory_recall::with(&app, &chat, person && run_turn.is_none(), &plain, crate::turn_context::before(context.as_ref().map(|c| c.block.as_str()), &text)).await;
-            // The account due now is not the one the agent runs on (it rested, or has recovered), or the proxy changed: the
+            // The account due now is not the one the agent runs on (it rested, or is back), or the proxy changed: the
             // same session goes on under the other where the CLI can read it, and else a new one is told the chat below.
             if let Some(want) = crate::turn_trouble::moves_to(&app, &chat, &on, driver.works_in_background(), &mut network).await {
                 let started = session_saved || driver.session_started();
                 driver.close().await;
                 (driver, _key) = make_driver_with(&app, &with_session(&chat, started), &Plan { account: want.clone(), ..Plan::default() }).await;
-                on = want;
+                on = crate::early_backup::told(&app, &chat, on, want).await;
             }
             attempt = crate::turn_trouble::Attempt::new(&plain, &text, person, run_turn.as_ref().map_or_else(|| on.clone(), |run| run.plan.account.clone()));
             attempt.message = taken.last().cloned();
@@ -607,7 +598,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 Some(Command::FromBot { prompt, from }) => queue.push(prompt, Origin::Bot(from)),
                 Some(Command::Routine { prompt, run }) => queue.push(prompt, Origin::Routine(run)),
                 Some(Command::Task { prompt, task }) => queue.push(prompt, Origin::Task(task)),
-                Some(Command::Wake { prompt, marks }) => if crate::plan_gate::lets(&app, &chat, &prompt, None, marks).await { queue.push(prompt, Origin::Wake(marks)) },
+                Some(Command::Wake { prompt, marks }) => if crate::plan_gate::lets(&app, &chat, &prompt, None, marks).await { let from = crate::work_back::origin(&prompt, marks); queue.push(prompt, from) },
                 Some(Command::Pressed { prompt, marks }) => queue.push(prompt, Origin::Wake(marks)),
                 Some(Command::Meeting { prompt, meeting }) => queue.push(prompt, Origin::Meeting(meeting)),
                 Some(Command::Trial { prompt, trial }) => queue.push(prompt, Origin::Trial(trial)),
@@ -834,7 +825,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 }
                 // An answer of only the quiet word is held back while it streams, where the turn's end takes it out.
                 let event = match event {
-                    Some(event) if may_stay_quiet(&answering) => match quiet_hold.pass(event) {
+                    Some(event) if crate::quiet_hold::may_stay_quiet(&answering) => match quiet_hold.pass(event) {
                         crate::quiet_hold::Pass::Hold => None,
                         crate::quiet_hold::Pass::Go { held, event } => {
                             match held {
@@ -1002,14 +993,13 @@ async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protoc
             crate::reactions::answer_ended(app, message.as_ref()).await;
         }
         Origin::Wake(_) => {}
+        Origin::Report(_) => crate::work_back::heard(app, message.as_ref()).await,
         Origin::Reaction => crate::reactions::told_ended(app, message.as_ref()).await,
         // Without a message the asking bot's wait ends as the sender drops.
         Origin::Bot(from) => {
             if matches!(from.reply, Reply::None) {
                 // Only the quiet word: the bot found nothing the person should hear of.
-                if let Some(m) = message.as_ref().filter(|m| m.status == protocol::MessageStatus::Done && crate::quiet_hold::is_quiet_answer(&m.parts)) {
-                    crate::reactions::remove(app, m).await;
-                }
+                crate::work_back::heard(app, message.as_ref()).await;
             } else if let Some(message) = message {
                 deliver(app, chat, from, message).await;
             }

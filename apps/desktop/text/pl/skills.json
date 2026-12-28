@@ -48,5 +48,10 @@
   "skills_waiting.other": "{{count}} propozycji umiejętności czeka na Twoją decyzję",
   "skills_when": "Kiedy jest używana",
   "skills_when_placeholder": "Gdy ktoś poprosi o raport tygodniowy",
-  "skills_unreadable": "Jego SKILL.md nie ma nagłówka z nazwą i opisem, który bot może odczytać. Edytuj go, aby go dodać."
+  "skills_unreadable": "Jego SKILL.md nie ma nagłówka z nazwą i opisem, który bot może odczytać. Edytuj go, aby go dodać.",
+  "skills_new_bots": "Nowe boty też ją dostają",
+  "skills_new_bots_on": "Daj każdemu nowemu botowi",
+  "skills_new_bots_off": "Nie dawaj nowym botom",
+  "skills_new_bots_given": "Każdy nowy bot będzie mieć {{name}}.",
+  "skills_new_bots_left": "Nowe boty nie dostaną już {{name}}; te, które ją mają, zachowają ją."
 }
