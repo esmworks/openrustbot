@@ -48,6 +48,13 @@ impl Trouble {
     }
 }
 
+/// Whether `text` says that a connection reached its age, or closed before the question was sent: the account has room
+/// and the provider is there, and another connection answers.
+pub fn connection_spent(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    ["websocket_connection_limit_reached", "no response.create frame"].iter().any(|n| lower.contains(n))
+}
+
 /// What a provider says of an account it closed or shut out of the service, as Google does for a breach of its terms.
 /// No status number comes with some of these texts, and another account may still answer.
 const CLOSED_ACCOUNT: &[&str] = &[
@@ -68,9 +75,7 @@ pub fn classify(text: &str) -> Trouble {
     let status = |codes: &[&str]| lower.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| codes.contains(&w));
     let kind = if lower.contains("model") && has(&["not found", "does not exist", "not_found", "no access to", "decommissioned", "deprecated"]) || has(&["model_not_found"]) {
         Kind::ModelGone
-    } else if has(&["websocket_connection_limit_reached", "no response.create frame"]) {
-        // The connection reached its age, or closed before the question was sent: the account has room, and another
-        // connection answers.
+    } else if connection_spent(text) {
         Kind::Network
     } else if status(&["429"]) || has(&["rate limit", "rate_limit", "rate-limit", "too many requests", "usage limit", "hit your limit", "limit reached", "resource_exhausted"]) {
         Kind::Limit

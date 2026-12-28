@@ -4542,6 +4542,7 @@ dependencies = [
  "serde_json",
  "session-view",
  "sha2 0.10.9",
+ "system-proxy",
  "tokio",
  "uuid",
  "winapi",
@@ -5571,6 +5572,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "system-proxy",
  "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite",
@@ -7354,6 +7356,13 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "system-proxy"
+version = "0.76.0"
+dependencies = [
+ "reqwest",
 ]
 
 [[package]]

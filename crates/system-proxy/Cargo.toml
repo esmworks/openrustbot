@@ -1,0 +1,20 @@
+[package]
+name = "system-proxy"
+description = "The proxy this computer's own network settings name, as it is now, for requests and for the programs started."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Sends an HTTP client's requests through it.
+reqwest = ["dep:reqwest"]
+
+[dependencies]
+reqwest = { version = "0.13", default-features = false, optional = true }
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true

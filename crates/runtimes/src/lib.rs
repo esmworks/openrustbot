@@ -426,7 +426,7 @@ fn hex(bytes: &[u8]) -> String {
 
 /// An HTTP client for downloads: one that stalls gives up rather than holding up the next CLI until a restart.
 pub fn client() -> anyhow::Result<reqwest::Client> {
-    Ok(reqwest::Client::builder()
+    Ok(system_proxy::through(reqwest::Client::builder())
         .connect_timeout(std::time::Duration::from_secs(30))
         .read_timeout(std::time::Duration::from_secs(120))
         .build()?)

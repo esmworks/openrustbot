@@ -750,6 +750,7 @@ impl Codezal {
             std::fs::create_dir_all(&user_home)?;
             env.push(("HOME", user_home.into_os_string()));
         }
+        env.extend(crate::passed_env::off_the_proxy(&endpoint(&self.provider).1));
         let link = Link::spawn(Launch {
             bin: &self.config.bin,
             args: &["acp"],

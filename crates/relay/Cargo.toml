@@ -14,6 +14,7 @@ thiserror.workspace = true
 tracing.workspace = true
 rand.workspace = true
 futures-util.workspace = true
+system-proxy = { workspace = true, features = ["reqwest"] }
 async-trait = "0.1"
 bytes = "1"
 base64 = "0.22"

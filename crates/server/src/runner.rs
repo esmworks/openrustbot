@@ -305,6 +305,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
     let (mut driver, mut _key) = make_driver(&app, &chat).await;
     // The account the chat's agent runs on, so a turn that starts when another one is due starts that one.
     let mut on = account_now(&app, &chat).await;
+    let mut network = system_proxy::changes();
     // What is known of the running turn, for running it again when its account or model cannot answer.
     let mut attempt = crate::turn_trouble::Attempt::default();
     // While one turn runs on the fallback model: the chat's own agent set aside, and what the fallback run is on.
@@ -316,8 +317,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
     let mut run_turn: Option<crate::routine_session::RunTurn> = None;
     // Whether the chat's own turn now carries what routine runs reported: kept until it answers.
     let mut told_reports = false;
-    // What turns the fallback answered asked and got (a turn it failed told nothing), for the chat's own session, which saw none of it: told with
-    // each turn it starts until one of them is answered. Kept in memory only, so a restart forgets it.
+    // What turns the fallback answered asked and got, for the chat's own session: told until it answers, or a restart.
     let mut missed: Vec<String> = Vec::new();
     // The chat's last turn was cut by the server's stop: the agent is told with its next turn, unless that continues it.
     let mut cut = crate::cut_turn::was_cut(&app, &chat.id).await;
@@ -463,13 +463,13 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             // The person's profile and notes, when the session has not seen them as they are now.
             let context = if run_turn.is_none() { crate::turn_context::unsent(&app, &chat).await } else { None };
             let text = crate::memory_recall::with(&app, &chat, person && run_turn.is_none(), &plain, crate::turn_context::before(context.as_ref().map(|c| c.block.as_str()), &text)).await;
-            // The account due now is not the one the agent runs on (the one it ran on rested, or has recovered): the
+            // The account due now is not the one the agent runs on (it rested, or is back), or the proxy changed: the
             // same session goes on under the other where the CLI can read it, and else a new one is told the chat below.
-            if let Some(want) = crate::turn_trouble::moves_to(&app, &chat, on.as_deref(), driver.works_in_background()).await {
+            if let Some(want) = crate::turn_trouble::moves_to(&app, &chat, &on, driver.works_in_background(), &mut network).await {
                 let started = session_saved || driver.session_started();
                 driver.close().await;
-                (driver, _key) = make_driver_with(&app, &with_session(&chat, started), &Plan { account: Some(want.clone()), ..Plan::default() }).await;
-                on = Some(crate::early_backup::told(&app, &chat, want).await);
+                (driver, _key) = make_driver_with(&app, &with_session(&chat, started), &Plan { account: want.clone(), ..Plan::default() }).await;
+                on = crate::early_backup::told(&app, &chat, on, want).await;
             }
             attempt = crate::turn_trouble::Attempt::new(&plain, &text, person, run_turn.as_ref().map_or_else(|| on.clone(), |run| run.plan.account.clone()));
             attempt.message = taken.last().cloned();

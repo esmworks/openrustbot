@@ -342,6 +342,24 @@ async fn main() -> anyhow::Result<()> {
     }
 }
 
+/// How often the computer's proxy is read again: a laptop that changed its network should not wait long for its bots.
+const PROXY_AGAIN: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Reads the proxy set for the person's computer, before anything asks for it, and again for as long as the server
+/// runs: it goes on after the app that started it, and from one network to the next.
+async fn follow_the_proxy() {
+    let read = || tokio::task::spawn_blocking(system_proxy::refresh);
+    let _ = read().await;
+    if system_proxy::KEPT_HERE {
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(PROXY_AGAIN).await;
+                let _ = read().await;
+            }
+        });
+    }
+}
+
 async fn serve(args: Args, heard: tokio::sync::mpsc::Receiver<server::problems::Seen>) -> anyhow::Result<()> {
     // Before anything is written or installed in the folder.
     let _lock = server::lock_data_dir(&args.data_dir)?;
@@ -351,6 +369,9 @@ async fn serve(args: Args, heard: tokio::sync::mpsc::Receiver<server::problems::
     // Before a CLI installed on this computer is weighed against the versions known to break.
     runtimes::remote_blocked::load_kept(&args.data_dir);
     let local = std::env::var_os(server::STARTED_BY_DESKTOP).is_some();
+    if local {
+        follow_the_proxy().await;
+    }
     let mut claude_given = args.claude_bin;
     let mut codex_given = args.codex_bin;
     if real && local {

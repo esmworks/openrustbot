@@ -92,7 +92,7 @@ async fn run(program: &PathBuf, args: &[&str], env: &[(&str, &str)]) -> Result<R
         cmd.env("PATH", path);
     }
     for name in NETWORK_ENV {
-        if let Some(value) = std::env::var_os(name) {
+        if let Some(value) = system_proxy::var(name) {
             cmd.env(name, value);
         }
     }

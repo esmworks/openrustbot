@@ -45,6 +45,12 @@ pub fn markdown_style(p: &Pal, color: rune::Color, width: f32) -> MarkdownStyle 
 pub const REPLY_DIALECT: rune_kit::markdown::Dialect =
     rune_kit::markdown::Dialect::new().autolink_code(true).hard_breaks(true).html_as_text(true);
 
+/// A settled reply's source with its tables read as the timeline reads them (`<br>` in a cell breaks the line), for a
+/// view that draws the reply with a `Markdown` of its own.
+pub fn reply_source(src: &str) -> String {
+    crate::table_fmt::with_enhanced_tables(src, false, None, |v| v.text.to_string())
+}
+
 /// Whether streaming Markdown motion (diagram piece transitions and token word-reveal) is active.
 #[inline]
 pub(crate) fn streaming_motion<S: TimelineHost>(s: &S) -> bool {

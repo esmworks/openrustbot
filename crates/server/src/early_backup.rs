@@ -33,13 +33,14 @@ fn spent(plan: &PlanUsage, left: u8, now: i64) -> bool {
 }
 
 /// Says in the chat that the bot goes on with the account `to` and why, when it is there because its own is nearly used
-/// up; gives `to` back.
-pub(crate) async fn told(app: &App, chat: &ChatRow, to: String) -> String {
+/// up; gives `to` back. An agent started anew on the account it was `on` moved nowhere.
+pub(crate) async fn told(app: &App, chat: &ChatRow, on: Option<String>, to: Option<String>) -> Option<String> {
+    let Some(next) = to.as_deref().filter(|_| to != on) else { return to };
     let model = crate::routine_model::for_limits(app, chat).await;
     let usual = start_account(&app.runners.resting, &chat.engine, &chat.bot, model.as_deref(), crate::now_ms());
-    if let Some(left) = chat.bot.backup_at_left.filter(|_| usual != to) {
+    if let Some(left) = chat.bot.backup_at_left.filter(|_| usual != next) {
         let locale = app.locale_of(&chat.owner);
-        let label = crate::ai_accounts::label_of(app, &to, locale).await;
+        let label = crate::ai_accounts::label_of(app, next, locale).await;
         let line = Text::with(Key::AccountMovedEarly, [("bot", chat.bot.name.trim().to_owned()), ("label", label), ("left", left.to_string())]).render(locale);
         crate::turn_trouble::say(app, chat, &line).await;
     }
