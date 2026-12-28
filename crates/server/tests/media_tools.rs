@@ -239,6 +239,36 @@ async fn a_video_is_made_as_a_job_with_an_xai_key_and_one_a_turn() {
 }
 
 #[tokio::test]
+async fn a_video_asked_for_still_comes_when_its_turn_is_stopped_meanwhile() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (key, chat, bot) = caller(&s).await;
+    let (base, fake) = fake_provider().await;
+    give_key(&s, "xai", &base).await;
+    // The agent hangs up once the job is started, as it does when the person stops the turn.
+    let asked = call(&s, &key, "video_create", json!({ "prompt": "waves at dusk" }));
+    let started = async {
+        while fake.lock().unwrap().polls == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    tokio::select! {
+        said = asked => panic!("the video was there at once: {said:?}"),
+        () = started => {}
+    }
+    for _ in 0..200 {
+        if !bot_files(&s, &chat, &bot).await.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let files = bot_files(&s, &chat, &bot).await;
+    assert_eq!(files.len(), 1, "it is paid for, so it is handed over");
+    assert_eq!(files[0]["mime"], "video/mp4");
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn the_chosen_provider_and_model_make_them_and_gemini_is_asked_in_its_own_terms() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;

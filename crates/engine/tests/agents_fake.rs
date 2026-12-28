@@ -27,6 +27,7 @@ while IFS= read -r line; do
   case "$line" in
     *'"method":"initialize"'*)
       resume='{}'; [ "$RESUME" = 1 ] && resume='{"resume":{}}'
+      [ -f "$DIR/deletes" ] && resume='{"delete":{}}'
       out '{"jsonrpc":"2.0","id":'$id',"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":'$([ "$LOAD" = 1 ] && echo true || echo false)',"mcpCapabilities":{"http":'$([ "$HTTP" = 1 ] && echo true || echo false)'},"promptCapabilities":{"audio":'$([ -f "$DIR/hears" ] && echo true || echo false)'},"sessionCapabilities":'$resume'},"authMethods":[{"id":"fake-login","name":"Login"}],"agentInfo":{"name":"Fake","version":"'$([ -f "$DIR/old" ] && echo 2.4.3 || echo 2.4.4)'"}}}' ;;
     *'"method":"authenticate"'*)
       out '{"jsonrpc":"2.0","id":'$id',"error":{"code":-32000,"message":"Authentication required"}}' ;;
@@ -39,6 +40,10 @@ while IFS= read -r line; do
     *'"method":"session/resume"'*|*'"method":"session/load"'*)
       if [ -f "$DIR/ses" ]; then out '{"jsonrpc":"2.0","id":'$id',"result":{}}'
       else out '{"jsonrpc":"2.0","id":'$id',"error":{"code":-32002,"message":"session not found"}}'; fi ;;
+    *'"method":"session/delete"'*)
+      out '{"jsonrpc":"2.0","id":901,"method":"fs/read_text_file","params":{}}'
+      case "$line" in *gone-already*) out '{"jsonrpc":"2.0","id":'$id',"error":{"code":-32002,"message":"session not found"}}' ;;
+      *) out '{"jsonrpc":"2.0","id":'$id',"result":{}}' ;; esac ;;
     *'"method":"session/set_config_option"'*)
       out '{"jsonrpc":"2.0","id":'$id',"result":{"configOptions":'"$OPTIONS"'}}' ;;
     *'"method":"session/prompt"'*)
@@ -507,4 +512,19 @@ async fn a_system_note_geminis_model_makes_up_is_left_out_and_the_answers_end_is
     let e = turn(&mut agent, &format!("echo It says: {sentence}")).await;
     assert!(said(&e).ends_with(sentence), "{e:?}");
     assert_eq!(e.last(), Some(&Event::Ended(End::Done)));
+}
+
+#[tokio::test]
+async fn an_agent_deletes_the_sessions_of_deleted_chats_when_it_says_it_can() {
+    let rig = rig(true, true, true, false);
+    let (place, data) = (rig.dir.path().join("forget"), rig.dir.path().to_path_buf());
+    let ids = ["gone-already".to_owned(), "ses-2".to_owned()];
+    let ask = || agents::forget::sessions(rig.config.clone(), agents::spec("opencode").unwrap(), &place, &data, &ids);
+    assert!(!ask().await.unwrap());
+    assert!(!rig.log().contains("session/delete"), "one that cannot is not asked");
+    std::fs::write(rig.dir.path().join("deletes"), "").unwrap();
+    assert!(ask().await.unwrap());
+    let log = rig.log();
+    assert!(log.contains(r#""sessionId":"gone-already""#) && log.contains(r#""sessionId":"ses-2""#), "one it no longer has does not keep the next: {log}");
+    assert!(!log.contains("session/new") && !log.contains("session/prompt"), "{log}");
 }

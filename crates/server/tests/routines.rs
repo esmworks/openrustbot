@@ -1621,6 +1621,18 @@ async fn a_routine_runs_once_at_its_time_or_only_when_started() {
     let (status, body) = s.http("POST", &path, Some(&make(json!({ "type": "once", "at": "next friday" }))), &[]).await;
     assert!(status == 400 && body.contains("not a date and time"), "{status} {body}");
 
+    // One whose last day is before its time would never run, whether made so or changed to it.
+    let mut ending: Value = serde_json::from_str(&make(json!({ "type": "once", "at": "2099-01-01T09:00" }))).unwrap();
+    ending["settings"] = json!({ "endsOn": "2098-12-31" });
+    let (status, body) = s.http("POST", &path, Some(&ending.to_string()), &[]).await;
+    assert!(status == 400 && body.contains("2098-12-31"), "{status} {body}");
+    ending["settings"] = json!({ "endsOn": "2099-01-01" });
+    let (status, body) = s.http("POST", &path, Some(&ending.to_string()), &[]).await;
+    assert_eq!(status, 200, "on its last day it still runs: {body}");
+    let last_day: Routine = serde_json::from_str(&body).unwrap();
+    let (status, body) = s.http("PATCH", &format!("/api/routines/{}", last_day.id), Some(&json!({ "settings": { "endsOn": "2098-12-31" } }).to_string()), &[]).await;
+    assert!(status == 400 && body.contains("2098-12-31"), "{status} {body}");
+
     // Moved earlier, as a run started before its time, it runs then and still at its time (after which it never
     // runs again; see `schedule`).
     let (status, body) = s.http("POST", &path, Some(&make(json!({ "type": "once", "at": "2099-01-01T09:00" }))), &[]).await;

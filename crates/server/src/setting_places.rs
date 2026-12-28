@@ -225,7 +225,7 @@ mod tests {
             ("time zone", "general_zone"),
             ("approval cards permission mode", "bot_form_mode"),
             ("Tema", "look_theme"),
-            ("ses", "services_speech"),
+            ("seslendirme", "services_speech"),
         ] {
             let found = find(query, "tr");
             let steps: Vec<_> = found.iter().filter_map(|p| p.desktop.last()).collect();
