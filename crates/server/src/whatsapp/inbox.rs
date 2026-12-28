@@ -313,14 +313,16 @@ async fn answered(app: &App, link: &str, chat: &str, quoted: impl Iterator<Item 
     .bind(serde_json::to_string(&ids)?)
     .fetch_all(&app.hub.read)
     .await?;
+    // Told between double quotes: one of its own would end the quote, and the rest would read as said by who answers.
+    let plain = |text: &str| crate::chatapp_in::one_line(text, QUOTE_MAX).map(|t| t.replace('"', "'"));
     let told = |(id, sender, name, from_me, text, withheld, file): Row| {
-        let words = match (withheld, crate::chatapp_in::one_line(&text, QUOTE_MAX), file) {
+        let words = match (withheld, plain(&text), file) {
             (true, ..) => "a one-time code".to_owned(),
             (_, Some(words), _) => words,
-            (_, None, Some(file)) => format!("the file {}", crate::chatapp_in::one_line(&file, QUOTE_MAX).unwrap_or_default()),
+            (_, None, Some(file)) => format!("the file {}", plain(&file).unwrap_or_default()),
             (_, None, None) => "a message without words".to_owned(),
         };
-        (id, Answered::Kept { who: writer(from_me, name.as_deref(), sender.as_deref()), words })
+        (id, Answered::Kept { who: plain(&writer(from_me, name.as_deref(), sender.as_deref())).unwrap_or_default(), words })
     };
     Ok(rows.into_iter().map(told).collect())
 }

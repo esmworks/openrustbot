@@ -24,8 +24,8 @@ public final class ChatStore {
     private var saved: [String: [ChatMessage]] = [:]
     /// Messages sent from here that the server has not confirmed yet, in any chat.
     private var unconfirmed: [ChatMessage] = []
-    /// The last message of each chat whose sending failed, until it is sent again or turns out to have arrived.
-    var unsent: [String: Unsent] = [:]
+    /// The last messages of each chat whose sending failed, until they are sent again or turn out to have arrived.
+    var unsent: [String: [Unsent]] = [:]
     /// The last of those that turned out to have arrived.
     public internal(set) var arrivedLate: Unsent?
     /// The turn being written in each chat that has one. It changes with every word streamed in; whether a chat has
@@ -495,7 +495,7 @@ extension ChatStore {
         setDraft(text, in: chat)
     }
 
-    private func setDraft(_ text: String, in chat: String) {
+    func setDraft(_ text: String, in chat: String) {
         drafts[chat] = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
     }
 

@@ -314,10 +314,14 @@ struct ChatView: View {
                 putBack(now.flatMap { store.asksSecret(in: $0) ? nil : store.takeDraft(of: $0) } ?? "")
             }
             .onChange(of: store.arrivedLate) { _, late in
-                // It had reached the server: what was put back to be sent again goes, unless it was changed since.
-                guard let late, late.chat == store.chat, files.map(\.id) == late.files,
-                      draft.trimmingCharacters(in: .whitespacesAndNewlines) == late.text else { return }
-                (draft, files, replying, error) = ("", [], nil, nil)
+                // It had reached the server: what was put back to be sent again goes, unless it was changed since; what
+                // was written beside it stays.
+                guard let late, late.chat == store.chat, late.files.allSatisfy(files.map(\.id).contains),
+                      let rest = late.takenOut(of: draft) else { return }
+                putBack(rest)
+                files.removeAll { late.files.contains($0.id) }
+                if replying?.id == late.replyTo { replying = nil }
+                error = nil
             }
             .onAppear {
                 if draft.isEmpty, let chat = store.chat, !store.asksSecret(in: chat) { putBack(store.takeDraft(of: chat)) }
@@ -892,7 +896,7 @@ struct ChatView: View {
         replying = nil
         var parts: [Part] = text.isEmpty ? [] : [.text(PartText(text: text))]
         parts += sending.map { .file(PartFile(id: "", name: $0.name, mime: $0.mime, size: UInt64($0.data.count))) }
-        let nonce = store.nonce(for: text, files: ids, in: chat)
+        let nonce = store.nonce(for: text, files: ids, replyTo: answering?.id, in: chat)
         store.addPending(ChatMessage(id: "pending-\(nonce)", chat: chat, author: .person(AuthorPerson(id: me.id, name: me.name)),
                                      parts: parts, createdAt: Int64(Date().timeIntervalSince1970 * 1000),
                                      turn: nil, clientNonce: nonce, status: .done))
@@ -910,7 +914,7 @@ struct ChatView: View {
                 // A group has no single bot to name; its title says whose turn it is.
                 TurnActivity.start(chat: chat, bot: open?.group != nil ? open?.title ?? String(localized: "Group") : bot?.name ?? String(localized: "Bot"), api: api)
             } catch {
-                guard store.couldNotSend(Unsent(chat: chat, nonce: nonce, text: text, files: ids)) else { return }
+                guard store.couldNotSend(Unsent(chat: chat, nonce: nonce, text: text, files: ids, replyTo: answering?.id)) else { return }
                 // What was written comes back to be sent again: into the field, after anything written since, or into
                 // the draft of the chat it was written in when the person has moved to another.
                 if store.chat == chat {

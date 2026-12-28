@@ -45,7 +45,7 @@ const PAGE: &str = r##"<html><head><title>Steps</title></head><body><h1>Steps</h
 const PICKED: &str = r##"<html><head><title>Picked</title></head><body>
 <input type="date" id="day" aria-label="Day" min="2027-01-01"><input type="time" id="hour" aria-label="Hour"><input type="datetime-local" id="both" aria-label="Both">
 <input type="month" id="month" aria-label="Month"><input type="color" id="paint" aria-label="Paint"><input type="range" id="slide" aria-label="Slide" min="0" max="10">
-<input type="date" id="shut" aria-label="Shut" readonly><p id="out">nothing</p>
+<input type="date" id="shut" aria-label="Shut" readonly><input type="time" id="half" aria-label="Half" step="1800"><p id="out">nothing</p>
 <script>
 let heard = [];
 Object.defineProperty(day, 'value', { configurable: true, get() { return Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').get.call(this); }, set() { heard.push('framework'); } });
@@ -103,7 +103,7 @@ async fn a_bot_sets_fields_whose_value_is_picked() {
     let (failed, typed) = call(&s, &key, "browser_type", json!({ "n": n("Day"), "text": "2027-06-02", "keys": true })).await;
     assert!(!failed && typed.contains("2027-06-02 | 14:30"), "{typed}");
     // One the field does not take leaves it as it was and says how it is written.
-    for (field, text, why) in [("Day", "03.07.2027", "Write it as 2027-01-31, from 2027-01-01"), ("Day", "2026-12-31", "from 2027-01-01"), ("Slide", "11", "from 0 to 10"), ("Shut", "2027-05-01", "read-only")] {
+    for (field, text, why) in [("Day", "03.07.2027", "Write it as 2027-01-31, from 2027-01-01"), ("Day", "2026-12-31", "from 2027-01-01"), ("Slide", "11", "from 0 to 10"), ("Half", "14:10", "in steps of 1800 seconds"), ("Shut", "2027-05-01", "read-only")] {
         let (failed, said) = call(&s, &key, "browser_type", json!({ "n": n(field), "text": text })).await;
         assert!(failed && said.contains(why), "{field}: {said}");
     }

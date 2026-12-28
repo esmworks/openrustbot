@@ -768,6 +768,8 @@ impl Parser {
                 if let End::Failed(reason) = &end {
                     out.push(Output::Event(Event::Trouble(self.trouble(&v, reason))));
                 }
+                // Put in plain words only now: what kind of failure it is is read from the CLI's own.
+                let end = if let End::Failed(reason) = end { End::Failed(spend::plain(reason)) } else { end };
                 out.push(Output::Event(Event::Ended(end)));
                 out
             }
@@ -861,7 +863,7 @@ impl Parser {
                 .or_else(|| v["errors"].as_array().map(|e| e.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("; ")))
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| format!("The agent ended the turn with {}.", v["subtype"]));
-            End::Failed(spend::plain(reason))
+            End::Failed(reason)
         }
     }
 }
@@ -1188,6 +1190,10 @@ mod tests {
         assert_eq!(trouble(&[event("rejected"), failed.clone()]), Some(Trouble { kind: Kind::Limit, resets_at: Some(1796350200) }));
         // Without the event the text is all there is: still a limit, with no time.
         assert_eq!(trouble(std::slice::from_ref(&failed)), Some(Trouble::of(Kind::Limit)));
+        // What kind it is is read before the sentence is put in words for a chat, which leaves the limit's name out.
+        let spent = json!({"type": "result", "subtype": "success", "is_error": true, "result": "Usage limit reached, run /usage-credits to continue"}).to_string();
+        assert_eq!(trouble(std::slice::from_ref(&spent)), Some(Trouble::of(Kind::Limit)));
+        assert!(matches!(ended(Parser::default().feed(&spent)), Some(Output::Event(Event::Ended(End::Failed(why)))) if !why.contains("/usage")));
         let other = json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "result": "boom"}).to_string();
         assert_eq!(trouble(&[event("allowed"), other]), Some(Trouble::of(Kind::Other)));
         let done = json!({"type": "result", "subtype": "success", "is_error": false, "result": "ok"}).to_string();

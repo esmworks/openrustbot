@@ -6,13 +6,13 @@ use serde_json::Value;
 
 /// Sets the field `e` to the text `t` when it is one of these, in a script that has both; other fields fall through.
 /// The value is set by the browser's own setter, not one the page's framework put on the element, so the framework
-/// sees the change. A value the field does not take leaves it as it was.
+/// sees the change. A value the field does not take, or its form would then refuse, leaves it as it was.
 pub(crate) const SET: &str = "if (e.tagName === 'INPUT' && ['date', 'time', 'datetime-local', 'month', 'week', 'color', 'range'].includes(e.type)) {
             if (e.disabled || e.readOnly) return 'picked:{}';
             const set = v => Object.getOwnPropertyDescriptor(e.ownerDocument.defaultView.HTMLInputElement.prototype, 'value').set.call(e, v);
             const before = e.value; const want = e.type === 'datetime-local' ? t.trim().replace(' ', 'T') : t.trim();
             set(want);
-            const outside = e.validity.rangeUnderflow || e.validity.rangeOverflow;
+            const outside = e.validity.rangeUnderflow || e.validity.rangeOverflow || e.validity.stepMismatch;
             const took = e.type === 'range' ? want !== '' && Number(e.value) === Number(want) : e.type === 'color' ? e.value.toLowerCase() === want.toLowerCase() : e.value !== '' || want === '';
             if (!took || outside) { set(before); return 'picked:' + JSON.stringify({ type: e.type, min: e.min, max: e.max, step: e.step }); }
             e.dispatchEvent(new Event('input', { bubbles: true, composed: true })); e.dispatchEvent(new Event('change', { bubbles: true }));
@@ -44,8 +44,15 @@ pub(crate) fn refused(n: u64, text: &str, field: &str) -> String {
     if let Some(max) = of("max").or(slider.then_some("100")) {
         limits.push(format!("to {max}"));
     }
-    if slider {
-        limits.push(format!("in steps of {}", of("step").unwrap_or("1")));
+    let unit = match kind {
+        "date" => " days",
+        "month" => " months",
+        "week" => " weeks",
+        "time" | "datetime-local" => " seconds",
+        _ => "",
+    };
+    if let Some(step) = of("step").or(slider.then_some("1")) {
+        limits.push(format!("in steps of {step}{unit}"));
     }
     let limits = if limits.is_empty() { String::new() } else { format!(", {}", limits.join(" ")) };
     format!("Element {n} is {what} field and did not take {text:?}, so it holds what it held. Write it as {written}{limits}.")
@@ -61,6 +68,8 @@ mod tests {
         assert!(date.contains("a date field") && date.contains("2027-01-31, from 2027-01-01."), "{date}");
         let slider = refused(5, "150", r#"{"type":"range","min":"","max":"","step":""}"#);
         assert!(slider.contains("from 0 to 100 in steps of 1"), "{slider}");
+        let time = refused(7, "14:10", r#"{"type":"time","min":"","max":"","step":"1800"}"#);
+        assert!(time.contains("Write it as 14:30, in steps of 1800 seconds."), "{time}");
         assert!(refused(6, "x", "{}").contains("read-only"));
     }
 }

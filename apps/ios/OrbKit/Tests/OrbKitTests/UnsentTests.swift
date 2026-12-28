@@ -19,6 +19,11 @@ struct UnsentTests {
         #expect(store.nonce(for: "merhaba!", files: [file], in: "c1") != "n1")
         #expect(store.nonce(for: "merhaba", files: [], in: "c1") != "n1")
         #expect(store.nonce(for: "merhaba", files: [file], in: "c2") != "n1")
+        #expect(store.nonce(for: "merhaba", files: [file], replyTo: "b1", in: "c1") != "n1", "it answers another message")
+        // An earlier failed one is still known after another failed.
+        #expect(store.couldNotSend(Unsent(chat: "c1", nonce: "n2", text: "evet", files: [], replyTo: "b1")))
+        #expect(store.nonce(for: "merhaba", files: [file], in: "c1") == "n1")
+        #expect(store.nonce(for: "evet", files: [], replyTo: "b1", in: "c1") == "n2")
     }
 
     @Test func oneThatHadArrivedIsNotPutBack() {
@@ -30,7 +35,8 @@ struct UnsentTests {
     }
 
     @Test func oneThatArrivesLateIsTakenOutOfTheDraftUnlessItWasChanged() {
-        for (kept, left) in [("merhaba", ""), ("merhaba, nasılsın", "merhaba, nasılsın")] {
+        for (kept, left) in [("merhaba", ""), ("merhaba, nasılsın", "merhaba, nasılsın"), ("merhaba\n\nbir de şunu", "bir de şunu"),
+                             ("önce\n\nmerhaba", "önce"), ("önce\n\nmerhaba\n\nsonra", "önce\n\nsonra")] {
             let store = ChatStore()
             store.select(chat: "c1")
             #expect(store.couldNotSend(Unsent(chat: "c2", nonce: "n1", text: "merhaba", files: [])))
