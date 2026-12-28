@@ -351,6 +351,8 @@ pub async fn mute(app: &App, caller: &Caller, bot: &str, until: Option<Option<i6
         None => sqlx::query("DELETE FROM push_mutes WHERE person = ? AND bot = ?").bind(&caller.person.id).bind(bot),
     };
     q.execute(&mut *app.hub.writer().await).await.map_err(anyhow::Error::from)?;
+    // Their other open apps show which bots are muted, and would keep showing what was so before.
+    app.hub.publish(ServerMsg::NoticeChoicesChanged { person: caller.person.id.clone() });
     Ok(())
 }
 

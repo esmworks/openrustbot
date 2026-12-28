@@ -6,6 +6,13 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Fixed
+
+- A bot muted or unmuted on the phone, or on another computer, shows so at once in a desktop app that is already open.
+  It showed only once the app had read the choices again.
+
 ## 0.73.0 — 2026-12-28
 
 ### Added

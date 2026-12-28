@@ -232,8 +232,11 @@ async fn answers_cards_and_failures_reach_the_phone_sealed_for_it_alone() {
 
     // A muted bot sends no answers even at "all".
     call(&base, "PATCH", &format!("/api/push/devices/{}", device.id), key, Some(json!({ "level": "all" }))).await;
+    let mut open = s.connect(None).await;
     let (status, _) = call(&base, "PUT", &format!("/api/push/mutes/{}", row.bot.id), key, None).await;
     assert_eq!(status, 204);
+    let told = async { while !matches!(open.next().await, protocol::ServerMsg::NoticeChoicesChanged { .. }) {} };
+    tokio::time::timeout(Duration::from_secs(5), told).await.expect("the person's other open apps hear of the mute");
     s.app.runners.close_all().await;
     let before = alerts(&seen).len();
     s.send(&chat, "n-4", "sessiz").await;
@@ -242,6 +245,9 @@ async fn answers_cards_and_failures_reach_the_phone_sealed_for_it_alone() {
     let (_, text) = call(&base, "GET", "/api/push", key, None).await;
     assert_eq!(serde_json::from_str::<protocol::PushDevices>(&text).unwrap().mutes.len(), 1);
     call(&base, "DELETE", &format!("/api/push/mutes/{}", row.bot.id), key, None).await;
+    let told = async { while !matches!(open.next().await, protocol::ServerMsg::NoticeChoicesChanged { .. }) {} };
+    tokio::time::timeout(Duration::from_secs(5), told).await.expect("the person's other open apps hear that it is unmuted");
+    drop(open);
 
     // A Live Activity follows the next turn and ends with it.
     let (_, text) = call(&base, "PUT", &format!("/api/chats/{chat}/activity"), key, Some(json!({ "token": "cd".repeat(32), "since": 1 }))).await;
