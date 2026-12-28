@@ -140,7 +140,19 @@ async fn bots_ask_each_other_and_answers_come_back() {
     assert!(!said.contains("is working in chat"), "another chat was asked for: {said}");
     let (_, said) = call(&s, &key, "bot_chats_read", json!({})).await;
     assert!(!said.contains("is working in chat"), "{said}");
-    s.app.hub.end_turn(&busy.id, &engine::End::Done).await.unwrap();
+    // However many run beside it, the chat that is read is told of.
+    let mut beside = vec![];
+    for n in 0..6 {
+        let more = s.app.hub.create_chat(&owner, &bora.id, &format!("Sayım {n}")).await.unwrap();
+        s.app.hub.start_turn(&s.app.hub.chat(&more.id).await.unwrap().unwrap(), &[]).await.unwrap();
+        beside.push(more.id);
+    }
+    let last = beside.last().unwrap();
+    let (_, said) = call(&s, &key, "bot_chats_read", json!({ "bot": "Bora", "chat": last })).await;
+    assert!(said.contains(&format!("({last}) now")), "{said}");
+    for id in beside.iter().chain([&busy.id]) {
+        s.app.hub.end_turn(id, &engine::End::Done).await.unwrap();
+    }
     let (_, said) = call(&s, &key, "bot_chats_read", json!({ "bot": "Bora" })).await;
     assert!(!said.contains("is working in chat"), "{said}");
 
