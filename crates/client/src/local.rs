@@ -4,6 +4,8 @@
 //! A running server names itself in `<data>/server.json` (its pid and port). That file is only a hint: the
 //! server counts as running when its port answers with the folder's access key.
 
+pub mod system_proxy;
+
 use crate::{Api, Endpoint};
 use anyhow::{Context, bail};
 use std::path::{Path, PathBuf};
@@ -261,6 +263,8 @@ pub async fn join_or_start(data_dir: &Path, server_bin: &Path, extra: &[&str]) -
     if let Some(path) = path {
         command.env("PATH", path);
     }
+    // The computer's proxy, which the server and its agents look for in the environment only.
+    command.envs(tokio::task::spawn_blocking(system_proxy::variables).await.unwrap_or_default());
     command
         .arg("--data-dir")
         .arg(data_dir)

@@ -455,6 +455,7 @@
   "bot_skill_deny": "Nie dawaj",
   "payment_card_fill_frame": "Pola karty znajdują się w ramce {frame} wewnątrz tej strony.",
   "vault_login_card": "{bot} chce się zalogować na {site}. Hasło jest przechowywane w twoim sejfie i wpisywane przez serwer na stronie logowania; bot nigdy go nie widzi.",
+  "vault_login_card_refused": "{site} nie przyjęło hasła z twojego sejfu. Wpisz właściwe: {bot} zaloguje się nim, a w twoim sejfie zastąpi ono stare.",
   "vault_login_card_username": "Nazwa użytkownika lub e-mail",
   "vault_login_card_password": "Hasło",
   "vault_login_card_submit": "Zaloguj się",

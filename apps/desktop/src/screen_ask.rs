@@ -679,7 +679,7 @@ fn line(at: usize, l: &Line) -> El {
         );
     }
     let kit = &session_view::palette::kit(p);
-    el().key(format!("screen-ask-line-{at}")).w_full().child(rune_kit::markdown::Markdown::new(l.words.clone()).selectable(true).build(kit))
+    el().key(format!("screen-ask-line-{at}")).w_full().child(rune_kit::markdown::Markdown::new(l.words.clone()).dialect(session_view::style::REPLY_DIALECT).selectable(true).build(kit))
 }
 
 fn talk(st: &Ask) -> El {

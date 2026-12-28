@@ -455,6 +455,7 @@
   "bot_skill_deny": "No dársela",
   "payment_card_fill_frame": "Los campos de la tarjeta están en un marco de {frame}, dentro de esa página.",
   "vault_login_card": "{bot} quiere iniciar sesión en {site}. La contraseña se guarda en tu bóveda y el servidor la escribe en la página de inicio de sesión del sitio; el bot nunca la ve.",
+  "vault_login_card_refused": "{site} no aceptó la contraseña guardada en tu bóveda. Escribe la correcta: {bot} iniciará sesión con ella y reemplazará a la anterior en tu bóveda.",
   "vault_login_card_username": "Usuario o correo",
   "vault_login_card_password": "Contraseña",
   "vault_login_card_submit": "Iniciar sesión",

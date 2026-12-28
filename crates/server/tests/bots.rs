@@ -122,6 +122,28 @@ async fn bots_ask_each_other_and_answers_come_back() {
     let (failed, said) = call(&s, &key, "bot_chats_read", json!({})).await;
     assert!(!failed && said.contains("Chat \""), "{said}");
 
+    // A turn that runs there is told of, so its missing answer is not taken for work that stopped; the chat the call
+    // comes from always has one and is not.
+    let busy = s.app.hub.create_chat(&owner, &bora.id, "Fatura sayımı").await.unwrap();
+    let running = s.app.hub.chat(&busy.id).await.unwrap().unwrap();
+    let mine = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    s.app.hub.start_turn(&running, &[]).await.unwrap();
+    if s.app.hub.running_turn(&chat).await.is_none() {
+        s.app.hub.start_turn(&mine, &[]).await.unwrap();
+    }
+    let working = format!("Bora is working in chat \"Fatura sayımı\" ({}) now", busy.id);
+    for args in [json!({ "bot": "Bora" }), json!({ "bot": "Bora", "chat": busy.id })] {
+        let (failed, said) = call(&s, &key, "bot_chats_read", args).await;
+        assert!(!failed && said.contains(&working), "{said}");
+    }
+    let (_, said) = call(&s, &key, "bot_chats_read", json!({ "bot": "Bora", "chat": bora_main })).await;
+    assert!(!said.contains("is working in chat"), "another chat was asked for: {said}");
+    let (_, said) = call(&s, &key, "bot_chats_read", json!({})).await;
+    assert!(!said.contains("is working in chat"), "{said}");
+    s.app.hub.end_turn(&busy.id, &engine::End::Done).await.unwrap();
+    let (_, said) = call(&s, &key, "bot_chats_read", json!({ "bot": "Bora" })).await;
+    assert!(!said.contains("is working in chat"), "{said}");
+
     // A guest's chat with Bora on a chat app, and a group chat on Bora's row, are left out of another bot's read;
     // Bora itself still reads its guest's chat.
     let guest = s.app.hub.create_chat(&owner, &bora.id, "Slack: Ada").await.unwrap();
