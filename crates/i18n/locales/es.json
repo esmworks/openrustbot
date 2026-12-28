@@ -675,6 +675,7 @@
   "provider_retrying_once": "El servicio del modelo no respondió; se le vuelve a preguntar.",
   "tool_servers_failed": "Estos servidores de herramientas del bot no arrancaron, así que trabaja sin sus herramientas: {names}.",
   "context_compacted": "La conversación se hizo larga, así que {bot} resumió su parte anterior para continuar; pueden perderse detalles de hace mucho.",
+  "model_rerouted": "OpenAI pasó este mensaje a otro modelo: responde {to} en lugar de {from}.",
   "answer_cut_words": "La respuesta de {bot} quedó cortada: el modelo escribió lo máximo que puede de una vez. Envía \"continúa\" para que siga.",
   "answer_cut_steps": "{bot} se detuvo: dio todos los pasos que puede en un turno. Envía \"continúa\" para que siga.",
   "session_renewed_lost": "No se encontró la sesión anterior de {bot}, así que continuó en una nueva y se le contó la conversación reciente.",

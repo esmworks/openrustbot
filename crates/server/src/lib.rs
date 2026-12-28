@@ -45,6 +45,7 @@ pub mod ask_mcp;
 mod asked_words;
 pub mod turn_context;
 mod turn_info;
+mod turn_notices;
 mod unanswered_words;
 pub mod next_message;
 pub mod posted;

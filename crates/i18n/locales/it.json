@@ -675,6 +675,7 @@
   "provider_retrying_once": "Il servizio del modello non ha risposto; viene interrogato di nuovo.",
   "tool_servers_failed": "Questi server di strumenti del bot non si sono avviati, quindi lavora senza i loro strumenti: {names}.",
   "context_compacted": "La conversazione è diventata lunga, quindi {bot} ha riassunto la parte precedente per proseguire; i dettagli di molto tempo fa potrebbero andare persi.",
+  "model_rerouted": "OpenAI ha passato questo messaggio a un altro modello: risponde {to} invece di {from}.",
   "answer_cut_words": "La risposta di {bot} è stata interrotta: il modello ha scritto il massimo consentito in una volta. Invia \"continua\" per farlo proseguire.",
   "answer_cut_steps": "{bot} si è fermato: ha fatto tutti i passi consentiti in un turno. Invia \"continua\" per farlo proseguire.",
   "session_renewed_lost": "La sessione precedente di {bot} non è stata trovata, quindi è proseguito in una nuova e gli è stata riferita la conversazione recente.",

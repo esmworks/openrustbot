@@ -1095,22 +1095,11 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
         // Read by the runner before it gets here, which knows the account the turn runs on (`plan::heard`).
         Event::Plan(_) | Event::Trouble(_) => Ok(()),
         Event::Notice(notice) => {
-            let line = match notice {
-                engine::Notice::Retrying { tries: Some((attempt, max)), reachable } => i18n::Text::with(
-                    if *reachable { i18n::Key::ProviderRetrying } else { i18n::Key::ProviderUnreachable },
-                    [("attempt", attempt.to_string()), ("max", max.to_string())],
-                ),
-                engine::Notice::Retrying { tries: None, .. } => i18n::Text::from(i18n::Key::ProviderRetryingOnce),
-                engine::Notice::ToolsFailed(names) => i18n::Text::with(i18n::Key::ToolServersFailed, [("names", names.join(", "))]),
-                engine::Notice::Compacted => {
-                    // The summary may have left the person's notes out: the next turn tells them again.
-                    crate::turn_context::forget(app, chat).await;
-                    i18n::Text::with(i18n::Key::ContextCompacted, [("bot", row.bot.name.trim().to_owned())])
-                }
-                engine::Notice::CutShort { steps } => {
-                    i18n::Text::with(if *steps { i18n::Key::AnswerCutSteps } else { i18n::Key::AnswerCutWords }, [("bot", row.bot.name.trim().to_owned())])
-                }
-            };
+            if matches!(notice, engine::Notice::Compacted) {
+                // The summary may have left the person's notes out: the next turn tells them again.
+                crate::turn_context::forget(app, chat).await;
+            }
+            let line = crate::turn_notices::line(notice, row.bot.name.trim());
             app.hub.add_system_message(chat, &line.render(app.locale_of(&row.owner))).await.map(|_| ())
         }
         Event::Text(t) => app.hub.text(chat, t).await,

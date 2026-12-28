@@ -99,6 +99,8 @@ pub enum Notice {
     /// The answer was cut short by the model's limit on one answer (`steps` false) or on a turn's steps (true); what
     /// was written stays, and "continue" lets the agent go on.
     CutShort { steps: bool },
+    /// The model's service gave the turn to another model than the one chosen (Codex).
+    Rerouted { from: String, to: String },
 }
 
 /// What one turn used, per model, as the engine reports it.

@@ -675,6 +675,7 @@
   "provider_retrying_once": "Dịch vụ của mô hình không trả lời; đang hỏi lại.",
   "tool_servers_failed": "Các máy chủ công cụ này của bot không khởi động được, nên nó làm việc mà không có công cụ của chúng: {names}.",
   "context_compacted": "Cuộc trò chuyện đã dài, nên {bot} đã tóm tắt phần trước để tiếp tục; chi tiết từ lâu có thể bị bỏ sót.",
+  "model_rerouted": "OpenAI đã chuyển tin nhắn này cho một mô hình khác: {to} trả lời thay cho {from}.",
   "answer_cut_words": "Câu trả lời của {bot} bị cắt ngang: mô hình đã viết tối đa mức được phép một lần. Gửi \"tiếp tục\" để nó viết tiếp.",
   "answer_cut_steps": "{bot} đã dừng: nó đã thực hiện tối đa số bước trong một lượt. Gửi \"tiếp tục\" để nó làm tiếp.",
   "session_renewed_lost": "Không tìm thấy phiên trước của {bot}, nên nó tiếp tục trong phiên mới và được cho biết cuộc trò chuyện gần đây.",
