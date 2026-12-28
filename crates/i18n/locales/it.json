@@ -680,6 +680,7 @@
   "session_renewed_lost": "La sessione precedente di {bot} non è stata trovata, quindi è proseguito in una nuova e gli è stata riferita la conversazione recente.",
   "session_renewed_full": "La sessione di {bot} era diventata troppo lunga per il modello, quindi è proseguito in una nuova e gli è stata riferita la conversazione recente.",
   "session_renewed_refused": "Il modello non accettava più la sessione di {bot}, quindi è proseguito in una nuova e gli è stata riferita la conversazione recente.",
+  "session_left_full": "Il prossimo messaggio apre una nuova sessione a cui viene raccontata la conversazione recente. Probabilmente un file o una risposta molto grande ha riempito questa; chiedilo a parti.",
   "fallback_also_failed": "{why}\n\nÈ stato provato anche il modello di riserva {model}, ma è fallito: {fallback}",
   "voice_transcription_model": "Il modello di dettatura deve essere un provider e un modello, come openai/gpt-4o-mini-transcribe, di un provider che offre la trascrizione audio.",
   "transcribe_off": "Scegli prima un modello di dettatura nelle impostazioni della voce.",

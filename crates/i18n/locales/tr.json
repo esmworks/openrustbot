@@ -666,6 +666,7 @@
   "session_renewed_lost": "{bot} önceki oturumunu bulamadı; yeni bir oturumda devam etti ve son konuşma ona anlatıldı.",
   "session_renewed_full": "{bot} oturumu model için fazla uzamıştı; yeni bir oturumda devam etti ve son konuşma ona anlatıldı.",
   "session_renewed_refused": "Model {bot} oturumunu artık kabul etmiyordu; yeni bir oturumda devam etti ve son konuşma ona anlatıldı.",
+  "session_left_full": "Bir sonraki mesaj, son konuşmanın anlatıldığı yeni bir oturumda başlar. Bu oturumu büyük olasılıkla çok büyük bir dosya ya da yanıt doldurdu; onu parça parça isteyin.",
   "fallback_also_failed": "{why}\n\nYedek model {model} de denendi ve o da başarısız oldu: {fallback}",
   "voice_transcription_model": "Konuşmayı yazıya çeviren model bir sağlayıcı ve model olmalı (openai/gpt-4o-mini-transcribe gibi) ve sağlayıcı ses çözümleme sunmalı.",
   "transcribe_off": "Önce ses ayarlarından konuşmayı yazıya çeviren bir model seçin.",

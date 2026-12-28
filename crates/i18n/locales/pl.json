@@ -680,6 +680,7 @@
   "session_renewed_lost": "Nie znaleziono wcześniejszej sesji bota {bot}, więc kontynuował w nowej i dostał ostatnią rozmowę.",
   "session_renewed_full": "Sesja bota {bot} urosła za bardzo dla modelu, więc kontynuował w nowej i dostał ostatnią rozmowę.",
   "session_renewed_refused": "Model nie przyjmował już sesji bota {bot}, więc kontynuował w nowej i dostał ostatnią rozmowę.",
+  "session_left_full": "Następna wiadomość rozpocznie nową sesję, której zostanie opowiedziana ostatnia rozmowa. Tę wypełnił najpewniej bardzo duży plik lub odpowiedź, więc poproś o niego w częściach.",
   "fallback_also_failed": "{why}\n\nModel zapasowy {model} też został wypróbowany i też zawiódł: {fallback}",
   "voice_transcription_model": "Model zamiany mowy na tekst musi być dostawcą i modelem, np. openai/gpt-4o-mini-transcribe, od dostawcy, który obsługuje transkrypcję audio.",
   "transcribe_off": "Najpierw wybierz model zamiany mowy na tekst w ustawieniach głosu.",
