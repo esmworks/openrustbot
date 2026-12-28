@@ -22,7 +22,8 @@ const TEXT_MAX: usize = 16_000;
 /// Takes one device's messages until it stops.
 pub async fn follow(app: Arc<App>, link: String, mut messages: mpsc::UnboundedReceiver<Incoming>) {
     while let Some(m) = messages.recv().await {
-        if let Some(said) = super::talk::mine(&m)
+        if m.missing.is_none()
+            && let Some(said) = super::talk::mine(&m)
             && super::talk::heard(&app, &link, &said).await
         {
             continue;
@@ -74,13 +75,14 @@ pub fn looks_like_code(text: &str) -> bool {
     (4..=8).contains(&run)
 }
 
-/// Keeps a message, if its chat is read; whether it was a new one from someone else.
+/// Keeps a message, if its chat is read; whether it was a new one from someone else. One that came without its content
+/// is kept as a place for it, which wakes no routine: there is nothing to act on, and the message itself may follow.
 pub async fn take(app: &App, link: &str, m: Incoming) -> anyhow::Result<bool> {
     if !super::chats::reads(app, link, &m.chat).await? {
         return note_writer(app, link, m).await.map(|()| false);
     }
-    let theirs = !m.from_me;
-    let withheld = looks_like_code(&m.text);
+    let theirs = !m.from_me && m.missing.is_none();
+    let withheld = m.missing.is_some() || looks_like_code(&m.text);
     let text: String = if withheld { String::new() } else { super::mentions::named(app, link, &m.text, &m.mentions).await?.chars().take(TEXT_MAX).collect() };
     // The other side's own name names a direct chat; a group keeps its subject.
     let name = (!m.group && !m.from_me).then(|| m.sender_name.trim().to_owned()).filter(|n| !n.is_empty());
@@ -100,9 +102,13 @@ pub async fn take(app: &App, link: &str, m: Incoming) -> anyhow::Result<bool> {
         .execute(&mut *w)
         .await?;
         let kept_at = kept_now(&mut w, link, &m.chat).await?;
+        if m.missing.is_none() {
+            // The message itself takes the place kept for it.
+            sqlx::query("DELETE FROM whatsapp_messages WHERE link = ? AND chat = ? AND id = ? AND missing IS NOT NULL").bind(link).bind(&m.chat).bind(&m.id).execute(&mut *w).await?;
+        }
         let kept = sqlx::query(
-            "INSERT OR IGNORE INTO whatsapp_messages (link, chat, id, sender, sender_name, from_me, at, text, withheld, quoted, file_name, file_mime, kept_at, mentions_me)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO whatsapp_messages (link, chat, id, sender, sender_name, from_me, at, text, withheld, quoted, file_name, file_mime, kept_at, mentions_me, missing)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(link)
         .bind(&m.chat)
@@ -118,11 +124,12 @@ pub async fn take(app: &App, link: &str, m: Incoming) -> anyhow::Result<bool> {
         .bind(&file_mime)
         .bind(kept_at)
         .bind(m.mentions_me)
+        .bind(m.missing.map(super::Missing::word))
         .execute(&mut *w)
         .await?
         .rows_affected()
             > 0;
-        if kept {
+        if kept && m.missing.is_none() {
             mark_kept(&mut w, link, &m.chat, kept_at).await?;
         }
         kept
@@ -270,6 +277,8 @@ pub struct Kept {
     pub file_error: Option<String>,
     /// Its writer named the person with an @.
     pub mentions_me: bool,
+    /// Why its content is not here ([`super::Missing`], by its word).
+    pub missing: Option<String>,
     /// The message it answers, when it answers one.
     pub answers: Option<Answered>,
 }
@@ -288,13 +297,13 @@ impl Answered {
     }
 }
 
-type KeptColumns = (String, String, Option<String>, Option<String>, bool, i64, String, bool, Option<String>, Option<String>, Option<String>, bool, Option<String>);
+type KeptColumns = (String, String, Option<String>, Option<String>, bool, i64, String, bool, Option<String>, Option<String>, Option<String>, bool, Option<String>, Option<String>);
 
-const KEPT: &str = "SELECT chat, id, sender, sender_name, from_me, at, text, withheld, file_name, file, file_error, mentions_me, quoted FROM whatsapp_messages";
+const KEPT: &str = "SELECT chat, id, sender, sender_name, from_me, at, text, withheld, file_name, file, file_error, mentions_me, missing, quoted FROM whatsapp_messages";
 
-fn from_kept((chat, id, sender, sender_name, from_me, at, text, withheld, file_name, file, file_error, mentions_me, quoted): KeptColumns, answered: &HashMap<String, Answered>) -> Kept {
+fn from_kept((chat, id, sender, sender_name, from_me, at, text, withheld, file_name, file, file_error, mentions_me, missing, quoted): KeptColumns, answered: &HashMap<String, Answered>) -> Kept {
     let answers = Answered::of(answered, quoted.as_deref());
-    Kept { chat, id, sender, sender_name, from_me, at, text, withheld, file_name, file, file_error, mentions_me, answers }
+    Kept { chat, id, sender, sender_name, from_me, at, text, withheld, file_name, file, file_error, mentions_me, missing, answers }
 }
 
 /// The kept messages of a chat that those of `quoted` answer, by their ids.
@@ -303,9 +312,9 @@ async fn answered(app: &App, link: &str, chat: &str, quoted: impl Iterator<Item 
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    type Row = (String, Option<String>, Option<String>, bool, String, bool, Option<String>);
+    type Row = (String, Option<String>, Option<String>, bool, String, bool, Option<String>, bool);
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT id, sender, sender_name, from_me, text, withheld, file_name FROM whatsapp_messages
+        "SELECT id, sender, sender_name, from_me, text, withheld, file_name, missing IS NOT NULL FROM whatsapp_messages
          WHERE link = ? AND chat = ? AND id IN (SELECT value FROM json_each(?))",
     )
     .bind(link)
@@ -315,8 +324,9 @@ async fn answered(app: &App, link: &str, chat: &str, quoted: impl Iterator<Item 
     .await?;
     // Told between double quotes: one of its own would end the quote, and the rest would read as said by who answers.
     let plain = |text: &str| crate::chatapp_in::one_line(text, QUOTE_MAX).map(|t| t.replace('"', "'"));
-    let told = |(id, sender, name, from_me, text, withheld, file): Row| {
+    let told = |(id, sender, name, from_me, text, withheld, file, missing): Row| {
         let words = match (withheld, plain(&text), file) {
+            _ if missing => "a message that could not be read here".to_owned(),
             (true, ..) => "a one-time code".to_owned(),
             (_, Some(words), _) => words,
             (_, None, Some(file)) => format!("the file {}", plain(&file).unwrap_or_default()),
@@ -332,7 +342,7 @@ pub async fn latest(app: &App, link: &str, chat: &str, limit: i64) -> anyhow::Re
     let mut rows: Vec<KeptColumns> =
         sqlx::query_as(&format!("{KEPT} WHERE link = ? AND chat = ? ORDER BY at DESC, rowid DESC LIMIT ?")).bind(link).bind(chat).bind(limit).fetch_all(&app.hub.read).await?;
     rows.reverse();
-    let answered = answered(app, link, chat, rows.iter().filter_map(|r| r.12.as_deref())).await?;
+    let answered = answered(app, link, chat, rows.iter().filter_map(|r| r.13.as_deref())).await?;
     Ok(rows.into_iter().map(|r| from_kept(r, &answered)).collect())
 }
 
@@ -383,9 +393,9 @@ pub(super) async fn mark_kept(w: &mut sqlx::SqliteConnection, link: &str, chat: 
 /// The messages of a chat kept after `after` and up to `until` (the server's Unix milliseconds of [`kept_now`]), each
 /// with when it was kept, in the order they were kept.
 pub async fn kept_between(app: &App, link: &str, chat: &str, after: i64, until: i64, limit: i64) -> anyhow::Result<Vec<(i64, Kept)>> {
-    type Row = (i64, String, String, Option<String>, Option<String>, bool, i64, String, bool, Option<String>, Option<String>, Option<String>, bool, Option<String>);
+    type Row = (i64, String, String, Option<String>, Option<String>, bool, i64, String, bool, Option<String>, Option<String>, Option<String>, bool, Option<String>, Option<String>);
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT kept_at, chat, id, sender, sender_name, from_me, at, text, withheld, file_name, file, file_error, mentions_me, quoted FROM whatsapp_messages
+        "SELECT kept_at, chat, id, sender, sender_name, from_me, at, text, withheld, file_name, file, file_error, mentions_me, missing, quoted FROM whatsapp_messages
          WHERE link = ? AND chat = ? AND kept_at > ? AND kept_at <= ? ORDER BY kept_at, rowid LIMIT ?",
     )
     .bind(link)
@@ -395,8 +405,8 @@ pub async fn kept_between(app: &App, link: &str, chat: &str, after: i64, until: 
     .bind(limit)
     .fetch_all(&app.hub.read)
     .await?;
-    let answered = answered(app, link, chat, rows.iter().filter_map(|r| r.13.as_deref())).await?;
-    Ok(rows.into_iter().map(|(kept_at, c, i, s, n, me, at, t, w, fname, f, fe, to, q)| (kept_at, from_kept((c, i, s, n, me, at, t, w, fname, f, fe, to, q), &answered))).collect())
+    let answered = answered(app, link, chat, rows.iter().filter_map(|r| r.14.as_deref())).await?;
+    Ok(rows.into_iter().map(|(kept_at, c, i, s, n, me, at, t, w, fname, f, fe, to, no, q)| (kept_at, from_kept((c, i, s, n, me, at, t, w, fname, f, fe, to, no, q), &answered))).collect())
 }
 
 /// Who wrote a message, as a bot is told it.
@@ -420,7 +430,12 @@ pub fn line(m: &Kept, file_note: Option<&str>) -> String {
         None => String::new(),
     };
     let mut line = format!("[{}] {who}{to}{answers}: ", crate::tools::iso(m.at));
-    if m.withheld {
+    if let Some(why) = m.missing.as_deref() {
+        line.push_str(match why {
+            "view_once" => "(a view-once message: WhatsApp shows it on the phone only, so what it holds is not known here)",
+            _ => "(a message that could not be read here; the phone may show it)",
+        });
+    } else if m.withheld {
         line.push_str("(a one-time code; its words were not kept)");
     } else {
         line.push_str(&m.text);

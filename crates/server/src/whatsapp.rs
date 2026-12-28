@@ -20,6 +20,7 @@ pub mod drafts;
 pub mod inbox;
 mod media;
 pub mod mentions;
+pub mod numbers;
 pub mod recipients;
 pub mod talk;
 pub mod tools;
@@ -98,6 +99,26 @@ pub struct Incoming {
     /// The words of the message it answers, as WhatsApp sends them along.
     pub quoted_words: Option<String>,
     pub file: Option<Attachment>,
+    /// Why its content is not here, for a message WhatsApp told of without it.
+    pub missing: Option<Missing>,
+}
+
+/// Why a message came without its content.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Missing {
+    /// Sent to be seen once, which WhatsApp gives to the phone alone.
+    ViewOnce,
+    /// It could not be read here. The message itself may still come, as WhatsApp is asked for it again.
+    Unreadable,
+}
+
+impl Missing {
+    pub fn word(self) -> &'static str {
+        match self {
+            Missing::ViewOnce => "view_once",
+            Missing::Unreadable => "unreadable",
+        }
+    }
 }
 
 /// A file sent with a message, fetched only when the chat is read.
@@ -122,6 +143,8 @@ pub trait Session: Send + Sync {
     async fn groups(&self) -> anyhow::Result<Vec<(String, Option<String>)>>;
     /// A group's subject, asked of the group itself: one query to WhatsApp, which limits how fast a device asks.
     async fn group_subject(&self, chat: &str) -> anyhow::Result<Option<String>>;
+    /// The number (digits) the account of `number` goes by, or none when WhatsApp has no account for it.
+    async fn account_of(&self, number: &str) -> anyhow::Result<Option<String>>;
     /// Sends words to a chat (a number's digits or an address), giving back WhatsApp's id of the message.
     async fn send_text(&self, chat: &str, text: &str) -> anyhow::Result<String>;
     /// Asks WhatsApp to take the device off the account, then stops.

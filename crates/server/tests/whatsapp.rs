@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use common::*;
 use protocol::{WhatsAppChats, WhatsAppDrafts, WhatsAppLinks, WhatsAppReads, WhatsAppState, WhatsAppStatus};
 use serde_json::{Value, json};
-use server::whatsapp::{Event, Incoming, Library, Session};
+use server::whatsapp::{Event, Incoming, Library, Missing, Session};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -40,6 +40,9 @@ struct Fake {
     asked: Vec<String>,
     /// WhatsApp refuses every message sent while this is set.
     refuse: bool,
+    /// The numbers WhatsApp has no account for, and the numbers it was asked for.
+    no_account: Vec<String>,
+    looked_up: Vec<String>,
     /// The account a device that comes in is, when not the one every test has.
     number: Option<String>,
 }
@@ -81,6 +84,12 @@ impl Session for FakeSession {
         let mut f = self.0.lock().unwrap();
         f.asked.push(chat.to_owned());
         f.subjects.get(chat).map(|s| Some(s.clone())).ok_or_else(|| anyhow::anyhow!("rate-overlimit"))
+    }
+
+    async fn account_of(&self, number: &str) -> anyhow::Result<Option<String>> {
+        let mut f = self.0.lock().unwrap();
+        f.looked_up.push(number.to_owned());
+        Ok((!f.no_account.iter().any(|n| n == number)).then(|| number.to_owned()))
     }
 
     async fn send_text(&self, chat: &str, text: &str) -> anyhow::Result<String> {
@@ -650,6 +659,7 @@ fn incoming(chat: &str, id: &str, name: &str, text: &str, at: i64) -> Incoming {
         quoted: None,
         quoted_words: None,
         file: None,
+        missing: None,
     }
 }
 
@@ -863,6 +873,71 @@ async fn a_bot_reads_chosen_chats_and_what_it_writes_waits_for_the_person() {
     assert_eq!(s.http("DELETE", &format!("/api/whatsapp/drafts/{id}"), None, &[]).await.0, 200);
     assert_eq!(s.http("POST", &format!("/api/whatsapp/drafts/{id}/send"), None, &[]).await.0, 404);
     assert_eq!(fake.sent().len(), 1);
+    s.shutdown().await;
+}
+
+/// A message WhatsApp gives without its content (seen once, on the phone alone, or not decrypted) is not passed over:
+/// the bot reading the chat knows one is there, and the message itself takes its place when it comes after all.
+#[tokio::test]
+async fn a_message_that_came_without_its_content_keeps_its_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeLibrary::default();
+    let s = start(dir.path(), &fake).await;
+    let link = connected(&s, &fake).await;
+    let (key, _) = key_of(&s, &s.chat().await).await;
+    let ali = "905551112233";
+    set_reads(&s, &link, "chosen").await;
+    set_rule(&s, &link, ali, Some("read")).await;
+    let at = server::now_ms();
+    let without = |id: &str, why: Missing, at: i64| Incoming { missing: Some(why), ..incoming(ali, id, "Ali", "", at) };
+    let new = async |m: Incoming| server::whatsapp::inbox::take(&s.app, &link, m).await.unwrap();
+    assert!(!new(without("ONCE", Missing::ViewOnce, at)).await, "a place starts no run");
+    assert!(!new(without("LATE", Missing::Unreadable, at + 1)).await);
+    let read = tool(&s, &key, "whatsapp_read", json!({ "chat": ali })).await.unwrap();
+    assert!(read.contains("view-once message") && read.contains("could not be read here"), "{read}");
+    // One not read leaves nothing, as any other.
+    let veli = "905554443322";
+    new(Incoming { missing: Some(Missing::ViewOnce), ..incoming(veli, "V", "Veli", "", at) }).await;
+    assert!(kept(&s, &link, veli).await.is_empty());
+
+    assert!(new(incoming(ali, "LATE", "Ali", "Fiyat nedir?", at + 1)).await, "the message itself is new");
+    assert!(!new(without("LATE", Missing::Unreadable, at + 1)).await);
+    let read = tool(&s, &key, "whatsapp_read", json!({ "chat": ali })).await.unwrap();
+    assert!(read.contains("Fiyat nedir?") && !read.contains("could not be read here"), "{read}");
+    assert_eq!(kept(&s, &link, ali).await.len(), 2);
+    assert!(new(Incoming { quoted: Some("ONCE".into()), ..incoming(ali, "RE", "Ali", "Gördün mü?", at + 2) }).await);
+    let read = tool(&s, &key, "whatsapp_read", json!({ "chat": ali })).await.unwrap();
+    assert!(read.contains("\"a message that could not be read here\"): Gördün mü?"), "{read}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_number_that_wrote_is_not_asked_for_and_a_rule_belongs_to_the_account() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeLibrary::default();
+    let s = start(dir.path(), &fake).await;
+    let link = connected(&s, &fake).await;
+    let (key, _) = key_of(&s, &s.chat().await).await;
+    set_reads(&s, &link, "chosen").await;
+    // The person writes the line with the 9 it has today; its account is under the number without it.
+    let (written, account) = ("5511987654321", "551187654321");
+    fake.0.lock().unwrap().no_account = vec![written.into()];
+    set_rule(&s, &link, written, Some("read")).await;
+    assert_eq!(chats(&s, &link).await.chats.iter().filter(|c| !c.group).map(|c| c.chat.as_str()).collect::<Vec<_>>(), [account]);
+    take(&s, &link, incoming(account, "B1", "Bia", "Oi", server::now_ms())).await;
+    let read = tool(&s, &key, "whatsapp_read", json!({ "chat": written })).await.unwrap();
+    assert!(read.contains("Oi"), "{read}");
+    let asked = fake.0.lock().unwrap().looked_up.len();
+    let said = tool(&s, &key, "whatsapp_send", json!({ "chat": written, "text": "Olá" })).await.unwrap();
+    assert!(said.contains("draft"), "{said}");
+    assert_eq!(drafts(&s).await.drafts[0].chat, account);
+    assert_eq!(fake.0.lock().unwrap().looked_up.len(), asked, "one that wrote is known to be right");
+    // A number written one way only goes as it is, whatever WhatsApp would say of it.
+    let ali = "905551112233";
+    fake.0.lock().unwrap().no_account.push(ali.into());
+    let said = tool(&s, &key, "whatsapp_send", json!({ "chat": ali, "text": "Merhaba" })).await.unwrap();
+    assert!(said.contains("draft") && said.contains(ali), "{said}");
+    assert_eq!(fake.0.lock().unwrap().looked_up.len(), asked, "nor is one with a single way of writing it");
     s.shutdown().await;
 }
 
