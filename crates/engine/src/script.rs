@@ -18,7 +18,8 @@
 //! that much so far. `which account` answers `account: <key>, credential: <kind>` of the account the chat's agent was
 //! started on (`default`, `sign-in` for the server's own sign-in). `limit-on:<key>` ends the turn failed with a usage
 //! limit when it runs on that account, after whatever else it did, so a turn that acted can be told from one that did not.
-//! `fail-saying:<text>` ends the turn failed with the rest of the message as what it failed with.
+//! `fail-saying:<text>` ends the turn failed with the rest of the message as what it failed with. `leaves-emoji` calls
+//! the tool that puts an emoji on the person's message before it writes.
 
 use crate::{Decision, End, Event, Gate, ModelUsage, PermissionRequest, Usage};
 use std::collections::VecDeque;
@@ -140,6 +141,11 @@ impl Script {
             for chunk in ["**Reading the message**\n\n", "The person asked ", "for a thought first."] {
                 self.queue.push_back(Event::Thought(chunk.into()));
             }
+        }
+        if text.contains("leaves-emoji") {
+            let name = format!("mcp__{}__react", crate::MCP_SERVER_NAME);
+            self.queue.push_back(Event::ToolStarted { id: "emoji-1".into(), name });
+            self.queue.push_back(Event::ToolEnded { id: "emoji-1".into(), failed: false });
         }
         for chunk in first.chunks(piece) {
             self.queue.push_back(Event::Text(chunk.iter().collect()));

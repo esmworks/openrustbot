@@ -60,6 +60,8 @@ pub(crate) async fn end_quietly(app: &crate::App, chat: &str, text: &str, run: b
 /// A new one holds from the turn's first words.
 pub(crate) struct QuietHold {
     word: &'static str,
+    /// The bot left an emoji on the person's message in this turn, which may be all its answer (`reactions`).
+    pub(crate) reacted: bool,
     /// Whether the text coming in starts a word, which may be the quiet one.
     at_word: bool,
     held: String,
@@ -82,7 +84,7 @@ pub(crate) enum Pass {
 
 impl QuietHold {
     pub(crate) fn of(word: &'static str) -> Self {
-        QuietHold { word, at_word: true, held: String::new() }
+        QuietHold { word, reacted: false, at_word: true, held: String::new() }
     }
 
     pub(crate) fn pass(&mut self, event: Event) -> Pass {

@@ -836,18 +836,21 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 }
                 // An answer of only the quiet word is held back while it streams, where the turn's end takes it out.
                 let event = match event {
-                    Some(event) if may_stay_quiet(&answering) => match quiet_hold.pass(event) {
+                    Some(event) if may_stay_quiet(&answering) || quiet_hold.reacted => match quiet_hold.pass(event) {
                         crate::quiet_hold::Pass::Hold => None,
                         crate::quiet_hold::Pass::Go { held, event } => {
                             match held {
                                 Some((text, true)) => { apply(&app, fallback_row.as_ref().unwrap_or(&chat), Event::Text(text)).await; }
                                 Some((text, false)) => crate::quiet_hold::end_quietly(&app, &chat.id, &text, matches!(answering, Origin::Routine(_))).await,
+                let person_turn = matches!(answering, Origin::Person);
+                quiet_hold.reacted |= person_turn && matches!(&event, Some(Event::ToolStarted { name, .. }) if crate::reactions::is_react(name));
                                 None => {}
                             }
                             Some(event)
                         }
                     },
                     other => other,
+                                Some((text, false)) if person_turn => crate::reactions::end_quietly(&app, &chat.id, &text).await,
                 };
                 if let Some(event) = &event {
                     crate::plan::heard(&app, fallback_row.as_ref().unwrap_or(&chat), attempt.current.as_deref(), event).await;
