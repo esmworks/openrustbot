@@ -122,6 +122,16 @@ pub async fn used(app: &App, id: &str) {
 /// Keeps a login, in place of the one for the same site and username: what is left out goes on as it was, and the
 /// note too unless `with_note` (the person's form gives it whole; a bot's tool never does).
 pub async fn put(app: &App, owner: &str, new: &NewVaultLogin, with_note: bool) -> Result<VaultLogin, Text> {
+    keep(app, owner, new, with_note, None).await
+}
+
+/// `put` in place of the login `wrong` of the same site, whose username may be what was wrong: it takes the new name,
+/// unless another login of the site has that name already, which then takes the password.
+pub async fn correct(app: &App, owner: &str, new: &NewVaultLogin, wrong: &str) -> Result<VaultLogin, Text> {
+    keep(app, owner, new, false, Some(wrong)).await
+}
+
+async fn keep(app: &App, owner: &str, new: &NewVaultLogin, with_note: bool, wrong: Option<&str>) -> Result<VaultLogin, Text> {
     let site = site_of(&new.site, crate::connections::private_allowed(app, owner)).map_err(|why| Text::with(Key::VaultLoginSite, [("why", why.to_owned())]))?;
     let username = new.username.trim();
     if username.is_empty() || username.chars().count() > USERNAME_MAX || username.chars().any(char::is_control) {
@@ -136,9 +146,11 @@ pub async fn put(app: &App, owner: &str, new: &NewVaultLogin, with_note: bool) -
         None => None,
     };
     let note = new.note.as_deref().map(str::trim).filter(|n| !n.is_empty()).map(|n| n.chars().take(NOTE_MAX).collect::<String>());
-    let kept = sqlx::query("SELECT id FROM vault_logins WHERE owner = ? AND site = ? AND username = ?")
+    let kept = sqlx::query("SELECT id FROM vault_logins WHERE owner = ? AND site = ? AND (username = ? OR id = ?) ORDER BY username = ? DESC LIMIT 1")
         .bind(owner)
         .bind(&site)
+        .bind(username)
+        .bind(wrong)
         .bind(username)
         .fetch_optional(&app.hub.read)
         .await
@@ -150,7 +162,7 @@ pub async fn put(app: &App, owner: &str, new: &NewVaultLogin, with_note: bool) -
         let id = match kept {
             Some(id) => {
                 if let Some(p) = password {
-                    sqlx::query("UPDATE vault_logins SET secret = ? WHERE id = ?").bind(app.secrets.seal(p, &bound("password", &id, owner, &site))).bind(&id).execute(&mut *w).await?;
+                    sqlx::query("UPDATE vault_logins SET username = ?, secret = ? WHERE id = ?").bind(username).bind(app.secrets.seal(p, &bound("password", &id, owner, &site))).bind(&id).execute(&mut *w).await?;
                 }
                 if let Some(t) = &totp {
                     sqlx::query("UPDATE vault_logins SET totp = ? WHERE id = ?").bind(app.secrets.seal(t, &bound("totp", &id, owner, &site))).bind(&id).execute(&mut *w).await?;

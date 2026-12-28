@@ -543,7 +543,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
     let (locales, device_locales) = locales::load(&hub).await?;
     let prices = prices::Prices::load(&config.data_dir);
     let connections = connections::Connections::new()?;
-    let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).build()?;
+    let http = system_proxy::through(reqwest::Client::builder()).timeout(std::time::Duration::from_secs(20)).build()?;
     let app = Arc::new_cyclic(|weak| App {
         runners: runner::Runners::new(weak.clone()),
         config,

@@ -22,6 +22,22 @@ start.
 - A bot whose backup accounts were taken off by a change of engine no longer asks to save changes nobody made.
 - A skill given to new bots can be taken back after the bot it came from is gone. The button shows the skill of the bot
   it was chosen on, not another bot's of the same name, and is not shown on bots of other people, where it only failed.
+
+## 0.76.0 — 2026-12-28
+
+### Fixed
+
+- A laptop taken from a network with a proxy to one without, or the other way, keeps its bots working. The proxy was read
+  once, as the server started, and the server goes on after the app is closed.
+- The proxy of one network interface alone, such as a VPN's, is no longer taken for the whole computer's, and a model on
+  the local network whose name has no dot is reached without the proxy where the settings say so.
+- The desktop's update check leaves the proxy out for the addresses the computer's settings leave out.
+- Correcting the username of a login a site refused changes that login. It was kept as a second one, and the bot then had
+  to ask which to use.
+- A Codex turn that meets a connection too old to be used is asked again over a new one. It ended with the advice to check
+  the internet connection.
+- A bot reading another bot's chat is told that work still runs there however many chats that bot works in.
+- `<br>` in a table's cell breaks the line in the bot dock and in answers about the screen too.
 - What a mail says after a picture placed in its text is read too, in a bot's own mailbox and in a saved mail. The bot
   saw only what came before the first picture.
 - A bot on Google's Antigravity or Gemini gets the answer of a tool that takes longer than three minutes, such as a card
