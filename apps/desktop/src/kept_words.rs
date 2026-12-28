@@ -1,17 +1,20 @@
 //! What the person wrote and did not send yet: the drafts of their chats and the messages waiting to go. Kept on this
 //! computer, so a restart (an update, a crash, the computer going off) does not take them. They are written a second
-//! after the last change and once more as the app quits.
+//! after the last change, away from the window's thread, which a slow disk would hold up as the person types, and once
+//! more as the app quits.
 //!
 //! Only words are kept. A file put with a message can be large, and a voice note's promise is that nothing of it stays
 //! on the disk (`voice`), so a message that had files does not go by itself after a restart: it waits and says that they
 //! are gone. A password a card asks for is never written here. The file is the person's alone (0600), and holds what
-//! each account wrote apart, by its id, as one app may be opened on several servers.
+//! each account wrote apart, by its id, as one app may be opened on several servers, with the saved server it is on, by
+//! which it goes when that server is forgotten.
 
 use crate::outbox::Unsent;
 use crate::{Host, t};
 use protocol::Quoted;
 use rune::{TextEdit, Tx};
 use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
@@ -20,8 +23,20 @@ const SETTLE: f64 = 1.0;
 /// How long the words of an account not opened any more are kept.
 const FORGET_AFTER: i64 = 90 * 86_400_000;
 
-/// What is to be written and where, until it is.
-static PENDING: Mutex<Option<(PathBuf, String)>> = Mutex::new(None);
+/// What an account wrote, and where it goes.
+struct Pending {
+    file: PathBuf,
+    person: String,
+    /// The saved server the account is on; none for this computer's own.
+    server: Option<String>,
+    words: Value,
+    now: i64,
+}
+
+/// What is to be written, until it is.
+static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
+/// Held while the file is read and written, so one change never writes over another's.
+static WRITING: Mutex<()> = Mutex::new(());
 
 /// What the disk holds, and when the next change goes there.
 #[derive(Default)]
@@ -38,11 +53,34 @@ fn file() -> Option<PathBuf> {
     (own || !(cfg!(test) || rune::is_headless())).then(|| crate::prefs::file().with_file_name(if own { "scripted-unsent.json" } else { "desktop-unsent.json" }))
 }
 
-/// Writes what waits to be written, now.
+/// Writes what waits to be written, now, once a write under way has ended.
 pub(crate) fn flush() {
-    let Some((file, text)) = PENDING.lock().unwrap_or_else(PoisonError::into_inner).take() else { return };
-    if let Err(e) = crate::servers::write_private(&file, &text) {
+    let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(p) = PENDING.lock().unwrap_or_else(PoisonError::into_inner).take() else { return };
+    write(&p.file, &with(read(&p.file), &p.person, p.server.as_deref(), &p.words, p.now));
+}
+
+fn write(file: &Path, text: &str) {
+    if let Err(e) = crate::servers::write_private(file, text) {
         crate::tracing_note(&format!("what is written and not sent could not be kept: {e}"));
+    }
+}
+
+/// The saved server `id` is forgotten, and what was written there with it.
+pub(crate) fn forget_server(id: &str) {
+    if let Some(file) = file() {
+        flush();
+        forget_in(&file, id);
+    }
+}
+
+fn forget_in(file: &Path, server: &str) {
+    let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut all = read(file);
+    let before = all.len();
+    all.retain(|_, kept| kept["server"] != server);
+    if all.len() != before {
+        write(file, &Value::Object(all).to_string());
     }
 }
 
@@ -50,22 +88,37 @@ fn read(file: &Path) -> Map<String, Value> {
     std::fs::read_to_string(file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
 }
 
-/// The text of the file `all` with `words` as those of `person`, without the accounts last written long before `now`.
-fn with(mut all: Map<String, Value>, person: &str, words: &Value, now: i64) -> String {
+/// The text of the file `all` with `words` as those of `person` on `server`, without the accounts last written long
+/// before `now`.
+fn with(mut all: Map<String, Value>, person: &str, server: Option<&str>, words: &Value, now: i64) -> String {
     all.retain(|_, kept| kept["at"].as_i64().is_some_and(|at| now - at < FORGET_AFTER));
     all.remove(person);
     if let Value::Object(words) = words {
         let mut words = words.clone();
         words.insert("at".into(), now.into());
+        words.insert("server".into(), server.into());
         all.insert(person.to_owned(), words.into());
     }
     Value::Object(all).to_string()
 }
 
-/// What is kept of these drafts and unsent messages; null when there is nothing.
+/// `later`, written after `kept`, under it; either alone when the other holds no words.
+fn joined(kept: &str, later: &str) -> String {
+    match (kept.trim().is_empty(), later.trim().is_empty()) {
+        (true, _) => later.to_owned(),
+        (_, true) => kept.to_owned(),
+        _ => format!("{}\n\n{later}", kept.trim_end()),
+    }
+}
+
+/// What is kept of these drafts and unsent messages; null when there is nothing. A chat's draft and what its open box
+/// holds, in that order, are one.
 fn words<'a>(drafts: impl Iterator<Item = (&'a str, &'a str)>, unsent: &[Unsent]) -> Value {
-    let mut chats: Vec<(&str, &str)> = drafts.filter(|(_, words)| !words.trim().is_empty()).collect();
-    chats.sort_unstable();
+    let mut chats = BTreeMap::<&str, String>::new();
+    for (chat, words) in drafts.filter(|(_, words)| !words.trim().is_empty()) {
+        let kept = chats.entry(chat).or_default();
+        *kept = joined(kept, words);
+    }
     let drafts: Map<String, Value> = chats.into_iter().map(|(chat, words)| (chat.to_owned(), words.into())).collect();
     let unsent: Vec<Value> = unsent
         .iter()
@@ -116,10 +169,15 @@ impl Host {
         let kept = read(&file).remove(&me.id).unwrap_or_default();
         let (drafts, unsent) = read_back(&kept, |chat| self.store.chats().iter().any(|c| c.id == chat));
         for (chat, words) in drafts {
-            if self.chat.as_deref() != Some(chat.as_str()) {
-                self.drafts.entry(chat).or_insert_with(|| (words, Vec::new()));
-            } else if self.edit.text.is_empty() && !self.edit.is_secure() {
-                self.edit = TextEdit::new(&words);
+            // Something may be typed already, as the server took its time to answer: it stays, under what was kept.
+            // A box that takes a secret is left alone, and the words wait among the drafts.
+            if self.chat.as_deref() == Some(chat.as_str()) && !self.edit.is_secure() {
+                let focused = self.edit.focused;
+                self.edit = TextEdit::new(joined(&words, &self.edit.text));
+                self.edit.focused = focused;
+            } else {
+                let (draft, _) = self.drafts.entry(chat).or_default();
+                *draft = joined(&words, draft);
             }
         }
         for u in unsent {
@@ -130,18 +188,12 @@ impl Host {
         self.kept.last = self.words_now();
     }
 
-    /// The server the window leaves is forgotten, and what was written there with it.
-    pub(crate) fn let_words_go(&self) {
-        let (Some(file), Some(me)) = (file(), &self.me) else { return };
-        let text = with(read(&file), &me.id, &Value::Null, self.now_ms);
-        *PENDING.lock().unwrap_or_else(PoisonError::into_inner) = Some((file, text));
-        flush();
-    }
-
     fn words_now(&self) -> Value {
-        // What is being written, in the chat on screen and in the one beside it, is not among the drafts.
-        let here = self.chat.as_deref().filter(|_| !self.edit.is_secure()).map(|chat| (chat, self.edit.text.as_str()));
-        let beside = self.side.as_ref().filter(|x| !x.edit.is_secure()).map(|x| (x.chat.as_str(), x.edit.text.as_str()));
+        // What is being written, in the chat on screen and in the one beside it, is not among the drafts. A box is
+        // masked for a secret only as the view is built again, so the card that asks for one counts as well.
+        let open = |chat: &str, edit: &TextEdit| !edit.is_secure() && !self.store.waiting_card(chat).is_some_and(crate::session_host::is_secret);
+        let here = self.chat.as_deref().filter(|chat| open(chat, &self.edit)).map(|chat| (chat, self.edit.text.as_str()));
+        let beside = self.side.as_ref().filter(|x| open(&x.chat, &x.edit)).map(|x| (x.chat.as_str(), x.edit.text.as_str()));
         let left = self.drafts.iter().map(|(chat, (words, _))| (chat.as_str(), words.as_str()));
         words(left.chain(beside).chain(here), &self.outbox)
     }
@@ -151,15 +203,22 @@ impl Host {
         let (Some(file), Some(me)) = (file(), &self.me) else { return };
         let words = self.words_now();
         if words != self.kept.last {
-            let text = with(read(&file), &me.id, &words, self.now_ms);
-            *PENDING.lock().unwrap_or_else(PoisonError::into_inner) = Some((file, text));
+            let server = match &self.open {
+                crate::servers::Open::Remote(id) => Some(id.clone()),
+                _ => None,
+            };
+            let pending = Pending { file, person: me.id.clone(), server, words: words.clone(), now: self.now_ms };
+            *PENDING.lock().unwrap_or_else(PoisonError::into_inner) = Some(pending);
             self.kept.last = words;
             self.kept.due = Some(now + SETTLE);
         }
         match self.kept.due {
             Some(due) if now >= due => {
                 self.kept.due = None;
-                flush();
+                // It ends with the write; the quitting app waits for it in its own `flush`.
+                if std::thread::Builder::new().name("kept-words".into()).spawn(flush).is_err() {
+                    flush();
+                }
             }
             Some(due) => tx.wake_at(due),
             None => {}
@@ -189,7 +248,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("openrustbot-kept-words-{}", std::process::id()));
         let file = dir.join("unsent.json");
         let now = 100 * 86_400_000;
-        crate::servers::write_private(&file, &with(Map::new(), "me", &kept, now)).unwrap();
+        crate::servers::write_private(&file, &with(Map::new(), "me", None, &kept, now)).unwrap();
         assert!(!std::fs::read_to_string(&file).unwrap().contains("voice"), "nothing of a voice note is written");
 
         let (drafts, back) = read_back(&read(&file)["me"], |chat| chat != "gone");
@@ -208,12 +267,34 @@ mod tests {
         let day = 86_400_000;
         let one = words([("a", "mine")].into_iter(), &[]);
         let all = |text: &str| serde_json::from_str::<Map<String, Value>>(text).unwrap();
-        let file = with(Map::new(), "me", &one, day);
-        let file = with(all(&file), "other", &one, 50 * day);
+        let file = with(Map::new(), "me", None, &one, day);
+        let file = with(all(&file), "other", None, &one, 50 * day);
         assert_eq!(all(&file).len(), 2);
-        let file = with(all(&file), "other", &one, 100 * day);
+        let file = with(all(&file), "other", None, &one, 100 * day);
         assert_eq!(all(&file).keys().collect::<Vec<_>>(), ["other"]);
         // Sent or cleared, nothing of it stays.
-        assert_eq!(with(all(&file), "other", &words([("a", "")].into_iter(), &[]), 101 * day), "{}");
+        assert_eq!(with(all(&file), "other", None, &words([("a", "")].into_iter(), &[]), 101 * day), "{}");
+    }
+
+    #[test]
+    fn a_draft_and_what_its_open_box_holds_are_kept_together() {
+        let kept = words([("a", "zebra"), ("b", "bee"), ("a", "apple"), ("b", " ")].into_iter(), &[]);
+        assert_eq!(kept["drafts"], json!({ "a": "zebra\n\napple", "b": "bee" }));
+        assert_eq!((joined("", "typed"), joined("kept", "")), ("typed".into(), "kept".into()));
+    }
+
+    #[test]
+    fn what_was_written_on_a_forgotten_server_goes_with_it() {
+        let one = words([("a", "mine")].into_iter(), &[]);
+        let all = |text: &str| serde_json::from_str::<Map<String, Value>>(text).unwrap();
+        let text = with(Map::new(), "here", None, &one, 1);
+        let text = with(all(&text), "there", Some("s1"), &one, 1);
+        let text = with(all(&text), "elsewhere", Some("s2"), &one, 1);
+        let dir = std::env::temp_dir().join(format!("openrustbot-forgotten-words-{}", std::process::id()));
+        let file = dir.join("unsent.json");
+        crate::servers::write_private(&file, &text).unwrap();
+        forget_in(&file, "s1");
+        assert_eq!(read(&file).keys().collect::<Vec<_>>(), ["here", "elsewhere"]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
