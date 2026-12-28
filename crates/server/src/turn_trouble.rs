@@ -196,7 +196,7 @@ pub struct Attempt {
     pub fell_back: bool,
     /// The turn runs again in a new session, its own one lost or full; that is done once.
     pub renewed: bool,
-    /// The turn went on after a dropped connection; that is done once.
+    /// The turn went on, or ran again, after a dropped connection; that is done once.
     pub went_on: bool,
     first_failure: Option<String>,
     /// The agent started the turn on its own: nothing was asked, so nothing is sent again.
@@ -297,6 +297,12 @@ pub struct Options<'a> {
     pub cut: bool,
 }
 
+/// Whether a turn that took no step failed only because its connection was too old to be used: the same account answers
+/// over a new one, which a new agent opens.
+fn runs_again(a: &Attempt, why: &str) -> bool {
+    engine::trouble::connection_spent(why) && !a.stopped && !a.unasked && !a.acted && !a.went_on
+}
+
 /// Decides from what is known.
 pub fn decide(a: &Attempt, kind: Kind, o: &Options) -> Step {
     if a.stopped || o.cut || a.unasked {
@@ -383,6 +389,13 @@ pub async fn recover(app: &App, chat: &ChatRow, a: &mut Attempt, why: &str, cut:
             app.runners.resting.rest_guessed(&key, until);
         }
         tracing::info!(chat = chat.id, account = current, kind = ?seen.kind, "an AI account rests");
+    }
+    if runs_again(a, why)
+        && let Some(current) = a.current.clone()
+    {
+        a.went_on = true;
+        drop_partial(app, chat).await;
+        return Recovery::Account(current);
     }
     let accounts = has_accounts.then(|| chain(&chat.engine, &chat.bot));
     let fallback = crate::usage::setting(app, "fallback_model").await.ok().flatten().map(|f| f.trim().to_owned());
@@ -579,6 +592,18 @@ mod tests {
 
     fn attempt(on: &str) -> Attempt {
         Attempt::new("hi", "hi", true, Some(on.into()))
+    }
+
+    #[test]
+    fn a_turn_whose_connection_was_too_old_runs_again_once_unless_it_took_a_step() {
+        let aged = "websocket_connection_limit_reached: Responses websocket connection limit reached (60 minutes)";
+        assert!(runs_again(&attempt("a"), aged) && !runs_again(&attempt("a"), "error sending request"));
+        let not: [fn(&mut Attempt); 4] = [|a| a.went_on = true, |a| a.acted = true, |a| a.stopped = true, |a| a.unasked = true];
+        for with in not {
+            let mut a = attempt("a");
+            with(&mut a);
+            assert!(!runs_again(&a, aged), "{a:?}");
+        }
     }
 
     #[test]

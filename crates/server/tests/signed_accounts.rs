@@ -15,7 +15,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// A login holds the name of the account; one named in `full` beside the script has reached its limit, after a step for
-/// words that ask for one, and one named in `sealed` cannot read a thread it did not start. A slow turn tells that its
+/// words that ask for one, and one named in `sealed` cannot read a thread it did not start. The file `aged` fails one
+/// turn as a connection too old to be used does. A slow turn tells that its
 /// plan is used up, once the file `go` is there.
 const CODEX: &str = r#"#!/bin/sh
 here="$(dirname "$0")"
@@ -45,7 +46,9 @@ while IFS= read -r line; do
         touch "$here/slow"
         while [ ! -f "$here/go" ]; do sleep 0.05; done
         out '{"method":"account/rateLimits/updated","params":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":100,"windowDurationMins":300,"resetsAt":4000000000}}}}' ;; esac
-      if [ "$resumed" ] && grep -qx "$name" "$here/sealed" 2>/dev/null; then
+      if rm "$here/aged" 2>/dev/null; then
+        out '{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-1","status":"failed","items":[],"error":{"message":"websocket_connection_limit_reached: Responses websocket connection limit reached (60 minutes)"}}}}'
+      elif [ "$resumed" ] && grep -qx "$name" "$here/sealed" 2>/dev/null; then
         out '{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-1","status":"failed","items":[],"error":{"message":"The encrypted content gAAA could not be verified. Reason: Encrypted content organization_id did not match the target organization."}}}}'
       elif grep -qx "$name" "$here/full" 2>/dev/null; then
         case "$line" in *'with a step'*)
@@ -260,6 +263,21 @@ async fn a_chatgpt_bot_at_its_limit_goes_on_with_the_backup_account_and_its_mode
     // The account at its limit is not tried again meanwhile.
     std::fs::write(dir.path().join("full"), "").unwrap();
     assert_eq!(answer(&s, &mut feed, &made.chat.id, "n3", "selam").await, "ran on second");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_turn_whose_connection_was_too_old_is_answered_by_the_same_account_over_a_new_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = server(dir.path()).await;
+    let second = add(&s, "codex").await;
+    sign_in(&s, &second).await;
+    let made = bot(&s, "codex", None, &second.id).await;
+    let mut feed = s.connect(None).await;
+    assert_eq!(answer(&s, &mut feed, &made.chat.id, "n1", "selam").await, "ran on first");
+    std::fs::write(dir.path().join("aged"), "").unwrap();
+    assert_eq!(answer(&s, &mut feed, &made.chat.id, "n2", "devam").await, "ran on first");
+    assert_eq!(std::fs::read_to_string(dir.path().join("prompts-first")).unwrap().matches("devam").count(), 2);
     s.shutdown().await;
 }
 
