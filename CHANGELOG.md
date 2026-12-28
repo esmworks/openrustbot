@@ -12,6 +12,8 @@ start.
 
 - A bot muted or unmuted on the phone, or on another computer, shows so at once in a desktop app that is already open.
   It showed only once the app had read the choices again.
+- The phone's list of bots shows at once which bots were muted or unmuted on a computer, also when it happened while
+  the phone was away.
 
 ## 0.73.0 — 2026-12-28
 
