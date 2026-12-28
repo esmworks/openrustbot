@@ -55,5 +55,9 @@
   "browser_point": "Wskaż miejsce na stronie",
   "browser_point_stop": "Przestań wskazywać",
   "browser_point_forget": "Nie o tym miejscu",
-  "browser_point_part": "Zaznaczone miejsce"
+  "browser_point_part": "Zaznaczone miejsce",
+  "browser_forget": "Zapomnij tę witrynę",
+  "browser_forget_title": "Zapomnieć {{site}}?",
+  "browser_forget_words": "To, co {{site}} przechowuje w tej przeglądarce, zostanie usunięte, razem z logowaniem. Twoje inne boty z tym profilem też zostaną z niej wylogowane. Inne witryny pozostają bez zmian.",
+  "browser_forget_yes": "Zapomnij"
 }

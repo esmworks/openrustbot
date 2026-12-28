@@ -55,5 +55,9 @@
   "browser_point": "指出页面的某一处",
   "browser_point_stop": "停止指出",
   "browser_point_forget": "与这一处无关",
-  "browser_point_part": "标出的位置"
+  "browser_point_part": "标出的位置",
+  "browser_forget": "忘记此网站",
+  "browser_forget_title": "忘记 {{site}}？",
+  "browser_forget_words": "{{site}} 在此浏览器中保存的内容将被删除，包括登录状态。共用此浏览器配置的其他机器人也会从该网站退出。其他网站保持不变。",
+  "browser_forget_yes": "忘记"
 }

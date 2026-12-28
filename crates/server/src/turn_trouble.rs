@@ -140,7 +140,7 @@ pub fn start_account(resting: &Resting, engine: &str, bot: &protocol::Bot, model
 pub(crate) async fn account_now(app: &App, chat: &ChatRow) -> Option<String> {
     own_account(&chat.engine)?;
     let model = crate::routine_model::for_limits(app, chat).await;
-    Some(start_account(&app.runners.resting, &chat.engine, &chat.bot, model.as_deref(), crate::now_ms()))
+    Some(crate::early_backup::account(app, &chat.engine, &chat.bot, model.as_deref(), crate::now_ms()))
 }
 
 /// The account the chat's agent moves to before its next turn, when that is not `on`, the one it runs on. An agent whose
@@ -349,6 +349,9 @@ pub async fn recover(app: &App, chat: &ChatRow, a: &mut Attempt, why: &str, cut:
     if !cut && untrusted_certificate(why) {
         return Recovery::Failed(format!("{why}\n\n{}", Text::with(Key::CertificateUntrusted, []).render(i18n::Locale::En)));
     }
+    if !cut && let Some(text) = leave_thrashing(app, chat, a, why).await {
+        return Recovery::Failed(text);
+    }
     if cut || seen.kind == Kind::Other {
         return Recovery::Pass;
     }
@@ -431,13 +434,33 @@ pub async fn recover(app: &App, chat: &ChatRow, a: &mut Attempt, why: &str, cut:
     }
 }
 
+/// A turn that took steps in a session that fills again right after each summing up is not run again, and the next one
+/// would take steps and stop the same way: the chat's next message goes to a new session, told the recent conversation.
+/// Gives what the failure then says. A routine's run has a session of its own, which the chat's is not left for.
+async fn leave_thrashing(app: &App, chat: &ChatRow, a: &Attempt, why: &str) -> Option<String> {
+    let of_run = app.runners.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&chat.id).is_some_and(|t| t.run.is_some());
+    if !why.to_lowercase().contains(THRASHING) || a.stopped || of_run {
+        return None;
+    }
+    if let Err(e) = app.hub.renew_session(&chat.id).await {
+        tracing::error!(chat = chat.id, "cannot give the chat a new session: {e:#}");
+        return None;
+    }
+    match app.hub.chat(&chat.id).await {
+        Ok(Some(row)) => app.runners.reload(&row).await,
+        Ok(None) => {}
+        Err(e) => tracing::error!(chat = chat.id, "cannot read the chat's new session: {e:#}"),
+    }
+    Some(format!("{why}\n\n{}", Text::from(Key::SessionLeftFull).render(app.locale_of(&chat.owner))))
+}
+
 /// Whether `why` says the agent cannot go on in the chat's session: the session is gone, or holds more than the
 /// model can take in. A new session told the recent conversation can.
 pub fn session_cannot_go_on(why: &str) -> Option<SessionTrouble> {
     let lower = why.to_lowercase();
     if lower.contains("no conversation found") {
         Some(SessionTrouble::Lost)
-    } else if ["prompt is too long", "context length", "context window", "context_length_exceeded", "too many tokens", "request_too_large", "request too large", "exceeds the maximum number of tokens", "inline media budget exceeded"]
+    } else if ["prompt is too long", "context length", "context window", "context_length_exceeded", "too many tokens", "request_too_large", "request too large", "exceeds the maximum number of tokens", "inline media budget exceeded", THRASHING]
         .iter()
         .any(|n| lower.contains(n))
     {
@@ -469,13 +492,18 @@ impl SessionTrouble {
     }
 }
 
+/// How Claude Code ends a turn whose session fills again right after each time it was summed up.
+const THRASHING: &str = "autocompact is thrashing";
+
 /// How a model's service refuses a session's history: a step's result twice, one without the other, a kind of record
-/// it does not take, or reasoning sealed for the organization of another ChatGPT account. The history is
+/// it does not take, a picture it cannot read, or reasoning sealed for the organization of another ChatGPT account. The history is
 /// sent with every turn, so each one after it is refused as well.
-const REFUSED_HISTORY: [&str; 9] = [
+const REFUSED_HISTORY: [&str; 11] = [
     "duplicate function_call_output",
     "no tool output found for function call",
     "no tool call found for function call output",
+    "no tool call found for custom tool call output",
+    "invalid image in your last message",
     "unsupported content type 'mcp_tool_use'",
     "`tool_use` ids were found without `tool_result`",
     "unexpected `tool_use_id` found in `tool_result`",
@@ -542,6 +570,9 @@ mod tests {
             Some(SessionTrouble::Full)
         );
         assert_eq!(session_cannot_go_on("Duplicate function_call_output for call_id 'call_9'"), Some(SessionTrouble::Refused));
+        assert_eq!(session_cannot_go_on("No tool call found for custom tool call output with call_id call_7."), Some(SessionTrouble::Refused));
+        assert_eq!(session_cannot_go_on("Invalid image in your last message. Please remove it and try again."), Some(SessionTrouble::Refused));
+        assert_eq!(session_cannot_go_on("Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact."), Some(SessionTrouble::Full));
         assert_eq!(session_cannot_go_on("API Error: 400 messages.3.content.1: unsupported content type 'mcp_tool_use'"), Some(SessionTrouble::Refused));
         assert_eq!(session_cannot_go_on("The script was asked to fail."), None);
     }

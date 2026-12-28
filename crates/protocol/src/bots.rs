@@ -7,6 +7,9 @@ use crate::{Chat, SpaceKind};
 #[cfg(doc)]
 use crate::{BrowserProfile, EFFORTS, OWN_BROWSER_PROFILE, SHARED_BROWSER_PROFILE, spaces};
 
+/// The most of a plan a bot may leave unused before it moves to a backup account, in percent.
+pub const BACKUP_AT_LEFT_MAX: u8 = 50;
+
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Bot {
@@ -95,6 +98,10 @@ pub struct Bot {
     /// own sign-in.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub backup_accounts: Vec<String>,
+    /// How much of its account's plan is left, in percent, when the bot moves to the next of its backup accounts,
+    /// rather than waiting for the limit to stop it; none to move only at the limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_at_left: Option<u8>,
     /// Where its browser keeps its sign-ins: [`OWN_BROWSER_PROFILE`] for a profile of its own, the id of one of its
     /// owner's [`BrowserProfile`]s, or none for the owner's shared profile, which their other bots on it share.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -354,6 +361,10 @@ pub struct UpdateBot {
     /// Replaces the accounts the bot moves to when its own hits a limit (five at most). The owner's alone.
     #[serde(default)]
     pub backup_accounts: Option<Vec<String>>,
+    /// How much of its account's plan is left, in percent, when the bot moves to a backup account
+    /// ([`BACKUP_AT_LEFT_MAX`] at most); 0 to move only at the limit. The owner's alone.
+    #[serde(default)]
+    pub backup_at_left: Option<u8>,
     /// Moves the bot's browser to another profile: [`SHARED_BROWSER_PROFILE`], [`OWN_BROWSER_PROFILE`] or one of the
     /// owner's profiles by id. Its browser closes, so no page keeps the sign-ins of the profile it left. The owner's
     /// alone.

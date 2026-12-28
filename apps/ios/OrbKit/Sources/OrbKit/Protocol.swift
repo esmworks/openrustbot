@@ -1099,6 +1099,9 @@ public struct Bot: Codable, Sendable, Equatable {
     /// Accounts it moves to, in this order, when its own hits a limit; at most five. `default` names the server's
     /// own sign-in.
     public var backupAccounts: [String]?
+    /// How much of its account's plan is left, in percent, when the bot moves to the next of its backup accounts,
+    /// rather than waiting for the limit to stop it; none to move only at the limit.
+    public var backupAtLeft: Int64?
     /// Where its browser keeps its sign-ins: [`OWN_BROWSER_PROFILE`] for a profile of its own, the id of one of its
     /// owner's [`BrowserProfile`]s, or none for the owner's shared profile, which their other bots on it share.
     public var browserProfile: String?
@@ -1110,7 +1113,7 @@ public struct Bot: Codable, Sendable, Equatable {
     /// among the pinned.
     public var assistant: Bool?
 
-    public init(id: String, name: String, group: String? = nil, avatar: String? = nil, color: String? = nil, description: String? = nil, instructions: String? = nil, model: String? = nil, effort: String? = nil, engine: String? = nil, archived: Bool? = nil, reviewer: String? = nil, paused: Bool? = nil, browser: Bool? = nil, computer: Bool? = nil, computerImage: String? = nil, projectDir: String? = nil, lockedDirs: [String]? = nil, folderOnly: Bool? = nil, voice: String? = nil, instructionsDoc: InstructionsDoc? = nil, approval: String? = nil, allowRules: [String]? = nil, askRules: [String]? = nil, blockRules: [String]? = nil, account: String? = nil, backupAccounts: [String]? = nil, browserProfile: String? = nil, owner: String? = nil, shares: [BotShare]? = nil, assistant: Bool? = nil) {
+    public init(id: String, name: String, group: String? = nil, avatar: String? = nil, color: String? = nil, description: String? = nil, instructions: String? = nil, model: String? = nil, effort: String? = nil, engine: String? = nil, archived: Bool? = nil, reviewer: String? = nil, paused: Bool? = nil, browser: Bool? = nil, computer: Bool? = nil, computerImage: String? = nil, projectDir: String? = nil, lockedDirs: [String]? = nil, folderOnly: Bool? = nil, voice: String? = nil, instructionsDoc: InstructionsDoc? = nil, approval: String? = nil, allowRules: [String]? = nil, askRules: [String]? = nil, blockRules: [String]? = nil, account: String? = nil, backupAccounts: [String]? = nil, backupAtLeft: Int64? = nil, browserProfile: String? = nil, owner: String? = nil, shares: [BotShare]? = nil, assistant: Bool? = nil) {
         self.id = id
         self.name = name
         self.group = group
@@ -1138,6 +1141,7 @@ public struct Bot: Codable, Sendable, Equatable {
         self.blockRules = blockRules
         self.account = account
         self.backupAccounts = backupAccounts
+        self.backupAtLeft = backupAtLeft
         self.browserProfile = browserProfile
         self.owner = owner
         self.shares = shares
@@ -3463,6 +3467,27 @@ public struct PutSkill: Codable, Sendable, Equatable {
     }
 }
 
+/// A skill each new bot of the person's is given (`GET /api/new-bot-skills`).
+public struct NewBotSkill: Codable, Sendable, Equatable {
+    public var name: String
+    /// The bot it is taken from, as it is there when a new bot is made.
+    public var bot: String
+
+    public init(name: String, bot: String) {
+        self.name = name
+        self.bot = bot
+    }
+}
+
+/// `PUT /api/new-bot-skills/{name}`: gives the skill `name` of this bot to each new bot of the person's.
+public struct GiveNewBots: Codable, Sendable, Equatable {
+    public var bot: String
+
+    public init(bot: String) {
+        self.bot = bot
+    }
+}
+
 /// A skill a bot proposed (`GET /api/skill-suggestions`). Nothing is in the bot's folder until the person accepts.
 public struct SkillSuggestion: Codable, Sendable, Equatable {
     public var id: String
@@ -3663,12 +3688,15 @@ public struct UpdateBot: Codable, Sendable, Equatable {
     public var account: String?
     /// Replaces the accounts the bot moves to when its own hits a limit (five at most). The owner's alone.
     public var backupAccounts: [String]?
+    /// How much of its account's plan is left, in percent, when the bot moves to a backup account
+    /// ([`BACKUP_AT_LEFT_MAX`] at most); 0 to move only at the limit. The owner's alone.
+    public var backupAtLeft: Int64?
     /// Moves the bot's browser to another profile: [`SHARED_BROWSER_PROFILE`], [`OWN_BROWSER_PROFILE`] or one of the
     /// owner's profiles by id. Its browser closes, so no page keeps the sign-ins of the profile it left. The owner's
     /// alone.
     public var browserProfile: String?
 
-    public init(name: String? = nil, group: String? = nil, avatar: String? = nil, color: String? = nil, description: String? = nil, instructions: String? = nil, model: String? = nil, engine: String? = nil, effort: String? = nil, archived: Bool? = nil, reviewer: String? = nil, paused: Bool? = nil, browser: Bool? = nil, computer: Bool? = nil, computerImage: String? = nil, projectDir: String? = nil, lockedDirs: [String]? = nil, folderOnly: Bool? = nil, voice: String? = nil, instructionsUrl: String? = nil, approval: String? = nil, allowRules: [String]? = nil, askRules: [String]? = nil, blockRules: [String]? = nil, account: String? = nil, backupAccounts: [String]? = nil, browserProfile: String? = nil) {
+    public init(name: String? = nil, group: String? = nil, avatar: String? = nil, color: String? = nil, description: String? = nil, instructions: String? = nil, model: String? = nil, engine: String? = nil, effort: String? = nil, archived: Bool? = nil, reviewer: String? = nil, paused: Bool? = nil, browser: Bool? = nil, computer: Bool? = nil, computerImage: String? = nil, projectDir: String? = nil, lockedDirs: [String]? = nil, folderOnly: Bool? = nil, voice: String? = nil, instructionsUrl: String? = nil, approval: String? = nil, allowRules: [String]? = nil, askRules: [String]? = nil, blockRules: [String]? = nil, account: String? = nil, backupAccounts: [String]? = nil, backupAtLeft: Int64? = nil, browserProfile: String? = nil) {
         self.name = name
         self.group = group
         self.avatar = avatar
@@ -3695,6 +3723,7 @@ public struct UpdateBot: Codable, Sendable, Equatable {
         self.blockRules = blockRules
         self.account = account
         self.backupAccounts = backupAccounts
+        self.backupAtLeft = backupAtLeft
         self.browserProfile = browserProfile
     }
 }
@@ -9113,10 +9142,12 @@ public struct BrowserView: Codable, Sendable, Equatable {
     public var clicks: UInt64?
     /// This server takes [`BrowserAsk::Point`].
     public var points: Bool?
+    /// This server takes [`BrowserAsk::Forget`].
+    public var forgets: Bool?
     /// The part of the page the person pointed at, which the next message they write there is about.
     public var pointed: PagePart?
 
-    public init(held: Bool, waiting: Bool, doing: String? = nil, tabs: [BrowserTab], shown: String, back: Bool, forward: Bool, pointer: [Double]? = nil, clicks: UInt64? = nil, points: Bool? = nil, pointed: PagePart? = nil) {
+    public init(held: Bool, waiting: Bool, doing: String? = nil, tabs: [BrowserTab], shown: String, back: Bool, forward: Bool, pointer: [Double]? = nil, clicks: UInt64? = nil, points: Bool? = nil, forgets: Bool? = nil, pointed: PagePart? = nil) {
         self.held = held
         self.waiting = waiting
         self.doing = doing
@@ -9127,6 +9158,7 @@ public struct BrowserView: Codable, Sendable, Equatable {
         self.pointer = pointer
         self.clicks = clicks
         self.points = points
+        self.forgets = forgets
         self.pointed = pointed
     }
 }

@@ -27,5 +27,9 @@
   "bot_accounts_remove": "Remove",
   "accounts_sign_in_title": "The server's sign-in",
   "accounts_sign_in_hint": "Bots run on this sign-in unless their page picks another account.",
-  "accounts_secret_hint": "On a computer with Claude Code, run claude setup-token, sign in with this account in the browser, and paste the text starting with sk-ant-oat01- that the terminal prints."
+  "accounts_secret_hint": "On a computer with Claude Code, run claude setup-token, sign in with this account in the browser, and paste the text starting with sk-ant-oat01- that the terminal prints.",
+  "bot_accounts_when": "When to move",
+  "bot_accounts_when_hint": "Moving a little before the limit keeps work from stopping halfway. The bot goes back to its own account once that plan starts over.",
+  "bot_accounts_at_limit": "At the limit",
+  "bot_accounts_left": "With {{percent}}% left"
 }

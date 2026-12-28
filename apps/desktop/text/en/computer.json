@@ -55,5 +55,9 @@
   "browser_point": "Point at a part of the page",
   "browser_point_stop": "Stop pointing",
   "browser_point_forget": "Not about this part",
-  "browser_point_part": "The marked part"
+  "browser_point_part": "The marked part",
+  "browser_forget": "Forget this site",
+  "browser_forget_title": "Forget {{site}}?",
+  "browser_forget_words": "What {{site}} keeps in this browser is deleted, its sign-in included. Your other bots that share this browser profile are signed out of it too. Other sites are left as they are.",
+  "browser_forget_yes": "Forget"
 }
