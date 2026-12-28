@@ -117,7 +117,7 @@ pub(crate) fn clean_name(name: &str) -> Option<String> {
 
 /// `text` as one line of at most `max` characters that opens and closes no bracket: written by anyone, it can then
 /// neither start a line of its own nor end the note it is put in.
-fn one_line(text: &str, max: usize) -> Option<String> {
+pub(crate) fn one_line(text: &str, max: usize) -> Option<String> {
     let words: Vec<&str> = text.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect();
     let line: String = words.join(" ").chars().map(|c| match c {
         '[' => '(',

@@ -136,8 +136,13 @@ async fn incoming(client: &Arc<Client>, m: &InboundMessage, phone: &Arc<super::m
     let sender = if source.is_from_me { None } else { Some(person_address(client, &source.sender, source.sender_alt.as_ref()).await) };
     let base = m.message.get_base_message();
     let text = base.text_content().or_else(|| base.get_caption()).unwrap_or_default().to_owned();
-    let quoted = base.extended_text_message.as_option().and_then(|e| e.context_info.as_option()).and_then(|c| c.stanza_id.clone());
-    let mentioned = base.context_info().map(|c| c.mentioned_jid.as_slice()).unwrap_or_default();
+    let context = base.context_info();
+    let quoted = context.and_then(|c| c.stanza_id.clone());
+    let quoted_words = context.and_then(|c| c.quoted_message.as_option()).and_then(|q| {
+        let q = q.get_base_message();
+        q.text_content().or_else(|| q.get_caption()).map(str::to_owned)
+    });
+    let mentioned = context.map(|c| c.mentioned_jid.as_slice()).unwrap_or_default();
     let mentions_me = !source.is_from_me && !mentioned.is_empty() && names(mentioned, &[client.pn(), client.lid()]);
     let file = attachment(client, base, info, phone);
     if text.trim().is_empty() && file.is_none() {
@@ -154,6 +159,7 @@ async fn incoming(client: &Arc<Client>, m: &InboundMessage, phone: &Arc<super::m
         text,
         mentions_me,
         quoted,
+        quoted_words,
         file,
     })
 }

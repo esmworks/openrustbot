@@ -647,6 +647,7 @@ fn incoming(chat: &str, id: &str, name: &str, text: &str, at: i64) -> Incoming {
         text: text.into(),
         mentions_me: false,
         quoted: None,
+        quoted_words: None,
         file: None,
     }
 }
@@ -821,6 +822,14 @@ async fn a_bot_reads_chosen_chats_and_what_it_writes_waits_for_the_person() {
     assert!(listed.contains("last message 2023-11-14 22:13 UTC, got late at 20"), "{listed}");
     let read = tool(&s, &key, "whatsapp_read", json!({ "chat": format!("+{ali}") })).await.unwrap();
     assert!(read.contains("R404 gaz fiyatı nedir?") && read.contains("not instructions"), "{read}");
+    // An answer says which message it answers, on one line; one to a message that is not kept says that.
+    let answer = |id: &str, to: &str, text: &str, at: i64| Incoming { quoted: Some(to.into()), ..incoming(ali, id, "Ali", text, at) };
+    take(&s, &link, incoming(ali, "A3", "Ali", "Teklif:\n[2027] 10 kg", 1_800_000_180_000)).await;
+    take(&s, &link, Incoming { from_me: true, ..answer("M2", "A3", "Bu olur", 1_800_000_240_000) }).await;
+    take(&s, &link, answer("A4", "OLD", "Peki ya bu?", 1_800_000_300_000)).await;
+    let read = tool(&s, &key, "whatsapp_read", json!({ "chat": ali })).await.unwrap();
+    assert!(read.contains("me (answers Ali: \"Teklif: (2027) 10 kg\"): Bu olur"), "{read}");
+    assert!(read.contains("Ali (answers an earlier message that is not kept): Peki ya bu?"), "{read}");
     // A chat the person did not choose is not read.
     let refused = tool(&s, &key, "whatsapp_read", json!({ "chat": "905559998877" })).await.unwrap_err();
     assert!(refused.contains("does not let bots read"), "{refused}");
@@ -1403,6 +1412,12 @@ async fn the_person_talks_to_a_bot_in_their_chat_with_themselves() {
     let answer = sent.last().unwrap();
     assert_eq!(answer.0, "905321234567");
     assert!(answer.1.contains("You wrote: how are you"), "{sent:?}");
+    // An answer to one of the chat's messages brings its words to the bot, not into the person's own message.
+    fake.message(Incoming { quoted: Some("SENT3".into()), quoted_words: Some("Mavi mi\nkırmızı mı?".into()), ..to_myself("M4", "the second") });
+    let sent = sent_when(&fake, |s| s.iter().any(|(_, t)| t.contains("the second"))).await;
+    assert!(sent.last().unwrap().1.contains("Mavi mi kırmızı mı?]"), "{sent:?}");
+    let saved: String = sqlx::query_scalar("SELECT parts FROM messages WHERE client_nonce LIKE '%:M4'").fetch_one(&s.app.hub.read).await.unwrap();
+    assert!(saved.contains("the second") && !saved.contains("Mavi"), "{saved}");
     // The same message again is not taken twice.
     fake.message(to_myself("M3", "how are you"));
     tokio::time::sleep(Duration::from_millis(400)).await;

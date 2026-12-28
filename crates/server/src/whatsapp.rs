@@ -91,6 +91,8 @@ pub struct Incoming {
     pub mentions_me: bool,
     /// The id of the message it answers.
     pub quoted: Option<String>,
+    /// The words of the message it answers, as WhatsApp sends them along.
+    pub quoted_words: Option<String>,
     pub file: Option<Attachment>,
 }
 
