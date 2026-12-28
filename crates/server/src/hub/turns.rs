@@ -98,6 +98,7 @@ impl Hub {
             _ => l.parts.push(Part::Text { text: text.into() }),
         }
         if shown {
+            l.summing_up = false;
             let _ = self.tx.send(Arc::new(ServerMsg::Delta { chat: chat.into(), turn: l.turn.clone(), text: text.into() }));
         }
         if l.saved_at.elapsed() >= SAVE_EVERY {
@@ -121,6 +122,7 @@ impl Hub {
         let mut inner = self.inner.lock().await;
         let Inner { conn, live, .. } = &mut *inner;
         let Some(l) = live.get_mut(chat) else { return Ok(()) };
+        l.summing_up = false;
         let at = now_ms();
         match l.parts.last_mut() {
             Some(Part::Thought { text: t, ended_at: None, .. }) => t.push_str(text),
@@ -148,6 +150,8 @@ impl Hub {
                 (n, title, error)
             }
             None => {
+                // A step begun before may end while the conversation is summed up; a new one says that is over.
+                l.summing_up = false;
                 let n = name.unwrap_or("tool").to_owned();
                 l.parts.push(Part::Tool { id: id.into(), name: n.clone(), status, title: None, error: None });
                 (n, None, None)

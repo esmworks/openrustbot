@@ -464,8 +464,8 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     case writing(ServerMsgWriting)
     /// The bot of a running turn sums the conversation up to make room, or with `on: false` is done with it; carries no
     /// `rev`. It writes nothing meanwhile, for a minute or two in a long chat, so a client says what it waits for. It is
-    /// over as well when anything else of the turn comes or the turn ends. A client that connects meanwhile is sent it
-    /// after the turn's snapshot.
+    /// over as well once the bot writes, thinks or takes a new step, or the turn ends; a step taken before may still end
+    /// meanwhile. It is sent again after each snapshot of the turn that comes meanwhile.
     case summingUp(ServerMsgSummingUp)
     /// `person` is writing in `chat`, or with `on: false` stopped without sending; carries no `rev`, and the others who
     /// read the chat are sent it. It is sent again every few seconds while they write, so a client shows it for six

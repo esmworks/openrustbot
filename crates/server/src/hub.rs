@@ -391,15 +391,7 @@ impl Hub {
             let running: Vec<ServerMsg> = inner
                 .live
                 .iter()
-                .flat_map(|(chat, live)| {
-                    let snapshot = ServerMsg::TurnSnapshot {
-                        chat: chat.clone(),
-                        turn: live.turn.clone(),
-                        bot: live.bot.id.clone(),
-                        parts: live.parts.clone(),
-                    };
-                    std::iter::once(snapshot).chain(passing::now(chat, live))
-                })
+                .flat_map(|(chat, live)| passing::whole(chat, live))
                 .collect();
             (rev, running, self.tx.subscribe())
         };

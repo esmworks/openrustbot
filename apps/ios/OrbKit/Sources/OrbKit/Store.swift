@@ -370,7 +370,6 @@ public final class ChatStore {
             lives[d.chat] = l
         case .tool(let t):
             guard var l = lives[t.chat], l.turn == t.turn else { return }
-            l.summingUp = false
             if let w = l.writing, w.id != t.id || t.status != .running { l.writing = nil }
             if let i = l.parts.firstIndex(where: { if case .tool(let p) = $0 { p.id == t.id } else { false } }) {
                 // A title or an error once said stays; a later word on the call's status does not take it away.
@@ -378,6 +377,8 @@ public final class ChatStore {
                     l.parts[i] = .tool(PartTool(id: p.id, name: p.name, status: t.status, title: t.title ?? p.title, error: t.error ?? p.error))
                 }
             } else {
+                // A step begun before may end while the bot sums up; a new one says that is over.
+                l.summingUp = false
                 l.parts.append(.tool(PartTool(id: t.id, name: t.name, status: t.status, title: t.title, error: t.error)))
             }
             lives[t.chat] = l

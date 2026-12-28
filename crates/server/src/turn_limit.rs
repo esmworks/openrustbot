@@ -65,7 +65,9 @@ impl Watch {
                 None
             }
             Event::Ended(end) => {
-                // One run ended; the turn may go on in another, which is counted on from here.
+                // One run ended; the turn may go on in another, which is counted on from here, and does not sum up what
+                // this one was cut at.
+                app.hub.passing(&row.id, &Event::SummingUp(false)).await;
                 let turn = app.hub.running_turn(&row.id).await;
                 self.follow(turn.as_deref());
                 if let Some(turn) = &turn {

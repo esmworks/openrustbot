@@ -214,7 +214,7 @@ impl Hub {
             }
             // The turn running now, which the feed would otherwise bring from its middle.
             if let Some(live) = live {
-                events.push(ServerMsg::TurnSnapshot { chat: r.chat.clone(), turn: live.turn.clone(), bot: live.bot.id.clone(), parts: live.parts.clone() });
+                events.extend(passing::whole(&r.chat, live));
             }
         }
         tx.commit().await?;

@@ -39,6 +39,8 @@ const TAKES: Duration = Duration::from_secs(5 * 60);
 pub(crate) struct Resting {
     works: bool,
     since: Option<(Instant, i64)>,
+    /// How long it is to have rested before the next try, once one found that the chat could not be summed up then.
+    next: Option<Duration>,
     /// What came while the chat was summed up, for the runner to take before anything else.
     came: Option<Command>,
 }
@@ -47,14 +49,14 @@ impl Resting {
     /// Follows whether the chat's own agent `works`, and tells when the chat is to be summed up, if it is.
     pub(crate) fn due(&mut self, app: &App, driver: &Driver, works: bool) -> Option<Instant> {
         if works {
-            (self.works, self.since) = (works, None);
+            (self.works, self.since, self.next) = (works, None, None);
             return None;
         }
         if std::mem::take(&mut self.works) {
             self.since = Some((Instant::now(), crate::now_ms()));
         }
         let held = driver.held()?;
-        self.since.map(|(at, _)| at + after(app, held))
+        self.since.map(|(at, _)| at + self.next.unwrap_or_else(|| after(app, held)))
     }
 
     /// Whether a command that came while the chat was summed up is still to be taken.
@@ -70,13 +72,19 @@ impl Resting {
         }
     }
 
-    /// Sums the chat up now on the account `on`, once for each rest. A command that comes meanwhile ends it, and is the next one the
+    /// Sums the chat up now on the account `on`, once for each rest; where it cannot be done yet, it is tried again
+    /// ([`next_try`]). A command that comes meanwhile ends it, and is the next one the
     /// runner takes.
     pub(crate) async fn sum_up(&mut self, app: &App, chat: &ChatRow, driver: &mut Driver, on: Option<&str>, rx: &mut UnboundedReceiver<Command>) {
-        let (Some((_, since)), Some(held)) = (self.since.take(), driver.held()) else { return };
+        let (Some((at, since)), Some(held)) = (self.since.take(), driver.held()) else { return };
         // Past the provider's hour nothing is saved any more; a full thread is as full later.
         let late = !held.nearly_full() && crate::now_ms() - since > after(app, held).as_millis() as i64 + LATE;
-        if late || !worth_it(app, chat, driver, held).await {
+        if late {
+            return;
+        }
+        if !worth_it(app, chat, driver, held).await {
+            self.next = next_try(at.elapsed(), held, hour(app));
+            self.since = self.next.map(|_| (at, since));
             return;
         }
         let held = held.tokens();
@@ -113,9 +121,12 @@ fn summary_id() -> String {
     format!("summary-{}", uuid::Uuid::now_v7())
 }
 
+fn hour(app: &App) -> Duration {
+    Duration::from_secs(app.runners.summary_after_secs.load(Ordering::Relaxed))
+}
+
 fn after(app: &App, held: Held) -> Duration {
-    let hour = Duration::from_secs(app.runners.summary_after_secs.load(Ordering::Relaxed));
-    rests(held, hour)
+    rests(held, hour(app))
 }
 
 /// How long a chat that holds as much rests first, where one the provider keeps for an hour rests for `hour`.
@@ -124,6 +135,13 @@ fn rests(held: Held, hour: Duration) -> Duration {
         Held::ForAnHour { .. } if !held.nearly_full() => hour,
         Held::ForAnHour { .. } | Held::Of { .. } => hour.min(AFTER_FULL),
     }
+}
+
+/// How long a chat that has `rested` and could not be summed up is to have rested before the next try, if there is one.
+/// A few minutes in, what stands in the way often passes (an account at its limit, work left running), so a nearly full
+/// chat is looked at again every few minutes, for the last time when any other would be.
+fn next_try(rested: Duration, held: Held, hour: Duration) -> Option<Duration> {
+    held.nearly_full().then(|| (rested + AFTER_FULL).min(hour)).filter(|next| *next > rested)
 }
 
 /// Whether so much is held that summing it up now saves a cost or a wait later, and the chat's account can take it.
@@ -187,5 +205,16 @@ mod tests {
         assert_eq!(rests(Held::ForAnHour { tokens: 156_000, window }, AFTER), AFTER_FULL);
         assert_eq!(rests(Held::ForAnHour { tokens: 156_000, window: 1_000_000 }, AFTER), AFTER);
         assert_eq!(rests(Held::Of { tokens: 10, window }, AFTER), AFTER_FULL);
+    }
+
+    #[test]
+    fn a_nearly_full_chat_that_could_not_be_summed_up_is_tried_again_until_the_hour() {
+        let full = Held::ForAnHour { tokens: 156_000, window: 200_000 };
+        let minutes = |n: u64| Duration::from_secs(n * 60);
+        assert_eq!(next_try(minutes(5), full, AFTER), Some(minutes(10)));
+        assert_eq!(next_try(minutes(47), full, AFTER), Some(AFTER));
+        assert_eq!(next_try(AFTER, full, AFTER), None);
+        assert_eq!(next_try(AFTER, Held::ForAnHour { tokens: 120_000, window: 200_000 }, AFTER), None);
+        assert_eq!(next_try(minutes(5), Held::Of { tokens: 10, window: 200_000 }, AFTER), None);
     }
 }

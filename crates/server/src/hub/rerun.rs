@@ -37,7 +37,9 @@ impl Hub {
             l.parts.remove(at);
         }
         save_parts(conn, l).await?;
-        let _ = self.tx.send(Arc::new(ServerMsg::TurnSnapshot { chat: chat.into(), turn: l.turn.clone(), bot: l.bot.id.clone(), parts: l.parts.clone() }));
+        for told in passing::whole(chat, l) {
+            self.announce(told);
+        }
         Ok(())
     }
 

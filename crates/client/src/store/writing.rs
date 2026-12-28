@@ -80,6 +80,14 @@ mod tests {
         assert!(now(&s));
         s.apply(summing("t", false));
         assert!(!now(&s));
+        // A step begun before that ends meanwhile leaves it as it is; a new one ends it.
+        let tool = |id: &str, status| ServerMsg::Tool { chat: "c".into(), turn: "t".into(), id: id.into(), name: "bash".into(), status, title: None, error: None };
+        s.apply(tool("x", ToolStatus::Running));
+        s.apply(summing("t", true));
+        s.apply(tool("x", ToolStatus::Completed));
+        assert!(now(&s));
+        s.apply(tool("y", ToolStatus::Running));
+        assert!(!now(&s));
         // One whose end is not told is over once the bot writes.
         s.apply(summing("t", true));
         s.apply(ServerMsg::Delta { chat: "c".into(), turn: "t".into(), text: "Hi".into() });

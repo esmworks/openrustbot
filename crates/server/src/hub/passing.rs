@@ -1,6 +1,8 @@
 //! That a chat's running turn sums the conversation up, told to the apps that show the chat: the bot writes nothing for
 //! a minute or two then, and a person who is not told takes it for stuck and stops it, which starts it over. Never
-//! saved, but told to an app that connects meanwhile, as the wait is long enough for one to be opened again in it.
+//! saved, but told to an app that connects meanwhile, as the wait is long enough for one to be opened again in it. An
+//! engine may not tell the end, so it is over as well once the bot goes on: the apps take it so from what comes, and the
+//! hub drops its note at the same moments ([`Hub::text`], [`Hub::thought`], a new step in [`Hub::tool`]).
 
 use super::{Hub, Live};
 use engine::Event;
@@ -30,7 +32,9 @@ pub(super) fn told(chat: &str, live: &Live) -> ServerMsg {
     ServerMsg::SummingUp { chat: chat.to_owned(), turn: live.turn.clone(), on: live.summing_up }
 }
 
-/// What an app that connects is told after the turn's snapshot, while it sums up.
-pub(super) fn now(chat: &str, live: &Live) -> Option<ServerMsg> {
-    live.summing_up.then(|| told(chat, live))
+/// The running turn whole, for the apps to take in place of what they have of it. A snapshot tells nothing of a summing
+/// up, and an app that takes one drops what it knew of it, so that is told again after it.
+pub(super) fn whole(chat: &str, live: &Live) -> impl Iterator<Item = ServerMsg> + use<> {
+    let snapshot = ServerMsg::TurnSnapshot { chat: chat.to_owned(), turn: live.turn.clone(), bot: live.bot.id.clone(), parts: live.parts.clone() };
+    std::iter::once(snapshot).chain(live.summing_up.then(|| told(chat, live)))
 }

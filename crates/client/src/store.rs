@@ -412,7 +412,6 @@ impl ChatStore {
             }
             ServerMsg::Tool { chat, turn, id, name, status, title, error } => {
                 if let Some(live) = self.live.get_mut(&chat).filter(|l| l.turn == turn) {
-                    live.summing_up = false;
                     live.step_changed(&id, status);
                     close_thought(&mut live.parts);
                     let existing = live.parts.iter_mut().find_map(|p| match p {
@@ -430,7 +429,11 @@ impl ChatStore {
                                 *e = error;
                             }
                         }
-                        None => live.parts.push(Part::Tool { id, name, status, title, error }),
+                        None => {
+                            // A step begun before may end while the bot sums up; a new one says that is over.
+                            live.summing_up = false;
+                            live.parts.push(Part::Tool { id, name, status, title, error });
+                        }
                     }
                 }
             }
