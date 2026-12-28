@@ -971,7 +971,7 @@ struct LiveTurnView: View {
     var body: some View {
         if let live = store.live {
             let joins = if let after, after.event == nil, case .bot(let b) = after.author { b.id == live.bot } else { false }
-            PartsView(chat: store.chat ?? "", turn: live.turn, parts: live.parts, writing: true, store: store, api: api, opened: $opened, showAll: showAll,
+            PartsView(chat: store.chat ?? "", turn: live.turn, parts: live.parts, writing: true, summingUp: live.summingUp, store: store, api: api, opened: $opened, showAll: showAll,
                       bot: store.bots.first { $0.id == live.bot })
                 .padding(.top, joins ? -8 : 0)
                 .onChange(of: live) { grew() }

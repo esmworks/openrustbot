@@ -402,16 +402,24 @@ impl Codex {
             }
             return;
         }
+        let on_summary = p.pointer("/item/type").and_then(Value::as_str) == Some("contextCompaction");
+        if method == "item/started" && on_summary && self.running && p["threadId"].as_str() == self.thread.as_deref() {
+            self.context.summing_up = true;
+            self.queue.push_back(Event::SummingUp(true));
+        }
         // Codex tells of a summed-up history both ways, by version; one line in the chat is enough.
         let compacted = if method == "thread/compacted" {
             Some("thread")
-        } else if method == "item/completed" && p.pointer("/item/type").and_then(Value::as_str) == Some("contextCompaction") {
+        } else if method == "item/completed" && on_summary {
             Some("item")
         } else {
             None
         };
         if let Some(way) = compacted {
             if p["threadId"].as_str() == self.thread.as_deref() {
+                if std::mem::take(&mut self.context.summing_up) {
+                    self.queue.push_back(Event::SummingUp(false));
+                }
                 if !self.compaction_told {
                     self.compaction_told = true;
                     self.queue.push_back(Event::Notice(crate::Notice::Compacted));
@@ -1052,6 +1060,10 @@ mod tests {
         c.notification("item/completed", &json!({ "threadId": "t", "turnId": "u", "item": { "type": "contextCompaction", "id": "c" } }));
         let events: Vec<_> = c.queue.drain(..).collect();
         assert_eq!(events, [Event::Notice(crate::Notice::Compacted)]);
+        c.notification("item/started", &json!({ "threadId": "t", "turnId": "u", "item": { "type": "contextCompaction", "id": "d" } }));
+        c.notification("item/completed", &json!({ "threadId": "t", "turnId": "u", "item": { "type": "contextCompaction", "id": "d" } }));
+        let events: Vec<_> = c.queue.drain(..).collect();
+        assert_eq!(events, [Event::SummingUp(true), Event::SummingUp(false)], "the wait is told each time, the notice once");
     }
 
     #[test]

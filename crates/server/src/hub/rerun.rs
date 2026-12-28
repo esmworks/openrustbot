@@ -10,6 +10,10 @@ impl Hub {
         let mut inner = self.inner.lock().await;
         let Inner { conn, live, .. } = &mut *inner;
         let Some(l) = live.get_mut(chat) else { return Ok(()) };
+        // The agent that summed up is gone with its attempt, and never tells that it is done.
+        if std::mem::take(&mut l.summing_up) {
+            self.announce(passing::told(chat, l));
+        }
         if l.parts.is_empty() {
             return Ok(());
         }

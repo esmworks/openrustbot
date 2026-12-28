@@ -6,6 +6,16 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Fixed
+
+- A bot that stops in the middle of its answer to sum up a long chat says so, and for how long it has been at it. For a
+  minute or two the chat only said that it worked, which read as stuck, and stopping it there started the summary over.
+  Claude and Codex bots; the apps need this version, and the server too.
+- A Claude chat that is nearly full is summed up after five minutes of rest, as a Codex one is, rather than after fifty,
+  so the next message seldom has to wait for it.
+
 ## 0.78.0 — 2026-12-28
 
 ### Added

@@ -7,9 +7,10 @@
 //! and a person who set a high limit wants the details kept. One the provider keeps for five minutes is left alone,
 //! as most pauses are longer than that.
 //!
-//! A Codex thread is summed up for the wait, not the price: Codex does it by itself once the thread is nearly full,
-//! in the middle of a turn someone waits for. One that fills most of the model's window by the time its chat rests
-//! would come to that within a turn or two, so it is done after a few minutes' rest, before the person is back.
+//! A chat that is nearly full is summed up for the wait, not the price: the agent does it by itself once there is no room
+//! left, in the middle of a turn someone waits for, and that takes it a minute or two. One that fills most of its window
+//! by the time it rests would come to that within a turn or two, so it is done after a few minutes' rest, before the
+//! person is back. For Codex, which tells no hour, this is the only reason.
 //!
 //! A chat being summed up answers nobody, so the summing up gives way to whatever comes: a person who writes in that
 //! moment would wait minutes for a saving they did not ask for.
@@ -25,7 +26,7 @@ use tokio::time::Instant;
 
 /// How long a chat rests before it is summed up, leaving the summing up time to end within the provider's hour.
 pub const AFTER: Duration = Duration::from_secs(50 * 60);
-/// How long a chat on Codex rests first: a person still writing back and forth keeps the whole of it.
+/// How long a nearly full chat rests first: a person still writing back and forth keeps the whole of it.
 pub const AFTER_FULL: Duration = Duration::from_secs(5 * 60);
 /// By the clock on the wall, how much later it is still worth it. A computer that slept meanwhile wakes with the timer
 /// where it was, and the provider's hour gone.
@@ -74,7 +75,7 @@ impl Resting {
     pub(crate) async fn sum_up(&mut self, app: &App, chat: &ChatRow, driver: &mut Driver, on: Option<&str>, rx: &mut UnboundedReceiver<Command>) {
         let (Some((_, since)), Some(held)) = (self.since.take(), driver.held()) else { return };
         // Past the provider's hour nothing is saved any more; a full thread is as full later.
-        let late = matches!(held, Held::ForAnHour(_)) && crate::now_ms() - since > after(app, held).as_millis() as i64 + LATE;
+        let late = !held.nearly_full() && crate::now_ms() - since > after(app, held).as_millis() as i64 + LATE;
         if late || !worth_it(app, chat, driver, held).await {
             return;
         }
@@ -114,9 +115,14 @@ fn summary_id() -> String {
 
 fn after(app: &App, held: Held) -> Duration {
     let hour = Duration::from_secs(app.runners.summary_after_secs.load(Ordering::Relaxed));
+    rests(held, hour)
+}
+
+/// How long a chat that holds as much rests first, where one the provider keeps for an hour rests for `hour`.
+fn rests(held: Held, hour: Duration) -> Duration {
     match held {
-        Held::ForAnHour(_) => hour,
-        Held::Of { .. } => hour.min(AFTER_FULL),
+        Held::ForAnHour { .. } if !held.nearly_full() => hour,
+        Held::ForAnHour { .. } | Held::Of { .. } => hour.min(AFTER_FULL),
     }
 }
 
@@ -124,10 +130,10 @@ fn after(app: &App, held: Held) -> Duration {
 async fn worth_it(app: &App, chat: &ChatRow, driver: &Driver, held: Held) -> bool {
     let now = crate::now_ms();
     let enough = match held {
-        Held::ForAnHour(tokens) => {
+        Held::ForAnHour { tokens, .. } => {
             tokens >= crate::usage::agent_cache(app).await.1 / 2 && crate::turn_trouble::all_rest_until(&app.runners.resting, &chat.engine, &chat.bot, chat.bot.model.as_deref(), now).is_none()
         }
-        Held::Of { tokens, window } => tokens >= window / 4 * 3 && crate::plan_gate::held_until(app, chat, now).await.is_none(),
+        Held::Of { .. } => held.nearly_full() && crate::plan_gate::held_until(app, chat, now).await.is_none(),
     };
     enough
         && chat.bot.paused != Some(true)
@@ -167,5 +173,19 @@ async fn turn(app: &App, chat: &ChatRow, driver: &mut Driver, on: Option<&str>, 
             Event::Ended(End::Failed(why)) => anyhow::bail!("{why}"),
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_nearly_full_chat_rests_minutes_and_one_with_room_left_the_providers_hour() {
+        let window = 200_000;
+        assert_eq!(rests(Held::ForAnHour { tokens: 149_999, window }, AFTER), AFTER);
+        assert_eq!(rests(Held::ForAnHour { tokens: 156_000, window }, AFTER), AFTER_FULL);
+        assert_eq!(rests(Held::ForAnHour { tokens: 156_000, window: 1_000_000 }, AFTER), AFTER);
+        assert_eq!(rests(Held::Of { tokens: 10, window }, AFTER), AFTER_FULL);
     }
 }

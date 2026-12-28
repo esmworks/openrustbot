@@ -16,6 +16,8 @@ pub(super) struct Context {
     tokens: u64,
     /// What the model can take in; none until Codex tells.
     window: Option<u64>,
+    /// Codex has told that it sums the thread up, and not yet that it is done.
+    pub(super) summing_up: bool,
 }
 
 impl Context {

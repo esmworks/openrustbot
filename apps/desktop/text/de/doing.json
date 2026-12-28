@@ -4,6 +4,7 @@
   "doing_elapsed_mins": "{{mins}} Min. {{secs}} Sek.",
   "doing_elapsed_secs": "{{secs}} Sek.",
   "doing_read": "Durchsucht Dateien",
+  "doing_sums_up": "Fasst das Gespräch zusammen, das kann ein, zwei Minuten dauern",
   "doing_uses_server": "Nutzt {{server}}",
   "doing_web": "Sucht im Web",
   "doing_write": "Schreibt eine Datei"

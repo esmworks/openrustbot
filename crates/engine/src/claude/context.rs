@@ -4,6 +4,7 @@
 //! cheap read, and the next turn starts from the summary.
 
 use super::Claude;
+use crate::Held;
 use serde_json::Value;
 
 /// What the summing up is asked to keep.
@@ -41,12 +42,21 @@ impl Context {
     }
 }
 
+/// Whether a `system` line says that a summing up begins (true) or is over (false). One that failed is over without the
+/// line that marks where the summary stands.
+pub(super) fn summing_up(v: &Value) -> Option<bool> {
+    if v["subtype"] != "status" {
+        return None;
+    }
+    if v["status"] == "compacting" { Some(true) } else { v.get("compact_result").map(|_| false) }
+}
+
 impl Claude {
-    /// The tokens the session holds, when the provider keeps them for an hour; none when it does not, or when no turn
-    /// ran here yet to tell.
-    pub fn kept_an_hour(&self) -> Option<u64> {
+    /// What the session holds, when the provider keeps it for an hour; none when it does not, or when no turn ran here
+    /// yet to tell.
+    pub fn held(&self) -> Option<Held> {
         let c = &self.parser.context;
-        (c.for_an_hour && c.tokens > 0).then_some(c.tokens)
+        (c.for_an_hour && c.tokens > 0).then(|| Held::ForAnHour { tokens: c.tokens, window: crate::context_limit(self.setup.context_limit) })
     }
 
     /// Starts a turn that sums the conversation up. It answers nobody and says nothing.
@@ -77,5 +87,19 @@ mod tests {
         assert_eq!(c.tokens, 4_862);
         c.heard(&call(0, 0, 9_000));
         assert!(!c.for_an_hour);
+    }
+
+    #[test]
+    fn a_summing_up_is_heard_from_its_start_to_its_end_also_one_that_fails() {
+        let status = |more: Value| {
+            let mut v = json!({ "type": "system", "subtype": "status" });
+            v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            summing_up(&v)
+        };
+        assert_eq!(status(json!({ "status": "requesting" })), None);
+        assert_eq!(status(json!({ "status": "compacting" })), Some(true));
+        assert_eq!(status(json!({ "status": null, "compact_result": "success" })), Some(false));
+        assert_eq!(status(json!({ "status": null, "compact_result": "failed", "compact_error": "too_few_groups" })), Some(false));
+        assert_eq!(summing_up(&json!({ "type": "system", "subtype": "init", "status": "compacting" })), None);
     }
 }

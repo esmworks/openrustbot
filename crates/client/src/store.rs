@@ -22,6 +22,8 @@ pub struct LiveTurn {
     pub parts: Vec<Part>,
     /// The file it is writing now.
     pub writing: Option<writing::Writing>,
+    /// The bot sums the conversation up now, and writes nothing until that is done.
+    pub summing_up: bool,
 }
 
 #[derive(Debug, Default)]
@@ -308,6 +310,7 @@ impl ChatStore {
                 | ServerMsg::Background { .. }
                 | ServerMsg::Waiting { .. }
                 | ServerMsg::Writing { .. }
+                | ServerMsg::SummingUp { .. }
                 | ServerMsg::Typing { .. }
                 | ServerMsg::ChatsRead { .. }
         ) {
@@ -383,13 +386,14 @@ impl ChatStore {
                 }
             }
             ServerMsg::TurnStarted { chat, turn, bot } => {
-                self.live.insert(chat, LiveTurn { turn, bot, parts: vec![], writing: None });
+                self.live.insert(chat, LiveTurn { turn, bot, parts: vec![], writing: None, summing_up: false });
             }
             ServerMsg::TurnSnapshot { chat, turn, bot, parts } => {
-                self.live.insert(chat, LiveTurn { turn, bot, parts, writing: None });
+                self.live.insert(chat, LiveTurn { turn, bot, parts, writing: None, summing_up: false });
             }
             ServerMsg::Delta { chat, turn, text } => {
                 if let Some(live) = self.live.get_mut(&chat).filter(|l| l.turn == turn) {
+                    live.summing_up = false;
                     close_thought(&mut live.parts);
                     match live.parts.last_mut() {
                         Some(Part::Text { text: t }) => t.push_str(&text),
@@ -399,6 +403,7 @@ impl ChatStore {
             }
             ServerMsg::Thought { chat, turn, text, at } => {
                 if let Some(live) = self.live.get_mut(&chat).filter(|l| l.turn == turn) {
+                    live.summing_up = false;
                     match live.parts.last_mut() {
                         Some(Part::Thought { text: t, ended_at: None, .. }) => t.push_str(&text),
                         _ => live.parts.push(Part::Thought { text, started_at: at, ended_at: None }),
@@ -407,6 +412,7 @@ impl ChatStore {
             }
             ServerMsg::Tool { chat, turn, id, name, status, title, error } => {
                 if let Some(live) = self.live.get_mut(&chat).filter(|l| l.turn == turn) {
+                    live.summing_up = false;
                     live.step_changed(&id, status);
                     close_thought(&mut live.parts);
                     let existing = live.parts.iter_mut().find_map(|p| match p {
@@ -470,6 +476,7 @@ impl ChatStore {
             }
             ServerMsg::Background { chat, work } => self.set_background(chat, work),
             ServerMsg::Waiting { chat, messages, other_work } => self.set_waiting(chat, messages, other_work),
+            ServerMsg::SummingUp { chat, turn, on } => self.set_summing_up(&chat, &turn, on),
             ServerMsg::Writing { chat, turn, id, path, lines, text } => self.set_writing(&chat, &turn, writing::Writing { step: id, path, lines, text }),
             ServerMsg::Typing { chat, person, on } => self.typing.set(chat, person, on, std::time::Instant::now()),
             // What the window has read is kept with it, beside what it showed.

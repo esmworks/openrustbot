@@ -74295,6 +74295,95 @@
         }
       }
     },
+    "Summing up the conversation, this can take a minute or two" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يلخّص المحادثة، قد يستغرق ذلك دقيقة أو دقيقتين"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fasst das Gespräch zusammen, das kann ein, zwei Minuten dauern"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resumiendo la conversación, puede tardar uno o dos minutos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résumé de la conversation, cela peut prendre une ou deux minutes"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बातचीत का सार बना रहा है, इसमें एक-दो मिनट लग सकते हैं"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merangkum percakapan, bisa makan waktu satu dua menit"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riassunto della conversazione, può richiedere un minuto o due"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podsumowuje rozmowę, to może potrwać minutę lub dwie"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resumindo a conversa, pode levar um ou dois minutos"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подводит итог беседы, это может занять минуту-две"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konuşmayı özetliyor, bir iki dakika sürebilir"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підсумовує розмову, це може тривати хвилину-дві"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang tóm tắt cuộc trò chuyện, có thể mất một hai phút"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在总结对话，可能需要一两分钟"
+          }
+        }
+      }
+    },
     "Searching the web" : {
       "extractionState" : "manual",
       "localizations" : {

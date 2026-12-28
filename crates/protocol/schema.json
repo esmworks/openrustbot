@@ -785,6 +785,31 @@
             "chat": {
               "type": "string"
             },
+            "turn": {
+              "type": "string"
+            },
+            "on": {
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "const": "summing_up"
+            }
+          },
+          "required": [
+            "type",
+            "chat",
+            "turn",
+            "on"
+          ],
+          "description": "The bot of a running turn sums the conversation up to make room, or with `on: false` is done with it; carries no\n`rev`. It writes nothing meanwhile, for a minute or two in a long chat, so a client says what it waits for. It is\nover as well when anything else of the turn comes or the turn ends. A client that connects meanwhile is sent it\nafter the turn's snapshot."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "chat": {
+              "type": "string"
+            },
             "person": {
               "$ref": "#/$defs/Person"
             },

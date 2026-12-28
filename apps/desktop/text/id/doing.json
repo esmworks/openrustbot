@@ -4,6 +4,7 @@
   "doing_elapsed_mins": "{{mins}} mnt {{secs}} dtk",
   "doing_elapsed_secs": "{{secs}} dtk",
   "doing_read": "Menelusuri berkas",
+  "doing_sums_up": "Merangkum percakapan, bisa makan waktu satu dua menit",
   "doing_uses_server": "Menggunakan {{server}}",
   "doing_web": "Mencari di web",
   "doing_write": "Menulis berkas"

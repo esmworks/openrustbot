@@ -156,6 +156,12 @@ pub enum ServerMsg {
     /// is over when that call ends, another begins or the turn ends.
     #[serde(rename = "writing")]
     Writing { chat: String, turn: String, id: String, path: String, lines: u32, text: String },
+    /// The bot of a running turn sums the conversation up to make room, or with `on: false` is done with it; carries no
+    /// `rev`. It writes nothing meanwhile, for a minute or two in a long chat, so a client says what it waits for. It is
+    /// over as well when anything else of the turn comes or the turn ends. A client that connects meanwhile is sent it
+    /// after the turn's snapshot.
+    #[serde(rename = "summing_up")]
+    SummingUp { chat: String, turn: String, on: bool },
     /// `person` is writing in `chat`, or with `on: false` stopped without sending; carries no `rev`, and the others who
     /// read the chat are sent it. It is sent again every few seconds while they write, so a client shows it for six
     /// seconds after the last one, and no longer once a message of theirs comes: nothing says that an app was closed
@@ -207,6 +213,7 @@ impl ServerMsg {
             | ServerMsg::Background { .. }
             | ServerMsg::Waiting { .. }
             | ServerMsg::Writing { .. }
+            | ServerMsg::SummingUp { .. }
             | ServerMsg::Typing { .. }
             | ServerMsg::ChatsRead { .. }
             | ServerMsg::Unknown => None,

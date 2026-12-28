@@ -1,4 +1,5 @@
-//! The file a running turn is writing, as the server tells it while the model writes it.
+//! What a running turn is at beside its parts, as the server tells it: the file the model writes, and that the bot sums
+//! the conversation up.
 
 use super::{ChatStore, LiveTurn};
 use protocol::ToolStatus;
@@ -23,6 +24,12 @@ impl ChatStore {
     pub(super) fn set_writing(&mut self, chat: &str, turn: &str, writing: Writing) {
         if let Some(live) = self.live.get_mut(chat).filter(|l| l.turn == turn) {
             live.writing = Some(writing);
+        }
+    }
+
+    pub(super) fn set_summing_up(&mut self, chat: &str, turn: &str, on: bool) {
+        if let Some(live) = self.live.get_mut(chat).filter(|l| l.turn == turn) {
+            live.summing_up = on;
         }
     }
 }
@@ -59,5 +66,23 @@ mod tests {
         s.apply(writing("t", 3));
         s.apply(tool("y", ToolStatus::Running));
         assert_eq!(s.writing("c"), None);
+    }
+
+    #[test]
+    fn a_turn_sums_up_until_that_is_over_or_the_bot_goes_on() {
+        let mut s = ChatStore::default();
+        let summing = |turn: &str, on| ServerMsg::SummingUp { chat: "c".into(), turn: turn.into(), on };
+        let now = |s: &ChatStore| s.live("c").unwrap().summing_up;
+        s.apply(ServerMsg::TurnStarted { chat: "c".into(), turn: "t".into(), bot: "b".into() });
+        s.apply(summing("before", true));
+        assert!(!now(&s));
+        s.apply(summing("t", true));
+        assert!(now(&s));
+        s.apply(summing("t", false));
+        assert!(!now(&s));
+        // One whose end is not told is over once the bot writes.
+        s.apply(summing("t", true));
+        s.apply(ServerMsg::Delta { chat: "c".into(), turn: "t".into(), text: "Hi".into() });
+        assert!(!now(&s));
     }
 }

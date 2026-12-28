@@ -103,6 +103,8 @@ struct Live {
     saved_at: Instant,
     /// Its answer is no news for the person ([`Hub::hush`]).
     hushed: bool,
+    /// It sums the conversation up now ([`Hub::summing_up`]).
+    summing_up: bool,
 }
 
 /// A chat with what a runner needs to start its agent.
@@ -152,6 +154,7 @@ mod import;
 mod live_words;
 mod marks;
 mod messages;
+mod passing;
 mod reads;
 mod rerun;
 mod spaces;
@@ -226,6 +229,7 @@ impl Hub {
             | ServerMsg::Background { chat, .. }
             | ServerMsg::Waiting { chat, .. }
             | ServerMsg::Writing { chat, .. }
+            | ServerMsg::SummingUp { chat, .. }
             | ServerMsg::MessagesDeleted { chat, .. } => owners.sees(person, chat),
             // Not to the one who writes: their other devices would show them writing to themselves.
             ServerMsg::Typing { chat, person: writer, .. } => writer.id != person && owners.sees(person, chat),
@@ -387,11 +391,14 @@ impl Hub {
             let running: Vec<ServerMsg> = inner
                 .live
                 .iter()
-                .map(|(chat, live)| ServerMsg::TurnSnapshot {
-                    chat: chat.clone(),
-                    turn: live.turn.clone(),
-                    bot: live.bot.id.clone(),
-                    parts: live.parts.clone(),
+                .flat_map(|(chat, live)| {
+                    let snapshot = ServerMsg::TurnSnapshot {
+                        chat: chat.clone(),
+                        turn: live.turn.clone(),
+                        bot: live.bot.id.clone(),
+                        parts: live.parts.clone(),
+                    };
+                    std::iter::once(snapshot).chain(passing::now(chat, live))
                 })
                 .collect();
             (rev, running, self.tx.subscribe())

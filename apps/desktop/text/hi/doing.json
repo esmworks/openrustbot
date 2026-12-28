@@ -4,6 +4,7 @@
   "doing_elapsed_mins": "{{mins}} मिनट {{secs}} सेकंड",
   "doing_elapsed_secs": "{{secs}} सेकंड",
   "doing_read": "फ़ाइलें देख रहा है",
+  "doing_sums_up": "बातचीत का सार बना रहा है, इसमें एक-दो मिनट लग सकते हैं",
   "doing_uses_server": "{{server}} का उपयोग कर रहा है",
   "doing_web": "वेब पर खोज रहा है",
   "doing_write": "फ़ाइल लिख रहा है"

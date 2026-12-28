@@ -82,6 +82,9 @@ pub enum Event {
     /// What the engine knows of why the turn is about to fail, sent just before `Ended(Failed)` when it knows more
     /// than the text says (Claude names the limit and when it resets).
     Trouble(trouble::Trouble),
+    /// The agent began to sum up the conversation to make room, or is done with it, whether that worked or not. It says
+    /// nothing else meanwhile, for a minute or two in a long chat.
+    SummingUp(bool),
     /// Something the person should know while the turn goes on, which is not part of the answer.
     Notice(Notice),
     /// The turn is over; no more events follow for it.
@@ -377,8 +380,8 @@ pub enum Driver {
 /// The tokens an agent's session holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Held {
-    /// The provider keeps them ready for an hour (Claude on a signed-in account).
-    ForAnHour(u64),
+    /// The provider keeps them ready for an hour (Claude on a signed-in account), of the `window` the chat may fill.
+    ForAnHour { tokens: u64, window: u64 },
     /// Of the `window` the model can take in (Codex).
     Of { tokens: u64, window: u64 },
 }
@@ -386,8 +389,14 @@ pub enum Held {
 impl Held {
     pub fn tokens(self) -> u64 {
         match self {
-            Held::ForAnHour(tokens) | Held::Of { tokens, .. } => tokens,
+            Held::ForAnHour { tokens, .. } | Held::Of { tokens, .. } => tokens,
         }
+    }
+
+    /// Whether so much of the window is filled that the agent would have to sum it up within a turn or two.
+    pub fn nearly_full(self) -> bool {
+        let (Held::ForAnHour { tokens, window } | Held::Of { tokens, window }) = self;
+        tokens >= window / 4 * 3
     }
 }
 
@@ -418,7 +427,7 @@ impl Driver {
     /// What the agent's session holds, when summing it up while the chat rests may be worth it.
     pub fn held(&self) -> Option<Held> {
         match self {
-            Driver::Claude(d) => d.kept_an_hour().map(Held::ForAnHour),
+            Driver::Claude(d) => d.held(),
             Driver::Codex(d) => d.held(),
             _ => None,
         }

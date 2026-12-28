@@ -344,6 +344,18 @@ public struct ServerMsgWriting: Codable, Sendable, Equatable {
     }
 }
 
+public struct ServerMsgSummingUp: Codable, Sendable, Equatable {
+    public var chat: String
+    public var turn: String
+    public var on: Bool
+
+    public init(chat: String, turn: String, on: Bool) {
+        self.chat = chat
+        self.turn = turn
+        self.on = on
+    }
+}
+
 public struct ServerMsgTyping: Codable, Sendable, Equatable {
     public var chat: String
     public var person: Person
@@ -450,6 +462,11 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// not sent again to a client that connects. `lines` is how many there are so far and `text` the last of them. It
     /// is over when that call ends, another begins or the turn ends.
     case writing(ServerMsgWriting)
+    /// The bot of a running turn sums the conversation up to make room, or with `on: false` is done with it; carries no
+    /// `rev`. It writes nothing meanwhile, for a minute or two in a long chat, so a client says what it waits for. It is
+    /// over as well when anything else of the turn comes or the turn ends. A client that connects meanwhile is sent it
+    /// after the turn's snapshot.
+    case summingUp(ServerMsgSummingUp)
     /// `person` is writing in `chat`, or with `on: false` stopped without sending; carries no `rev`, and the others who
     /// read the chat are sent it. It is sent again every few seconds while they write, so a client shows it for six
     /// seconds after the last one, and no longer once a message of theirs comes: nothing says that an app was closed
@@ -497,6 +514,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case "background": self = .background(try ServerMsgBackground(from: decoder))
         case "waiting": self = .waiting(try ServerMsgWaiting(from: decoder))
         case "writing": self = .writing(try ServerMsgWriting(from: decoder))
+        case "summing_up": self = .summingUp(try ServerMsgSummingUp(from: decoder))
         case "typing": self = .typing(try ServerMsgTyping(from: decoder))
         case "chats.read": self = .chatsRead(try ServerMsgChatsRead(from: decoder))
         default: self = .unknown(tag)
@@ -536,6 +554,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case .background(let v): try c.encode("background", forKey: .tag); try v.encode(to: encoder)
         case .waiting(let v): try c.encode("waiting", forKey: .tag); try v.encode(to: encoder)
         case .writing(let v): try c.encode("writing", forKey: .tag); try v.encode(to: encoder)
+        case .summingUp(let v): try c.encode("summing_up", forKey: .tag); try v.encode(to: encoder)
         case .typing(let v): try c.encode("typing", forKey: .tag); try v.encode(to: encoder)
         case .chatsRead(let v): try c.encode("chats.read", forKey: .tag); try v.encode(to: encoder)
         case .unknown(let t): try c.encode(t, forKey: .tag)

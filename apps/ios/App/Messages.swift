@@ -180,6 +180,8 @@ struct PartsView: View {
     let turn: String
     let parts: [Part]
     let writing: Bool
+    /// The turn waits while its bot sums the conversation up.
+    var summingUp = false
     let store: ChatStore
     let api: Api
     @Binding var opened: Set<String>
@@ -257,7 +259,7 @@ struct PartsView: View {
                 }
             }
             if writing {
-                WorkingLine(bot: bot, doing: Doing.of(parts))
+                WorkingLine(bot: bot, doing: summingUp ? Doing.summingUp : Doing.of(parts))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -733,6 +735,8 @@ struct Quote: View {
 
 /// What a running turn is doing, in a few plain words rather than a tool's name.
 enum Doing {
+    static var summingUp: LocalizedStringKey { "Summing up the conversation, this can take a minute or two" }
+
     static func of(_ parts: [Part]) -> LocalizedStringKey {
         if let tool = Focus.step(parts) == nil ? nil : runningTool(parts) { return words(for: tool) }
         if case .text(let t)? = parts.last, !t.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Writing" }
@@ -780,7 +784,7 @@ struct WorkingLine: View {
             Text(doing)
                 .font(.system(size: 17))
                 .foregroundStyle(Palette.mutedText)
-                .lineLimit(1)
+                .lineLimit(2)
                 .contentTransition(.opacity)
                 .animation(motion(.easeInOut(duration: 0.25)), value: "\(doing)")
                 .modifier(Breathing())

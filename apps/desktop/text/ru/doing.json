@@ -4,6 +4,7 @@
   "doing_elapsed_mins": "{{mins}} мин {{secs}} с",
   "doing_elapsed_secs": "{{secs}} с",
   "doing_read": "Просматривает файлы",
+  "doing_sums_up": "Подводит итог беседы, это может занять минуту-две",
   "doing_uses_server": "Использует {{server}}",
   "doing_web": "Поиск в интернете",
   "doing_write": "Пишет файл"

@@ -26,7 +26,7 @@ impl Hub {
         .await?;
         inner.live.insert(
             chat.id.clone(),
-            Live { turn: turn.clone(), bot: chat.bot.clone(), parts: vec![], saved_at: Instant::now(), hushed: false },
+            Live { turn: turn.clone(), bot: chat.bot.clone(), parts: vec![], saved_at: Instant::now(), hushed: false, summing_up: false },
         );
         let _ = self.tx.send(Arc::new(ServerMsg::TurnStarted { chat: chat.id.clone(), turn: turn.clone(), bot: chat.bot.id.clone() }));
         Ok(turn)

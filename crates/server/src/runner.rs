@@ -1077,8 +1077,8 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
             app.hub.tool(chat, id, Some(name), ToolStatus::Running).await
         }
         Event::ToolTitled { id, title } => crate::runner_titled::titled(app, row, id, title).await,
-        Event::Writing { id, path, lines, text } => {
-            app.hub.writing(chat, id, path, *lines, text).await;
+        Event::Writing { .. } | Event::SummingUp(_) => {
+            app.hub.passing(chat, &event).await;
             Ok(())
         }
         // Kept on the step, and told with the `ToolEnded` that follows.

@@ -8,6 +8,8 @@ public struct LiveTurn: Equatable, Sendable {
     public var parts: [Part]
     /// The file it is writing now, until the call that writes it ends or another begins.
     public var writing: ServerMsgWriting?
+    /// The bot sums the conversation up now, and writes nothing until that is done or it goes on.
+    public var summingUp = false
 }
 
 /// Every chat as the server describes it, the open one shown. The rules match the desktop's store (`crates/client`): `hello`
@@ -359,6 +361,7 @@ public final class ChatStore {
             lives[t.chat] = LiveTurn(turn: t.turn, bot: t.bot, parts: [])
         case .delta(let d):
             guard var l = lives[d.chat], l.turn == d.turn else { return }
+            l.summingUp = false
             if case .text(let p)? = l.parts.last {
                 l.parts[l.parts.count - 1] = .text(PartText(text: p.text + d.text))
             } else {
@@ -367,6 +370,7 @@ public final class ChatStore {
             lives[d.chat] = l
         case .tool(let t):
             guard var l = lives[t.chat], l.turn == t.turn else { return }
+            l.summingUp = false
             if let w = l.writing, w.id != t.id || t.status != .running { l.writing = nil }
             if let i = l.parts.firstIndex(where: { if case .tool(let p) = $0 { p.id == t.id } else { false } }) {
                 // A title or an error once said stays; a later word on the call's status does not take it away.
@@ -455,9 +459,9 @@ public final class ChatStore {
             peopleChanges += 1
         case .noticeChoicesChanged:
             noticeChoicesChanges += 1
-        case .thought:
+        case .thought(let t):
             // The phone does not show what a bot thinks yet; its answer follows as text.
-            break
+            if lives[t.chat]?.turn == t.turn, lives[t.chat]?.summingUp == true { lives[t.chat]?.summingUp = false }
         case .computer:
             // The phone does not show a bot's computer yet; the desktop app does.
             break
@@ -471,6 +475,8 @@ public final class ChatStore {
             break
         case .writing(let w):
             if lives[w.chat]?.turn == w.turn { lives[w.chat]?.writing = w }
+        case .summingUp(let u):
+            if lives[u.chat]?.turn == u.turn { lives[u.chat]?.summingUp = u.on }
         case .typing(let t):
             heardTyping(t)
         case .chatsRead(let r):

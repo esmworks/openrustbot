@@ -132,7 +132,7 @@ impl QuietHold {
             }
             // What the engine tells of the turn apart from its parts (its usage just before the end, a notice) leaves
             // the words held as they are.
-            event @ (Event::Usage(_) | Event::Spent(_) | Event::Plan(_) | Event::Trouble(_) | Event::Notice(_)) => Pass::Go { held: None, event },
+            event @ (Event::Usage(_) | Event::Spent(_) | Event::Plan(_) | Event::Trouble(_) | Event::Notice(_) | Event::SummingUp(_)) => Pass::Go { held: None, event },
             event => {
                 // What follows the bot's next step starts a piece of its own.
                 self.at_word = true;

@@ -731,6 +731,7 @@ impl Parser {
                 self.tools_told = true;
                 vec![Output::Event(Event::Notice(crate::Notice::ToolsFailed(failed)))]
             }
+            "system" if top_level && let Some(on) = context::summing_up(&v) => vec![Output::Event(Event::SummingUp(on))],
             "system" if v.get("subtype").and_then(Value::as_str) == Some("compact_boundary") => {
                 vec![Output::Event(Event::Notice(crate::Notice::Compacted))]
             }

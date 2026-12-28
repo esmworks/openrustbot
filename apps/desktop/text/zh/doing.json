@@ -4,6 +4,7 @@
   "doing_elapsed_mins": "{{mins}} 分 {{secs}} 秒",
   "doing_elapsed_secs": "{{secs}} 秒",
   "doing_read": "正在查看文件",
+  "doing_sums_up": "正在总结对话，可能需要一两分钟",
   "doing_uses_server": "正在使用 {{server}}",
   "doing_web": "正在搜索网络",
   "doing_write": "正在写入文件"

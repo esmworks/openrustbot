@@ -36,7 +36,7 @@ impl Host {
             matches!(
                 item,
                 Incoming::Update(Update::Event(
-                    ServerMsg::TurnStarted { .. } | ServerMsg::Delta { .. } | ServerMsg::Thought { .. } | ServerMsg::Tool { .. } | ServerMsg::Typing { .. }
+                    ServerMsg::TurnStarted { .. } | ServerMsg::Delta { .. } | ServerMsg::Thought { .. } | ServerMsg::Tool { .. } | ServerMsg::SummingUp { .. } | ServerMsg::Typing { .. }
                 ))
             ) || matches!(item, Incoming::Update(Update::Event(ServerMsg::Message { message, .. })) if matches!(message.author, Author::Bot { .. }))
         });
@@ -44,7 +44,7 @@ impl Host {
         let only_live = items.iter().all(|item| {
             matches!(
                 item,
-                Incoming::Update(Update::Event(ServerMsg::TurnStarted { .. } | ServerMsg::Delta { .. } | ServerMsg::Thought { .. } | ServerMsg::Tool { .. } | ServerMsg::Typing { .. }))
+                Incoming::Update(Update::Event(ServerMsg::TurnStarted { .. } | ServerMsg::Delta { .. } | ServerMsg::Thought { .. } | ServerMsg::Tool { .. } | ServerMsg::SummingUp { .. } | ServerMsg::Typing { .. }))
             )
         });
         // What the events below ask of the tray, the day page, the apps and the models is done once for the batch,

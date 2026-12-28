@@ -8,6 +8,7 @@
 use crate::Host;
 use crate::shell::Doing;
 use crate::text::t;
+use client::store::LiveTurn;
 use protocol::{ChatMessage, MessageStatus, Part, ToolStatus};
 use rune::Tx;
 use std::collections::HashMap;
@@ -18,6 +19,9 @@ const GLAD: f64 = 4.0;
 
 /// How long a step goes on before the line says for how long, in seconds: a quick step would only flash a count.
 const QUIET: f64 = 5.0;
+
+/// The step a turn is at while the bot sums the conversation up, which is no tool call.
+const SUMS_UP: &str = "sums-up";
 
 /// How long a step is kept once its turn is out of sight, in seconds: a reconnect brings the turn back at the same
 /// step, which goes on counting from when it began.
@@ -121,7 +125,7 @@ impl Doings {
 /// while none does; else glad for a moment once it has answered, or at rest.
 pub fn face(s: &Host, bot: &str, working: bool) -> Doing {
     let asking = s.store.waiting_cards().any(|c| c.bot == bot);
-    let writing = working && s.chats_of(bot).iter().filter_map(|c| s.store.live(&c.id)).any(|l| l.bot == bot && writes(&l.parts));
+    let writing = working && s.chats_of(bot).iter().filter_map(|c| s.store.live(&c.id)).any(|l| l.bot == bot && writes(l));
     pick(asking, working, writing, s.doings.glad(bot))
 }
 
@@ -130,7 +134,7 @@ pub fn face(s: &Host, bot: &str, working: bool) -> Doing {
 pub fn face_in(s: &Host, bot: &str, chat: &str) -> Doing {
     let asking = s.store.waiting_cards().any(|c| c.bot == bot && c.place() == chat);
     let live = s.store.live(chat).filter(|l| l.bot == bot);
-    pick(asking, live.is_some(), live.is_some_and(|l| writes(&l.parts)), s.doings.glad(bot))
+    pick(asking, live.is_some(), live.is_some_and(writes), s.doings.glad(bot))
 }
 
 fn pick(asking: bool, working: bool, writing: bool, glad: bool) -> Doing {
@@ -143,14 +147,20 @@ fn pick(asking: bool, working: bool, writing: bool, glad: bool) -> Doing {
     }
 }
 
-/// Whether a running turn is writing its answer now: its last part is words, not a call or a thought.
-fn writes(parts: &[Part]) -> bool {
-    matches!(parts.last(), Some(Part::Text { text }) if !text.trim().is_empty())
+/// Whether a running turn is writing its answer now: its last part is words, not a call or a thought, and it does not
+/// sum the conversation up after them.
+fn writes(live: &LiveTurn) -> bool {
+    !live.summing_up && matches!(live.parts.last(), Some(Part::Text { text }) if !text.trim().is_empty())
 }
 
 /// "12 sn", "1 dk 5 sn".
 fn elapsed(secs: u64) -> String {
     if secs < 60 { t!("doing_elapsed_secs", secs = secs) } else { t!("doing_elapsed_mins", mins = secs / 60, secs = secs % 60) }
+}
+
+/// What a running turn is at: the conversation summed up, which nothing else goes on beside, or its open tool call.
+fn at_now(live: &LiveTurn) -> Option<(&str, Option<&str>, &str)> {
+    if live.summing_up { Some((SUMS_UP, None, SUMS_UP)) } else { open_tool(&live.parts) }
 }
 
 /// The tool call a running turn is at (its id, title and name): the one it started last, while it runs and until the
@@ -201,6 +211,7 @@ fn tool_words(name: &str) -> Option<&'static str> {
         "Write" | "Edit" | "MultiEdit" | "NotebookEdit" | "edit" => t!("doing_write"),
         "WebFetch" | "WebSearch" | "webfetch" | "websearch" => t!("doing_web"),
         "Task" | "Agent" => t!("doing_agent"),
+        SUMS_UP => t!("doing_sums_up"),
         _ => return None,
     })
 }
@@ -275,7 +286,7 @@ pub fn poll(s: &mut Host, now: f64, tx: &mut Tx) -> bool {
     for chat in store.chats() {
         let Some(live) = store.live(&chat.id) else { continue };
         // A card waiting on the person says so on the line itself.
-        let at = if store.waiting_card(&chat.id).is_some() { None } else { open_tool(&live.parts) };
+        let at = if store.waiting_card(&chat.id).is_some() { None } else { at_now(live) };
         doings.step_at(&chat.id, at, now);
     }
     // A step whose turn is out of sight waits a moment for it to come back.
@@ -292,6 +303,10 @@ mod tests {
 
     fn tool(id: &str, name: &str, status: ToolStatus) -> Part {
         Part::Tool { id: id.into(), name: name.into(), status, title: None, error: None }
+    }
+
+    fn live(parts: Vec<Part>) -> LiveTurn {
+        LiveTurn { turn: "t".into(), bot: "b".into(), parts, writing: None, summing_up: false }
     }
 
     fn step_words(parts: &[Part]) -> Option<&'static str> {
@@ -312,10 +327,26 @@ mod tests {
     #[test]
     fn a_turn_writes_only_while_its_last_part_is_words() {
         let words = |t: &str| Part::Text { text: t.into() };
-        assert!(writes(&[tool("1", "Bash", ToolStatus::Completed), words("Tamam")]));
-        assert!(!writes(&[words("Bakıyorum"), tool("1", "Bash", ToolStatus::Running)]), "a call after its words is work");
-        assert!(!writes(&[words("  ")]));
-        assert!(!writes(&[]));
+        assert!(writes(&live(vec![tool("1", "Bash", ToolStatus::Completed), words("Tamam")])));
+        assert!(!writes(&live(vec![words("Bakıyorum"), tool("1", "Bash", ToolStatus::Running)])), "a call after its words is work");
+        assert!(!writes(&live(vec![words("  ")])));
+        assert!(!writes(&live(vec![])));
+    }
+
+    #[test]
+    fn a_turn_that_sums_the_conversation_up_says_so_and_for_how_long() {
+        crate::text::for_tests();
+        let mut turn = live(vec![Part::Text { text: "Bakıyorum".into() }]);
+        turn.summing_up = true;
+        assert!(!writes(&turn));
+        let mut d = Doings::default();
+        d.step_at("c", at_now(&turn), 0.0);
+        d.step_at("c", at_now(&turn), 70.0);
+        d.tick(Some("c"), 70.0);
+        assert_eq!((d.words("c"), d.elapsed("c").as_deref()), (Some("Konuşmayı özetliyor, bir iki dakika sürebilir"), Some("1 dk 10 sn")));
+        turn.summing_up = false;
+        d.step_at("c", at_now(&turn), 71.0);
+        assert_eq!(d.words("c"), None);
     }
 
     #[test]
