@@ -12,6 +12,21 @@ start.
 
 - A bot muted or unmuted on the phone, or on another computer, shows so at once in a desktop app that is already open.
   It showed only once the app had read the choices again.
+- A bot fills in fields whose value is picked rather than typed in its browser: dates, times, months, weeks, colours and
+  sliders. Text put into one left it empty, and pressed as keys it became another date. A value the field does not take
+  is refused with how the field is written and its limits.
+- A bot that reads a WhatsApp chat is told which message an answer quotes, and in the chat with yourself your quote goes
+  with your words. Which message was meant was kept but never told.
+- A message sent from the phone while the connection broke off no longer comes twice when it is sent again, and one that
+  had arrived after all is not put back into the field.
+- A routine's schedule that names something its kind does not have, such as a time zone inside it, is refused and says
+  so. It was left out in silence, and the routine ran at another time than the bot had said.
+- A voice call whose session Google no longer takes up goes on in a new one. It ended.
+- The chat says so when OpenAI gives a message to another model than the bot's.
+- An emoji a Claude bot leaves as its whole answer costs no second request, which asked it for words after all.
+- A Claude account at its spending limit is told in plain words what to do, not with a command of Claude Code's terminal.
+- Searching names finds them without their accents, on the phone and in the desktop app: "gunay" finds "Günay".
+- The address of an own model server is kept with its `/v1` when only that lists models, so one typed without it works.
 
 ## 0.73.0 — 2026-12-28
 
