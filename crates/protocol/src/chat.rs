@@ -407,6 +407,23 @@ pub struct SetPin {
     pub message: Option<String>,
 }
 
+/// The person has read a chat up to `at`, the `created_at` of the last message they saw. No route takes it yet: it is
+/// meant for `PUT /api/chats/{chat}/read`.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadChat {
+    pub at: i64,
+}
+
+/// How far a person has read a chat, on whichever of their devices.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatRead {
+    pub chat: String,
+    /// What was written up to this time is read.
+    pub at: i64,
+}
+
 /// `PUT /api/chats/{chat}/together`: opens the person's chat with a bot of theirs to those the bot is shared with, or
 /// keeps it to the person.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
