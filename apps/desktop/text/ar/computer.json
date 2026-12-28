@@ -55,5 +55,9 @@
   "browser_point": "أشر إلى جزء من الصفحة",
   "browser_point_stop": "إيقاف الإشارة",
   "browser_point_forget": "ليس عن هذا الجزء",
-  "browser_point_part": "الجزء المحدد"
+  "browser_point_part": "الجزء المحدد",
+  "browser_forget": "نسيان هذا الموقع",
+  "browser_forget_title": "هل تريد نسيان {{site}}؟",
+  "browser_forget_words": "سيُحذف ما يحتفظ به {{site}} في هذا المتصفح، بما في ذلك تسجيل الدخول. وستُسجَّل خروج بوتاتك الأخرى التي تشارك ملف المتصفح هذا منه أيضًا. تبقى المواقع الأخرى كما هي.",
+  "browser_forget_yes": "نسيان"
 }

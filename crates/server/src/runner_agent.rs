@@ -28,7 +28,7 @@ pub(crate) struct Plan {
 /// or cannot be read falls back to the server's own sign-in. None on an engine without accounts.
 async fn account_for(app: &App, chat: &ChatRow, plan: &Plan, model: Option<&str>) -> Option<(String, Option<engine::Credential>)> {
     let own = protocol::plan::own_account(&chat.engine)?;
-    let wanted = plan.account.clone().unwrap_or_else(|| crate::turn_trouble::start_account(&app.runners.resting, &chat.engine, &chat.bot, model, crate::now_ms()));
+    let wanted = plan.account.clone().unwrap_or_else(|| crate::early_backup::account(app, &chat.engine, &chat.bot, model, crate::now_ms()));
     if wanted == own {
         return Some((wanted, None));
     }

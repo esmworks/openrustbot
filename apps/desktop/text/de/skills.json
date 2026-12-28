@@ -42,5 +42,10 @@
   "skills_waiting.other": "{{count}} Skill-Vorschläge warten auf deine Entscheidung",
   "skills_when": "Wann er verwendet wird",
   "skills_when_placeholder": "Wenn ein Wochenbericht verlangt wird",
-  "skills_unreadable": "Seine SKILL.md hat keinen Kopf mit Name und Beschreibung, den der Bot lesen kann. Bearbeite sie, um einen hinzuzufügen."
+  "skills_unreadable": "Seine SKILL.md hat keinen Kopf mit Name und Beschreibung, den der Bot lesen kann. Bearbeite sie, um einen hinzuzufügen.",
+  "skills_new_bots": "Neue Bots erhalten sie auch",
+  "skills_new_bots_on": "Jedem neuen Bot geben",
+  "skills_new_bots_off": "Neuen Bots nicht mehr geben",
+  "skills_new_bots_given": "Jeder neue Bot erhält {{name}}.",
+  "skills_new_bots_left": "Neue Bots erhalten {{name}} nicht mehr; wer sie hat, behält sie."
 }

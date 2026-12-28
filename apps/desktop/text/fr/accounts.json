@@ -27,5 +27,9 @@
   "bot_accounts_backups_hint": "Quand le compte atteint une limite, le bot passe au suivant dans cet ordre et répond à partir de celui-ci.",
   "bot_accounts_hint": "Le compte avec lequel ce bot fonctionne.",
   "bot_accounts_label": "Compte",
-  "bot_accounts_remove": "Retirer"
+  "bot_accounts_remove": "Retirer",
+  "bot_accounts_when": "Quand changer",
+  "bot_accounts_when_hint": "Changer un peu avant la limite évite que le travail s'arrête à mi-chemin. Le bot revient à son compte quand son forfait se renouvelle.",
+  "bot_accounts_at_limit": "À la limite",
+  "bot_accounts_left": "À {{percent}} % restants"
 }

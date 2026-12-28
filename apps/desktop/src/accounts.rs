@@ -17,6 +17,8 @@ use rune_kit::{Select, SelectAppearance};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
+/// What may be left of the account's plan when a bot moves to a backup, in percent, as offered; 0 is the limit itself.
+const LEFT: [u8; 6] = [0, 2, 5, 10, 20, 30];
 /// How many backups a bot has at most.
 const MAX_BACKUPS: usize = 5;
 /// The credential of an account that is signed in on the server rather than given a secret.
@@ -42,13 +44,16 @@ pub struct Accounts {
 pub struct BotAccounts {
     pub account: Option<String>,
     pub backups: Vec<String>,
+    /// How much of its account's plan is left when it moves to a backup, in percent; 0 to move only at the limit.
+    pub left: u8,
+    pub left_open: bool,
     pub account_open: bool,
     pub backup_open: bool,
 }
 
 impl BotAccounts {
     pub fn of(bot: &protocol::Bot) -> Self {
-        BotAccounts { account: bot.account.clone(), backups: bot.backup_accounts.clone(), ..Default::default() }
+        BotAccounts { account: bot.account.clone(), backups: bot.backup_accounts.clone(), left: bot.backup_at_left.unwrap_or(0), ..Default::default() }
     }
 }
 
@@ -57,6 +62,17 @@ pub fn changes(f: &BotPanel, bot: &protocol::Bot) -> (Option<String>, Option<Vec
     let account = (f.accounts.account != bot.account).then(|| f.accounts.account.clone().unwrap_or_default());
     let backups = (f.accounts.backups != bot.backup_accounts).then(|| f.accounts.backups.clone());
     (account, backups)
+}
+
+/// How much is left of its plan when `bot` moves to a backup, when the page changed that. One whose backups are all
+/// taken off keeps none.
+pub fn left_change(f: &BotPanel, bot: &protocol::Bot) -> Option<u8> {
+    let left = if f.accounts.backups.is_empty() { 0 } else { f.accounts.left };
+    (left != bot.backup_at_left.unwrap_or(0)).then_some(left)
+}
+
+fn left_words(left: u8) -> String {
+    if left == 0 { t!("bot_accounts_at_limit").to_owned() } else { t!("bot_accounts_left", percent = left) }
 }
 
 /// An account's name as listed: the server's own sign-in has a name in the app's language.
@@ -251,6 +267,31 @@ pub fn bot_rows(s: &Host, p: &Pal, f: &BotPanel) -> Option<(El, El)> {
                 }
             });
         rows.push(item(p, "backup-add", None, t!("bot_accounts_add"), None, vec![mounted(p, add)]));
+    }
+    if !f.accounts.backups.is_empty() {
+        // A share set elsewhere stays offered.
+        let mut lefts = LEFT.to_vec();
+        if !lefts.contains(&f.accounts.left) {
+            lefts.push(f.accounts.left);
+            lefts.sort_unstable();
+        }
+        let names: Vec<String> = lefts.iter().map(|l| left_words(*l)).collect();
+        let pick = Select::new("bot-backup-left", &names)
+            .label(t!("bot_accounts_when"))
+            .current(Some(left_words(f.accounts.left).as_str()))
+            .appearance(SelectAppearance::Field)
+            .width(width)
+            .menu_width(width)
+            .open(f.accounts.left_open)
+            .on_toggle(|s: &mut Host| s.bot_panel.accounts.left_open = !s.bot_panel.accounts.left_open)
+            .on_close(|s: &mut Host| s.bot_panel.accounts.left_open = false)
+            .on_choose(move |s: &mut Host, chosen: &str, _: &mut Tx| {
+                s.bot_panel.accounts.left_open = false;
+                if let Some(left) = lefts.iter().find(|l| left_words(**l) == chosen) {
+                    s.bot_panel.accounts.left = *left;
+                }
+            });
+        rows.push(item(p, "backup-left", None, t!("bot_accounts_when"), Some(t!("bot_accounts_when_hint").to_owned()), vec![mounted(p, pick)]));
     }
     let backups = card(p, "backups", Some(t!("bot_accounts_backups")), Some(t!("bot_accounts_backups_hint").to_owned()), rows);
     Some((account, backups))
