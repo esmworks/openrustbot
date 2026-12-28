@@ -97,6 +97,33 @@ async fn a_thread_works_on_its_own_and_reports_back_into_the_chat_it_came_from()
 }
 
 #[tokio::test]
+async fn a_thread_that_brings_nothing_new_leaves_no_message_in_the_chat() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let parent = s.chat().await;
+    let row = s.app.hub.chat(&parent).await.unwrap().unwrap();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: parent.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
+    let mut feed = s.connect(None).await;
+
+    // The script engine answers with the quoted words, which the thread's title carries into the chat's turn too.
+    let (error, text) = call(&s, &key, "thread_start", json!({ "title": "say \"NO_REPLY\"", "task": "Look again" })).await;
+    assert!(!error, "{text}");
+    let woken = finished_in(&mut feed, &parent).await;
+    assert_eq!(text_of(&woken).trim(), "NO_REPLY");
+    let mut left = 1;
+    for _ in 0..300 {
+        left = sqlx::query_scalar::<_, i64>("SELECT count(*) FROM messages WHERE chat = ? AND author_kind = 'bot'").bind(&parent).fetch_one(&s.app.hub.read).await.unwrap();
+        if left == 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(left, 0, "the quiet answer stayed in the chat");
+    assert_eq!(threads_of(&s, &parent).await.threads.remove(0).status, ThreadStatus::Done);
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_thread_that_fails_reports_the_failure() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;

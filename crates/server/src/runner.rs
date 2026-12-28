@@ -40,6 +40,8 @@ pub(crate) enum Origin {
     /// A follow-up waking its bot, or work coming back to it: nothing to tell. The marks of what
     /// started what comes back.
     Wake(Marks),
+    /// Finished work that came back to its bot, which may leave it untold (`work_back`).
+    Report(Marks),
     /// The id of the meeting.
     Meeting(String),
     /// The id of the routine's trial.
@@ -48,17 +50,6 @@ pub(crate) enum Origin {
     Thread(String, Marks),
     /// The person's emoji on one of the bot's messages: an answer of only the quiet word is taken out.
     Reaction,
-}
-
-/// Whether an answer of only the quiet word is taken out of the chat: a routine's, a bot's to the person's emoji, and
-/// a bot's to another bot's message that wants no answer, which it reads where the person reads it and so answers only
-/// when the person should hear of it.
-fn may_stay_quiet(origin: &Origin) -> bool {
-    match origin {
-        Origin::Routine(_) | Origin::Reaction => true,
-        Origin::Bot(from) => matches!(from.reply, Reply::None),
-        _ => false,
-    }
 }
 
 /// The effort of a bot that names none: medium, which is enough for most turns and costs less than the high that
@@ -426,7 +417,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     Marks { asked: held || crate::asked_words::among(&app, &taken).await, shared: false }
                 }
                 Origin::Bot(f) => f.marks,
-                Origin::Thread(_, marks) | Origin::Wake(marks) => *marks,
+                Origin::Thread(_, marks) | Origin::Wake(marks) | Origin::Report(marks) => *marks,
                 _ => Marks::default(),
             };
             let info = TurnInfo { person: matches!(from, Origin::Person), continues: text == CONTINUE_PROMPT, run, page, marks, ..TurnInfo::new(from.depth(), from.budget()) };
@@ -607,7 +598,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 Some(Command::FromBot { prompt, from }) => queue.push(prompt, Origin::Bot(from)),
                 Some(Command::Routine { prompt, run }) => queue.push(prompt, Origin::Routine(run)),
                 Some(Command::Task { prompt, task }) => queue.push(prompt, Origin::Task(task)),
-                Some(Command::Wake { prompt, marks }) => if crate::plan_gate::lets(&app, &chat, &prompt, None, marks).await { queue.push(prompt, Origin::Wake(marks)) },
+                Some(Command::Wake { prompt, marks }) => if crate::plan_gate::lets(&app, &chat, &prompt, None, marks).await { let from = crate::work_back::origin(&prompt, marks); queue.push(prompt, from) },
                 Some(Command::Pressed { prompt, marks }) => queue.push(prompt, Origin::Wake(marks)),
                 Some(Command::Meeting { prompt, meeting }) => queue.push(prompt, Origin::Meeting(meeting)),
                 Some(Command::Trial { prompt, trial }) => queue.push(prompt, Origin::Trial(trial)),
@@ -834,7 +825,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 }
                 // An answer of only the quiet word is held back while it streams, where the turn's end takes it out.
                 let event = match event {
-                    Some(event) if may_stay_quiet(&answering) => match quiet_hold.pass(event) {
+                    Some(event) if crate::quiet_hold::may_stay_quiet(&answering) => match quiet_hold.pass(event) {
                         crate::quiet_hold::Pass::Hold => None,
                         crate::quiet_hold::Pass::Go { held, event } => {
                             match held {
@@ -1002,14 +993,13 @@ async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protoc
             crate::reactions::answer_ended(app, message.as_ref()).await;
         }
         Origin::Wake(_) => {}
+        Origin::Report(_) => crate::work_back::heard(app, message.as_ref()).await,
         Origin::Reaction => crate::reactions::told_ended(app, message.as_ref()).await,
         // Without a message the asking bot's wait ends as the sender drops.
         Origin::Bot(from) => {
             if matches!(from.reply, Reply::None) {
                 // Only the quiet word: the bot found nothing the person should hear of.
-                if let Some(m) = message.as_ref().filter(|m| m.status == protocol::MessageStatus::Done && crate::quiet_hold::is_quiet_answer(&m.parts)) {
-                    crate::reactions::remove(app, m).await;
-                }
+                crate::work_back::heard(app, message.as_ref()).await;
             } else if let Some(message) = message {
                 deliver(app, chat, from, message).await;
             }

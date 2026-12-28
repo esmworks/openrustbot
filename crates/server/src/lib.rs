@@ -67,6 +67,7 @@ mod memory_recall;
 pub mod memory_quiet;
 mod memory_review;
 pub mod memory_settings;
+mod work_back;
 pub mod work_finder;
 mod work_news;
 mod work_unheard;
