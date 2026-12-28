@@ -328,7 +328,9 @@ impl Host {
         let calling = self.call_poll(now, tx);
         let Some((recorder, _, _)) = &self.voice.on else { return calling };
         self.voice.loudest = self.voice.loudest.max(recorder.level().peak_db());
-        self.voice.measured += covered(self.voice.read_at.replace(now), now);
+        // Nothing is recorded while macOS asks for the microphone or it is still opening, so that time says nothing.
+        let more = covered(self.voice.read_at.replace(now), now);
+        self.voice.measured = (self.voice.measured + more).min(recorder.elapsed());
         // A page over the chat ends the recording: words caught on, unseen, would surprise the person later.
         if self.screen != crate::panels::Screen::Chat {
             self.voice_finish();
