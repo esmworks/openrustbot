@@ -12,5 +12,12 @@
   "plan_meter_title_chatgpt": "ChatGPT 套餐",
   "plan_meter_title_gemini": "Gemini 套餐",
   "plan_meter_title_opencode_go": "OpenCode Go 套餐",
+  "plan_meter_unknown": "用量未知",
+  "plan_meter_unknown_label": "{{plan}} 套餐：用量未知",
+  "plan_meter_unread_again": "你的机器人回答时会再次查询。",
+  "plan_meter_unread_busy": "查询 {{plan}} 用量过于频繁。",
+  "plan_meter_unread_failed": "无法读取套餐已用多少。原因见服务器日志。",
+  "plan_meter_unread_slow": "{{plan}} 未能及时告知用量。",
+  "plan_meter_unread_unreachable": "无法连接到 {{plan}}。",
   "plan_meter_used": "已用 {{percent}}%"
 }

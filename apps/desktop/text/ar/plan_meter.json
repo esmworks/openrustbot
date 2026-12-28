@@ -12,5 +12,12 @@
   "plan_meter_title_chatgpt": "خطة ChatGPT",
   "plan_meter_title_gemini": "خطة Gemini",
   "plan_meter_title_opencode_go": "خطة OpenCode Go",
+  "plan_meter_unknown": "الاستخدام غير معروف",
+  "plan_meter_unknown_label": "خطة {{plan}}: الاستخدام غير معروف",
+  "plan_meter_unread_again": "يُسأل عنه مجددًا كلما أجابت بوتاتك.",
+  "plan_meter_unread_busy": "سُئل {{plan}} عن الاستخدام مرات كثيرة جدًا.",
+  "plan_meter_unread_failed": "تعذّرت قراءة مقدار المستخدم من الخطة. السبب مذكور في سجل الخادم.",
+  "plan_meter_unread_slow": "لم يُجب {{plan}} عن مقدار الاستخدام في الوقت المحدد.",
+  "plan_meter_unread_unreachable": "تعذّر الوصول إلى {{plan}}.",
   "plan_meter_used": "استُخدم {{percent}}%"
 }

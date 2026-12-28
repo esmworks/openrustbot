@@ -12,5 +12,12 @@
   "plan_meter_title_chatgpt": "Paket ChatGPT",
   "plan_meter_title_gemini": "Paket Gemini",
   "plan_meter_title_opencode_go": "Paket OpenCode Go",
+  "plan_meter_unknown": "Pemakaian tidak diketahui",
+  "plan_meter_unknown_label": "Paket {{plan}}: pemakaian tidak diketahui",
+  "plan_meter_unread_again": "Ditanyakan lagi saat bot Anda menjawab.",
+  "plan_meter_unread_busy": "Pemakaian {{plan}} terlalu sering ditanyakan.",
+  "plan_meter_unread_failed": "Pemakaian paket tidak dapat dibaca. Alasannya ada di log server.",
+  "plan_meter_unread_slow": "{{plan}} tidak memberi tahu pemakaian tepat waktu.",
+  "plan_meter_unread_unreachable": "{{plan}} tidak dapat dihubungi.",
   "plan_meter_used": "{{percent}}% terpakai"
 }

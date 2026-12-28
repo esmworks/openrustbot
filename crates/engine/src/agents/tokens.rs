@@ -18,6 +18,13 @@ impl Counted {
         if self.beside() { self.input } else { self.input.saturating_sub(self.cached) }
     }
 
+    /// What the model wrote, its thinking with it: that is paid as output, and an agent that names it apart may leave it
+    /// out of `output`. Only the total tells.
+    pub fn written(self) -> u64 {
+        let apart = self.uncached() + self.cached + self.output + self.thought == self.total;
+        if apart { self.output + self.thought } else { self.output }
+    }
+
     /// Whether the cached tokens are beside the input: there are more of them than of it, or only with them do the
     /// counts add up to the total, in which an agent may or may not name its thinking apart.
     fn beside(self) -> bool {
@@ -43,5 +50,14 @@ mod tests {
         // More from the cache than there is input cannot be inside it.
         assert_eq!(Counted { cached: 9000, ..turn }.uncached(), 1000);
         assert_eq!(Counted { cached: 9000, total: 10_200, ..turn }.uncached(), 1000);
+    }
+
+    #[test]
+    fn thinking_is_added_to_the_output_only_where_it_is_not_in_it() {
+        let turn = Counted { input: 1000, output: 200, thought: 50, cached: 600, total: 0 };
+        assert_eq!(turn.written(), 200, "nothing tells");
+        for (total, written) in [(1200, 200), (1800, 200), (1250, 250), (1850, 250)] {
+            assert_eq!(Counted { total, ..turn }.written(), written, "{total}");
+        }
     }
 }

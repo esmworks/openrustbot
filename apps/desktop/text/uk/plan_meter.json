@@ -12,5 +12,12 @@
   "plan_meter_title_chatgpt": "План ChatGPT",
   "plan_meter_title_gemini": "План Gemini",
   "plan_meter_title_opencode_go": "План OpenCode Go",
+  "plan_meter_unknown": "Використання невідоме",
+  "plan_meter_unknown_label": "План {{plan}}: використання невідоме",
+  "plan_meter_unread_again": "Запит повторюється, коли ваші боти відповідають.",
+  "plan_meter_unread_busy": "Використання {{plan}} запитували надто часто.",
+  "plan_meter_unread_failed": "Не вдалося дізнатися, скільки плану використано. Причина є в журналі сервера.",
+  "plan_meter_unread_slow": "{{plan}} не повідомив використання вчасно.",
+  "plan_meter_unread_unreachable": "Не вдалося зв'язатися з {{plan}}.",
   "plan_meter_used": "Використано {{percent}}%"
 }

@@ -12,5 +12,12 @@
   "plan_meter_title_chatgpt": "ChatGPT-Tarif",
   "plan_meter_title_gemini": "Gemini-Tarif",
   "plan_meter_title_opencode_go": "OpenCode Go-Tarif",
+  "plan_meter_unknown": "Nutzung unbekannt",
+  "plan_meter_unknown_label": "{{plan}}-Abo: Nutzung unbekannt",
+  "plan_meter_unread_again": "Es wird erneut gefragt, wenn deine Bots antworten.",
+  "plan_meter_unread_busy": "{{plan}} wurde zu oft nach der Nutzung gefragt.",
+  "plan_meter_unread_failed": "Wie viel des Abos genutzt ist, konnte nicht gelesen werden. Der Grund steht im Protokoll des Servers.",
+  "plan_meter_unread_slow": "{{plan}} hat die Nutzung nicht rechtzeitig mitgeteilt.",
+  "plan_meter_unread_unreachable": "{{plan}} war nicht erreichbar.",
   "plan_meter_used": "{{percent}} % genutzt"
 }
