@@ -136,6 +136,7 @@ mod gmail_reply;
 mod gmail_settings;
 mod here_tools;
 mod mail_card;
+mod mail_words;
 pub mod mail_recipients;
 pub mod hosted;
 pub mod group_chats;
