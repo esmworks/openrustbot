@@ -2,7 +2,7 @@
 //! computer's loopback that carries each TCP connection to the server's API, so the app talks to it as to any server.
 
 use crate::channel;
-use crate::host::{CTL, TCP};
+use crate::host::{CTL, NO_WAY, TCP};
 use crate::keeper::Trouble;
 use crate::peer::{Options, Peer, ended};
 use crate::proof::{self, Ctl, Denial};
@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
+use tokio::time::MissedTickBehavior;
 use webrtc::data_channel::{DataChannel, DataChannelEvent};
 use webrtc::peer_connection::PeerConnection;
 
@@ -20,6 +21,9 @@ use webrtc::peer_connection::PeerConnection;
 const HOST_WAIT: Duration = Duration::from_secs(20);
 /// How long the connection may take to come up.
 const CONNECT_WAIT: Duration = Duration::from_secs(30);
+/// How many seconds the device must have been running while it tried before it says there is no way. A phone that slept
+/// through its try finds the time run out on waking, and has tried nothing.
+const TRIED: u32 = 6;
 /// How soon a tunnel that hears nothing from the server ends, unless the caller says otherwise: disconnected after
 /// 4 s, failed 6 s later. A connection that died under a phone put away, or on a network that changed, would otherwise
 /// look up for half a minute while every request into it hangs; ending it lets the keeper make a new one.
@@ -134,8 +138,23 @@ pub async fn connect(url: &str, key: SigningKey, device: &str, tickets: Arc<dyn 
     let up = async {
         let open = channel::opened(&ctl);
         tokio::pin!(open);
+        let mut awake = 0;
+        let mut second = tokio::time::interval(Duration::from_secs(1));
+        // Seconds slept through are not made up for.
+        second.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             tokio::select! {
+                _ = second.tick() => awake += 1,
+                // Not waited out: another try may find the way this one did not.
+                _ = ended(&mut peer.state) => {
+                    if peer.was_connected() {
+                        bail!("the connection was lost as it came up");
+                    }
+                    if awake >= TRIED {
+                        socket.send(Inbound::Bye { connection_id: None, reason: Some(NO_WAY.into()) }).await;
+                    }
+                    bail!("no way to the server was found from this network");
+                }
                 is_open = &mut open => return if is_open { Ok(()) } else { Err(anyhow::anyhow!("the server closed the connection")) },
                 Some(c) = peer.candidates.recv() => { socket.send(Inbound::IceCandidate { connection_id: None, candidate: c }).await; }
                 got = socket.incoming.recv() => match got {

@@ -32,9 +32,9 @@ const REFRESH_AGAIN: Duration = Duration::from_secs(20);
 
 /// How long the relay may be out of reach before it is a problem: the service restarts for each update.
 const OUT_OF_REACH: Duration = Duration::from_secs(120);
-/// How long a device tries before not reaching this server is a problem; one that found a way did so in a second or two,
-/// and one that leaves sooner has changed its mind.
-const NO_WAY: Duration = Duration::from_secs(8);
+/// Why a device says goodbye when it tried every way to this server and none led there. Only the device can tell: one
+/// that goes silent looks the same from here, and is mostly a phone whose app was put away while it connected.
+pub(crate) const NO_WAY: &str = "no-way";
 
 /// A device let in: the session its requests carry, and when its next proof is due.
 #[derive(Debug, Clone, PartialEq)]
@@ -65,6 +65,8 @@ enum ToPeer {
     Candidate(Option<IceCandidate>),
     /// Access changed: the connection ends unless its session still holds.
     Recheck,
+    /// The device left, having found no way here.
+    NoWay,
     Close,
 }
 
@@ -156,9 +158,9 @@ pub async fn serve(url: String, gate: Arc<dyn Gate>, options: Options, mut stop:
                                 let _ = p.send(ToPeer::Candidate(candidate));
                             }
                         }
-                        Outbound::Bye { connection_id: Some(id), .. } => {
+                        Outbound::Bye { connection_id: Some(id), reason } => {
                             if let Some(p) = peers.remove(&id) {
-                                let _ = p.send(ToPeer::Close);
+                                let _ = p.send(if reason.as_deref() == Some(NO_WAY) { ToPeer::NoWay } else { ToPeer::Close });
                             }
                         }
                         Outbound::IceServers { ice_servers, .. } => ice = ice_servers,
@@ -206,7 +208,6 @@ async fn serve_peer(
     done: mpsc::UnboundedSender<String>,
     options: Options,
 ) {
-    let started = Instant::now();
     let mut peer = match Peer::new(&ice, &options).await {
         Ok(p) => p,
         Err(e) => {
@@ -243,6 +244,12 @@ async fn serve_peer(
                             break;
                         }
                     }
+                    Some(ToPeer::NoWay) => {
+                        if !peer.was_connected() {
+                            tracing::warn!("a device found no way to this server, neither straight nor through TURN");
+                        }
+                        break;
+                    }
                     Some(ToPeer::Close) | None => break,
                 },
                 Some(ch) = peer.channels.recv() => {
@@ -272,9 +279,6 @@ async fn serve_peer(
                 _ = denied_rx.recv() => break,
                 _ = ended(&mut peer.state) => break,
             }
-        }
-        if !peer.was_connected() && started.elapsed() >= NO_WAY {
-            tracing::warn!("a device found no way to this server, neither straight nor through TURN");
         }
     } else {
         let _ = out.send(Inbound::Bye { connection_id: Some(id.clone()), reason: Some("bad-offer".into()) });

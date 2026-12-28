@@ -22,6 +22,9 @@ start.
 - A bot whose backup accounts were taken off by a change of engine no longer asks to save changes nobody made.
 - A skill given to new bots can be taken back after the bot it came from is gone. The button shows the skill of the bot
   it was chosen on, not another bot's of the same name, and is not shown on bots of other people, where it only failed.
+- The problems page no longer says that a device found no way to the server when a phone's app was only put away while it
+  connected. The device now says it itself, once it has tried every way; what was guessed before is taken off the page.
+- A device that finds no way to its server tries again after ten seconds. It waited thirty.
 
 ## 0.77.0 — 2026-12-28
 

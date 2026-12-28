@@ -6,8 +6,9 @@ use futures_util::{SinkExt as _, StreamExt as _};
 use relay::SigningKey;
 use relay::client::{self, Issued, Refused, Tickets};
 use relay::host::{self, Admitted, Gate};
-use relay::peer::Options;
+use relay::peer::{Options, Peer};
 use relay::proof::{self, Denial};
+use relay::signal::{Inbound, Outbound, Role, Socket};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -339,4 +340,107 @@ async fn a_kept_tunnel_says_it_is_connecting_again_while_it_tries_again() {
     // The next try comes after a second or so; while it is under way, an app asking waits for it.
     tokio::time::timeout(Duration::from_secs(5), states.wait_for(|s| *s == State::Connecting)).await.unwrap().unwrap();
     assert_eq!(tickets.asked.load(Ordering::SeqCst), 2);
+}
+
+/// `sdp` without the addresses it names, so that whoever takes it has nowhere to go.
+fn nowhere(sdp: &str) -> String {
+    sdp.split_inclusive('\n').filter(|line| !line.starts_with("a=candidate")).collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_device_that_finds_no_way_says_so_and_does_not_wait_it_out() {
+    let url = stand_in_relay().await;
+    let mut host = Socket::open(&url, Role::Host, Some("host-ticket".into()), None).await.unwrap();
+    let device = SigningKey::from_bytes(&[9; 32]);
+    let tickets = Arc::new(TestTickets { ticket: "any".into(), host_key: String::new() });
+    let started = std::time::Instant::now();
+    let connecting = tokio::spawn(async move { client::connect(&url, device, "test", tickets, &loopback()).await.map(|_| ()) });
+
+    // The server answers, but neither side hears where the other is.
+    let server = Peer::new(&[], &loopback()).await.unwrap();
+    let said = async {
+        while let Some(Ok(message)) = host.incoming.recv().await {
+            match message {
+                Outbound::Offer { connection_id, sdp } => {
+                    let sdp = nowhere(&server.answer(nowhere(&sdp)).await.unwrap());
+                    host.send(Inbound::Answer { connection_id, sdp }).await;
+                }
+                Outbound::Bye { reason, .. } => return reason,
+                _ => {}
+            }
+        }
+        None
+    };
+    let reason = tokio::time::timeout(Duration::from_secs(25), said).await.expect("the device says goodbye");
+    assert_eq!(reason.as_deref(), Some("no-way"));
+    assert!(connecting.await.unwrap().is_err());
+    assert!(started.elapsed() < Duration::from_secs(20), "it waited {:?}", started.elapsed());
+}
+
+/// How many times this program warned that a device found no way.
+static NO_WAY_WARNINGS: AtomicUsize = AtomicUsize::new(0);
+
+struct CountsNoWay;
+
+impl tracing::Subscriber for CountsNoWay {
+    fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+        *metadata.level() == tracing::Level::WARN
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        struct Words(String);
+        impl tracing::field::Visit for Words {
+            fn record_debug(&mut self, _: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+                self.0.push_str(&format!("{value:?}"));
+            }
+        }
+        let mut words = Words(String::new());
+        event.record(&mut words);
+        if words.0.contains("found no way") {
+            NO_WAY_WARNINGS.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+/// Offers a connection that leads nowhere, as a device does, and waits until the server has answered it.
+async fn offer_that_leads_nowhere(url: &str) -> (Socket, Peer) {
+    let mut socket = Socket::open(url, Role::Client, Some("any".into()), None).await.unwrap();
+    let peer = Peer::new(&[], &loopback()).await.unwrap();
+    peer.pc.create_data_channel(host::CTL, None).await.unwrap();
+    let sdp = nowhere(&peer.offer().await.unwrap());
+    socket.send(Inbound::Offer { connection_id: None, sdp }).await;
+    while !matches!(socket.incoming.recv().await.unwrap().unwrap(), Outbound::Answer { .. }) {}
+    (socket, peer)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn only_a_device_that_says_it_found_no_way_is_a_problem() {
+    tracing::subscriber::set_global_default(CountsNoWay).unwrap();
+    let url = stand_in_relay().await;
+    let gate = Arc::new(TestGate { key: SigningKey::from_bytes(&[3; 32]), local: echo_api().await, admitted: AtomicUsize::new(0) });
+    let (_stop, stop) = watch::channel(false);
+    // Long enough that the wait alone could be taken for a device that tried.
+    let options = Options { gives_up: Some((Duration::from_secs(1), Duration::from_secs(8))), ..loopback() };
+    tokio::spawn(host::serve(url.clone(), gate, options, stop));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    // A phone whose app is put away as it connects goes silent, its socket still open.
+    let _silent = offer_that_leads_nowhere(&url).await;
+    tokio::time::sleep(Duration::from_secs(12)).await;
+    assert_eq!(NO_WAY_WARNINGS.load(Ordering::SeqCst), 0, "silence is not a problem");
+
+    let (socket, _peer) = offer_that_leads_nowhere(&url).await;
+    socket.send(Inbound::Bye { connection_id: None, reason: Some("no-way".into()) }).await;
+    let warned = async {
+        while NO_WAY_WARNINGS.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(5), warned).await.expect("the device's word is a problem");
 }
