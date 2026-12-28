@@ -478,7 +478,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 let started = session_saved || driver.session_started();
                 driver.close().await;
                 (driver, _key) = make_driver_with(&app, &with_session(&chat, started), &Plan { account: Some(want.clone()), ..Plan::default() }).await;
-                on = Some(want);
+                on = Some(crate::early_backup::told(&app, &chat, want).await);
             }
             attempt = crate::turn_trouble::Attempt::new(&plain, &text, person, run_turn.as_ref().map_or_else(|| on.clone(), |run| run.plan.account.clone()));
             attempt.message = taken.last().cloned();

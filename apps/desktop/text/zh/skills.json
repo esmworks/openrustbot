@@ -40,5 +40,10 @@
   "skills_waiting.other": "{{count}} 个技能建议等待你决定",
   "skills_when": "使用场景",
   "skills_when_placeholder": "当被要求写周报时",
-  "skills_unreadable": "它的 SKILL.md 没有机器人能读取的名称和描述头部。请编辑以添加。"
+  "skills_unreadable": "它的 SKILL.md 没有机器人能读取的名称和描述头部。请编辑以添加。",
+  "skills_new_bots": "新机器人也会获得",
+  "skills_new_bots_on": "提供给每个新机器人",
+  "skills_new_bots_off": "不再提供给新机器人",
+  "skills_new_bots_given": "每个新机器人都会有 {{name}}。",
+  "skills_new_bots_left": "新机器人不再获得 {{name}}；已有的机器人会保留。"
 }

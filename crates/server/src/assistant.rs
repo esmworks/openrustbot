@@ -56,7 +56,7 @@ pub async fn ensure(app: &App, me: &Person) -> anyhow::Result<Bot> {
             };
             let made = crate::api::make_assistant_bot(app, me, new).await?;
             if let Some(like) = like.filter(|b| b.account.is_some() || !b.backup_accounts.is_empty()) {
-                let change = UpdateBot { account: like.account, backup_accounts: Some(like.backup_accounts), ..Default::default() };
+                let change = UpdateBot { account: like.account, backup_accounts: Some(like.backup_accounts), backup_at_left: like.backup_at_left, ..Default::default() };
                 app.hub.update_bot(&made.bot.id, &change).await?;
             }
             made.bot.id

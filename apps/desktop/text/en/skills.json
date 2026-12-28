@@ -42,5 +42,10 @@
   "skills_delete_all": "Delete all",
   "skills_delete_all_words.one": "Delete the bot's {{count}} skill from its folder?",
   "skills_delete_all_words.other": "Delete all {{count}} skills of the bot from its folder?",
-  "skills_unreadable": "Its SKILL.md has no name and description header the bot can read. Edit it to add one."
+  "skills_unreadable": "Its SKILL.md has no name and description header the bot can read. Edit it to add one.",
+  "skills_new_bots": "New bots get it too",
+  "skills_new_bots_on": "Give it to every new bot",
+  "skills_new_bots_off": "Stop giving it to new bots",
+  "skills_new_bots_given": "Every new bot will have {{name}}.",
+  "skills_new_bots_left": "New bots will no longer get {{name}}; the bots that have it keep it."
 }

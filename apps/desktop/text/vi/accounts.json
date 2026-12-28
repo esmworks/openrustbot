@@ -27,5 +27,9 @@
   "bot_accounts_backups_hint": "Khi tài khoản chạm giới hạn, bot chuyển sang tài khoản kế tiếp theo thứ tự này và trả lời từ đó.",
   "bot_accounts_hint": "Tài khoản mà bot này chạy.",
   "bot_accounts_label": "Tài khoản",
-  "bot_accounts_remove": "Gỡ"
+  "bot_accounts_remove": "Gỡ",
+  "bot_accounts_when": "Khi nào chuyển",
+  "bot_accounts_when_hint": "Chuyển sớm hơn giới hạn một chút giúp công việc không bị dừng giữa chừng. Bot quay lại tài khoản của mình khi gói bắt đầu lại.",
+  "bot_accounts_at_limit": "Khi chạm giới hạn",
+  "bot_accounts_left": "Khi còn {{percent}}%"
 }

@@ -27,5 +27,9 @@
   "bot_accounts_backups_hint": "जब अकाउंट की सीमा पूरी हो जाती है, तो बॉट इसी क्रम में अगले अकाउंट पर जाता है और वहाँ से जवाब देता है।",
   "bot_accounts_hint": "वह अकाउंट जिस पर यह बॉट चलता है।",
   "bot_accounts_label": "अकाउंट",
-  "bot_accounts_remove": "हटाएँ"
+  "bot_accounts_remove": "हटाएँ",
+  "bot_accounts_when": "कब बदले",
+  "bot_accounts_when_hint": "सीमा से थोड़ा पहले बदलने से काम बीच में नहीं रुकता। प्लान फिर से शुरू होने पर बॉट अपने खाते पर लौट आता है।",
+  "bot_accounts_at_limit": "सीमा पर",
+  "bot_accounts_left": "{{percent}}% बचने पर"
 }
