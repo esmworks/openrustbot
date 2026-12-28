@@ -32,6 +32,22 @@ pub struct PutSkill {
     pub body: String,
 }
 
+/// A skill each new bot of the person's is given (`GET /api/new-bot-skills`).
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct NewBotSkill {
+    pub name: String,
+    /// The bot it is taken from, as it is there when a new bot is made.
+    pub bot: String,
+}
+
+/// `PUT /api/new-bot-skills/{name}`: gives the skill `name` of this bot to each new bot of the person's.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GiveNewBots {
+    pub bot: String,
+}
+
 /// A skill a bot proposed (`GET /api/skill-suggestions`). Nothing is in the bot's folder until the person accepts.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]

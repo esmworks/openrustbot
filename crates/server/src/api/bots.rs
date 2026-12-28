@@ -162,7 +162,9 @@ async fn make(app: &App, me: &Person, mut new: CreateBot, assistant: bool) -> Re
     check_codezal_model(engine, &new.model)?;
     // Found first and saved with the bot, so nothing can fail once there is a bot.
     let account = crate::account_logins::standing_in(app, engine).await?;
-    Ok(app.hub.create_bot_as(&me.id, &new, engine, account, assistant).await?)
+    let made = app.hub.create_bot_as(&me.id, &new, engine, account, assistant).await?;
+    crate::new_bot_skills::give(app, &me.id, &made.bot.id).await;
+    Ok(made)
 }
 
 /// `GET /api/catalog`: the ready-made bots and the catalog's skills, in the language the app asks in.

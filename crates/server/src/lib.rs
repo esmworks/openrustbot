@@ -87,6 +87,7 @@ pub mod browser_tabs;
 mod browser_seen;
 mod early_backup;
 mod early_summary;
+mod new_bot_skills;
 mod browser_watch;
 pub mod browser_tools;
 mod browser_retry;
