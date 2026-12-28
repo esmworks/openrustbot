@@ -166,5 +166,10 @@ async fn a_bot_points_presses_chooses_fills_waits_gives_files_answers_scrolls_an
     assert!(page.contains("Bottom of the page"), "{page}");
     let (failed, said) = call(&s, &key, "browser_tabs", json!({ "action": "select", "index": 5 })).await;
     assert!(failed && said.contains("There is no tab 5"), "{said}");
+    // Kept for the person no longer than an hour, and let go again.
+    let (failed, said) = call(&s, &key, "browser_tabs", json!({ "action": "keep", "minutes": 600 })).await;
+    assert!(!failed && said.contains("stays open for 60 minutes"), "{said}");
+    let (failed, said) = call(&s, &key, "browser_tabs", json!({ "action": "keep", "minutes": 0 })).await;
+    assert!(!failed && said.contains("not kept open any more"), "{said}");
     s.shutdown().await;
 }
