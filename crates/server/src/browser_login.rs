@@ -301,7 +301,11 @@ async fn ask(app: &App, caller: &Caller, host: &str, account: Option<&str>, refu
         cards::Login::Empty => return Ok(Err(format!("{none} and the sign-in card came back without a name or a password; nothing was typed."))),
     };
     let new = NewVaultLogin { site, username, password: Some(password), ..Default::default() };
-    match vault_logins::put(app, &caller.person, &new, false).await {
+    let kept = match refused {
+        Some(l) => vault_logins::correct(app, &caller.person, &new, &l.id).await,
+        None => vault_logins::put(app, &caller.person, &new, false).await,
+    };
+    match kept {
         Ok(l) => Ok(Ok(l)),
         Err(why) => bail!("The password was not kept: {}", why.render(i18n::Locale::En)),
     }
