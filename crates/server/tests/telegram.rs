@@ -201,6 +201,18 @@ async fn the_paired_account_talks_to_the_bot_and_nobody_else_does() {
     fake.lock().unwrap().updates.push(message(10, 18, ME, MY_CHAT, "/stop"));
     until_said(&fake, MY_CHAT, "Durduruldu").await;
 
+    // Telegram's Start button pressed again sends no code: the account is told how the chat works, not left unanswered.
+    let greetings = |fake: &Shared| said(fake, MY_CHAT).iter().filter(|s| s.contains("Eşlendi")).count();
+    assert_eq!(greetings(&fake), 1);
+    fake.lock().unwrap().updates.push(message(11, 19, ME, MY_CHAT, "/start"));
+    for _ in 0..500 {
+        if greetings(&fake) == 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(greetings(&fake), 2);
+
     // Disconnected: nothing is kept.
     let (status, _) = s.http("DELETE", &format!("/api/bots/{bot}/telegram"), None, &[]).await;
     assert_eq!(status, 204);
