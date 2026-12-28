@@ -110,6 +110,14 @@ pub fn provider_bound(owner: &str, provider: &str) -> Vec<u8> {
     format!("openrustbot provider key\0{owner}\0{provider}").into_bytes()
 }
 
+/// A key or token as the person pasted it, without the characters that show as nothing, which a page or a chat it was
+/// copied from may add. None when something is left in it that no key has: it goes in a request's header, and one with
+/// a space, or a dash or letter an app put in the place of a plain one, would fail there with nothing to say why.
+pub fn pasted(given: &str) -> Option<String> {
+    let key = engine::unseen::clean(given).trim().to_owned();
+    key.chars().all(|c| c.is_ascii_graphic()).then_some(key)
+}
+
 /// What an AI account's sealed token or key is bound to: its id, so one moved to another row does not open.
 pub fn ai_account_bound(id: &str) -> Vec<u8> {
     format!("openrustbot ai account\0{id}").into_bytes()
@@ -118,6 +126,15 @@ pub fn ai_account_bound(id: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pasted_key_loses_what_shows_as_nothing_and_is_refused_with_a_letter_no_key_has() {
+        assert_eq!(pasted(" \u{feff}sk-a\u{200b}b_1\n").as_deref(), Some("sk-ab_1"));
+        assert_eq!(pasted("").as_deref(), Some(""));
+        for odd in ["two words", "sk\u{2013}ab", "sk-\u{430}b", "sk\tab"] {
+            assert_eq!(pasted(odd), None, "{odd:?}");
+        }
+    }
 
     #[test]
     fn sealed_values_open_only_where_they_belong() {
