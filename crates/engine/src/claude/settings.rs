@@ -123,7 +123,12 @@ pub(super) fn own_records(config_dir: Option<&Path>, setup: &ChatSetup) -> Vec<P
 
 /// The folder in the CLI's config folder `config` with the records of every session in the chat's working folder.
 pub(super) fn records(config: &Path, setup: &ChatSetup) -> PathBuf {
-    let workdir = std::fs::canonicalize(&setup.workdir).or_else(|_| std::path::absolute(&setup.workdir)).unwrap_or_else(|_| setup.workdir.clone());
+    records_of(config, &setup.workdir)
+}
+
+/// [`records`] of the working folder `workdir`.
+pub(super) fn records_of(config: &Path, workdir: &Path) -> PathBuf {
+    let workdir = std::fs::canonicalize(workdir).or_else(|_| std::path::absolute(workdir)).unwrap_or_else(|_| workdir.to_path_buf());
     // The CLI's name for a folder: every sign that is no letter or digit of ASCII is a dash.
     let name: String = workdir.display().to_string().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
     config.join("projects").join(name)

@@ -148,9 +148,11 @@ async fn serve(app: Arc<App>, headers: HeaderMap, body: String, served: Served) 
         }
         (_, "ping") => json!({}),
         (Served::Own, "tools/list") => {
+            let waits = crate::long_calls::needed(runs_on.as_ref().map(|on| on.engine.as_str())).then(crate::long_calls::tool);
             let tools: Vec<Value> = crate::tools::list(&app, &caller)
                 .await
                 .into_iter()
+                .chain(waits)
                 .map(|t| json!({ "name": t.name, "description": t.description, "inputSchema": t.input_schema }))
                 .collect();
             json!({ "tools": for_model(&app, &caller, runs_on.as_ref(), tools).await })
@@ -163,40 +165,56 @@ async fn serve(app: Arc<App>, headers: HeaderMap, body: String, served: Served) 
             Err(e) => return rpc_error(id, -32002, &format!("{e:#}")),
         },
         (_, "tools/call") => {
-            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let args = params.get("arguments").cloned().unwrap_or(json!({}));
-            // A connection given as three tools runs its own through `run_tool`, by name.
-            let ran = if name == crate::tool_catalog::RUN { args.get("name").and_then(Value::as_str).unwrap_or(name) } else { name }.to_owned();
-            let done = match &served {
-                Served::Own => crate::tools::call_content(&app, &caller, name, args).await,
-                Served::Connection(slug) => match crate::group_chats::connections::guard(&app, &caller, slug, name, &args).await {
-                    Err(held) => Err(held),
-                    Ok(()) => match crate::tool_catalog::call(&app, &caller, slug, name, &args).await {
-                        Some(done) => done,
-                        None => match crate::connections::call(&app, &caller, slug, name, args).await {
-                            Ok(result) => Ok(crate::big_results::spill(&app, &caller, slug, name, result).await),
-                            failed => failed,
-                        },
-                    },
-                },
-            };
-            match done.map(without_unseen) {
-                Ok(result) => {
-                    if let Served::Connection(slug) = &served {
-                        crate::turn_proof::connection_called(&app, &caller, slug, &ran, &result).await;
-                    }
-                    result
+            let short = matches!(served, Served::Own) || !app.hub.is_group_chat(&caller.chat);
+            if short && crate::long_calls::needed(runs_on.as_ref().map(|on| on.engine.as_str())) {
+                let args = params.get("arguments").cloned().unwrap_or(json!({}));
+                if matches!(served, Served::Own) && params.get("name").and_then(Value::as_str) == Some(crate::long_calls::NAME) {
+                    crate::long_calls::go_on(&app, &caller, &args).await
+                } else {
+                    let (work, by) = (app.clone(), caller.clone());
+                    crate::long_calls::run(&app, &caller, async move { call_tool(&work, &by, &served, &params).await }).await
                 }
-                Err(e) => {
-                    tracing::info!(tool = name, chat = caller.chat, "tool failed: {e:#}");
-                    json!({ "content": [{ "type": "text", "text": engine::unseen::clean(&format!("{e:#}")) }], "isError": true })
-                }
+            } else {
+                call_tool(&app, &caller, &served, &params).await
             }
         }
         // `server/discover` and anything newer: the CLI falls back to `initialize` on "method not found".
         (_, other) => return rpc_error(id, -32601, &format!("method not found: {other}")),
     };
     Json(json!({ "jsonrpc": "2.0", "id": id, "result": result })).into_response()
+}
+
+/// One tool call, answered as MCP has it: its result, or an error with the reason.
+async fn call_tool(app: &App, caller: &Caller, served: &Served, params: &Value) -> Value {
+    let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+    let args = params.get("arguments").cloned().unwrap_or(json!({}));
+    // A connection given as three tools runs its own through `run_tool`, by name.
+    let ran = if name == crate::tool_catalog::RUN { args.get("name").and_then(Value::as_str).unwrap_or(name) } else { name }.to_owned();
+    let done = match served {
+        Served::Own => crate::tools::call_content(app, caller, name, args).await,
+        Served::Connection(slug) => match crate::group_chats::connections::guard(app, caller, slug, name, &args).await {
+            Err(held) => Err(held),
+            Ok(()) => match crate::tool_catalog::call(app, caller, slug, name, &args).await {
+                Some(done) => done,
+                None => match crate::connections::call(app, caller, slug, name, args).await {
+                    Ok(result) => Ok(crate::big_results::spill(app, caller, slug, name, result).await),
+                    failed => failed,
+                },
+            },
+        },
+    };
+    match done.map(without_unseen) {
+        Ok(result) => {
+            if let Served::Connection(slug) = served {
+                crate::turn_proof::connection_called(app, caller, slug, &ran, &result).await;
+            }
+            result
+        }
+        Err(e) => {
+            tracing::info!(tool = name, chat = caller.chat, "tool failed: {e:#}");
+            json!({ "content": [{ "type": "text", "text": engine::unseen::clean(&format!("{e:#}")) }], "isError": true })
+        }
+    }
 }
 
 /// The tools as the agent's model takes them: Google's refuses a whole request over one schema outside what it reads.

@@ -68,7 +68,7 @@ pub fn classify(text: &str) -> Trouble {
         Kind::Network
     } else if status(&["429"]) || has(&["rate limit", "rate_limit", "rate-limit", "too many requests", "usage limit", "hit your limit", "limit reached", "resource_exhausted"]) {
         Kind::Limit
-    } else if has(&["credit balance", "billing", "quota", "payment required", "insufficient_funds", "out of credits"]) || status(&["402"]) {
+    } else if has(&["credit balance", "billing", "quota", "payment required", "insufficient_funds", "out of credits", "add a payment method"]) || lower.contains("credits") && has(&["run out of", "ran out of"]) || status(&["402"]) {
         Kind::Billing
     } else if status(&["401", "403"]) || has(&["invalid api key", "invalid x-api-key", "invalid_api_key", "authentication", "unauthorized", "not logged in", "not signed in", "please run /login", "oauth token has expired", "token has been revoked"]) {
         Kind::Auth
@@ -151,6 +151,8 @@ mod tests {
         assert_eq!(kind("403 forbidden"), Kind::Auth);
         assert_eq!(kind("Your credit balance is too low to access the API"), Kind::Billing);
         assert_eq!(kind("You exceeded your current quota, check your billing details"), Kind::Billing);
+        assert_eq!(kind("You've run out of your included AI credits for the month"), Kind::Billing);
+        assert_eq!(kind("Add a payment method to continue"), Kind::Billing);
         assert_eq!(kind("The model `gpt-9` does not exist"), Kind::ModelGone);
         assert_eq!(kind("model: claude-x not found"), Kind::ModelGone);
         assert_eq!(kind("502 Bad Gateway"), Kind::Overloaded);
@@ -171,6 +173,7 @@ mod tests {
         assert_eq!(kind("The script was asked to fail."), Kind::Other);
         assert_eq!(kind("The agent stopped unexpectedly: broken pipe"), Kind::Other);
         assert_eq!(kind("file /tmp/x does not exist"), Kind::Other);
+        assert_eq!(kind("The script ran out of memory"), Kind::Other);
         // A number that only contains a status code is not that status.
         assert_eq!(kind("listening on port 14290"), Kind::Other);
         assert_eq!(kind("This turn reached its limit of $1 a turn"), Kind::Other);
