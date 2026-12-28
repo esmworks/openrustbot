@@ -319,7 +319,7 @@ impl Desks {
 }
 
 /// Has the bot answer the turn's message at its desk; the answer comes on what this gives.
-async fn ask(app: &App, room: &ChatRow, seat: &Seat, seats: &[Seat], turn: &Turn) -> anyhow::Result<(Working, oneshot::Receiver<ChatMessage>)> {
+async fn ask(app: &App, room: &ChatRow, seat: &Seat, seats: &[Seat], turn: &Turn) -> anyhow::Result<(Working, oneshot::Receiver<crate::bot_answers::Answer>)> {
     let (desk, upto) = desk_of(app, room, &seat.bot).await?;
     // A session that begins now is told the chat since it was last started over, its own words with it.
     let new = !desk.session_started || desk.handoff;

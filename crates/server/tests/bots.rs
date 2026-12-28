@@ -250,6 +250,12 @@ async fn what_comes_of_work_a_bot_passed_on_goes_back_to_the_bot_that_asked() {
 
     // A bot that waits for the answer is told so too, though Cem's answer starts Bora's next turn at once.
     until("Bora to be done", async || s.app.hub.running_turn(&with_bora).await.is_none()).await;
+    // A new message of the person's, so that the bots' steps are counted anew.
+    s.send(&chat, "n1", "say \"Özete geçiyorum.\"").await;
+    until("the person's turn to be over", async || {
+        texts_by(&s, &chat, &me.id).await.iter().any(|t| t == "Özete geçiyorum.") && s.app.hub.running_turn(&chat).await.is_none()
+    })
+    .await;
     let (asking, passing) = (key(&chat, &me.id), key(&with_bora, &bora.id));
     let ask = call(&s, &asking, "bot_ask", json!({ "bot": "Bora", "message": "Özeti hazırla, slow say \"Cem'e verdim.\"" }));
     let pass = async {
