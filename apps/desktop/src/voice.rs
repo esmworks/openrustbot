@@ -21,6 +21,14 @@ const SHORTEST: f64 = 0.6;
 /// The loudest a dictation may stay, in dBFS, and still be silence: a quiet room peaks well under it, speech well
 /// over. Silence sent to a speech model comes back as words it made up, so it is not sent.
 const SILENCE_DB: f32 = -50.0;
+/// No signal at all: a muted microphone, or an input nothing is plugged into. The quietest room is well over it, while
+/// a recorder given nothing reads -120 or -160.
+const NO_SIGNAL_DB: f32 = -110.0;
+/// How long a recording may give no signal before it is taken for a muted microphone, in seconds. The recorder reads
+/// the same until its first measurement, and a wireless microphone may take a moment to start.
+const MUTED_AFTER: f64 = 1.5;
+/// When the person is told while they still speak: later, as a microphone that starts slowly is no fault.
+const TELL_MUTED_AFTER: f64 = 4.0;
 
 /// A Lucide icon, drawn with Lucide's stroke like the ones in `shell`.
 macro_rules! lucide_icon {
@@ -61,6 +69,8 @@ pub(crate) struct Voice {
     on: Option<(Recorder, Purpose, PathBuf)>,
     /// The loudest peak heard in the recording so far, in dBFS.
     loudest: f32,
+    /// The person was told that nothing comes from the microphone during this recording.
+    told_muted: bool,
     /// A recording is being turned into words.
     transcribing: bool,
     /// The person's settings, once loaded; dictation needs a chosen model, a call a live voice.
@@ -153,11 +163,16 @@ fn button_for(s: &Host, p: &Pal, purpose: Purpose) -> El {
     }
 }
 
-/// Whether a recording whose loudest peak was `loudest` dBFS held no sound worth writing out. A recording whose
-/// level was never read (`f32::MIN`), or read only at the recorder's floor of -160, as before it publishes one, is
-/// not taken for silence: a real room is never that quiet.
+/// Whether a recording whose loudest peak was `loudest` dBFS held no sound worth writing out, though the microphone
+/// gave some: one with no signal at all is [`muted`], or too short to tell.
 fn silent(loudest: f32) -> bool {
-    loudest > -159.0 && loudest < SILENCE_DB
+    loudest > NO_SIGNAL_DB && loudest < SILENCE_DB
+}
+
+/// Whether nothing came from the microphone in the `seconds` recorded so far. A level never read (`f32::MIN`) says
+/// nothing of it.
+fn muted(loudest: f32, seconds: f64) -> bool {
+    loudest > f32::MIN && loudest <= NO_SIGNAL_DB && seconds >= MUTED_AFTER
 }
 
 impl Host {
@@ -194,6 +209,7 @@ impl Host {
         recorder.start();
         self.voice.on = Some((recorder, purpose, path));
         self.voice.loudest = f32::MIN;
+        self.voice.told_muted = false;
     }
 
     /// Ends the recording and uses what it caught.
@@ -208,6 +224,15 @@ impl Host {
             if let Err(why) = recording {
                 self.voice_say(t!("voice_failed", why = why));
             }
+            return;
+        }
+        // Sent, a model would make up words for it, and as a note it holds nothing to hear.
+        if recording.as_ref().is_ok_and(|r| muted(self.voice.loudest, r.duration)) {
+            let _ = std::fs::remove_file(&file);
+            if !self.voice.told_muted {
+                self.voice_say(t!("voice_no_sound").into());
+            }
+            self.rebuild();
             return;
         }
         if purpose == Purpose::Dictation && silent(self.voice.loudest) {
@@ -311,6 +336,12 @@ impl Host {
                 true
             }
             _ => {
+                // Told once, while there is still time to unmute it and say it again.
+                let seconds = recorder.elapsed();
+                if !self.voice.told_muted && seconds >= TELL_MUTED_AFTER && muted(self.voice.loudest, seconds) {
+                    self.voice.told_muted = true;
+                    self.voice_say(t!("voice_no_sound").into());
+                }
                 tx.wake_at(now + 0.25);
                 true
             }
@@ -336,7 +367,16 @@ mod tests {
         assert!(silent(-70.0));
         assert!(!silent(-20.0));
         assert!(!silent(f32::MIN));
-        assert!(!silent(-160.0));
+    }
+
+    #[test]
+    fn a_microphone_that_gives_nothing_for_a_while_is_muted() {
+        assert!(muted(-160.0, 2.0));
+        // Before the recorder's first measurement it reads the same, so a short recording is not judged by it.
+        assert!(!muted(-160.0, 0.8));
+        assert!(!muted(f32::MIN, 20.0), "never read");
+        assert!(!muted(-70.0, 20.0), "a quiet room is not a muted microphone");
+        assert!(!muted(-20.0, 20.0));
     }
 
     #[test]
