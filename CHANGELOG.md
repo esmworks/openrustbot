@@ -12,6 +12,20 @@ start.
 
 - A bot muted or unmuted on the phone, or on another computer, shows so at once in a desktop app that is already open.
   It showed only once the app had read the choices again.
+- What a mail says after a picture placed in its text is read too, in a bot's own mailbox and in a saved mail. The bot
+  saw only what came before the first picture.
+- A bot on Google's Antigravity or Gemini gets the answer of a tool that takes longer than three minutes, such as a card
+  answered late, another bot's answer or a video. Its agent gave the call up at three minutes, and the answer was lost
+  or the work done twice.
+- A video asked for still comes to the chat when its turn is stopped while it is made. It was paid for and lost.
+- Deleting a chat, or a bot, also removes what the agents keep of it in their own folders: Claude's record of the
+  session, and the sessions of an agent that can delete them, such as OpenCode's. Those stayed
+  there. A chat started over keeps no note of its session before, so that one stays until the agent clears it itself.
+- A routine whose agent was not ready in time is tried again after a few minutes, as with a busy provider.
+- "Run out of credits" and "add a payment method" are read as money having run out, so the bot goes on with its backup.
+- A one-time routine whose last day is before its time is refused with the reason. It was saved and never ran.
+- A bot sees which of the person's other bots are working now, and is told that one that did not answer in time still
+  has its message, so that the same work is not given twice.
 
 ## 0.73.0 — 2026-12-28
 
