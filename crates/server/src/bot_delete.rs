@@ -62,7 +62,9 @@ async fn delete(app: &App, by: &Person, bot: &protocol::Bot) -> anyhow::Result<(
         remove_chats(app, owner, theirs).await?;
     }
     app.browsers.close(id).await;
+    let seats = crate::agent_records::of_leaving(app, &rooms, &[id.to_owned()]).await?;
     app.hub.delete_bot(id).await?;
+    crate::agent_records::forget(app, seats).await;
     let who = Person { id: by.id.clone(), name: by.name.clone() };
     crate::access_log::record(app, Some(&who), "bot.deleted", id, Some(&bot.name), &[]).await;
     // The bot is gone by now: what cannot be removed is logged, and is no reason to say it is still there.
@@ -95,6 +97,7 @@ async fn free_tasks(app: &App, bot: &str) -> anyhow::Result<()> {
 async fn remove_folders(app: &App, bot: &str, rooms: &[String]) {
     let data = &app.config.data_dir;
     let own = crate::project_dir::bot_dir(data, bot);
+    crate::agent_records::forget_folder(app, own.clone()).await;
     let mut gone = vec![crate::turn_files::repo_of(app, &own), own, data.join("browser-downloads").join(bot), data.join("computer-exits").join(bot)];
     gone.extend(rooms.iter().map(|room| data.join("private").join(room).join(bot)));
     // A browser folder for each profile the bot was ever on: the id alone, or before a dash.

@@ -349,6 +349,7 @@
   "file_day_full": "Dziś zapisano dla ciebie {gb} GB plików, to maksimum na jeden dzień. Spróbuj ponownie jutro.",
   "not_date_time": "{at} to nie data i godzina w postaci 2027-01-31T09:00.",
   "once_passed": "{at} już minęło; wybierz czas, który jeszcze nie nadszedł.",
+  "once_after_end": "Uruchomienie {at} przypada po ostatnim dniu, {day}, więc nigdy nie nastąpi; wybierz wcześniejszy czas albo późniejszy ostatni dzień.",
   "limit_bot_turn": "Ta tura bota {bot} osiągnęła limit {limit} na turę (wydano {spent}), więc ją zatrzymano. Kontynuuj ją, aby mogła wydać tyle ponownie, albo podnieś limit na stronie bota.",
   "instructions_doc_address": "Dokument z instrukcjami jest czytany z adresu https://.",
   "instructions_doc_changed": "Dokument z instrukcjami bota {bot} się zmienił. Zobacz zmianę na jego stronie, w Ustawieniach zaawansowanych, i przyjmij ją lub odrzuć; do tego czasu bot stosuje instrukcje w obecnej postaci.",

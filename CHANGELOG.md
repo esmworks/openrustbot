@@ -22,6 +22,24 @@ start.
 - A bot whose backup accounts were taken off by a change of engine no longer asks to save changes nobody made.
 - A skill given to new bots can be taken back after the bot it came from is gone. The button shows the skill of the bot
   it was chosen on, not another bot's of the same name, and is not shown on bots of other people, where it only failed.
+- What a mail says after a picture placed in its text is read too, in a bot's own mailbox and in a saved mail. The bot
+  saw only what came before the first picture.
+- A bot on Google's Antigravity or Gemini gets the answer of a tool that takes longer than three minutes, such as a card
+  answered late, another bot's answer or a video. Its agent gave the call up at three minutes, and the answer was lost
+  or the work done twice.
+- A video asked for still comes to the chat when its turn is stopped while it is made. It was paid for and lost.
+- Deleting a chat, a bot or a routine, or taking a bot out of a group chat, also removes what the agents keep of it in
+  their own folders: Claude's record of the session and its notes on a folder made for that chat or bot, and the
+  sessions of an agent that can delete them, such as OpenCode's. Those stayed there. A chat started over keeps no note
+  of its session before, so that one stays until the agent clears it itself.
+- The card that asks about a Gmail draft shows all of its text, also what comes after a picture. It showed the first
+  part only, while all of it was sent. A routine started by a mail reads the whole mail the same way.
+- A routine whose agent was not ready in time is tried again once after a few minutes, as is one whose agent crashed at
+  the start.
+- "Run out of credits" and "add a payment method" are read as money having run out, so the bot goes on with its backup.
+- A one-time routine whose last day is before its time is refused with the reason. It was saved and never ran.
+- A bot sees which of the person's other bots are working now, and is told that one that did not answer in time still
+  has its message, so that the same work is not given twice.
 
 ## 0.75.0 — 2026-12-28
 

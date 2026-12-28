@@ -1,13 +1,13 @@
 //! A run whose bot step failed for a reason that passes on its own is taken up again once, by itself: a provider that
-//! was overloaded or out of reach and an agent that crashed before its first step a few minutes later, an account at its
-//! limit once the limit resets. A bot whose sign-in was refused does not get better by trying, so its routine's times
-//! are skipped for a while and the person is told once.
+//! was overloaded or out of reach and an agent that crashed before its first step or did not get ready a few minutes
+//! later, an account at its limit once the limit resets. A bot whose sign-in was refused does not get better by trying,
+//! so its routine's times are skipped for a while and the person is told once.
 
 use crate::App;
 use engine::trouble::Kind;
 use i18n::{Key, Text};
 
-/// How long after an overloaded provider, a lost connection or a crashed agent the run is tried again.
+/// How long after an overloaded provider, a lost connection or an agent that did not start the run is tried again.
 const AGAIN_AFTER: i64 = 5 * 60_000;
 /// The longest wait for a limit to reset; a limit further off leaves the run to the routine's next time.
 const LIMIT_WAIT_MAX: i64 = 12 * 3_600_000;
@@ -21,7 +21,7 @@ static ENGINE_FAILED: std::sync::LazyLock<std::sync::Mutex<std::collections::Has
 
 struct Failure {
     trouble: engine::trouble::Trouble,
-    /// The agent itself stopped, for nothing that would stop it each time.
+    /// The agent itself stopped or did not get ready, for nothing that would keep it from it each time.
     crashed: bool,
 }
 
@@ -32,7 +32,7 @@ pub(crate) fn engine_failed(run: &str, why: &str, acted: bool) {
     if acted && trouble.kind != Kind::Auth {
         return;
     }
-    let crashed = engine::output::may_run_next_time(why);
+    let crashed = engine::output::may_run_next_time(why) || engine::agents::not_ready(why);
     ENGINE_FAILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(run.to_owned(), Failure { trouble, crashed });
 }
 

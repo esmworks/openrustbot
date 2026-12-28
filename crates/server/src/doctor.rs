@@ -30,7 +30,7 @@ pub const TRASH: &str = "doctor-trash";
 const QUIET: Duration = Duration::from_secs(3600);
 /// A one-off scratch folder (`private/ask-…`) belongs to a call that takes minutes; one a day old was left by a crash.
 const SCRATCH_QUIET: Duration = Duration::from_secs(86_400);
-const SCRATCH_PREFIXES: [&str; 4] = ["ask-", "models-", "plan-", "review-"];
+const SCRATCH_PREFIXES: [&str; 5] = ["ask-", "models-", "plan-", "review-", "forget-"];
 /// Free space under which the data folder is short of room, and under which it is about to fill.
 const DISK_LOW: u64 = 2 * 1024 * 1024 * 1024;
 const DISK_CRITICAL: u64 = 300 * 1024 * 1024;
