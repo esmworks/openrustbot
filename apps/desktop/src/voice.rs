@@ -69,6 +69,9 @@ pub(crate) struct Voice {
     on: Option<(Recorder, Purpose, PathBuf)>,
     /// The loudest peak heard in the recording so far, in dBFS.
     loudest: f32,
+    /// For how long of the recording the level was read, in seconds, and when last, on the window's clock.
+    measured: f64,
+    read_at: Option<f64>,
     /// The person was told that nothing comes from the microphone during this recording.
     told_muted: bool,
     /// A recording is being turned into words.
@@ -169,8 +172,14 @@ fn silent(loudest: f32) -> bool {
     loudest > NO_SIGNAL_DB && loudest < SILENCE_DB
 }
 
-/// Whether nothing came from the microphone in the `seconds` recorded so far. A level never read (`f32::MIN`) says
-/// nothing of it.
+/// How much of the time since the level was last read (`before`) a reading `now` speaks for. A covered window is not
+/// polled, and what was said meanwhile was heard by nobody here: a long gap counts as the end of it.
+fn covered(before: Option<f64>, now: f64) -> f64 {
+    before.map_or(0.0, |before| (now - before).clamp(0.0, 0.5))
+}
+
+/// Whether nothing came from the microphone in the `seconds` its level was read for. A level never read (`f32::MIN`)
+/// says nothing of it.
 fn muted(loudest: f32, seconds: f64) -> bool {
     loudest > f32::MIN && loudest <= NO_SIGNAL_DB && seconds >= MUTED_AFTER
 }
@@ -209,6 +218,8 @@ impl Host {
         recorder.start();
         self.voice.on = Some((recorder, purpose, path));
         self.voice.loudest = f32::MIN;
+        self.voice.measured = 0.0;
+        self.voice.read_at = None;
         self.voice.told_muted = false;
     }
 
@@ -227,7 +238,9 @@ impl Host {
             return;
         }
         // Sent, a model would make up words for it, and as a note it holds nothing to hear.
-        if recording.as_ref().is_ok_and(|r| muted(self.voice.loudest, r.duration)) {
+        // One not listened to for a good part is let through: something may have been said then.
+        let unread = recording.as_ref().map_or(0.0, |r| r.duration - self.voice.measured);
+        if unread < MUTED_AFTER && muted(self.voice.loudest, self.voice.measured) {
             let _ = std::fs::remove_file(&file);
             if !self.voice.told_muted {
                 self.voice_say(t!("voice_no_sound").into());
@@ -315,6 +328,7 @@ impl Host {
         let calling = self.call_poll(now, tx);
         let Some((recorder, _, _)) = &self.voice.on else { return calling };
         self.voice.loudest = self.voice.loudest.max(recorder.level().peak_db());
+        self.voice.measured += covered(self.voice.read_at.replace(now), now);
         // A page over the chat ends the recording: words caught on, unseen, would surprise the person later.
         if self.screen != crate::panels::Screen::Chat {
             self.voice_finish();
@@ -337,7 +351,7 @@ impl Host {
             }
             _ => {
                 // Told once, while there is still time to unmute it and say it again.
-                let seconds = recorder.elapsed();
+                let seconds = self.voice.measured;
                 if !self.voice.told_muted && seconds >= TELL_MUTED_AFTER && muted(self.voice.loudest, seconds) {
                     self.voice.told_muted = true;
                     self.voice_say(t!("voice_no_sound").into());
@@ -377,6 +391,15 @@ mod tests {
         assert!(!muted(f32::MIN, 20.0), "never read");
         assert!(!muted(-70.0, 20.0), "a quiet room is not a muted microphone");
         assert!(!muted(-20.0, 20.0));
+    }
+
+    #[test]
+    fn time_the_level_was_not_read_for_does_not_make_a_microphone_muted() {
+        // Read once at the start, then the window was covered while the person spoke for twenty seconds.
+        let measured = covered(None, 100.0) + covered(Some(100.0), 120.0);
+        assert!(!muted(-160.0, measured));
+        let read: f64 = (0..10).map(|n| covered(Some(100.0 + f64::from(n) * 0.25), 100.25 + f64::from(n) * 0.25)).sum();
+        assert!(muted(-160.0, read));
     }
 
     #[test]
