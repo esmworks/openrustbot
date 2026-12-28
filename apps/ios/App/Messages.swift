@@ -243,7 +243,9 @@ struct PartsView: View {
                     FileChip(file: f, api: api)
                 case .card(let c):
                     if let card = store.cards[c.id] {
-                        CardView(card: card, api: api, store: store)
+                        // Known by the card and not by its place: another card there must not take over what was
+                        // written on this one, a password least of all.
+                        CardView(card: card, api: api, store: store).id(card.id)
                     }
                 case .replies, .unknown:
                     // The phone does not offer a bot's quick answers yet; the person writes theirs.

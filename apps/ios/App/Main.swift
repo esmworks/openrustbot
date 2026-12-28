@@ -365,7 +365,7 @@ struct MainView: View {
         // A server the phone just left closes this view, which would otherwise write back what leaving it removed.
         guard phone.list.servers.contains(where: { $0.id == server.id }) else { return }
         let snapshot = store.snapshot(me: me, people: people)
-        let mark = snapshot.map { KeptMark(rev: $0.lastRev, drafts: $0.drafts, me: me, people: people, tasks: $0.tasks, routines: $0.routines) }
+        let mark = snapshot.map { KeptMark(rev: $0.lastRev, drafts: $0.drafts, cardAnswers: $0.cardAnswers, me: me, people: people, tasks: $0.tasks, routines: $0.routines) }
         if !always, let mark, mark == kept { return }
         kept = mark
         if let snapshot {
@@ -495,11 +495,12 @@ struct MainView: View {
     }
 }
 
-/// What a kept snapshot holds that can change: the server's rev covers everything the feed brought; the drafts, the
-/// person, the people, the tasks read from the server and a routine put here before its event change without it.
+/// What a kept snapshot holds that can change: the server's rev covers everything the feed brought; the drafts,
+/// what was filled in on cards, the person, the people, the tasks read from the server and a routine put here before its event change without it.
 struct KeptMark: Equatable {
     let rev: UInt64
     let drafts: [String: String]?
+    let cardAnswers: [String: CardAnswers]?
     let me: Person?
     let people: [PersonInfo]
     let tasks: [BoardTask]
