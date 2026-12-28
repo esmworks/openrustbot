@@ -78,7 +78,7 @@ while IFS= read -r line; do
           out '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fake-ses","update":{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"completed"}}}'
           chunk k
           out '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fake-ses","update":{"sessionUpdate":"usage_update","used":1,"size":2,"cost":{"amount":0.25,"currency":"USD"}}}}'
-          out '{"jsonrpc":"2.0","id":'$id',"result":{"stopReason":"end_turn","usage":{"inputTokens":1000,"outputTokens":5,"cachedReadTokens":600}}}' ;;
+          out '{"jsonrpc":"2.0","id":'$id',"result":{"stopReason":"end_turn","usage":{"inputTokens":400,"outputTokens":5,"totalTokens":1012,"thoughtTokens":7,"cachedReadTokens":600}}}' ;;
       esac ;;
   esac
 done
@@ -164,9 +164,9 @@ async fn a_turn_streams_text_tools_and_usage_with_the_bots_model_effort_instruct
     assert_eq!(events.last(), Some(&Event::Ended(End::Done)));
     let Some(Event::Usage(u)) = events.iter().find(|e| matches!(e, Event::Usage(_))) else { panic!("usage") };
     let m = &u.models[0];
-    // Cached input is taken out of the input; the cost is the session's total, a new session starting from zero; the
-    // model is the one the agent now runs.
-    assert_eq!((m.input_tokens, m.output_tokens, m.cache_read_tokens, m.model.as_str()), (400, 5, 600, "m/b"));
+    // OpenCode counts cached input and thinking apart, so neither is taken out again; thinking is output. The cost is
+    // the session's total, a new session starting from zero; the model is the one the agent now runs.
+    assert_eq!((m.input_tokens, m.output_tokens, m.cache_read_tokens, m.model.as_str()), (400, 12, 600, "m/b"));
     assert!((m.cost_usd.unwrap() - 0.25).abs() < 1e-9);
 
     let log = rig.log();

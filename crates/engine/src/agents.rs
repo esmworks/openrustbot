@@ -814,15 +814,17 @@ impl Agent {
             .unwrap_or_else(|| self.spec.id.to_owned())
     }
 
-    /// The turn's tokens from the prompt's answer and its cost from the session's totals. An agent counts cached
-    /// input inside `inputTokens`; here it is taken out, as the other engines report it.
+    /// The turn's tokens from the prompt's answer and its cost from the session's totals. OpenCode counts cached input
+    /// and thinking beside `inputTokens` and `outputTokens`; any other agent counts cached input inside, where it is
+    /// taken out, as the other engines report it. What OpenCode's sub-agents used is in its cost but not in its tokens.
     fn usage(&self, u: &Value) -> Option<Usage> {
         let n = |k: &str| u[k].as_u64().unwrap_or(0) + self.refused.used(k);
         let (cache_read, cache_write) = (n("cachedReadTokens"), n("cachedWriteTokens"));
+        let (inside, thinking) = if self.spec.id == "opencode" { (0, n("thoughtTokens")) } else { (cache_read + cache_write, 0) };
         let m = ModelUsage {
             model: self.model(),
-            input_tokens: n("inputTokens").saturating_sub(cache_read + cache_write),
-            output_tokens: n("outputTokens"),
+            input_tokens: n("inputTokens").saturating_sub(inside),
+            output_tokens: n("outputTokens") + thinking,
             cache_read_tokens: cache_read,
             cache_write_tokens: cache_write,
             cost_usd: self.spend.turn(),
