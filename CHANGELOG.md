@@ -6,6 +6,24 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.77.0 — 2026-12-28
+
+### Fixed
+
+- When a bot asks a second one and that one passes the work to a third, the third's answer comes back to the bot that
+  asked first. It stopped at the second until now, and the person waited for something that had already come.
+- An answer that is only an emoji leaves nothing else in the chat. Claude Code could add a stray line to it.
+- A damaged PDF no longer passes for one with empty pages: the bot is told what could not be read, and still reads the
+  other pages when one cannot be drawn.
+- A WhatsApp message to a number without an account says so, and that the number may be mistyped or lack its country
+  code.
+- A chat on Gemini whose kept session the service refuses goes on in a new one.
+- `/start` in a paired Telegram chat is answered. It was met with silence.
+- On the phone, what was filled in on a card stays when the chat or the app is left before it is sent. Secret fields
+  are not kept.
+- The phone reaches a server on a Tailscale address over plain http, and so does sharing to a bot from another app.
+- A voice note that cannot start says that a call or another app may be using the microphone.
+
 ## 0.76.0 — 2026-12-28
 
 ### Fixed
@@ -39,19 +57,6 @@ start.
 - A one-time routine whose last day is before its time is refused with the reason. It was saved and never ran.
 - A bot sees which of the person's other bots are working now, and is told that one that did not answer in time still
   has its message, so that the same work is not given twice.
-- When a bot asks a second one and that one passes the work to a third, the third's answer comes back to the bot that
-  asked first. It stopped at the second until now, and the person waited for something that had already come.
-- An answer that is only an emoji leaves nothing else in the chat. Claude Code could add a stray line to it.
-- A damaged PDF no longer passes for one with empty pages: the bot is told what could not be read, and still reads the
-  other pages when one cannot be drawn.
-- A WhatsApp message to a number without an account says so, and that the number may be mistyped or lack its country
-  code.
-- A chat on Gemini whose kept session the service refuses goes on in a new one.
-- `/start` in a paired Telegram chat is answered. It was met with silence.
-- On the phone, what was filled in on a card stays when the chat or the app is left before it is sent. Secret fields
-  are not kept.
-- The phone reaches a server on a Tailscale address over plain http, and so does sharing to a bot from another app.
-- A voice note that cannot start says that a call or another app may be using the microphone.
 - A bot moves to its backup account when a provider closed the account it runs on, as Google does for a breach of its
   terms. It stopped with the provider's error.
 - A page that fills its password field with stars no longer has them kept in the vault as the password.
