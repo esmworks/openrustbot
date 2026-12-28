@@ -111,6 +111,9 @@ impl Host {
             let name = servers.remotes.iter().find(|r| r.id == id)?.name.clone();
             servers.remove(&id).then_some(name)
         });
+        if forgotten.is_some() {
+            self.let_words_go();
+        }
         let saved = servers.save();
         // A tunnel through openrustbot.com is for the server it goes to; any other one does without it.
         if !servers.relayed(&open) {

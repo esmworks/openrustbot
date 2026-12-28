@@ -89,6 +89,7 @@ mod screen_native;
 mod screen_pick;
 mod plan_meter;
 mod key_ceremony;
+mod kept_words;
 mod keys;
 mod general;
 mod login_item;
@@ -480,6 +481,8 @@ struct Host {
     recent_chats: Vec<String>,
     /// Messages on their way, and those that did not go (`outbox`).
     outbox: Vec<outbox::Unsent>,
+    /// What of both is kept over a restart (`kept_words`).
+    kept: kept_words::Kept,
     /// Attached files on their way to the server, or there (`early_upload`).
     uploads: early_upload::Uploads,
     /// Text of the chat selected, for the bar over the composer (`selection_bar`).
@@ -695,6 +698,7 @@ impl Host {
             shortcuts_open: false,
             recent_chats: Vec::new(),
             outbox: Vec::new(),
+            kept: Default::default(),
             uploads: Default::default(),
             selected: None,
             group: Default::default(),
@@ -954,6 +958,7 @@ fn main() {
         }
     }
     app.run();
+    kept_words::flush();
     // A new version that was downloaded and not restarted into goes in now, for the next start.
     if !headless {
         updates::install_on_quit();

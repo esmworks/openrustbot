@@ -194,6 +194,7 @@ impl Host {
             self.drafts.remove(chat);
             self.seen.remove(chat);
         }
+        self.outbox.retain(|u| !chats.contains(&u.chat));
     }
 
     /// Opens a new chat with `bot` and shows it once the server made it. The new chat made before, while it still
