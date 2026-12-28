@@ -44,6 +44,16 @@ start.
 - Pictures inside a mail's text are kept with its other files, also when they have no name.
 - An API key pasted with characters that show as nothing is cleaned, and one with a letter no key has is refused at once.
   Such a key was taken, and every request with it failed.
+- A bot moves to its backup account when a provider closed the account it runs on, as Google does for a breach of its
+  terms. It stopped with the provider's error.
+- A page that fills its password field with stars no longer has them kept in the vault as the password.
+- A file sent in a Slack channel shared with another workspace reaches the bot, voice clips too. Such a message, when it
+  had no words, got no answer.
+- A WhatsApp message whose content only the phone gets, as one to be seen once, keeps its place in what a bot reads, so
+  the bot knows it is there.
+- A WhatsApp message to a Brazilian or Mexican number goes to the way of writing it that has the account. A bot that is
+  given a number with no WhatsApp account says so instead of sending to nobody.
+- Sites that save a sign-in only as their page is left get to do so before a bot's tab or browser is closed.
 
 ## 0.74.0 — 2026-12-28
 
