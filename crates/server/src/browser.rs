@@ -221,7 +221,7 @@ pub(crate) struct Session {
     /// closed (`strays`).
     tabs_before: Option<Vec<String>>,
     /// The file picker a click opened while the step catches it (`browser_upload`): its field's node.
-    pub(crate) chooser: Option<i64>,
+    pub(crate) chooser: Option<crate::browser_frames::Picker>,
     /// The DevTools of the browser the server started, or of the app's engine; none for the one on the bot's computer.
     devtools: Option<crate::browser_devtools::Devtools>,
     /// The proxy the browser a server elsewhere started goes out through (`browser_exit`); it closes with the session.
@@ -444,7 +444,7 @@ impl Session {
             }
         }
         if event["method"] == "Page.fileChooserOpened" {
-            self.chooser = event.pointer("/params/backendNodeId").and_then(Value::as_i64);
+            self.chooser = crate::browser_frames::picker(event);
         }
         if let Some(step) = &mut self.step {
             step.note(event, Instant::now());
