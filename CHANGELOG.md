@@ -6,6 +6,20 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## 0.73.0 — 2026-12-28
+
+### Added
+
+- In Arabic the desktop app is laid out from right to left: the list of bots is at the right, and menus, arrows, drags
+  and the window's own buttons follow. Charts, a routine's canvas, documents, spreadsheets, the bot's computer and the
+  pages in its browser keep their own direction.
+
+### Fixed
+
+- About 500 texts of the app, the server and the phone came in English in the languages other than English and Turkish.
+  They are written in all fifteen now, and the names of macOS's permissions are the ones System Settings shows.
+- A failed run that will be tried again said in English that it had been tried already.
+
 ## 0.72.0 — 2026-12-28
 
 ### Added
