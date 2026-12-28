@@ -3,6 +3,11 @@
   "accounts_add_title": "Tambah akun",
   "accounts_credential_key": "Kunci API",
   "accounts_credential_token": "Token langganan",
+  "accounts_hint_signed": "Akun {{name}} selain login server. Pilih salah satu di halaman bot sebagai akun atau cadangannya; bot yang akunnya mencapai batas pindah ke akun berikutnya, dan jawabannya tidak hilang. Setiap akun masuk di server, seperti login di atas.",
+  "accounts_signed_in": "Sudah masuk",
+  "accounts_signed_out": "Belum masuk",
+  "accounts_add_sign_in": "Tambah dan masuk",
+  "accounts_sign_out_words": "{{name}} dikeluarkan. Bot yang berjalan di akun ini tidak bisa menjawab sampai akun ini masuk lagi atau akun lain dipilih untuk mereka.",
   "accounts_default": "Login default",
   "accounts_delete": "Hapus",
   "accounts_delete_title": "Hapus akun ini?",
@@ -10,7 +15,6 @@
   "accounts_hint": "Langganan Claude selain login server. Pilih salah satu di halaman bot sebagai akun atau cadangannya; bot yang akunnya mencapai batas pindah ke akun berikutnya, dan jawabannya tidak hilang. Token disimpan tersegel di server dan tidak pernah ditampilkan lagi.",
   "accounts_label": "Nama",
   "accounts_none": "Belum ada akun lain.",
-  "accounts_page_title": "Claude",
   "accounts_rename": "Ganti nama",
   "accounts_save": "Simpan",
   "accounts_secret_hint": "Di komputer yang memiliki Claude Code, jalankan claude setup-token, masuk dengan akun ini di browser, lalu tempelkan teks berawalan sk-ant-oat01- yang dicetak terminal.",
@@ -21,7 +25,7 @@
   "bot_accounts_add": "Tambah akun cadangan",
   "bot_accounts_backups": "Akun cadangan",
   "bot_accounts_backups_hint": "Saat akun mencapai batas, bot pindah ke akun berikutnya dalam urutan ini dan menjawab dari sana.",
-  "bot_accounts_hint": "Akun Claude tempat bot ini berjalan.",
+  "bot_accounts_hint": "Akun tempat bot ini berjalan.",
   "bot_accounts_label": "Akun",
   "bot_accounts_remove": "Hapus"
 }

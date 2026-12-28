@@ -1,5 +1,7 @@
 //! The server's own sign-ins to the people's subscriptions (Claude, ChatGPT, Google, OpenCode) through the agent CLIs it runs.
-//! One login per CLI serves every bot on it, so only the server's owner and admins see and change them.
+//! One login per CLI serves every bot on it, beside the accounts added for bots to move to (`ai_account`), so only the
+//! server's owner and admins see and change them. Where a path names a subscription, an added account's id stands for
+//! that account's own sign-in.
 
 use crate::secrets::debug_without_secrets;
 use schemars::JsonSchema;
@@ -22,6 +24,28 @@ pub struct Subscription {
     pub install_error: Option<String>,
     pub signed_in: bool,
     /// The sign-in under way, when one is.
+    #[serde(default)]
+    pub sign_in: Option<SignIn>,
+    /// The accounts added beside the server's own sign-in, in the order they were added. A Claude account has a token
+    /// rather than a sign-in, so none is listed here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accounts: Vec<SignedAccount>,
+}
+
+impl Subscription {
+    /// Whether some bot can run on it: the server's own sign-in, or an account signed in beside it.
+    pub fn answers(&self) -> bool {
+        self.signed_in || self.accounts.iter().any(|a| a.signed_in)
+    }
+}
+
+/// An added account's sign-in.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedAccount {
+    pub id: String,
+    pub label: String,
+    pub signed_in: bool,
     #[serde(default)]
     pub sign_in: Option<SignIn>,
 }

@@ -166,7 +166,7 @@ async fn hand_over(
                 None => said,
             };
             let who = if app.hub.is_together(&chat.id) { who_writes(app, me, chat, &said).await } else { String::new() };
-            let said = format!("{}{}{who}{said}", crate::plan_gate::aside(app, chat, by_key), aside.words.unwrap_or_default());
+            let said = format!("{}{}{who}{said}", crate::plan_gate::aside(app, chat, by_key).await, aside.words.unwrap_or_default());
             app.runners.send(chat, Command::Said { text: said, message: sent.message.id.clone(), steer: !by_key }).await;
             told = true;
         }

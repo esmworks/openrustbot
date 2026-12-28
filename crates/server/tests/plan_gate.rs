@@ -74,7 +74,7 @@ async fn a_wake_waits_while_the_plan_is_nearly_used_up_and_goes_on_when_it_start
     assert_eq!(turns(&s, &row.id).await, 0, "nothing ran");
 
     // The bot reads how full its plan is with the person's words.
-    let aside = server::plan_gate::aside(&s.app, &row, false);
+    let aside = server::plan_gate::aside(&s.app, &row, false).await;
     assert!(aside.contains("97% used"), "{aside}");
 
     // Once the window starts over, they go on by themselves.
@@ -92,17 +92,17 @@ async fn a_codex_bots_wake_waits_for_the_codex_login_s_plan_not_for_claudes() {
     let made = s.app.hub.create_bot(&owner, &new, "codex").await.unwrap();
     let row = s.app.hub.chat(&made.chat.id).await.unwrap().unwrap();
     fill(&s, "default", 0.99, 600_000);
-    assert_eq!(server::plan_gate::held_until(&s.app, &row, server::now_ms()), None, "Claude's plan is another");
+    assert_eq!(server::plan_gate::held_until(&s.app, &row, server::now_ms()).await, None, "Claude's plan is another");
     fill(&s, protocol::plan::CODEX_PLAN, 0.97, 600_000);
     let login = engine::sign_in::codex_login(&codex_home);
     std::fs::create_dir_all(&codex_home).unwrap();
     std::fs::write(&login, r#"{"OPENAI_API_KEY":"k","tokens":null}"#).unwrap();
-    assert_eq!(server::plan_gate::held_until(&s.app, &row, server::now_ms()), None, "an OpenAI key is not held by the plan of the login before");
+    assert_eq!(server::plan_gate::held_until(&s.app, &row, server::now_ms()).await, None, "an OpenAI key is not held by the plan of the login before");
     std::fs::write(&login, r#"{"tokens":{"access_token":"a"}}"#).unwrap();
     wake(&s, &row, "go on with the report").await;
     until("the wake waits", || async { parked(&s, &row.id).await == 1 }).await;
     assert_eq!(turns(&s, &row.id).await, 0, "nothing ran");
-    let aside = server::plan_gate::aside(&s.app, &row, false);
+    let aside = server::plan_gate::aside(&s.app, &row, false).await;
     assert!(aside.contains("97% used"), "{aside}");
     s.shutdown().await;
 }

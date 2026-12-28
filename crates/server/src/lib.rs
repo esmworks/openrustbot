@@ -3,6 +3,8 @@
 pub mod access;
 mod advisor;
 mod agent_secrets;
+pub mod account_logins;
+mod account_upkeep;
 pub mod ai_accounts;
 mod answer_pieces;
 mod code_fence;
@@ -650,6 +652,7 @@ pub async fn serve_on(
     if let Err(e) = group_chats::desks::tell_cut_off(&app).await {
         tracing::error!("cannot tell the group chats whose bots a restart cut off: {e:#}");
     }
+    account_upkeep::at_start(&app).await;
     tokio::spawn(runner_watch::answer_left_unanswered(app.clone()));
     tokio::spawn(restart_turns::resume(app.clone()));
     tokio::spawn(plan_gate::rearm(app.clone()));

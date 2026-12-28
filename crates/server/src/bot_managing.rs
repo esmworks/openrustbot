@@ -232,7 +232,7 @@ async fn models_list(app: &App, caller: &Caller) -> anyhow::Result<String> {
     if !claude.models.is_empty() || claude.error.is_some() {
         lines.push(format!("- claude: {}", shown(claude)));
     }
-    let codex = crate::models::codex(app, locale).await;
+    let codex = crate::models::codex(app, protocol::plan::CODEX_PLAN, locale).await;
     if !codex.models.is_empty() {
         lines.push(format!("- codex: {}", shown(codex)));
     }

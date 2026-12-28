@@ -24,6 +24,7 @@ const WATCH_READ: Duration = Duration::from_secs(20);
 async fn at_limit(app: &App, chat: &str) -> Option<String> {
     let row = app.hub.chat(chat).await.ok().flatten()?;
     crate::plan_gate::held_until(app, &row, now_ms())
+        .await
         .map(|_| "Every AI account of its bot was at its limit or near it, and the routine skips such times.".to_owned())
 }
 

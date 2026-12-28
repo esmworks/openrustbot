@@ -73,6 +73,12 @@ pub(super) fn env(asking: Option<&Path>) -> Vec<(&'static str, OsString)> {
     env
 }
 
+/// Where OpenCode keeps the sign-in of the added account it runs on, with the sessions made on it: a database of the
+/// account's own. The rest of what it keeps in the home (its logs, what it downloaded) holds no sign-in.
+pub(super) fn account_env(config: &AgentsConfig) -> Option<(&'static str, OsString)> {
+    config.account.as_ref().map(|folder| ("OPENCODE_DB", folder.join("opencode.db").into()))
+}
+
 fn asking_rules() -> Value {
     let rule = |action: &str, resource: &str, effect: &str| json!({ "action": action, "resource": resource, "effect": effect });
     let (auto, tool) = ("experimental.tool.auto", "tool.use");
@@ -228,7 +234,7 @@ pub(crate) fn command(config: &AgentsConfig, server_dir: &Path, args: &[&str]) -
             cmd
         }
     };
-    cmd.envs(spec.env.iter().copied()).envs(own_settings(&settings)).env("NO_COLOR", "1");
+    cmd.envs(spec.env.iter().copied()).envs(own_settings(&settings)).envs(account_env(config)).env("NO_COLOR", "1");
     cmd.args(args).current_dir(&setup.workdir).kill_on_drop(true);
     crate::platform::own_group(&mut cmd);
     Ok((cmd, bin))

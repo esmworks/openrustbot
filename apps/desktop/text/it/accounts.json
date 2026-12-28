@@ -3,6 +3,11 @@
   "accounts_add_title": "Aggiungi un account",
   "accounts_credential_key": "Chiave API",
   "accounts_credential_token": "Token dell’abbonamento",
+  "accounts_hint_signed": "Account {{name}} oltre all’accesso del server. Scegline uno nella pagina di un bot come suo account o come riserva; un bot il cui account raggiunge un limite passa all’account successivo e la sua risposta non va persa. A ognuno si accede sul server, come all’accesso qui sopra.",
+  "accounts_signed_in": "Accesso effettuato",
+  "accounts_signed_out": "Accesso non effettuato",
+  "accounts_add_sign_in": "Aggiungi e accedi",
+  "accounts_sign_out_words": "L’accesso a {{name}} viene rimosso. I bot che girano su questo account non possono rispondere finché non vi si accede di nuovo o non ne viene scelto un altro per loro.",
   "accounts_default": "Accesso predefinito",
   "accounts_delete": "Elimina",
   "accounts_delete_title": "Eliminare questo account?",
@@ -10,7 +15,6 @@
   "accounts_hint": "Abbonamenti Claude oltre all’accesso del server. Scegline uno nella pagina di un bot come suo account o come riserva; un bot il cui account raggiunge un limite passa all’account successivo e la sua risposta non va persa. Il token è conservato cifrato sul server e non viene mai più mostrato.",
   "accounts_label": "Nome",
   "accounts_none": "Ancora nessun altro account.",
-  "accounts_page_title": "Claude",
   "accounts_rename": "Rinomina",
   "accounts_save": "Salva",
   "accounts_secret_hint": "Su un computer con Claude Code, esegui claude setup-token, accedi con questo account nel browser e incolla il testo che inizia con sk-ant-oat01- stampato dal terminale.",
@@ -21,7 +25,7 @@
   "bot_accounts_add": "Aggiungi un account di riserva",
   "bot_accounts_backups": "Account di riserva",
   "bot_accounts_backups_hint": "Quando l’account raggiunge un limite, il bot passa al successivo in quest’ordine e risponde da lì.",
-  "bot_accounts_hint": "L’account Claude su cui gira questo bot.",
+  "bot_accounts_hint": "L’account su cui gira questo bot.",
   "bot_accounts_label": "Account",
   "bot_accounts_remove": "Rimuovi"
 }

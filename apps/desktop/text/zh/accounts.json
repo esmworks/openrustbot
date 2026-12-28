@@ -3,6 +3,11 @@
   "accounts_add_title": "添加账号",
   "accounts_credential_key": "API 密钥",
   "accounts_credential_token": "订阅令牌",
+  "accounts_hint_signed": "服务器登录之外的 {{name}} 账号。在机器人页面中选择一个作为它的账号或备用账号；某个机器人的账号达到限额时，会切换到它的下一个账号，回答不会丢失。每个账号都像上面的登录一样在服务器上登录。",
+  "accounts_signed_in": "已登录",
+  "accounts_signed_out": "未登录",
+  "accounts_add_sign_in": "添加并登录",
+  "accounts_sign_out_words": "将退出 {{name}}。使用它的机器人在重新登录或为其选择其他账号之前无法回答。",
   "accounts_default": "默认登录",
   "accounts_delete": "删除",
   "accounts_delete_title": "删除此账号？",
@@ -10,7 +15,6 @@
   "accounts_hint": "服务器登录之外的 Claude 订阅。在机器人页面中选择一个作为它的账号或备用账号；某个机器人的账号达到限额时，会切换到它的下一个账号，回答不会丢失。令牌会加密保存在服务器上，之后不再显示。",
   "accounts_label": "名称",
   "accounts_none": "还没有其他账号。",
-  "accounts_page_title": "Claude",
   "accounts_rename": "重命名",
   "accounts_save": "保存",
   "accounts_secret_hint": "在装有 Claude Code 的电脑上运行 claude setup-token，在浏览器中用此账号登录，然后粘贴终端打印出的以 sk-ant-oat01- 开头的文本。",
@@ -21,7 +25,7 @@
   "bot_accounts_add": "添加备用账号",
   "bot_accounts_backups": "备用账号",
   "bot_accounts_backups_hint": "账号达到限额时，机器人会按此顺序切换到下一个账号并从那里继续回答。",
-  "bot_accounts_hint": "此机器人运行所用的 Claude 账号。",
+  "bot_accounts_hint": "此机器人运行所用的账号。",
   "bot_accounts_label": "账号",
   "bot_accounts_remove": "移除"
 }

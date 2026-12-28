@@ -3,6 +3,11 @@
   "accounts_add_title": "Thêm tài khoản",
   "accounts_credential_key": "Khóa API",
   "accounts_credential_token": "Token gói đăng ký",
+  "accounts_hint_signed": "Các tài khoản {{name}} ngoài đăng nhập của máy chủ. Chọn một tài khoản ở trang của bot làm tài khoản chính hoặc dự phòng; bot có tài khoản chạm giới hạn sẽ chuyển sang tài khoản kế tiếp và câu trả lời không bị mất. Mỗi tài khoản được đăng nhập trên máy chủ, như đăng nhập ở trên.",
+  "accounts_signed_in": "Đã đăng nhập",
+  "accounts_signed_out": "Chưa đăng nhập",
+  "accounts_add_sign_in": "Thêm và đăng nhập",
+  "accounts_sign_out_words": "{{name}} sẽ được đăng xuất. Các bot chạy trên tài khoản này không thể trả lời cho đến khi tài khoản được đăng nhập lại hoặc bot được chọn tài khoản khác.",
   "accounts_default": "Đăng nhập mặc định",
   "accounts_delete": "Xóa",
   "accounts_delete_title": "Xóa tài khoản này?",
@@ -10,7 +15,6 @@
   "accounts_hint": "Các gói đăng ký Claude ngoài đăng nhập của máy chủ. Chọn một gói ở trang của bot làm tài khoản chính hoặc dự phòng; bot có tài khoản chạm giới hạn sẽ chuyển sang tài khoản kế tiếp và câu trả lời không bị mất. Token được niêm phong trên máy chủ và không bao giờ hiển thị lại.",
   "accounts_label": "Tên",
   "accounts_none": "Chưa có tài khoản nào khác.",
-  "accounts_page_title": "Claude",
   "accounts_rename": "Đổi tên",
   "accounts_save": "Lưu",
   "accounts_secret_hint": "Trên máy tính có Claude Code, chạy claude setup-token, đăng nhập bằng tài khoản này trong trình duyệt, rồi dán đoạn văn bản bắt đầu bằng sk-ant-oat01- mà terminal in ra.",
@@ -21,7 +25,7 @@
   "bot_accounts_add": "Thêm tài khoản dự phòng",
   "bot_accounts_backups": "Tài khoản dự phòng",
   "bot_accounts_backups_hint": "Khi tài khoản chạm giới hạn, bot chuyển sang tài khoản kế tiếp theo thứ tự này và trả lời từ đó.",
-  "bot_accounts_hint": "Tài khoản Claude mà bot này chạy.",
+  "bot_accounts_hint": "Tài khoản mà bot này chạy.",
   "bot_accounts_label": "Tài khoản",
   "bot_accounts_remove": "Gỡ"
 }

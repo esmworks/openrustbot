@@ -4,6 +4,7 @@
 
 use crate::App;
 use i18n::{Key, Locale, Text};
+use protocol::plan::own_account;
 use protocol::{ModelChoice, ModelList};
 use std::time::{Duration, Instant};
 
@@ -35,33 +36,42 @@ impl Kept {
         self.0.lock().await.insert(key, (Instant::now(), models, error));
     }
 
-    /// A sign-in of a subscription (`claude`, `codex`, `antigravity`) started, or it was signed out: its list is
-    /// forgotten, and forgotten again once a sign-in finishes. Another account may have another plan, and so other
-    /// models, which the picker would otherwise not show for half an hour.
-    pub async fn sign_in_changed(&self, subscription: &str) {
-        self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(subscription);
-        self.forget_list(subscription).await;
-    }
-
-    /// A sign-in of `subscription` was seen finished: its list goes the first time only.
-    pub async fn sign_in_finished(&self, subscription: &str) {
-        if self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(subscription.to_owned()) {
-            self.forget_list(subscription).await;
-        }
-    }
-
-    async fn forget_list(&self, subscription: &str) {
-        let key = match subscription {
-            "claude" | "codex" => subscription.to_owned(),
-            other => format!("agent:{other}"),
-        };
+    /// A sign-in to `account` of `engine` (`account_logins`) started, or it was signed out: its list is forgotten, and
+    /// forgotten again once a sign-in finishes. Another account may have another plan, and so other models, which the
+    /// picker would otherwise not show for half an hour.
+    pub async fn sign_in_changed(&self, engine: &str, account: &str) {
+        let key = list_key(engine, account);
+        self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&key);
         self.0.lock().await.remove(&key);
+    }
+
+    /// A sign-in to `account` was seen finished: its list goes the first time only.
+    pub async fn sign_in_finished(&self, engine: &str, account: &str) {
+        let key = list_key(engine, account);
+        if self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(key.clone()) {
+            self.0.lock().await.remove(&key);
+        }
     }
 
     /// Forgets a person's provider lists, after their keys changed.
     pub async fn forget(&self, person: &str) {
         let prefix = format!("{person}/");
         self.0.lock().await.retain(|k, _| !k.starts_with(&prefix));
+    }
+}
+
+/// What the list of `engine` on `account` is kept under: accounts of one service may have different models.
+fn list_key(engine: &str, account: &str) -> String {
+    let list = if matches!(engine, "claude" | "codex") { engine.to_owned() } else { format!("agent:{engine}") };
+    if own_account(engine).is_none_or(|own| own == account) { list } else { format!("{list}@{account}") }
+}
+
+/// The account a list of models is asked for: the one a request names when it is of `engine`, else the server's own
+/// sign-in, or the first added account signed in while that one is not; `None` when there is no such account.
+pub async fn account_for(app: &App, engine: &str, named: Option<&str>) -> anyhow::Result<Option<String>> {
+    match named.filter(|a| !a.is_empty() && *a != protocol::DEFAULT_ACCOUNT) {
+        Some(id) => Ok(crate::ai_accounts::find(app, id).await?.filter(|a| a.kind == engine).map(|a| a.id)),
+        None => Ok(Some(crate::account_logins::standing_in(app, engine).await?.unwrap_or_else(|| own_account(engine).unwrap_or(engine).to_owned()))),
     }
 }
 
@@ -112,14 +122,15 @@ pub async fn claude(app: &App, locale: Locale) -> ModelList {
     ModelList { models, error: error.map(|e| e.render(locale)) }
 }
 
-/// Codex's models, from its own `model/list` for the login the server has. Not listed (and said why) when Codex
+/// Codex's models on `account`, from its own `model/list`. Not listed (and said why) when Codex
 /// cannot be asked, as a sign-in may be fixed meanwhile.
-pub async fn codex(app: &App, locale: Locale) -> ModelList {
-    let (models, error) = match app.models.get("codex").await {
+pub async fn codex(app: &App, account: &str, locale: Locale) -> ModelList {
+    let key = list_key("codex", account);
+    let (models, error) = match app.models.get(&key).await {
         Some(kept) => kept,
         None => {
             let scratch = app.config.data_dir.join("private").join(format!("models-{}", uuid::Uuid::new_v4()));
-            let read = engine::codex::models(&app.config.codex, &scratch).await;
+            let read = engine::codex::models(&crate::account_logins::codex(app, account), &scratch).await;
             let _ = tokio::fs::remove_dir_all(&scratch).await;
             match read {
                 Ok(list) if !list.is_empty() => {
@@ -128,7 +139,7 @@ pub async fn codex(app: &App, locale: Locale) -> ModelList {
                     let default = list.iter().find(|m| m.is_default).or(list.first()).map(&efforts);
                     let mut models = vec![ModelChoice { id: String::new(), name: "Default".into(), efforts: default, ..Default::default() }];
                     models.extend(list.iter().map(|m| ModelChoice { id: m.id.clone(), name: m.name.clone(), efforts: Some(efforts(m)), ..Default::default() }));
-                    app.models.put("codex".into(), models.clone(), None).await;
+                    app.models.put(key, models.clone(), None).await;
                     (models, None)
                 }
                 other => {
@@ -139,7 +150,7 @@ pub async fn codex(app: &App, locale: Locale) -> ModelList {
                             format!("{e:#}")
                         }
                     };
-                    (app.models.last_good("codex").await.unwrap_or_default(), Some(Text::with(Key::CodexModelsFailed, [("why", why)])))
+                    (app.models.last_good(&key).await.unwrap_or_default(), Some(Text::with(Key::CodexModelsFailed, [("why", why)])))
                 }
             }
         }
@@ -150,14 +161,14 @@ pub async fn codex(app: &App, locale: Locale) -> ModelList {
 /// The models of one of the other coding agents, from the model option of a session opened with it. The bot
 /// without a model of its own is listed with an empty id and runs on the agent's default. An agent that is not
 /// installed, is not signed in or lists none is listed with no models and says why.
-pub async fn agent(app: &App, spec: &'static engine::agents::AgentSpec, locale: Locale) -> ModelList {
-    let key = format!("agent:{}", spec.id);
+pub async fn agent(app: &App, spec: &'static engine::agents::AgentSpec, account: &str, locale: Locale) -> ModelList {
+    let key = list_key(spec.id, account);
     let (models, error) = match app.models.get(&key).await {
         Some(kept) => kept,
         None if !app.config.agents.installed(spec) => (vec![], Some(Text::with(Key::AgentNotInstalled, [("agent", spec.name.to_owned())]))),
         None => {
             let scratch = app.config.data_dir.join("private").join(format!("models-{}", uuid::Uuid::new_v4()));
-            let read = engine::agents::models(&app.config.agents, spec, &scratch).await;
+            let read = engine::agents::models(&crate::account_logins::agents(app, spec.id, account), spec, &scratch).await;
             let _ = tokio::fs::remove_dir_all(&scratch).await;
             match read {
                 Ok(list) if !list.models.is_empty() => {
@@ -289,19 +300,19 @@ mod tests {
         let one = vec![ModelChoice { id: "m".into(), name: "M".into(), efforts: None, ..Default::default() }];
         kept.put("codex".into(), one.clone(), None).await;
         kept.put("agent:antigravity".into(), one.clone(), None).await;
-        kept.sign_in_finished("codex").await;
+        kept.sign_in_finished("codex", "codex").await;
         assert!(kept.get("codex").await.is_none());
         assert!(kept.get("agent:antigravity").await.is_some(), "another subscription's list stays");
         // The page asks again while the finished sign-in is shown: the list read since stays.
         kept.put("codex".into(), one.clone(), None).await;
-        kept.sign_in_finished("codex").await;
+        kept.sign_in_finished("codex", "codex").await;
         assert!(kept.get("codex").await.is_some());
-        kept.sign_in_changed("codex").await;
+        kept.sign_in_changed("codex", "codex").await;
         assert!(kept.get("codex").await.is_none());
         kept.put("codex".into(), one, None).await;
-        kept.sign_in_finished("codex").await;
+        kept.sign_in_finished("codex", "codex").await;
         assert!(kept.get("codex").await.is_none(), "the next sign-in's end drops it again");
-        kept.sign_in_changed("antigravity").await;
+        kept.sign_in_changed("antigravity", "antigravity").await;
         assert!(kept.get("agent:antigravity").await.is_none());
     }
 

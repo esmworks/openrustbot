@@ -69,9 +69,9 @@ impl Resting {
         }
     }
 
-    /// Sums the chat up now, once for each rest. A command that comes meanwhile ends it, and is the next one the
+    /// Sums the chat up now on the account `on`, once for each rest. A command that comes meanwhile ends it, and is the next one the
     /// runner takes.
-    pub(crate) async fn sum_up(&mut self, app: &App, chat: &ChatRow, driver: &mut Driver, rx: &mut UnboundedReceiver<Command>) {
+    pub(crate) async fn sum_up(&mut self, app: &App, chat: &ChatRow, driver: &mut Driver, on: Option<&str>, rx: &mut UnboundedReceiver<Command>) {
         let (Some((_, since)), Some(held)) = (self.since.take(), driver.held()) else { return };
         // Past the provider's hour nothing is saved any more; a full thread is as full later.
         let late = matches!(held, Held::ForAnHour(_)) && crate::now_ms() - since > after(app, held).as_millis() as i64 + LATE;
@@ -81,7 +81,7 @@ impl Resting {
         let held = held.tokens();
         let mut stopping = app.stopping.subscribe();
         let done = tokio::select! {
-            done = tokio::time::timeout(TAKES, turn(app, chat, driver, rx)) => done.unwrap_or_else(|_| Err(anyhow::anyhow!("it took too long"))),
+            done = tokio::time::timeout(TAKES, turn(app, chat, driver, on, rx)) => done.unwrap_or_else(|_| Err(anyhow::anyhow!("it took too long"))),
             _ = crate::stopped(&mut stopping) => Err(anyhow::anyhow!("the server is stopping")),
         };
         match done {
@@ -125,9 +125,9 @@ async fn worth_it(app: &App, chat: &ChatRow, driver: &Driver, held: Held) -> boo
     let now = crate::now_ms();
     let enough = match held {
         Held::ForAnHour(tokens) => {
-            tokens >= crate::usage::agent_cache(app).await.1 / 2 && crate::turn_trouble::all_rest_until(&app.runners.resting, &chat.bot, now).is_none()
+            tokens >= crate::usage::agent_cache(app).await.1 / 2 && crate::turn_trouble::all_rest_until(&app.runners.resting, &chat.engine, &chat.bot, chat.bot.model.as_deref(), now).is_none()
         }
-        Held::Of { tokens, window } => tokens >= window / 4 * 3 && crate::plan_gate::held_until(app, chat, now).is_none(),
+        Held::Of { tokens, window } => tokens >= window / 4 * 3 && crate::plan_gate::held_until(app, chat, now).await.is_none(),
     };
     enough
         && chat.bot.paused != Some(true)
@@ -138,7 +138,7 @@ async fn worth_it(app: &App, chat: &ChatRow, driver: &Driver, held: Held) -> boo
 
 /// The turn that sums the chat up. It is no turn of the chat: it shows no answer, and only what it used and that it
 /// was done are kept. A command that came before it ended.
-async fn turn(app: &App, chat: &ChatRow, driver: &mut Driver, rx: &mut UnboundedReceiver<Command>) -> anyhow::Result<Option<Command>> {
+async fn turn(app: &App, chat: &ChatRow, driver: &mut Driver, on: Option<&str>, rx: &mut UnboundedReceiver<Command>) -> anyhow::Result<Option<Command>> {
     if !driver.sum_up().await? {
         return Ok(None);
     }
@@ -158,7 +158,8 @@ async fn turn(app: &App, chat: &ChatRow, driver: &mut Driver, rx: &mut Unbounded
         let Some(event) = event else { anyhow::bail!("the agent went away") };
         match event {
             Event::Usage(usage) => crate::usage::record_in(app, chat, &id, &usage).await?,
-            event @ (Event::Notice(Notice::Compacted) | Event::Plan(_)) => {
+            event @ Event::Plan(_) => crate::plan::heard(app, chat, on, &event).await,
+            event @ Event::Notice(Notice::Compacted) => {
                 crate::runner::apply(app, chat, event).await;
             }
             Event::Ended(End::Done) => return Ok(None),

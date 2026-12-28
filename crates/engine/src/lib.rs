@@ -16,6 +16,7 @@ pub mod codex_plan;
 pub mod codezal;
 pub mod complete;
 pub mod locked;
+pub mod opencode_plan;
 pub mod output;
 pub mod pictures;
 pub mod plan;

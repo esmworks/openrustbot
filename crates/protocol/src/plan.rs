@@ -1,6 +1,6 @@
-//! How much of a subscription's usage limits is used. Each account the server's Claude bots run on (its own sign-in
-//! and those added beside it) has its own plan, and so do the bots' Antigravity (Gemini) and Codex (ChatGPT) logins
-//! and each person's OpenCode Go key; the server sends one as `plan` whenever it learns more of it (a turn on that
+//! How much of a subscription's usage limits is used. Each account the server's bots run on (its own sign-in to Claude,
+//! ChatGPT, Google and OpenCode, and those added beside it) has its own plan, and so has each person's OpenCode Go key;
+//! the server sends one as `plan` whenever it learns more of it (a turn on that
 //! account tells it, or the CLI or the provider is asked).
 
 use schemars::JsonSchema;
@@ -10,9 +10,26 @@ use serde::{Deserialize, Serialize};
 /// added account cannot have it: their ids are made by the server and are UUIDs.
 pub const ANTIGRAVITY_PLAN: &str = "antigravity";
 
-/// The `account` the plan of the bots' Codex (ChatGPT) login is sent under. Like Antigravity's, there is one for the
-/// server.
+/// The `account` the plan of the server's own Codex (ChatGPT) sign-in is sent under.
 pub const CODEX_PLAN: &str = "codex";
+
+/// The `account` the plan of the server's own OpenCode sign-in, its Go subscription, is sent under.
+pub const OPENCODE_PLAN: &str = "opencode";
+
+/// What the provider part of the models OpenCode runs on a Go subscription is; its other models use none of it.
+pub const OPENCODE_GO: &str = "opencode-go";
+
+/// What the server's own sign-in for `engine` goes by where accounts of every engine are told apart, as for their
+/// plans; `None` for an engine that has no accounts. An added account goes by its id.
+pub fn own_account(engine: &str) -> Option<&'static str> {
+    match engine {
+        "claude" => Some(crate::DEFAULT_ACCOUNT),
+        "codex" => Some(CODEX_PLAN),
+        "antigravity" => Some(ANTIGRAVITY_PLAN),
+        "opencode" => Some(OPENCODE_PLAN),
+        _ => None,
+    }
+}
 
 /// What the plan of a person's OpenCode Go key is sent under starts with this, followed by the person's id: the key is
 /// the person's own, so the plan is sent to them alone.

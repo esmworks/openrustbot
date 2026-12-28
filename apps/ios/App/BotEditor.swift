@@ -147,8 +147,8 @@ struct BotEditor: View {
                     TextBlock(title: String(localized: "Write how the bot should behave and what to pay attention to."), text: $instructions, disabled: linked)
                 }
                 connection
-                if mine, current != nil, engine == "claude" || engine.isEmpty, accounts.count >= 2 {
-                    AccountsSection(list: accounts, account: $account, backups: $backups)
+                if mine, current != nil, !choosable.isEmpty {
+                    AccountsSection(list: choosable, account: $account, backups: $backups)
                 }
             }
             .disabled(!editable)
@@ -268,7 +268,7 @@ struct BotEditor: View {
             }
             if let listed {
                 RowDivider()
-                ModelPicker(api: api, engine: listed, model: $model, effort: $effort)
+                ModelPicker(api: api, engine: listed, account: account, model: $model, effort: $effort)
             } else if engine == "codezal" {
                 RowDivider()
                 TextRow(title: String(localized: "Model"), text: $model, capitalization: .never)
@@ -323,6 +323,9 @@ struct BotEditor: View {
         }
     }
 
+    /// The accounts the bot can run on with the engine picked; none while there is nothing to choose.
+    var choosable: [AiAccountInfo] { OrbKit.accounts(accounts, for: engine.isEmpty ? "claude" : engine) }
+
     /// Another engine lists other models, so the model and effort written for the old one go; one that cannot ask
     /// takes the bot still to be made back to full access.
     func pick(_ id: String) {
@@ -330,6 +333,10 @@ struct BotEditor: View {
         engine = id
         model = ""
         effort = ""
+        // Its accounts are those of its own service; back on the bot's engine, the ones it has are kept.
+        let same = current.map { ($0.engine ?? "claude") == id } ?? false
+        account = same ? current?.account ?? "" : ""
+        backups = same ? current?.backupAccounts ?? [] : []
         if !canAsk(id) { approvalMode = "" }
     }
 

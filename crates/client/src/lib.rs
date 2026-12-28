@@ -1098,22 +1098,17 @@ impl Api {
         self.call(self.http.get(self.url("/api/models/claude"))).await
     }
 
-    /// The models a Codex bot can be given.
-    pub async fn codex_models(&self) -> anyhow::Result<protocol::ModelList> {
-        self.call(self.http.get(self.url("/api/models/codex"))).await
-    }
-
     /// The other coding agents the server can run, and which are installed on it.
     pub async fn agents(&self) -> anyhow::Result<Vec<protocol::AgentInfo>> {
         self.call(self.http.get(self.url("/api/agents"))).await
     }
 
-    /// The server's sign-ins to the subscriptions (Claude, ChatGPT, Google); for the owner and the admins.
+    /// The server's sign-ins to the subscriptions (Claude, ChatGPT, Google, OpenCode); for the owner and the admins.
     pub async fn subscriptions(&self) -> anyhow::Result<Vec<protocol::subscription::Subscription>> {
         self.call(self.http.get(self.url("/api/subscriptions"))).await
     }
 
-    /// Starts signing the CLI of `id` in; it answers with the page to open, and the device code when there is one.
+    /// Starts signing the CLI of `id` in, a subscription or an added account of one; it answers with the page to open, and the device code when there is one.
     pub async fn start_sign_in(&self, id: &str) -> anyhow::Result<protocol::subscription::Subscription> {
         self.call(self.http.post(self.url(&format!("/api/subscriptions/{id}/sign-in")))).await
     }
@@ -1134,7 +1129,7 @@ impl Api {
         self.call(self.http.post(self.url(&format!("/api/subscriptions/{id}/sign-out")))).await
     }
 
-    /// The AI accounts bots on Claude can run on, the server's own sign-in first; for the owner and the admins. The
+    /// The AI accounts bots can run on, the server's own sign-in to Claude first; for the owner and the admins. The
     /// secret of an account is never sent back.
     pub async fn ai_accounts(&self) -> anyhow::Result<Vec<protocol::AiAccount>> {
         self.call(self.http.get(self.url("/api/accounts"))).await
@@ -1172,9 +1167,11 @@ impl Api {
         self.call_empty(self.http.delete(self.url(&format!("/api/browser-profiles/{id}")))).await
     }
 
-    /// The models one of those agents lists for a bot.
-    pub async fn agent_models(&self, agent: &str) -> anyhow::Result<protocol::ModelList> {
-        self.call(self.http.get(self.url(&format!("/api/models/{agent}")))).await
+    /// The models Codex or one of those agents lists for a bot, on the added `account` or the server's own sign-in.
+    pub async fn agent_models(&self, agent: &str, account: Option<&str>) -> anyhow::Result<protocol::ModelList> {
+        // An account's id is a UUID, which needs no escaping.
+        let on = account.map(|a| format!("?account={a}")).unwrap_or_default();
+        self.call(self.http.get(self.url(&format!("/api/models/{agent}{on}")))).await
     }
 
     /// The models the person's key for `provider` can use.

@@ -36,4 +36,28 @@ impl Hub {
         let _ = self.tx.send(Arc::new(ServerMsg::TurnSnapshot { chat: chat.into(), turn: l.turn.clone(), bot: l.bot.id.clone(), parts: l.parts.clone() }));
         Ok(())
     }
+
+    /// What the chat's running turn wrote and did so far, for an agent that goes on with it in a session of its own.
+    pub async fn turn_so_far(&self, chat: &str) -> String {
+        let inner = self.inner.lock().await;
+        let lines: Vec<String> = inner
+            .live
+            .get(chat)
+            .into_iter()
+            .flat_map(|l| &l.parts)
+            .filter_map(|p| match p {
+                Part::Text { text } if !text.trim().is_empty() => Some(excerpt(text.trim(), 4000)),
+                Part::Tool { name, status, title, .. } => {
+                    let end = match status {
+                        ToolStatus::Completed => "done",
+                        ToolStatus::Failed => "failed",
+                        _ => "not finished",
+                    };
+                    Some(format!("[step: {}, {end}]", title.as_deref().unwrap_or(name)))
+                }
+                _ => None,
+            })
+            .collect();
+        if lines.is_empty() { "(nothing)".to_owned() } else { lines.join("\n") }
+    }
 }

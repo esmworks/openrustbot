@@ -158,11 +158,11 @@ fn server_key(s: &Host) -> String {
 }
 
 /// Whether some AI already answers on the server: a subscription signed in, a provider given a key, or a Claude
-/// account added besides the server's own sign-in, which the list always holds whether it is signed in or not.
+/// account added besides the server's own sign-in. The other accounts listed may not be signed in.
 fn connected(s: &Host) -> bool {
-    s.settings.subs.list.iter().flatten().any(|x| x.signed_in)
+    s.settings.subs.list.iter().flatten().any(protocol::subscription::Subscription::answers)
         || s.settings.providers.iter().flatten().any(|x| x.set)
-        || s.settings.accounts.list.iter().flatten().any(|a| a.id != protocol::DEFAULT_ACCOUNT)
+        || s.settings.accounts.list.iter().flatten().any(crate::accounts::has_token)
 }
 
 /// The bot the model step is about: the person's assistant, else their first pinned bot, else the one whose chat is open, else any of theirs.
@@ -385,12 +385,12 @@ fn ai_step(s: &Host, p: &Pal, server: &str) -> Vec<El> {
         .list
         .iter()
         .flatten()
-        .filter(|x| x.signed_in)
+        .filter(|x| x.answers())
         .map(|x| x.name.clone())
         .chain(s.settings.providers.iter().flatten().filter(|x| x.set).map(|x| x.name.clone()))
         .collect();
     let mut names = names;
-    let claude_added = s.settings.accounts.list.iter().flatten().any(|a| a.id != protocol::DEFAULT_ACCOUNT);
+    let claude_added = s.settings.accounts.list.iter().flatten().any(crate::accounts::has_token);
     if claude_added && !names.iter().any(|n| n == "Claude") {
         names.insert(0, "Claude".to_owned());
     }

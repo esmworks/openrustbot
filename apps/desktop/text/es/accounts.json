@@ -3,6 +3,11 @@
   "accounts_add_title": "Añadir una cuenta",
   "accounts_credential_key": "Clave de API",
   "accounts_credential_token": "Token de suscripción",
+  "accounts_hint_signed": "Cuentas de {{name}} además del inicio de sesión del servidor. Elige una en la página de un bot como su cuenta o como respaldo; un bot cuya cuenta llega a un límite pasa a su siguiente cuenta y su respuesta no se pierde. En cada una se inicia sesión en el servidor, como en la de arriba.",
+  "accounts_signed_in": "Sesión iniciada",
+  "accounts_signed_out": "Sin sesión iniciada",
+  "accounts_add_sign_in": "Añadir e iniciar sesión",
+  "accounts_sign_out_words": "Se cierra la sesión de {{name}}. Los bots que funcionan con esta cuenta no pueden responder hasta que se vuelva a iniciar sesión en ella o se elija otra para ellos.",
   "accounts_default": "Inicio de sesión predeterminado",
   "accounts_delete": "Eliminar",
   "accounts_delete_title": "¿Eliminar esta cuenta?",
@@ -10,7 +15,6 @@
   "accounts_hint": "Suscripciones de Claude además del inicio de sesión del servidor. Elige una en la página de un bot como su cuenta o como respaldo; un bot cuya cuenta llega a un límite pasa a su siguiente cuenta y su respuesta no se pierde. El token se guarda cifrado en el servidor y no se vuelve a mostrar.",
   "accounts_label": "Nombre",
   "accounts_none": "Aún no hay otras cuentas.",
-  "accounts_page_title": "Claude",
   "accounts_rename": "Renombrar",
   "accounts_save": "Guardar",
   "accounts_secret_hint": "En un ordenador con Claude Code, ejecuta claude setup-token, inicia sesión con esta cuenta en el navegador y pega el texto que empieza por sk-ant-oat01- que imprime el terminal.",
@@ -21,7 +25,7 @@
   "bot_accounts_add": "Añadir una cuenta de respaldo",
   "bot_accounts_backups": "Cuentas de respaldo",
   "bot_accounts_backups_hint": "Cuando la cuenta llega a un límite, el bot pasa a la siguiente en este orden y responde desde ahí.",
-  "bot_accounts_hint": "La cuenta de Claude con la que funciona este bot.",
+  "bot_accounts_hint": "La cuenta con la que funciona este bot.",
   "bot_accounts_label": "Cuenta",
   "bot_accounts_remove": "Quitar"
 }

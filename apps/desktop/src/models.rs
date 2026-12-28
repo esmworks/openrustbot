@@ -141,27 +141,51 @@ impl Host {
     }
 
     pub(crate) fn read_models(&mut self, source: &str) {
-        if source.is_empty() || self.model_lists.contains_key(source) {
+        let known = self.model_lists.contains_key(source) && self.model_accounts.get(source) == Some(&self.account_on(source));
+        if source.is_empty() || known {
             return;
         }
         self.model_lists.insert(source.to_owned(), None);
         self.fetch_models(source);
     }
 
+    /// The added account the bot whose model shows runs on, when it is on `source`: another account may have other models.
+    /// On the bot's page it is the one picked there, saved or not.
+    fn account_on(&self, source: &str) -> Option<String> {
+        if self.model_menu.is_none() && matches!(&self.screen, crate::panels::Screen::Bot(id) if *id == self.bot_panel.bot) {
+            return self.bot_panel.accounts.account.clone().filter(|_| self.bot_panel.engine.as_deref().unwrap_or(CLAUDE) == source);
+        }
+        let shown = match (&self.model_menu, &self.screen) {
+            (Some(menu), _) => Some(menu.bot.as_str()),
+            (None, crate::panels::Screen::Bot(id)) => Some(id.as_str()),
+            _ => self.open_bot_id(),
+        }?;
+        self.store.bots().iter().find(|b| b.id == shown && connection_of(b) == source)?.account.clone()
+    }
+
     /// Asks the server for a source's models; what comes replaces the list kept for it.
-    fn fetch_models(&self, source: &str) {
+    fn fetch_models(&mut self, source: &str) {
         let api = self.api.clone();
         let source = source.to_owned();
+        let account = self.account_on(&source);
+        self.model_accounts.insert(source.clone(), account.clone());
         self.spawn(async move {
             let list = match source.as_str() {
                 CLAUDE => api.claude_models().await,
-                CODEX => api.codex_models().await,
-                agent if is_agent(agent) => api.agent_models(agent).await,
+                agent if agent == CODEX || is_agent(agent) => api.agent_models(agent, account.as_deref()).await,
                 _ => api.provider_models(&source).await,
             };
             let list = list.unwrap_or_else(|e| ModelList { models: vec![], error: Some(t!("models_list_failed", error = format!("{e:#}"))) });
-            Some(crate::Incoming::Panel(Loaded::Models(source, list)))
+            Some(crate::Incoming::Panel(Loaded::Models(source, account, list)))
         });
+    }
+
+    /// Keeps the models of `source` as they came for `account`. Lists asked for one after another may come in any order:
+    /// one of an account no longer picked is left.
+    pub(crate) fn models_came(&mut self, source: String, account: Option<String>, list: ModelList) {
+        if self.model_accounts.get(&source) == Some(&account) {
+            self.model_lists.insert(source, Some(list));
+        }
     }
 
     /// Saves how hard the bot's model thinks. The menu stays open.
@@ -312,7 +336,7 @@ fn effort_row(s: &Host, p: &Pal, bot: &Bot, open: bool) -> Option<El> {
 /// An agent the server lacks, or whose subscription is not signed in, could not answer, so it is left out; OpenCode
 /// stays without an account, as it also runs on the keys of other providers it was given.
 pub(crate) fn connections(s: &Host, current: &str) -> Vec<(String, String)> {
-    let signed_out = |id: &str| id != current && id != "opencode" && s.settings.subs.list.iter().flatten().any(|x| x.id == id && !x.signed_in);
+    let signed_out = |id: &str| id != current && id != "opencode" && s.settings.subs.list.iter().flatten().any(|x| x.id == id && !x.answers());
     let mut rail: Vec<(String, String)> =
         [(CLAUDE, "Claude"), (CODEX, "ChatGPT")].into_iter().filter(|(id, _)| !signed_out(id)).map(|(id, name)| (id.into(), name.into())).collect();
     for agent in s.settings.agents.iter().flatten().filter(|a| (a.installed || a.id == current) && !signed_out(&a.id)) {

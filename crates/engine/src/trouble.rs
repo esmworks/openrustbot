@@ -61,7 +61,7 @@ pub fn classify(text: &str) -> Trouble {
         Kind::Limit
     } else if has(&["credit balance", "billing", "quota", "payment required", "insufficient_funds", "out of credits"]) || status(&["402"]) {
         Kind::Billing
-    } else if status(&["401", "403"]) || has(&["invalid api key", "invalid x-api-key", "invalid_api_key", "authentication", "unauthorized", "not logged in", "please run /login", "oauth token has expired", "token has been revoked"]) {
+    } else if status(&["401", "403"]) || has(&["invalid api key", "invalid x-api-key", "invalid_api_key", "authentication", "unauthorized", "not logged in", "not signed in", "please run /login", "oauth token has expired", "token has been revoked"]) {
         Kind::Auth
     } else if status(&["529", "503", "502", "504"]) || has(&["overloaded", "service unavailable", "temporarily unavailable", "bad gateway", "gateway timeout"]) {
         Kind::Overloaded

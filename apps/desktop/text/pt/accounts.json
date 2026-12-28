@@ -3,6 +3,11 @@
   "accounts_add_title": "Adicionar uma conta",
   "accounts_credential_key": "Chave de API",
   "accounts_credential_token": "Token de assinatura",
+  "accounts_hint_signed": "Contas do {{name}} além do login do servidor. Escolha uma na página de um bot como conta ou como reserva; se a conta de um bot atinge um limite, ele passa para a próxima conta e a resposta não se perde. O login de cada uma é feito no servidor, como o login acima.",
+  "accounts_signed_in": "Login feito",
+  "accounts_signed_out": "Sem login",
+  "accounts_add_sign_in": "Adicionar e entrar",
+  "accounts_sign_out_words": "O login de {{name}} é encerrado. Os bots que rodam nesta conta não conseguem responder até que se entre nela de novo ou que outra conta seja escolhida para eles.",
   "accounts_default": "Login padrão",
   "accounts_delete": "Excluir",
   "accounts_delete_title": "Excluir esta conta?",
@@ -10,7 +15,6 @@
   "accounts_hint": "Assinaturas do Claude além do login do servidor. Escolha uma na página de um bot como conta ou como reserva; se a conta de um bot atinge um limite, ele passa para a próxima conta e a resposta não se perde. O token fica guardado com segurança no servidor e nunca é mostrado de novo.",
   "accounts_label": "Nome",
   "accounts_none": "Nenhuma outra conta ainda.",
-  "accounts_page_title": "Claude",
   "accounts_rename": "Renomear",
   "accounts_save": "Salvar",
   "accounts_secret_hint": "Em um computador com o Claude Code, execute claude setup-token, entre com esta conta no navegador e cole o texto começado por sk-ant-oat01- que o terminal mostrar.",
@@ -21,7 +25,7 @@
   "bot_accounts_add": "Adicionar uma conta reserva",
   "bot_accounts_backups": "Contas reserva",
   "bot_accounts_backups_hint": "Quando a conta atinge um limite, o bot passa para a próxima nesta ordem e responde por ela.",
-  "bot_accounts_hint": "A conta do Claude em que este bot roda.",
+  "bot_accounts_hint": "A conta em que este bot roda.",
   "bot_accounts_label": "Conta",
   "bot_accounts_remove": "Remover"
 }

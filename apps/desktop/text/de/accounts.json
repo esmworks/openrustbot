@@ -3,6 +3,11 @@
   "accounts_add_title": "Konto hinzufügen",
   "accounts_credential_key": "API-Schlüssel",
   "accounts_credential_token": "Abo-Token",
+  "accounts_hint_signed": "{{name}}-Konten neben der Anmeldung des Servers. Wähle eines auf der Seite eines Bots als sein Konto oder als Ersatz; erreicht das Konto eines Bots ein Limit, wechselt er zum nächsten Konto, und seine Antwort geht nicht verloren. Jedes wird wie die Anmeldung oben auf dem Server angemeldet.",
+  "accounts_signed_in": "Angemeldet",
+  "accounts_signed_out": "Nicht angemeldet",
+  "accounts_add_sign_in": "Hinzufügen und anmelden",
+  "accounts_sign_out_words": "{{name}} wird abgemeldet. Bots, die damit laufen, können erst wieder antworten, wenn es erneut angemeldet oder für sie ein anderes Konto gewählt ist.",
   "accounts_default": "Standard-Anmeldung",
   "accounts_delete": "Löschen",
   "accounts_delete_title": "Dieses Konto löschen?",
@@ -10,7 +15,6 @@
   "accounts_hint": "Claude-Abos neben der Anmeldung des Servers. Wähle eines auf der Seite eines Bots als sein Konto oder als Ersatz; erreicht das Konto eines Bots ein Limit, wechselt er zum nächsten Konto, und seine Antwort geht nicht verloren. Der Token wird auf dem Server verschlüsselt aufbewahrt und nie wieder angezeigt.",
   "accounts_label": "Name",
   "accounts_none": "Noch keine weiteren Konten.",
-  "accounts_page_title": "Claude",
   "accounts_rename": "Umbenennen",
   "accounts_save": "Speichern",
   "accounts_secret_hint": "Führe auf einem Computer mit Claude Code claude setup-token aus, melde dich im Browser mit diesem Konto an und füge den Text ein, den das Terminal ausgibt und der mit sk-ant-oat01- beginnt.",
@@ -21,7 +25,7 @@
   "bot_accounts_add": "Ersatzkonto hinzufügen",
   "bot_accounts_backups": "Ersatzkonten",
   "bot_accounts_backups_hint": "Erreicht das Konto ein Limit, wechselt der Bot in dieser Reihenfolge zum nächsten und antwortet von dort.",
-  "bot_accounts_hint": "Das Claude-Konto, mit dem dieser Bot läuft.",
+  "bot_accounts_hint": "Das Konto, mit dem dieser Bot läuft.",
   "bot_accounts_label": "Konto",
   "bot_accounts_remove": "Entfernen"
 }

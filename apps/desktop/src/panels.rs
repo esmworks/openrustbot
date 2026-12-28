@@ -383,7 +383,7 @@ pub enum Loaded {
     /// A bot moved to the other engine from the model menu: its chats start new sessions.
     EngineMoved(protocol::Bot),
     /// The models of Claude or of a provider, for the model menu.
-    Models(String, protocol::ModelList),
+    Models(String, Option<String>, protocol::ModelList),
     /// A bot's other chats deleted from the list.
     ChatsDeleted(String, Vec<String>),
     /// A chat's place in the list changed: the chat, the note to say, and the change that undoes it.
@@ -645,9 +645,7 @@ impl Host {
                 self.store.apply(protocol::ServerMsg::Bot { rev: 0, bot });
                 self.say(t!("panels_engine_moved", model = name), None);
             }
-            Loaded::Models(source, list) => {
-                self.model_lists.insert(source, Some(list));
-            }
+            Loaded::Models(source, account, list) => self.models_came(source, account, list),
             Loaded::Paused(bot) => self.paused_from_list(bot),
             Loaded::ChatsDeleted(bot, chats) => self.chats_deleted(bot, chats),
             Loaded::ChatPlaced(chat, said, back) => self.chat_placed(chat, said, back),
@@ -899,8 +897,8 @@ impl Host {
         self.settings.find = TextEdit::new("");
         self.said = None;
         self.settings.provider = None;
-        // Providers opens on its list, not on the Claude page left open last time.
-        self.settings.accounts.managing = false;
+        // Providers opens on its list, not on a subscription's page left open last time.
+        self.settings.accounts.managing = None;
         self.load_notes(None);
         self.load_profile();
         self.opening_memory();

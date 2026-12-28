@@ -94,7 +94,7 @@ fn rig(load: bool, resume: bool, http: bool, login: bool) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let bin = dir.path().join("opencode");
     let flag = |b: bool| if b { 1 } else { 0 };
-    let script = format!("#!/bin/sh\nDIR='{}'\nLOAD={}\nRESUME={}\nHTTP={}\nLOGIN={}\n{FAKE}", dir.path().display(), flag(load), flag(resume), flag(http), flag(login));
+    let script = format!("#!/bin/sh\nDIR='{}'\nLOAD={}\nRESUME={}\nHTTP={}\nLOGIN={}\nprintf '%s\\n' \"$OPENCODE_DB\" >> \"$DIR/databases\"\n{FAKE}", dir.path().display(), flag(load), flag(resume), flag(http), flag(login));
     std::fs::write(&bin, script).unwrap();
     std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
     let mut config = AgentsConfig::default();
@@ -262,6 +262,31 @@ async fn a_session_the_agent_no_longer_has_is_started_again_with_the_exchange() 
     assert!(told.contains("Person: one") && told.ends_with("echo two"), "{told}");
     assert_eq!(rig.log().matches(r#""method":"session/new""#).count(), 2);
     agent.close().await;
+}
+
+#[tokio::test]
+async fn a_chat_that_moves_to_another_account_starts_a_session_there_and_is_told_the_exchange() {
+    let rig = rig(true, true, true, false);
+    let account = rig.dir.path().join("accounts/second");
+    let on = |folder: Option<std::path::PathBuf>| Agent::new(rig.config.on_account(folder), agents::spec("opencode").unwrap(), rig.setup.clone());
+    let mut agent = on(None);
+    turn(&mut agent, "echo one").await;
+    agent.close().await;
+
+    let mut agent = on(Some(account.clone()));
+    agent.set_recap(Some("Person: one".into()));
+    let told = said(&turn(&mut agent, "echo two").await);
+    assert!(told.contains("Person: one") && told.ends_with("echo two"), "{told}");
+    agent.close().await;
+    assert_eq!(rig.log().matches("session/resume").count(), 0, "a session of the other account is not asked for");
+
+    // On the same account the session goes on, and the recap is not told.
+    let mut agent = on(Some(account.clone()));
+    agent.set_recap(Some("Person: one".into()));
+    assert_eq!(said(&turn(&mut agent, "echo three").await), "echo three");
+    agent.close().await;
+    let database = account.join("opencode.db").display().to_string();
+    assert_eq!(std::fs::read_to_string(rig.dir.path().join("databases")).unwrap().lines().collect::<Vec<_>>(), ["", &database, &database]);
 }
 
 #[tokio::test]

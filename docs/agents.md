@@ -42,6 +42,22 @@ needs no download before its bots answer, and they sign in with the logins those
   tested.
 - A server elsewhere (a VPS, Docker) downloads the pinned CLIs as before.
 
+### More accounts of one subscription
+
+The server's own sign-in is one account of each service. The owner and the admins add others in Settings ›
+Subscriptions, on the service's page: a Claude account by its token, a ChatGPT, Google or OpenCode one by a sign-in kept
+in a folder of its own, `<data>/accounts/<id>`. A bot's page picks the account it runs on and up to five backups. A bot
+whose account hits a limit moves to the next one in the middle of its answer:
+
+- On Claude and ChatGPT it goes on with the same session.
+- Google's and OpenCode's sessions stay with their account, so there it starts a new one, told what was said in the chat
+  and what it had done of the work under way.
+- OpenCode Go's limit holds only for its own models; the account's free ones go on.
+
+A bot of another service cannot be given the account. A bot made on or moved to an agent starts on that agent's own
+sign-in; while the server is not signed in there, on the first added account that is, which its page then shows. Removing an
+account deletes its folder.
+
 ### OpenCode
 
 A server anywhere first looks for an `opencode` on its PATH and runs it in place of the pinned one, when it starts and is
@@ -51,6 +67,10 @@ earlier version is not run on what a later one wrote.
 The owner and the admins sign it in to an OpenCode account in Settings › Subscriptions, with a code to enter on
 opencode.ai. It also runs without an account, on OpenCode's free models and on the providers whose keys were given to it
 with `opencode auth login` on the server.
+
+OpenCode Go is a subscription of an OpenCode account: signed in, its models are among OpenCode's (`opencode-go/…`) and
+the chat shows how much of it is used. Settings › Providers offers a key for it only to
+who gave one before or whose bots run on it by key, and those bots go on as they were.
 
 A bot that asks first can run on OpenCode 2.4.4 or later. OpenCode decides by its own settings what it asks about, so
 for such a bot the server starts it with settings a bot cannot loosen:

@@ -9,6 +9,7 @@ use engine::trouble::{Kind, Trouble, classify};
 use engine::Event;
 use i18n::{Key, Text};
 use protocol::DEFAULT_ACCOUNT;
+use protocol::plan::{OPENCODE_GO, own_account};
 use std::collections::HashMap;
 
 /// How long an account rests when its provider did not say when its limit lifts.
@@ -34,6 +35,14 @@ impl Resting {
         self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(account.to_owned());
     }
 
+    /// `account` rests no more, nor does its Go subscription: another login took its place, or it is gone.
+    pub fn free(&self, engine: &str, account: &str) {
+        for key in [account.to_owned(), go_key(engine, account)] {
+            self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&key);
+            self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&key);
+        }
+    }
+
     pub fn is_resting(&self, account: &str, now_ms: i64) -> bool {
         let mut map = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         match map.get(account) {
@@ -57,24 +66,42 @@ impl Resting {
     }
 }
 
-/// When the first account of `bot` may answer again, while every one of them rests until a time its provider named.
-pub fn all_rest_until(resting: &Resting, bot: &protocol::Bot, now_ms: i64) -> Option<i64> {
-    chain(bot).iter().map(|a| resting.until(a, now_ms)).collect::<Option<Vec<_>>>()?.into_iter().min()
+/// What rests when `account` cannot answer a turn on `model`: the account, but an OpenCode account's Go subscription
+/// apart from the rest of it, whose models go on answering when Go's limit is reached.
+pub fn rest_key(engine: &str, account: &str, model: Option<&str>) -> String {
+    if crate::plan_gate::on_go(model) { go_key(engine, account) } else { account.to_owned() }
 }
 
-/// How long what is written to `chat` waits: while every account of its Claude bot rests and no fallback model would
-/// answer instead.
-pub(crate) async fn hold_for(app: &App, chat: &ChatRow) -> Option<std::time::Duration> {
-    if chat.engine != "claude" {
-        return None;
-    }
+/// What rests for `account`'s Go subscription; the account itself on an engine without one.
+fn go_key(engine: &str, account: &str) -> String {
+    if engine == "opencode" { format!("{account}/{OPENCODE_GO}") } else { account.to_owned() }
+}
+
+/// When the first account of `bot` may answer a turn on `model` again, while every one of them rests until a time its
+/// provider named.
+pub fn all_rest_until(resting: &Resting, engine: &str, bot: &protocol::Bot, model: Option<&str>, now_ms: i64) -> Option<i64> {
+    chain(engine, bot).iter().map(|a| resting.until(&rest_key(engine, a, model), now_ms)).collect::<Option<Vec<_>>>()?.into_iter().min()
+}
+
+/// How long what is written to `chat` waits: while every account of its bot rests and no fallback model would
+/// answer instead. `run` is the routine's run that comes next, if one does: it goes on when its own model answers. One
+/// whose own model is at its limit is not held while the chat's answers, as what the person writes would wait behind
+/// it; its turn fails and is taken up again after the reset (`routine_retry`).
+pub(crate) async fn hold_for(app: &App, chat: &ChatRow, run: Option<&str>) -> Option<std::time::Duration> {
+    own_account(&chat.engine)?;
     let now = crate::now_ms();
-    let until = all_rest_until(&app.runners.resting, &chat.bot, now)?;
+    let until = |model: Option<String>| all_rest_until(&app.runners.resting, &chat.engine, &chat.bot, model.as_deref(), now);
+    let mut first = until(crate::routine_model::for_limits(app, chat).await)?;
+    if let Some(run) = run
+        && let Some(model) = crate::routine_model::of_run(app, run, &chat.engine).await
+    {
+        first = first.min(until(Some(model))?);
+    }
     let fallback = crate::usage::setting(app, "fallback_model").await.ok().flatten().unwrap_or_default();
     if !fallback.trim().is_empty() {
         return None;
     }
-    Some(std::time::Duration::from_millis(u64::try_from(until - now).unwrap_or(0)))
+    Some(std::time::Duration::from_millis(u64::try_from(first - now).unwrap_or(0)))
 }
 
 /// When an account that failed at `now_ms` may be tried again: its reset time (Unix seconds) and a little more, or an
@@ -86,24 +113,34 @@ pub fn rest_until(now_ms: i64, resets_at: Option<i64>) -> i64 {
     }
 }
 
-/// The accounts a bot runs on, in the order it tries them: its own (the server's sign-in when it names none), then
-/// its backups.
-pub fn chain(bot: &protocol::Bot) -> Vec<String> {
-    let mut out = vec![bot.account.clone().filter(|a| !a.is_empty()).unwrap_or_else(|| DEFAULT_ACCOUNT.to_owned())];
-    for b in &bot.backup_accounts {
-        if !out.contains(b) {
-            out.push(b.clone());
+/// The accounts a bot runs on `engine` with, in the order it tries them: its own (the server's sign-in when it names
+/// none), then its backups. The server's sign-in goes by its engine's name for it (`own_account`).
+pub fn chain(engine: &str, bot: &protocol::Bot) -> Vec<String> {
+    let own = own_account(engine).unwrap_or(DEFAULT_ACCOUNT);
+    let mut out: Vec<String> = vec![];
+    for account in std::iter::once(bot.account.as_deref().unwrap_or_default()).chain(bot.backup_accounts.iter().map(String::as_str)) {
+        let key = if account.is_empty() || account == DEFAULT_ACCOUNT { own } else { account };
+        if !out.iter().any(|k| k == key) {
+            out.push(key.to_owned());
         }
     }
     out
 }
 
-/// The account a turn of `bot` starts on: the first of its chain that does not rest; its own when all of them do, as
-/// one of them may have recovered early.
-pub fn start_account(resting: &Resting, bot: &protocol::Bot, now_ms: i64) -> String {
-    let chain = chain(bot);
-    let free = chain.iter().find(|a| !resting.is_resting(a, now_ms));
+/// The account a turn of `bot` on `model` starts on: the first of its chain that does not rest; its own when all of
+/// them do, as one of them may have recovered early.
+pub fn start_account(resting: &Resting, engine: &str, bot: &protocol::Bot, model: Option<&str>, now_ms: i64) -> String {
+    let chain = chain(engine, bot);
+    let free = chain.iter().find(|a| !resting.is_resting(&rest_key(engine, a, model), now_ms));
     free.or(chain.first()).cloned().unwrap_or_else(|| DEFAULT_ACCOUNT.to_owned())
+}
+
+/// The account a chat's agent should run on now: the first of the bot's accounts that does not rest; none on an engine
+/// without accounts.
+pub(crate) async fn account_now(app: &App, chat: &ChatRow) -> Option<String> {
+    own_account(&chat.engine)?;
+    let model = crate::routine_model::for_limits(app, chat).await;
+    Some(start_account(&app.runners.resting, &chat.engine, &chat.bot, model.as_deref(), crate::now_ms()))
 }
 
 /// What is known of one turn's attempts, for the runner to decide whether it may run again.
@@ -117,6 +154,8 @@ pub struct Attempt {
     pub person: bool,
     /// The turn called a tool or wrote one of the steps it takes: running it again could do it twice.
     pub acted: bool,
+    /// The turn was carried on on another account, where it has taken no step yet.
+    pub moved: bool,
     /// A person asked the turn to stop.
     pub stopped: bool,
     trouble: Option<Trouble>,
@@ -151,7 +190,7 @@ impl Attempt {
     /// Notes what an event of the turn tells: a step taken, or why the turn is about to fail.
     pub fn see(&mut self, event: &Event) {
         match event {
-            Event::ToolStarted { .. } | Event::ToolTitled { .. } | Event::ToolEnded { .. } => self.acted = true,
+            Event::ToolStarted { .. } | Event::ToolTitled { .. } | Event::ToolEnded { .. } => (self.acted, self.moved) = (true, false),
             Event::Trouble(t) => self.trouble = Some(*t),
             _ => {}
         }
@@ -181,9 +220,43 @@ const GO_ON: &str = "The connection to your AI provider dropped in the middle of
 pub const CARRY_ON: &str = "The AI account you were running on reached its limit in the middle of your work, so you now run on \
      another one. Carry on from where you stopped: check what is done already and do not do any step a second time.";
 
+/// Whether a session on `engine` stays with the account it was opened on. Claude's and Codex's are files of the chat's,
+/// which the next account reads.
+pub fn session_stays(engine: &str) -> bool {
+    matches!(engine, "antigravity" | "opencode")
+}
+
+/// What the session on the next account is told of the chat, where the one before stays behind: a run's own recap (`run`),
+/// or the chat's.
+pub(crate) async fn recap_elsewhere(app: &App, chat: &ChatRow, run: Option<Option<String>>, a: &Attempt) -> Option<String> {
+    if !session_stays(&chat.engine) {
+        return None;
+    }
+    match run {
+        Some(recap) => recap,
+        None => crate::runner_recap::recap(app, &chat.id, a.person, &a.plain, crate::runner_recap::HANDOFF_MESSAGES).await,
+    }
+}
+
+/// What the next account is sent for a turn that had taken steps. Where the session stays behind, that is also what
+/// was asked and what the turn did: the recap of the chat holds only what was saved before it.
+async fn carry_on(app: &App, chat: &ChatRow, a: &Attempt) -> String {
+    if !session_stays(&chat.engine) {
+        return CARRY_ON.to_owned();
+    }
+    work_so_far(app, chat, a).await
+}
+
+/// What a new session is told of a turn that had taken steps on another account: to carry on, and with what.
+pub(crate) async fn work_so_far(app: &App, chat: &ChatRow, a: &Attempt) -> String {
+    let done = app.hub.turn_so_far(&chat.id).await;
+    format!("{CARRY_ON}\n\nThis is a new session, which has none of that work. What you were asked:\n\n{}\n\nWhat you wrote and did so far, in order:\n\n{done}", a.sent)
+}
+
 /// What the decision besides the turn's own record depends on.
 pub struct Options<'a> {
-    /// The bot's accounts; only for a Claude bot.
+    pub engine: &'a str,
+    /// The bot's accounts; none on an engine without accounts.
     pub chain: Option<&'a [String]>,
     pub resting: &'a Resting,
     pub now_ms: i64,
@@ -200,7 +273,7 @@ pub fn decide(a: &Attempt, kind: Kind, o: &Options) -> Step {
     if a.stopped || o.cut || a.unasked {
         return Step::Fail;
     }
-    let next = || o.chain.and_then(|c| c.iter().find(|k| !a.tried.contains(k) && !o.resting.is_resting(k, o.now_ms)));
+    let next = || o.chain.and_then(|c| c.iter().find(|k| !a.tried.contains(k) && !o.resting.is_resting(&rest_key(o.engine, k, Some(o.failed_model)), o.now_ms)));
     if a.acted {
         return match next() {
             Some(next) if kind.is_about_account() => Step::Continue(next.clone()),
@@ -266,19 +339,25 @@ pub async fn recover(app: &App, chat: &ChatRow, a: &mut Attempt, why: &str, cut:
         return Recovery::Pass;
     }
     let now = crate::now_ms();
-    let claude = chat.engine == "claude";
-    if claude && seen.kind.is_about_account() && let Some(current) = &a.current {
-        let until = rest_until(now, seen.resets_at);
-        if seen.resets_at.is_some_and(|t| t.saturating_mul(1000) > now) {
-            app.runners.resting.rest(current, until);
+    let has_accounts = own_account(&chat.engine).is_some();
+    if has_accounts && seen.kind.is_about_account() && let Some(current) = &a.current {
+        // OpenCode and Antigravity do not say when a limit lifts, but the account's plan may tell.
+        let told = seen.resets_at.filter(|t| t.saturating_mul(1000) > now);
+        let known = told.or_else(|| {
+            let full = (seen.kind == Kind::Limit).then(|| crate::plan_gate::full_until(app, &chat.engine, current, model, now)).flatten();
+            full.map(|ms| ms / 1000)
+        });
+        let (key, until) = (rest_key(&chat.engine, current, Some(model)), rest_until(now, known));
+        if known.is_some() {
+            app.runners.resting.rest(&key, until);
         } else {
-            app.runners.resting.rest_guessed(current, until);
+            app.runners.resting.rest_guessed(&key, until);
         }
         tracing::info!(chat = chat.id, account = current, kind = ?seen.kind, "an AI account rests");
     }
-    let accounts = claude.then(|| chain(&chat.bot));
+    let accounts = has_accounts.then(|| chain(&chat.engine, &chat.bot));
     let fallback = crate::usage::setting(app, "fallback_model").await.ok().flatten().map(|f| f.trim().to_owned());
-    let step = decide(a, seen.kind, &Options { chain: accounts.as_deref(), resting: &app.runners.resting, now_ms: now, fallback: fallback.as_deref(), failed_model: model, cut });
+    let step = decide(a, seen.kind, &Options { engine: &chat.engine, chain: accounts.as_deref(), resting: &app.runners.resting, now_ms: now, fallback: fallback.as_deref(), failed_model: model, cut });
     let locale = app.locale_of(&chat.owner);
     if step == Step::Fail && let Some(minutes) = crate::outage_retry::schedule(app, chat, a, seen.kind).await {
         let when = crate::plan_gate::span_words(minutes, locale);
@@ -305,8 +384,9 @@ pub async fn recover(app: &App, chat: &ChatRow, a: &mut Attempt, why: &str, cut:
             let line = Text::with(Key::AccountCarriesOn, [("bot", bot), ("label", label), ("reason", reason(seen.kind, locale))]).render(locale);
             a.tried.push(next.clone());
             a.current = Some(next.clone());
+            a.moved = true;
             say(app, chat, &line).await;
-            Recovery::Continue(next, CARRY_ON.to_owned())
+            Recovery::Continue(next, carry_on(app, chat, a).await)
         }
         Step::GoOn => {
             a.went_on = true;
@@ -348,7 +428,7 @@ pub fn session_cannot_go_on(why: &str) -> Option<SessionTrouble> {
         .any(|n| lower.contains(n))
     {
         Some(SessionTrouble::Full)
-    } else if REFUSED_HISTORY.iter().any(|n| lower.contains(n)) {
+    } else if REFUSED_HISTORY.iter().any(|n| lower.contains(n)) || lower.contains("encrypted content") && lower.contains("could not be verified") {
         Some(SessionTrouble::Refused)
     } else {
         None
@@ -375,9 +455,10 @@ impl SessionTrouble {
     }
 }
 
-/// How a model's service refuses a session's history: a step's result twice, one without the other, or a kind of
-/// record it does not take. The history is sent with every turn, so each one after it is refused as well.
-const REFUSED_HISTORY: [&str; 7] = [
+/// How a model's service refuses a session's history: a step's result twice, one without the other, a kind of record
+/// it does not take, or reasoning sealed for the organization of another ChatGPT account. The history is
+/// sent with every turn, so each one after it is refused as well.
+const REFUSED_HISTORY: [&str; 9] = [
     "duplicate function_call_output",
     "no tool output found for function call",
     "no tool call found for function call output",
@@ -385,6 +466,8 @@ const REFUSED_HISTORY: [&str; 7] = [
     "`tool_use` ids were found without `tool_result`",
     "unexpected `tool_use_id` found in `tool_result`",
     "tool_use` ids must be unique",
+    "invalid_encrypted_content",
+    "encrypted content organization_id did not match",
 ];
 
 /// Whether `why` says a secure connection failed on a certificate this computer does not trust, as a network that
@@ -462,7 +545,7 @@ mod tests {
     }
 
     fn opts<'a>(chain: Option<&'a [String]>, resting: &'a Resting, now_ms: i64, fallback: Option<&'a str>, cut: bool) -> Options<'a> {
-        Options { chain, resting, now_ms, fallback, failed_model: "m", cut }
+        Options { engine: "claude", chain, resting, now_ms, fallback, failed_model: "m", cut }
     }
 
     fn attempt(on: &str) -> Attempt {
@@ -535,14 +618,54 @@ mod tests {
     fn a_resting_account_is_skipped_at_the_start_of_a_turn() {
         let resting = Resting::default();
         let bot = protocol::Bot { account: Some("own".into()), backup_accounts: accounts(&["default", "b"]), ..Default::default() };
-        assert_eq!(start_account(&resting, &bot, 0), "own");
+        assert_eq!(start_account(&resting, "claude", &bot, None, 0), "own");
         resting.rest("own", 10_000);
-        assert_eq!(start_account(&resting, &bot, 0), "default");
+        assert_eq!(start_account(&resting, "claude", &bot, None, 0), "default");
         resting.rest("default", 10_000);
         resting.rest("b", 10_000);
-        assert_eq!(start_account(&resting, &bot, 0), "own", "when all rest, the bot's own is tried again");
-        assert_eq!(start_account(&resting, &bot, 10_001), "own");
-        assert_eq!(start_account(&resting, &protocol::Bot::default(), 0), "default");
+        assert_eq!(start_account(&resting, "claude", &bot, None, 0), "own", "when all rest, the bot's own is tried again");
+        assert_eq!(start_account(&resting, "claude", &bot, None, 10_001), "own");
+        assert_eq!(start_account(&resting, "claude", &protocol::Bot::default(), None, 0), "default");
+    }
+
+    #[test]
+    fn each_services_own_sign_in_rests_by_itself() {
+        let resting = Resting::default();
+        let bot = protocol::Bot { backup_accounts: accounts(&["b", "default"]), ..Default::default() };
+        assert_eq!(chain("codex", &bot), ["codex", "b"], "the sign-in is named once");
+        resting.rest("default", 10_000);
+        assert_eq!(start_account(&resting, "codex", &bot, None, 0), "codex", "Claude's limit is not ChatGPT's");
+        resting.rest("codex", 10_000);
+        assert_eq!(start_account(&resting, "codex", &bot, None, 0), "b");
+    }
+
+    #[test]
+    fn a_full_go_subscription_leaves_the_accounts_other_models_free() {
+        let resting = Resting::default();
+        // The model asked for is the turn's own, not the bot's: a routine may have another.
+        let bot = protocol::Bot { model: Some("opencode/free".into()), backup_accounts: accounts(&["b"]), ..Default::default() };
+        let start = |model: &str| start_account(&resting, "opencode", &bot, Some(model), 0);
+        let all = |model: &str| all_rest_until(&resting, "opencode", &bot, Some(model), 0);
+        resting.rest(&rest_key("opencode", "opencode", Some("opencode-go/m")), 10_000);
+        assert_eq!(start("opencode-go/other"), "b");
+        assert_eq!(start("opencode/free"), "opencode");
+        assert_eq!(all("opencode-go/m"), None, "the backup may answer");
+        resting.rest(&rest_key("opencode", "b", Some("opencode-go/m")), 5_000);
+        assert_eq!(all("opencode-go/m"), Some(5_000));
+        assert_eq!(all("opencode/free"), None);
+    }
+
+    #[test]
+    fn a_new_sign_in_ends_the_rest_of_the_account_and_of_its_go_subscription() {
+        let resting = Resting::default();
+        for key in ["opencode", "opencode/opencode-go", "b/opencode-go"] {
+            resting.rest(key, 10_000);
+        }
+        resting.rest_guessed("codex", 10_000);
+        resting.free("opencode", "opencode");
+        resting.free("codex", "codex");
+        assert!(!resting.is_resting("opencode", 0) && !resting.is_resting("opencode/opencode-go", 0) && !resting.is_resting("codex", 0));
+        assert!(resting.is_resting("b/opencode-go", 0), "another account's");
     }
 
     #[test]

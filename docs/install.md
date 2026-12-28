@@ -128,6 +128,10 @@ The owner or an admin signs each in from the desktop app (Settings › Subscript
 and the app shows the page to open, on any device, with the device code to enter there (ChatGPT, OpenCode) or a field for the
 code the page gives back (Claude, Google).
 
+More accounts of each are added on its own page there (**Manage**): a Claude account with the token `claude setup-token`
+prints, the others with a sign-in of their own. A bot's page then picks the account it runs on and the ones it moves to
+when that one is at its limit ([More accounts of one subscription](agents.md#more-accounts-of-one-subscription)).
+
 Claude Code can still be signed in by hand in the container once the server's log says `installed cli=claude`; type
 `/login` in it:
 

@@ -3,6 +3,11 @@
   "accounts_add_title": "Ajouter un compte",
   "accounts_credential_key": "Clé d’API",
   "accounts_credential_token": "Jeton d’abonnement",
+  "accounts_hint_signed": "Des comptes {{name}} en plus de la connexion du serveur. Choisissez-en un sur la page d’un bot comme compte principal ou de secours ; un bot dont le compte atteint une limite passe à son compte suivant, et sa réponse n’est pas perdue. Chacun est connecté sur le serveur, comme la connexion ci-dessus.",
+  "accounts_signed_in": "Connecté",
+  "accounts_signed_out": "Non connecté",
+  "accounts_add_sign_in": "Ajouter et se connecter",
+  "accounts_sign_out_words": "{{name}} est déconnecté. Les bots qui fonctionnent avec ce compte ne peuvent plus répondre tant qu’il n’est pas reconnecté ou qu’un autre compte n’est pas choisi pour eux.",
   "accounts_default": "Connexion par défaut",
   "accounts_delete": "Supprimer",
   "accounts_delete_title": "Supprimer ce compte ?",
@@ -10,7 +15,6 @@
   "accounts_hint": "Des abonnements Claude en plus de la connexion du serveur. Choisissez-en un sur la page d’un bot comme compte principal ou de secours ; un bot dont le compte atteint une limite passe à son compte suivant, et sa réponse n’est pas perdue. Le jeton est conservé sous scellé sur le serveur et n’est plus jamais affiché.",
   "accounts_label": "Nom",
   "accounts_none": "Aucun autre compte pour l’instant.",
-  "accounts_page_title": "Claude",
   "accounts_rename": "Renommer",
   "accounts_save": "Enregistrer",
   "accounts_secret_hint": "Sur un ordinateur doté de Claude Code, lancez claude setup-token, connectez-vous avec ce compte dans le navigateur, puis collez le texte commençant par sk-ant-oat01- que le terminal affiche.",
@@ -21,7 +25,7 @@
   "bot_accounts_add": "Ajouter un compte de secours",
   "bot_accounts_backups": "Comptes de secours",
   "bot_accounts_backups_hint": "Quand le compte atteint une limite, le bot passe au suivant dans cet ordre et répond à partir de celui-ci.",
-  "bot_accounts_hint": "Le compte Claude avec lequel ce bot fonctionne.",
+  "bot_accounts_hint": "Le compte avec lequel ce bot fonctionne.",
   "bot_accounts_label": "Compte",
   "bot_accounts_remove": "Retirer"
 }

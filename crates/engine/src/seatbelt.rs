@@ -104,8 +104,8 @@ pub fn profile(open: &[PathBuf], work: &[PathBuf], closed: &[PathBuf], locked: &
 }
 
 /// The program and arguments that start `bin args` for `setup`: inside the profile on macOS when the agent is held
-/// by a gate, as they are otherwise.
-pub fn wrap(agent: &str, bin: &Path, args: &[&str], setup: &ChatSetup) -> (PathBuf, Vec<String>) {
+/// by a gate, as they are otherwise. `account` is the folder of the added account the agent runs on, which it writes in.
+pub fn wrap(agent: &str, bin: &Path, args: &[&str], setup: &ChatSetup, account: Option<&Path>) -> (PathBuf, Vec<String>) {
     let plain = (bin.to_owned(), args.iter().map(|a| (*a).to_owned()).collect());
     if !cfg!(target_os = "macos") || setup.permissions.is_none() || setup.whole_computer || SANDBOXES_ITSELF.contains(&agent) || !Path::new(SANDBOX_EXEC).exists() {
         return plain;
@@ -114,7 +114,8 @@ pub fn wrap(agent: &str, bin: &Path, args: &[&str], setup: &ChatSetup) -> (PathB
     if let Some(tmp) = std::env::var_os("TMPDIR") {
         open.push(PathBuf::from(tmp));
     }
-    let mut work = vec![];
+    // Inside the server's data, which is closed; opened as the work folders are.
+    let mut work: Vec<PathBuf> = account.map(Path::to_path_buf).into_iter().collect();
     if !setup.read_only {
         work.push(setup.workdir.clone());
         work.extend(setup.extra_dirs.iter().cloned());
@@ -193,12 +194,17 @@ mod tests {
         assert!(p.contains("(regex #\"^/Users/a\\.b/\\.\")") && p.contains("(subpath \"/Users/a.b/Library\")"), "{p}");
         assert!(p.contains("(subpath \"/Users/a.b/.ssh\")") && p.contains("(subpath \"/Users/a.b/Library/LaunchAgents\")"), "{p}");
         let full = ChatSetup { permissions: None, ..Default::default() };
-        assert_eq!(wrap("opencode", Path::new("/bin/agent"), &["--acp"], &full).0, PathBuf::from("/bin/agent"), "full access runs as it is");
+        assert_eq!(wrap("opencode", Path::new("/bin/agent"), &["--acp"], &full, None).0, PathBuf::from("/bin/agent"), "full access runs as it is");
         let whole = ChatSetup { permissions: Some(crate::Gate(std::sync::Arc::new(Never))), whole_computer: true, ..Default::default() };
-        assert_eq!(wrap("opencode", Path::new("/bin/agent"), &["--acp"], &whole).0, PathBuf::from("/bin/agent"), "the whole computer runs as it is");
+        assert_eq!(wrap("opencode", Path::new("/bin/agent"), &["--acp"], &whole, None).0, PathBuf::from("/bin/agent"), "the whole computer runs as it is");
         let gated = ChatSetup { permissions: Some(crate::Gate(std::sync::Arc::new(Never))), ..Default::default() };
-        assert_eq!(wrap("gemini", Path::new("/bin/agent"), &[], &gated).0, PathBuf::from("/bin/agent"), "it sandboxes itself");
-        assert_eq!(wrap("opencode", Path::new("/bin/agent"), &[], &gated).0, PathBuf::from(SANDBOX_EXEC));
+        assert_eq!(wrap("gemini", Path::new("/bin/agent"), &[], &gated, None).0, PathBuf::from("/bin/agent"), "it sandboxes itself");
+        assert_eq!(wrap("opencode", Path::new("/bin/agent"), &[], &gated, None).0, PathBuf::from(SANDBOX_EXEC));
+        // An added account's sign-in is in the server's data, which is closed otherwise.
+        let account = tempfile::tempdir().unwrap();
+        let (_, args) = wrap("opencode", Path::new("/bin/agent"), &[], &gated, Some(account.path()));
+        let name = account.path().file_name().unwrap().to_str().unwrap();
+        assert!(args.iter().any(|a| a.contains(name)), "{args:?}");
     }
 
     struct Never;

@@ -120,9 +120,22 @@ pub struct AgentsConfig {
     /// Folders an agent's process may neither read nor write, but for the chat's own inside them and what the agent
     /// keeps in the home (see [`walls`]); empty puts no walls around it.
     pub hidden: Vec<PathBuf>,
+    /// The folder of the added account an agent runs on, where Antigravity and OpenCode keep its sign-in; none for the
+    /// sign-in in the server user's home. A session belongs to its account: another one cannot open it.
+    pub account: Option<PathBuf>,
 }
 
 impl AgentsConfig {
+    /// What the added account goes by where a session is noted: its folder's name.
+    fn account_name(&self) -> Option<String> {
+        self.account.as_deref()?.file_name().map(|n| n.to_string_lossy().into_owned())
+    }
+
+    /// The same agents, on the account whose sign-in is kept in `folder`.
+    pub fn on_account(&self, folder: Option<PathBuf>) -> AgentsConfig {
+        AgentsConfig { account: folder, ..self.clone() }
+    }
+
     /// The executable of an agent, when it is there.
     pub fn find(&self, spec: &AgentSpec) -> Option<PathBuf> {
         let runs = |p: &Path| crate::platform::runs(p);
@@ -149,9 +162,9 @@ fn search_path(name: &std::ffi::OsStr, runs: impl Fn(&Path) -> bool) -> Option<P
 }
 
 /// The arguments an agent is started with. Antigravity takes its folders as flags, and its Gemini folder must be an
-/// absolute path, so it is made from the home folder.
-fn agent_args(spec: &AgentSpec) -> Vec<String> {
-    match (spec.id, crate::platform::home()) {
+/// absolute path, so it is made from the home folder, or from the folder of the account it runs on.
+fn agent_args(config: &AgentsConfig, spec: &AgentSpec) -> Vec<String> {
+    match (spec.id, config.account.clone().or_else(crate::platform::home)) {
         ("antigravity", Some(home)) => crate::sign_in::antigravity_args(&home),
         _ => spec.args.iter().map(|a| (*a).to_owned()).collect(),
     }
@@ -159,10 +172,11 @@ fn agent_args(spec: &AgentSpec) -> Vec<String> {
 
 /// What an agent is started with besides the passed environment; `asking` is OpenCode's settings folder for a bot that
 /// asks first.
-fn agent_env(spec: &AgentSpec, asking: Option<&Path>) -> Vec<(&'static str, OsString)> {
+fn agent_env(config: &AgentsConfig, spec: &AgentSpec, asking: Option<&Path>) -> Vec<(&'static str, OsString)> {
     let mut env: Vec<_> = spec.env.iter().map(|(k, v)| (*k, OsString::from(v))).collect();
     if spec.id == "opencode" {
         env.extend(opencode::env(asking));
+        env.extend(opencode::account_env(config));
     }
     env
 }
@@ -722,19 +736,29 @@ impl Agent {
     }
 
     /// Where the chat keeps the agent's id of its session, next to the server's id of the session it stands for: a
-    /// chat started over gets a new server id, and so a new agent session.
+    /// chat started over gets a new server id, and so a new agent session. The account it was opened on is noted too.
     fn session_file(&self) -> PathBuf {
         self.setup.private_dir.join(format!("acp-{}-session", self.spec.id))
     }
 
-    fn kept_session(&self) -> Option<String> {
+    /// The chat's session, when the account the agent runs on has it. One opened on another account is not asked for:
+    /// it counts as lost, so the new one is told the exchange so far.
+    fn kept_session(&mut self) -> Option<String> {
         let text = std::fs::read_to_string(self.session_file()).ok()?;
-        let (ours, theirs) = text.trim().split_once(' ')?;
-        (ours == self.setup.session_id && !theirs.is_empty()).then(|| theirs.to_owned())
+        let mut fields = text.split_whitespace();
+        let (ours, theirs, account) = (fields.next()?, fields.next()?, fields.next());
+        if ours != self.setup.session_id {
+            return None;
+        }
+        if account != self.config.account_name().as_deref() {
+            self.lost = true;
+            return None;
+        }
+        Some(theirs.to_owned())
     }
 
     fn keep_session(&self, session: &str) -> std::io::Result<()> {
-        write_private(&self.session_file(), &format!("{} {session}\n", self.setup.session_id))
+        write_private(&self.session_file(), &format!("{} {session} {}\n", self.setup.session_id, self.config.account_name().unwrap_or_default()))
     }
 
     fn forget_session(&mut self) {
@@ -889,6 +913,9 @@ impl Agent {
 
     fn spawn(&self) -> anyhow::Result<Link> {
         std::fs::create_dir_all(&self.setup.workdir)?;
+        if let Some(account) = &self.config.account {
+            std::fs::create_dir_all(account)?;
+        }
         let bin = self.config.find(self.spec).ok_or_else(|| anyhow::anyhow!("{} is not installed on the server", self.spec.name))?;
         let (mut walls, home) = walls::walls(&self.config, self.spec.id, &bin, &self.setup)?.unzip();
         let asking = if self.asks_every_step() { opencode::asking_dir(&self.setup)? } else { None };
@@ -897,11 +924,11 @@ impl Agent {
             (None, Some(home)) if asking.is_some() => walls::make_folders(self.spec.id, &home)?,
             _ => {}
         }
-        let mut env = agent_env(self.spec, asking.as_deref());
+        let mut env = agent_env(&self.config, self.spec, asking.as_deref());
         env.extend(home.into_iter().flatten());
-        let args = agent_args(self.spec);
+        let args = agent_args(&self.config, self.spec);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let (bin, args) = crate::seatbelt::wrap(self.spec.id, &bin, &args, &self.setup);
+        let (bin, args) = crate::seatbelt::wrap(self.spec.id, &bin, &args, &self.setup, self.config.account.as_deref());
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let link = Link::spawn(Launch {
             bin: &bin,

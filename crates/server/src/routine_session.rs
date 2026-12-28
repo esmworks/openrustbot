@@ -109,7 +109,10 @@ pub fn run_now(app: &App, chat: &str) -> Option<String> {
 pub(crate) async fn prepare(app: &App, chat: &ChatRow, run: &str, sent: &str) -> Option<RunTurn> {
     let place = place(app, run, &chat.id).await?;
     let model = place.step_model.or(place.settings.model).filter(|m| !m.trim().is_empty()).and_then(|m| crate::routine_model::suited(&chat.engine, m, &chat.id));
-    let plan = Plan { model, private_sub: Some(PRIVATE_SUB), run: Some(run.to_owned()), ..Plan::default() };
+    // Its own model may be at a limit the chat's is not, so the run starts on the account that is free for it.
+    let limited = model.as_deref().or(chat.bot.model.as_deref());
+    let account = protocol::plan::own_account(&chat.engine).map(|_| crate::turn_trouble::start_account(&app.runners.resting, &chat.engine, &chat.bot, limited, crate::now_ms()));
+    let plan = Plan { account, model, private_sub: Some(PRIVATE_SUB), run: Some(run.to_owned()) };
     let kept = session_of(app, run).await;
     let started = kept.is_some();
     let row = ChatRow { session_id: kept.unwrap_or_else(|| uuid::Uuid::new_v4().to_string()), session_started: started, handoff: false, ..chat.clone() };

@@ -1,4 +1,4 @@
-//! A Claude or Codex bot's work that nobody asked for just now (a wake: a goal's extra turn, a follow-up or a task coming due;
+//! A bot's work that nobody asked for just now (a wake: a goal's extra turn, a follow-up or a task coming due;
 //! a thread's turn) waits while every account the bot runs on has used [`HOLD`] of a window of its
 //! plan or rests at its limit, and goes on by itself once the first of them starts over. The last share of the plan is
 //! kept for the person: their own messages always run, and so does what their own act starts (a connection they made,
@@ -11,8 +11,9 @@
 //! up again, a few seconds apart. One the person wrote after is dropped: their own turn took it over. The person is
 //! told once a chat when the first item waits, with when it goes on.
 //!
-//! Every Codex bot runs on the server's one Codex login, so that login's plan holds them all; a bot on an OpenAI key
-//! has no plan, and is not held, also not by what the login before it had used.
+//! A Codex account on an OpenAI key has no plan, and holds nothing, also not by what the login before it had used. An
+//! OpenCode account's plan is its Go subscription, which holds only bots on Go's models. Antigravity's windows are each
+//! of a few models, so there only an account that rests at its limit holds.
 //!
 //! A routine set to skip its times at the limit (`skip_at_limit`) skips them from [`HOLD`] too (`routines::at_limit`);
 //! another runs, and a run that meets the limit is taken up again once it resets (`routine_retry`). An answer the
@@ -22,7 +23,7 @@ use crate::App;
 use crate::hub::ChatRow;
 use crate::runner::Command;
 use crate::turn_info::Marks;
-use protocol::plan::CODEX_PLAN;
+use protocol::plan::{OPENCODE_GO, PlanUsage, own_account};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -30,6 +31,8 @@ use std::time::Duration;
 pub const HOLD: f64 = 0.95;
 /// The share used from which the bot is told how full its plan is.
 pub const TELL: f64 = 0.90;
+/// The share from which a window is what a limit just met came from; the plan was heard a little before it was full.
+const USED_UP: f64 = 0.98;
 /// The windows that hold every model of an account: a model's own weekly window does not hold the others.
 const WINDOWS: &[&str] = &["five_hour", "seven_day", "month"];
 /// How far apart the items kept over a restart go on.
@@ -37,12 +40,14 @@ const APART: i64 = 10_000;
 
 /// When the first account of the chat's bot may take work nobody asked for again, while every one of them is at
 /// [`HOLD`] or rests; `None` when one is free or nothing is known.
-pub fn held_until(app: &App, chat: &ChatRow, now: i64) -> Option<i64> {
-    let accounts: Vec<(Option<i64>, Option<protocol::plan::PlanUsage>)> = match chat.engine.as_str() {
-        "claude" => crate::turn_trouble::chain(&chat.bot).iter().map(|a| (app.runners.resting.until(a, now), app.plan.of(a))).collect(),
-        "codex" => vec![(None, codex_plan(app))],
-        _ => return None,
-    };
+pub async fn held_until(app: &App, chat: &ChatRow, now: i64) -> Option<i64> {
+    own_account(&chat.engine)?;
+    let model = crate::routine_model::for_limits(app, chat).await;
+    let model = model.as_deref();
+    let accounts: Vec<(Option<i64>, Option<PlanUsage>)> = crate::turn_trouble::chain(&chat.engine, &chat.bot)
+        .iter()
+        .map(|a| (app.runners.resting.until(&crate::turn_trouble::rest_key(&chat.engine, a, model), now), plan_of(app, &chat.engine, a, model)))
+        .collect();
     until_free(&accounts, now)
 }
 
@@ -57,19 +62,32 @@ fn until_free(accounts: &[(Option<i64>, Option<protocol::plan::PlanUsage>)], now
     first
 }
 
-/// The plan of the server's Codex login. The last told stays known when another login takes its place, and one with an
-/// OpenAI key tells none.
-fn codex_plan(app: &App) -> Option<protocol::plan::PlanUsage> {
-    app.plan.of(CODEX_PLAN).filter(|_| engine::codex_plan::has_plan(&app.config.codex))
+/// The plan a turn on `model` with `account` of `engine` is paid from, as last told.
+fn plan_of(app: &App, engine: &str, account: &str, model: Option<&str>) -> Option<PlanUsage> {
+    match engine {
+        "claude" => app.plan.of(account),
+        "codex" => app.plan.of(account).filter(|_| engine::codex_plan::has_plan(&crate::account_logins::codex(app, account))),
+        "opencode" => app.plan.of(account).filter(|_| on_go(model)),
+        _ => None,
+    }
+}
+
+/// Whether OpenCode answers `model` from a Go subscription.
+pub(crate) fn on_go(model: Option<&str>) -> bool {
+    model.and_then(|m| m.split_once('/')).is_some_and(|(provider, _)| provider == OPENCODE_GO)
+}
+
+/// When the used up plan of `account` starts over, for a limit whose message names no time.
+pub fn full_until(app: &App, engine: &str, account: &str, model: &str, now: i64) -> Option<i64> {
+    let plan = plan_of(app, engine, account, Some(model))?;
+    plan.windows.iter().filter(|w| WINDOWS.contains(&w.kind.as_str()) && w.used.is_some_and(|u| u >= USED_UP)).filter_map(|w| w.resets_at).filter(|t| *t > now).max()
 }
 
 /// The most used share of the windows of the account the chat's bot starts on, while any is told.
-fn fullest(app: &App, chat: &ChatRow, now: i64) -> Option<(f64, i64)> {
-    let plan = match chat.engine.as_str() {
-        "claude" => app.plan.of(&crate::turn_trouble::start_account(&app.runners.resting, &chat.bot, now))?,
-        "codex" => codex_plan(app)?,
-        _ => return None,
-    };
+async fn fullest(app: &App, chat: &ChatRow, now: i64) -> Option<(f64, i64)> {
+    let model = crate::routine_model::for_limits(app, chat).await;
+    let account = crate::turn_trouble::start_account(&app.runners.resting, &chat.engine, &chat.bot, model.as_deref(), now);
+    let plan = plan_of(app, &chat.engine, &account, model.as_deref())?;
     plan.windows
         .iter()
         .filter(|w| WINDOWS.contains(&w.kind.as_str()))
@@ -79,10 +97,10 @@ fn fullest(app: &App, chat: &ChatRow, now: i64) -> Option<(f64, i64)> {
 
 /// What the bot reads before the person's words: that a script sent them (`asked_words`), and how full its plan is
 /// from [`TELL`].
-pub fn aside(app: &App, chat: &ChatRow, by_key: bool) -> String {
+pub async fn aside(app: &App, chat: &ChatRow, by_key: bool) -> String {
     let mut out = crate::asked_words::aside(by_key).to_owned();
     let now = crate::now_ms();
-    if let Some((used, resets)) = fullest(app, chat, now).filter(|(u, _)| *u >= TELL) {
+    if let Some((used, resets)) = fullest(app, chat, now).await.filter(|(u, _)| *u >= TELL) {
         out.push_str(&format!(
             "[Your AI plan is {}% used; it starts over in {}. Do what is asked, and leave long extra work for later.]\n\n",
             (used * 100.0).round(),
@@ -105,7 +123,7 @@ pub(crate) fn span_words(minutes: i64, locale: i18n::Locale) -> String {
 /// go on later and this answers false.
 pub async fn lets(app: &App, chat: &ChatRow, prompt: &str, thread: Option<&str>, marks: Marks) -> bool {
     let now = crate::now_ms();
-    let Some(until) = held_until(app, chat, now) else { return true };
+    let Some(until) = held_until(app, chat, now).await else { return true };
     let first: bool = sqlx::query_scalar("SELECT NOT EXISTS (SELECT 1 FROM parked_turns WHERE chat = ?)").bind(&chat.id).fetch_one(&app.hub.read).await.unwrap_or(true);
     let id: anyhow::Result<i64> = async {
         let mut w = app.hub.writer().await;

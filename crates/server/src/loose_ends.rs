@@ -304,7 +304,7 @@ pub async fn scan(app: &App, chat_id: &str, now: i64) -> anyhow::Result<usize> {
         return Ok(0);
     }
     // The last of a plan is kept for what the person asks themselves.
-    if let Some(free) = crate::plan_gate::held_until(app, &chat, now) {
+    if let Some(free) = crate::plan_gate::held_until(app, &chat, now).await {
         look_later(app, chat_id, free, now).await?;
         return Ok(0);
     }

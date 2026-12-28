@@ -87,10 +87,10 @@ impl Host {
                     match arg("--open").as_deref() {
                         Some("settings") => self.open_settings(),
                         Some("memory-advanced") => self.open_memory_advanced(),
-                        Some("settings:claude") => {
+                        Some(page @ ("settings:claude" | "settings:codex" | "settings:antigravity" | "settings:opencode")) => {
                             self.open_settings();
                             self.open_tab(panels::Tab::Providers);
-                            self.manage_claude();
+                            self.manage_accounts(page["settings:".len()..].to_owned());
                         }
                         Some(tab) if tab.starts_with("settings:") => {
                             self.open_settings();
