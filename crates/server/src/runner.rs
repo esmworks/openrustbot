@@ -364,9 +364,9 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 crate::turn_trouble::say(&app, &chat, &line.render(app.locale_of(&chat.owner))).await;
             }
         }
-        // A turn on the fallback account or in a run's session is not cut: after the restart it would go on in the
-        // chat's own session, which did not do its work. `cut` closes the agent itself before it settles the cut.
-        if between.due() && running && parked.is_none() && crate::restart_turns::cut(&app, &chat, &mut driver).await {
+        // Not cut: a turn on the fallback account or in a run's session, as the chat's own did not do its work, and one that
+        // may stay quiet, as it would go on as the person's, which shows the quiet word. `cut` closes the agent first.
+        if between.due() && running && parked.is_none() && !crate::quiet_hold::may_stay_quiet(&answering) && crate::restart_turns::cut(&app, &chat, &mut driver).await {
             running = false;
         }
         let draining = *app.draining.borrow();
