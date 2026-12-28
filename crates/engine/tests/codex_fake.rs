@@ -45,6 +45,8 @@ while IFS= read -r line; do
         out '{"id":'$id',"error":{"code":-32600,"message":"failed to load rollout: database is locked"}}'
       elif [ -f "$CODEX_HOME/source-gone" ]; then
         out '{"id":'$id',"error":{"code":-32600,"message":"invalid paginated history lineage for th-1: missing source rollout"}}'
+      elif [ -f "$CODEX_HOME/thread-empty" ]; then
+        out '{"id":'$id',"error":{"code":-32603,"message":"failed to read thread: thread-store internal error: failed to read session metadata /h/sessions/th-1.jsonl: rollout at /h/sessions/th-1.jsonl is empty"}}'
       elif [ -f "$CODEX_HOME/thread-ok" ] && case "$line" in *'"threadId":"th-1"'*) true;; *) false;; esac; then
         out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-default"'$prof'}}'
       else
@@ -344,11 +346,22 @@ async fn a_thread_that_is_gone_is_started_again_and_failures_are_told() {
 /// A thread whose earlier part is gone can never be opened again: a new one takes its place and is told the chat.
 #[tokio::test]
 async fn a_thread_whose_earlier_part_is_gone_is_replaced_by_one_told_the_chat() {
+    replaced_by_one_told_the_chat("source-gone").await;
+}
+
+/// Nor can one whose file is empty: every later turn of the chat would fail on it.
+#[tokio::test]
+async fn a_thread_whose_file_is_empty_is_replaced_by_one_told_the_chat() {
+    replaced_by_one_told_the_chat("thread-empty").await;
+}
+
+/// Resuming the thread fails the way the file `why` in Codex's folder makes the stand-in fail.
+async fn replaced_by_one_told_the_chat(why: &str) {
     let rig = rig();
     let mut codex = rig.driver();
     turn(&mut codex, "hello").await;
     codex.close().await;
-    std::fs::write(rig.setup.private_dir.join("codex-home/source-gone"), "").unwrap();
+    std::fs::write(rig.setup.private_dir.join("codex-home").join(why), "").unwrap();
     let mut codex = rig.driver();
     codex.set_recap(Some("Person: my cat is Mavi".into()));
     let events = turn(&mut codex, "and now?").await;

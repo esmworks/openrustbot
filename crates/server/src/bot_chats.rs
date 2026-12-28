@@ -121,9 +121,9 @@ pub(crate) async fn read_tool(app: &App, caller: &crate::mcp::Caller, args: &Val
             {
                 fields.insert("chat".into(), json!(caller.chat));
             }
-            return read(app, &caller.person, &me, Reader::Itself, &here).await;
+            return read(app, caller, &me, Reader::Itself, &here).await;
         }
-        return read(app, &caller.person, &me, Reader::Itself, args).await;
+        return read(app, caller, &me, Reader::Itself, args).await;
     };
     // Any bot reads the person's chats with their other bots: they are the person's chats, and a bot that looks over
     // or takes up another one's work needs what was said there. Where someone other than the person writes, and for a
@@ -132,11 +132,12 @@ pub(crate) async fn read_tool(app: &App, caller: &crate::mcp::Caller, args: &Val
     if other.owner.as_deref().is_some_and(|o| o != caller.person) {
         bail!("{} is another person's bot, shared with the person you work for; its chats are read in it alone.", other.name);
     }
-    read(app, &caller.person, &other, Reader::Other, args).await
+    read(app, caller, &other, Reader::Other, args).await
 }
 
-/// Reads `bot`'s chats with `owner` as `args` asks; the caller has checked that it may.
-pub async fn read(app: &App, owner: &str, bot: &protocol::Bot, reader: Reader, args: &Value) -> anyhow::Result<String> {
+/// Reads `bot`'s chats with the caller's person as `args` asks; it was checked that the caller may.
+async fn read(app: &App, caller: &crate::mcp::Caller, bot: &protocol::Bot, reader: Reader, args: &Value) -> anyhow::Result<String> {
+    let owner = caller.person.as_str();
     let text = |key: &str| args[key].as_str().map(str::trim).filter(|s| !s.is_empty());
     let offset = match &args["offset"] {
         Value::Null => None,
@@ -152,7 +153,31 @@ pub async fn read(app: &App, owner: &str, bot: &protocol::Bot, reader: Reader, a
         bail!("offset goes with message.");
     }
     let limit = args["limit"].as_i64().unwrap_or(DEFAULT_LIMIT).clamp(1, 50);
-    list(app, owner, bot, reader, text("chat"), text("before"), limit).await
+    let listed = list(app, owner, bot, reader, text("chat"), text("before"), limit).await?;
+    // Only the newest messages say how a chat stands now.
+    let running = if text("before").is_none() { still_running(app, caller, bot, reader).await? } else { vec![] };
+    let notes = running.iter().filter(|(id, _)| text("chat").is_none_or(|c| c == id)).map(|(id, title)| {
+        format!("\n\n{} is working in chat \"{title}\" ({id}) now: its answer is not all here yet, so do not take that work for stopped or lost.", bot.name)
+    });
+    Ok(listed + &notes.collect::<String>())
+}
+
+/// The most chats told of as running; a bot rarely works in more at once.
+const RUNNING_MAX: usize = 5;
+
+/// `bot`'s chats a turn runs in now, by id and title, but the one the call came from.
+async fn still_running(app: &App, caller: &crate::mcp::Caller, bot: &protocol::Bot, reader: Reader) -> anyhow::Result<Vec<(String, String)>> {
+    let chats = app.hub.running_chats(&bot.id).await;
+    let sql = format!("SELECT c.id, c.title FROM chats c WHERE c.owner = ? AND c.bot = ? AND c.id <> ? AND c.id IN (SELECT value FROM json_each(?)){} ORDER BY c.id LIMIT ?", reader.filter());
+    let rows = sqlx::query_as(&sql)
+        .bind(&caller.person)
+        .bind(&bot.id)
+        .bind(&caller.chat)
+        .bind(serde_json::to_string(&chats)?)
+        .bind(i64::try_from(RUNNING_MAX)?)
+        .fetch_all(&app.hub.read)
+        .await?;
+    Ok(rows)
 }
 
 async fn list(

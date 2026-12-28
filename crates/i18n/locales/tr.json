@@ -377,6 +377,7 @@
   "password_manager_server": "Sunucu adresi https olmalı ve özel bir ağda olmamalı.",
   "password_manager_exists": "Bu parola yöneticisi o klasör ya da kasayla zaten bağlı.",
   "vault_login_card": "{bot}, {site} sitesine giriş yapmak istiyor. Parola kasanda saklanır ve sitenin giriş sayfasına sunucu yazar; bot onu hiç görmez.",
+  "vault_login_card_refused": "{site}, kasandaki parolayı kabul etmedi. Doğrusunu yaz: {bot} onunla giriş yapar ve kasandaki eskisinin yerini alır.",
   "vault_login_card_username": "Kullanıcı adı veya e-posta",
   "vault_login_card_password": "Parola",
   "vault_login_card_submit": "Giriş yap",

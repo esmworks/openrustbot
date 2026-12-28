@@ -54,7 +54,7 @@ pub async fn transcribe(app: &App, person: &str, name: &str, mime: &str, audio: 
     let part = reqwest::multipart::Part::bytes(audio).file_name(name.to_owned()).mime_str(mime)?;
     let mut form = reqwest::multipart::Form::new().part("file", part).text("model", id.to_owned());
     if let Some(lang) = lang {
-        form = form.text("language", lang.to_owned());
+        form = form.text(language_field(id), lang.to_owned());
     }
     let prompt = prompt_for(provider_id, lang);
     if let Some(prompt) = prompt {
@@ -73,6 +73,14 @@ pub async fn transcribe(app: &App, person: &str, name: &str, mime: &str, audio: 
     }
     let text = v.get("text").and_then(Value::as_str).ok_or_else(|| anyhow::anyhow!("the answer has no text"))?;
     Ok(loops::cut(&unechoed(text, prompt)))
+}
+
+/// The form field `model` reads the language from. OpenAI's `gpt-transcribe` takes a list of them and refuses or ignores
+/// the single one the models before it take.
+fn language_field(model: &str) -> &'static str {
+    let name = model.rsplit('/').next().unwrap_or(model);
+    let dated = name.strip_prefix("gpt-transcribe").is_some_and(|rest| rest.is_empty() || rest.strip_prefix('-').is_some_and(|d| d.starts_with(|c: char| c.is_ascii_digit())));
+    if dated { "languages[]" } else { "language" }
 }
 
 /// The punctuated words to show the model, for a provider whose transcription endpoint is known to take them; another

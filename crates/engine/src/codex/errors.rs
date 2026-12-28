@@ -15,11 +15,15 @@ pub(super) fn named_trouble(info: &Value) -> Option<Kind> {
 }
 
 /// Whether Codex's answer to resuming a thread says it has no such thread: none kept under that id, an id it cannot
-/// read, or a thread whose earlier part, kept in a file of its own, is gone. All come with the code of any bad request,
-/// so the words tell them.
+/// read, a thread whose earlier part, kept in a file of its own, is gone, or one whose file has nothing readable in it,
+/// as a full disk or a cut in power leaves it. They come with the codes of any bad request or failure, so the words
+/// tell them.
 pub(super) fn thread_gone(e: &Value) -> bool {
     let message = e["message"].as_str().unwrap_or_default();
-    message.starts_with("no rollout found") || message.starts_with("invalid session id") || message.contains("missing source rollout")
+    message.starts_with("no rollout found")
+        || message.starts_with("invalid session id")
+        || message.contains("missing source rollout")
+        || (message.contains("rollout at ") && message.ends_with(" is empty"))
 }
 
 /// A JSON-RPC error or a turn's error in words: its details when Codex gives them.
