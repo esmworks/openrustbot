@@ -119,6 +119,9 @@ pub struct BrowserView {
     /// This server takes [`BrowserAsk::Point`].
     #[serde(default)]
     pub points: bool,
+    /// This server takes [`BrowserAsk::Forget`].
+    #[serde(default)]
+    pub forgets: bool,
     /// The part of the page the person pointed at, which the next message they write there is about.
     #[serde(default)]
     pub pointed: Option<PagePart>,
@@ -158,6 +161,9 @@ pub enum BrowserAsk {
     NewTab,
     Select { tab: String },
     Close { tab: String },
+    /// Forgets what the site of this address keeps in the browser: its cookies, the sign-in among them, and what its
+    /// pages store. The address is the one the person was asked about, as the page may have gone on since.
+    Forget { address: String },
     /// The person used the page the app's browser engine draws, which is theirs and the bot's at once: the bot's next
     /// step in the browser waits for them to pause.
     Touch,

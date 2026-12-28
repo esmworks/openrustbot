@@ -96,7 +96,8 @@ async fn runs_on(app: &App, caller: &Caller, bot: &Bot) -> Vec<String> {
         for account in &bot.backup_accounts {
             labels.push(crate::ai_accounts::label_of(app, account, locale).await);
         }
-        lines.push(format!("When its account reaches a limit it moves to, in this order: {}.", labels.join(", ")));
+        let when = bot.backup_at_left.map_or_else(|| "reaches a limit".to_owned(), |left| format!("has {left}% of its plan left"));
+        lines.push(format!("When its account {when} it moves to, in this order: {}.", labels.join(", ")));
     }
     if let Some(reviewer) = bot.reviewer.as_deref().filter(|r| !r.is_empty()) {
         lines.push(format!("A second model ({reviewer}) looks at each step that waits on the person's yes."));

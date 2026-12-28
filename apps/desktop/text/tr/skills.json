@@ -42,5 +42,10 @@
   "skills_delete_all": "Hepsini sil",
   "skills_delete_all_words.one": "Botun {{count}} becerisi klasöründen silinsin mi?",
   "skills_delete_all_words.other": "Botun {{count}} becerisinin hepsi klasöründen silinsin mi?",
-  "skills_unreadable": "SKILL.md dosyasında botun okuyabileceği ad ve açıklama başlığı yok. Düzenleyip ekleyin."
+  "skills_unreadable": "SKILL.md dosyasında botun okuyabileceği ad ve açıklama başlığı yok. Düzenleyip ekleyin.",
+  "skills_new_bots": "Yeni botlara da verilir",
+  "skills_new_bots_on": "Her yeni bota ver",
+  "skills_new_bots_off": "Yeni botlara verme",
+  "skills_new_bots_given": "Bundan sonra her yeni botta {{name}} olacak.",
+  "skills_new_bots_left": "{{name}} artık yeni botlara verilmeyecek; olan botlarda kalır."
 }

@@ -89,3 +89,46 @@ async fn a_skill_is_written_for_both_clis_changed_and_removed() {
     assert_eq!(s.http("DELETE", &url, None, &[]).await.0, 404);
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_skill_chosen_for_new_bots_is_written_into_each_as_its_bot_has_it_now() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let s = Server::start(&data).await;
+    let (_, state) = s.http("GET", "/api/state", None, &[]).await;
+    let bot = serde_json::from_str::<protocol::ServerState>(&state).unwrap().bots[0].id.clone();
+    let ada = another_person(&s, &data).await;
+    let url = format!("/api/bots/{bot}/skills/tone");
+    let give = format!(r#"{{"bot":"{bot}"}}"#);
+    let one = "/api/new-bot-skills/tone";
+    let (status, body) = s.http("PUT", one, Some(&give), &[]).await;
+    assert_eq!(status, 404, "the bot has no such skill: {body}");
+    s.http("PUT", &url, Some(r#"{"description":"Dil","body":"Sade yaz"}"#), &[]).await;
+    let (status, body) = s.http("PUT", one, Some(&give), &[]).await;
+    assert_eq!(status, 204, "{body}");
+    let (status, body) = s.http("PUT", one, Some(&give), &[("Authorization", &ada)]).await;
+    assert!((400..500).contains(&status), "another person's bot gives none: {status} {body}");
+    let (_, body) = s.http("GET", "/api/new-bot-skills", None, &[]).await;
+    assert_eq!(serde_json::from_str::<Vec<protocol::NewBotSkill>>(&body).unwrap(), [protocol::NewBotSkill { name: "tone".into(), bot: bot.clone() }]);
+
+    let new = async |auth: &[(&str, &str)]| {
+        let (status, body) = s.http("POST", "/api/bots", Some(r#"{"name":"New","engine":"script"}"#), auth).await;
+        assert_eq!(status, 200, "{body}");
+        serde_json::from_str::<protocol::Created>(&body).unwrap().bot.id
+    };
+    let written = |bot: &str| std::fs::read_to_string(data.join(format!("workspaces/{bot}/.claude/skills/tone/SKILL.md"))).ok();
+    // Changed since it was chosen: the new bot gets it as it is now.
+    s.http("PUT", &url, Some(r#"{"description":"Dil","body":"Kısa yaz"}"#), &[]).await;
+    assert!(written(&new(&[]).await).unwrap().contains("Kısa yaz"));
+    // Gone from its bot: the words it was chosen with.
+    s.http("DELETE", &url, None, &[]).await;
+    let second = new(&[]).await;
+    assert!(written(&second).unwrap().contains("Sade yaz"));
+    assert_eq!(written(&new(&[("Authorization", &ada)]).await), None, "another person's new bot gets none of them");
+
+    let (status, _) = s.http("DELETE", one, None, &[]).await;
+    assert_eq!(status, 204);
+    assert_eq!(written(&new(&[]).await), None);
+    assert!(written(&second).is_some(), "the bots that have it keep it");
+    s.shutdown().await;
+}

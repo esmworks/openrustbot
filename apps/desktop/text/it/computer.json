@@ -55,5 +55,9 @@
   "browser_point": "Indica una parte della pagina",
   "browser_point_stop": "Smetti di indicare",
   "browser_point_forget": "Non riguarda questa parte",
-  "browser_point_part": "La parte segnata"
+  "browser_point_part": "La parte segnata",
+  "browser_forget": "Dimentica questo sito",
+  "browser_forget_title": "Dimenticare {{site}}?",
+  "browser_forget_words": "Ciò che {{site}} conserva in questo browser viene eliminato, accesso compreso. Anche gli altri tuoi bot che condividono questo profilo vengono disconnessi. Gli altri siti restano come sono.",
+  "browser_forget_yes": "Dimentica"
 }

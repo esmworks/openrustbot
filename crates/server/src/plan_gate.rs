@@ -79,7 +79,7 @@ fn until_free(accounts: &[Weighed], now: i64) -> Option<i64> {
 }
 
 /// The plan a turn on `model` with `account` of `engine` is paid from, as last told.
-fn plan_of(app: &App, engine: &str, account: &str, model: Option<&str>) -> Option<PlanUsage> {
+pub(crate) fn plan_of(app: &App, engine: &str, account: &str, model: Option<&str>) -> Option<PlanUsage> {
     match engine {
         "claude" => app.plan.of(account),
         "codex" => app.plan.of(account).filter(|_| engine::codex_plan::has_plan(&crate::account_logins::codex(app, account))),
@@ -102,7 +102,7 @@ pub fn full_until(app: &App, engine: &str, account: &str, model: &str, now: i64)
 /// The most used share of the windows of the account the chat's bot starts on, while any is told.
 async fn fullest(app: &App, chat: &ChatRow, now: i64) -> Option<(f64, i64)> {
     let model = crate::routine_model::for_limits(app, chat).await;
-    let account = crate::turn_trouble::start_account(&app.runners.resting, &chat.engine, &chat.bot, model.as_deref(), now);
+    let account = crate::early_backup::account(app, &chat.engine, &chat.bot, model.as_deref(), now);
     let plan = plan_of(app, &chat.engine, &account, model.as_deref())?;
     plan.windows
         .iter()

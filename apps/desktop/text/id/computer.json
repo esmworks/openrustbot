@@ -55,5 +55,9 @@
   "browser_point": "Tunjuk satu bagian halaman",
   "browser_point_stop": "Berhenti menunjuk",
   "browser_point_forget": "Bukan tentang bagian ini",
-  "browser_point_part": "Bagian yang ditandai"
+  "browser_point_part": "Bagian yang ditandai",
+  "browser_forget": "Lupakan situs ini",
+  "browser_forget_title": "Lupakan {{site}}?",
+  "browser_forget_words": "Yang disimpan {{site}} di browser ini dihapus, termasuk login-nya. Bot Anda yang lain dengan profil browser ini juga keluar darinya. Situs lain dibiarkan seperti semula.",
+  "browser_forget_yes": "Lupakan"
 }

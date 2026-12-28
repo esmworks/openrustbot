@@ -136,7 +136,7 @@ async fn incoming(client: &Arc<Client>, m: &InboundMessage, phone: &Arc<super::m
     };
     let sender = if source.is_from_me { None } else { Some(person_address(client, &source.sender, source.sender_alt.as_ref()).await) };
     let base = m.message.get_base_message();
-    let text = base.text_content().or_else(|| base.get_caption()).unwrap_or_default().to_owned();
+    let text = base.text_content().or_else(|| base.get_caption()).map(str::to_owned).or_else(|| super::unworded::words(base)).unwrap_or_default();
     let quoted = base.extended_text_message.as_option().and_then(|e| e.context_info.as_option()).and_then(|c| c.stanza_id.clone());
     let mentioned = base.context_info().map(|c| c.mentioned_jid.as_slice()).unwrap_or_default();
     let mentions_me = !source.is_from_me && !mentioned.is_empty() && names(mentioned, &[client.pn(), client.lid()]);
@@ -212,6 +212,9 @@ fn attachment(client: &Arc<Client>, base: &wa::Message, info: &Arc<MessageInfo>,
     carried!(image_message, "image", |_: &wa::message::ImageMessage| None);
     carried!(audio_message, "audio", |_: &wa::message::AudioMessage| None);
     carried!(video_message, "video", |_: &wa::message::VideoMessage| None);
+    // A round video, which a phone sends as a kind of its own.
+    carried!(ptv_message, "video", |_: &wa::message::VideoMessage| None);
+    carried!(sticker_message, "sticker", |_: &wa::message::StickerMessage| None);
     None
 }
 

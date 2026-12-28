@@ -14,6 +14,17 @@ start.
   when they came, as the browser closes a few minutes after the bot's last step. A shortage of memory still closes it.
 - What is written in the desktop app and not sent is there again after a restart, in each chat, and so are the messages
   that had not gone yet. Files are not kept: a message that had some waits, and says so.
+- A bot with backup accounts can move to the next one a little before the limit, with 2 to 30% of its plan left, so a
+  limit no longer stops it halfway through a piece of work. A chat at work when it moves says so, and the bot goes back
+  to its own account once that plan starts over. The choice is on the bot's page, with its backup accounts.
+- A skill can be given to every new bot: the button is on the skill's line in the box of a bot's skills. A new bot gets
+  the skill as that bot has it then.
+- One site can be forgotten in a bot's browser, its sign-in included, from the bar over the page. The other sites stay
+  signed in.
+- A bot that asks a question may say on the card what it does if nobody answers; it then goes on after ten minutes and
+  says what it assumed, instead of waiting an hour. It does so only for choices that are easy to undo.
+- A bot reads places, polls, contacts and stickers sent on WhatsApp, and gets round videos as files. It was told
+  nothing of them.
 
 ### Fixed
 
@@ -40,6 +51,14 @@ start.
 - Pictures inside a mail's text are kept with its other files, also when they have no name.
 - An API key pasted with characters that show as nothing is cleaned, and one with a letter no key has is refused at once.
   Such a key was taken, and every request with it failed.
+- A page that asks for a new password no longer gets the one kept in the vault, which the site would have set again as
+  the new one; the bot is told what the page asks for.
+- The field for a sign-in code is found on pages in other languages too, not only by its English label.
+- A chat whose session filled up again right after each time it was summed up stopped at every message. The next message
+  goes to a new session that is told the recent conversation. So does one whose session holds a picture the AI's service
+  cannot read.
+- A connection's sign-in whose renewal was cut off on its way is asked for again at once, instead of failing until the
+  next try.
 
 ## 0.74.0 — 2026-12-28
 

@@ -40,5 +40,10 @@
   "skills_waiting.other": "{{count}} đề xuất kỹ năng đang chờ bạn quyết định",
   "skills_when": "Khi nào dùng",
   "skills_when_placeholder": "Khi được yêu cầu làm báo cáo tuần",
-  "skills_unreadable": "SKILL.md của nó không có phần đầu tên và mô tả mà bot đọc được. Hãy sửa để thêm vào."
+  "skills_unreadable": "SKILL.md của nó không có phần đầu tên và mô tả mà bot đọc được. Hãy sửa để thêm vào.",
+  "skills_new_bots": "Bot mới cũng có kỹ năng này",
+  "skills_new_bots_on": "Trao cho mọi bot mới",
+  "skills_new_bots_off": "Ngừng trao cho bot mới",
+  "skills_new_bots_given": "Mọi bot mới sẽ có {{name}}.",
+  "skills_new_bots_left": "Bot mới sẽ không còn nhận {{name}}; bot đã có vẫn giữ."
 }

@@ -22,6 +22,8 @@ pub struct Waits {
     pub each: Duration,
     /// The card, before it closes as expired.
     pub in_all: Duration,
+    /// A question whose bot said what it does without an answer, before it goes on so.
+    pub assumed: Duration,
     /// An approval card, before it is refused as unanswered.
     pub approval: Duration,
     /// A step's second yes, before it is refused as unanswered: longer, as the second person is told by a notice and
@@ -31,7 +33,7 @@ pub struct Waits {
 
 impl Default for Waits {
     fn default() -> Self {
-        Waits { each: Duration::from_secs(120), in_all: Duration::from_secs(60 * 60), approval: Duration::from_secs(10 * 60), second: Duration::from_secs(60 * 60) }
+        Waits { each: Duration::from_secs(120), in_all: Duration::from_secs(60 * 60), assumed: Duration::from_secs(10 * 60), approval: Duration::from_secs(10 * 60), second: Duration::from_secs(60 * 60) }
     }
 }
 /// The longest answer to a question or a field.
@@ -39,6 +41,8 @@ pub const ANSWER_MAX: usize = 8000;
 /// The farthest a counter counts, either way.
 const COUNTER_MAX: i64 = 1_000_000;
 
+/// The longest text of what a bot does without an answer.
+const ASSUME_MAX: usize = 200;
 const QUESTIONS_MAX: usize = 3;
 const OPTIONS_MAX: usize = 10;
 const FIELDS_MAX: usize = 20;
@@ -74,9 +78,10 @@ pub enum Asker {
 /// A waiting card's chat, whether the server asked it, and where its outcome goes.
 type Waiter = (String, bool, watch::Sender<Option<Outcome>>);
 
-/// The waiting cards, by id. In memory only; a restart ends every turn.
+/// The waiting cards, by id, and by the card what its bot does when nobody answers. In memory only; a restart ends
+/// every turn.
 #[derive(Default)]
-pub struct Waiters(std::sync::Mutex<HashMap<String, Waiter>>);
+pub struct Waiters(std::sync::Mutex<HashMap<String, Waiter>>, std::sync::Mutex<HashMap<String, String>>);
 
 impl Waiters {
     pub(crate) fn open(&self, card: &str, chat: &str, by_server: bool) {
@@ -99,16 +104,23 @@ impl Waiters {
         }
     }
 
+    /// What the card's bot does when nobody answers it.
+    fn assumed(&self, card: &str) -> Option<String> {
+        self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(card).cloned()
+    }
+
     pub(crate) fn forget(&self, card: &str) {
         self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(card);
+        self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(card);
     }
 
     /// The chat's turn ended: whoever still waits learns the card expired, and answers not read are dropped.
     pub(crate) fn expire_chat(&self, chat: &str) {
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|_, (c, _, tx)| {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|card, (c, _, tx)| {
             if c != chat {
                 return true;
             }
+            self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(card);
             tx.send_if_modified(|v| v.is_none().then(|| *v = Some(Outcome::Expired)).is_some());
             false
         });
@@ -509,12 +521,39 @@ async fn finish_as(app: &App, card: &protocol::Card, state: CardState, answer: O
 
 // ---- What the bot learns --------------------------------------------------------------------------------------
 
+/// Shows the questions of `ask_user` and waits for them. With `if_unanswered`, what the bot does without an answer, the
+/// card says so to the person, and closes after [`Waits::assumed`] for the bot to go on: an hour of waiting for a
+/// person who left is no help where a wrong choice is easy to undo.
+pub async fn ask_user(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
+    let mut spec = question_spec(args)?;
+    let Some(assume) = text_arg(args, "if_unanswered", "What you do without an answer", ASSUME_MAX, false)? else {
+        return ask(app, caller, spec).await;
+    };
+    let CardSpec::Question { questions } = &mut spec else { return ask(app, caller, spec).await };
+    if questions.iter().any(|q| q.secret) {
+        bail!("Nothing stands in for a secret; ask for it without if_unanswered.");
+    }
+    if let Some(last) = questions.last_mut() {
+        let minutes = app.config.card_waits.assumed.as_secs().div_ceil(60).to_string();
+        let told = Text::with(Key::CardIfUnanswered, [("minutes", minutes), ("what", assume.clone())]).render(app.locale_of(&caller.person));
+        last.detail = Some(last.detail.take().map_or_else(|| told.clone(), |d| format!("{d}\n{told}")));
+    }
+    shown(app, caller, spec, Some(assume)).await
+}
+
 /// Shows a card that waits and waits for it.
 pub async fn ask(app: &App, caller: &Caller, spec: CardSpec) -> anyhow::Result<String> {
+    shown(app, caller, spec, None).await
+}
+
+async fn shown(app: &App, caller: &Caller, spec: CardSpec, assume: Option<String>) -> anyhow::Result<String> {
     if !app.runners.card_answerable(&caller.chat) {
         bail!("No person reads this chat during this turn (a routine or a task started it). Put the question in your reply instead.");
     }
     let card = app.hub.add_card(&caller.chat, spec).await?;
+    if let Some(assume) = assume {
+        app.hub.cards.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(card.id.clone(), assume);
+    }
     wait(app, caller, &card.id).await
 }
 
@@ -529,13 +568,15 @@ pub async fn wait(app: &App, caller: &Caller, id: &str) -> anyhow::Result<String
         if card.state == CardState::Pending {
             app.hub.settle_card(id, CardState::Expired, None).await?;
         }
-        return Ok(result(&card, card_outcome(&card)));
+        return Ok(result(&card, card_outcome(&card), None));
     };
     let waits = app.config.card_waits;
+    let assume = app.hub.cards.assumed(id);
+    let in_all = if assume.is_some() { waits.assumed.min(waits.in_all) } else { waits.in_all };
     let outcome = match wait_within(app, &mut rx, waits.each).await? {
         Ok(Some(outcome)) => outcome,
         Ok(None) => Outcome::Expired,
-        Err(_) if crate::now_ms() - card.created_at < waits.in_all.as_millis() as i64 => {
+        Err(_) if crate::now_ms() - card.created_at < in_all.as_millis() as i64 => {
             return Ok(json!({
                 "status": "waiting",
                 "card": id,
@@ -551,7 +592,7 @@ pub async fn wait(app: &App, caller: &Caller, id: &str) -> anyhow::Result<String
         },
     };
     app.hub.cards.forget(id);
-    Ok(result(&card, outcome))
+    Ok(result(&card, outcome, assume.as_deref()))
 }
 
 /// Waits at most `limit` for the card's outcome; `None` when the card closed without one. A tool call waiting here
@@ -828,7 +869,8 @@ fn card_outcome(card: &protocol::Card) -> Outcome {
     }
 }
 
-fn result(card: &protocol::Card, outcome: Outcome) -> String {
+/// What the bot is told of how its card ended; `assume` is what it said it does without an answer.
+fn result(card: &protocol::Card, outcome: Outcome, assume: Option<&str>) -> String {
     let id = &card.id;
     let out = match outcome {
         Outcome::Skipped => json!({
@@ -839,7 +881,12 @@ fn result(card: &protocol::Card, outcome: Outcome) -> String {
         Outcome::Expired => json!({
             "status": "expired",
             "card": id,
-            "note": "The card closed without an answer. Ask in your reply if you still need it.",
+            "note": match assume {
+                Some(assume) => format!("Nobody answered in time. Go on as you said: {assume}. Say in your reply that nobody answered and what you assumed; if the person answers later, change it."),
+                None => "The card closed without an answer. Where a wrong choice is easy to undo, take the most sensible one, go on, \
+                         and say in your reply what you assumed. Where it is not (it sends, pays, publishes or deletes something), \
+                         leave that step, do the rest and ask in your reply.".to_owned(),
+            },
         }),
         Outcome::Answered(a) if a.text.is_some() => json!({
             "status": "answered",

@@ -40,5 +40,10 @@
   "skills_waiting.other": "{{count}} usulan keterampilan menunggu keputusan Anda",
   "skills_when": "Kapan dipakai",
   "skills_when_placeholder": "Saat laporan mingguan diminta",
-  "skills_unreadable": "SKILL.md-nya tidak punya kepala nama dan deskripsi yang bisa dibaca bot. Sunting untuk menambahkannya."
+  "skills_unreadable": "SKILL.md-nya tidak punya kepala nama dan deskripsi yang bisa dibaca bot. Sunting untuk menambahkannya.",
+  "skills_new_bots": "Bot baru juga mendapatkannya",
+  "skills_new_bots_on": "Berikan ke setiap bot baru",
+  "skills_new_bots_off": "Berhenti memberikannya ke bot baru",
+  "skills_new_bots_given": "Setiap bot baru akan memiliki {{name}}.",
+  "skills_new_bots_left": "Bot baru tidak lagi mendapat {{name}}; bot yang memilikinya tetap menyimpannya."
 }

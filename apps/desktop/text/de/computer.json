@@ -55,5 +55,9 @@
   "browser_point": "Auf eine Stelle der Seite zeigen",
   "browser_point_stop": "Nicht mehr zeigen",
   "browser_point_forget": "Nicht zu dieser Stelle",
-  "browser_point_part": "Die markierte Stelle"
+  "browser_point_part": "Die markierte Stelle",
+  "browser_forget": "Diese Website vergessen",
+  "browser_forget_title": "{{site}} vergessen?",
+  "browser_forget_words": "Was {{site}} in diesem Browser speichert, wird gelöscht, auch die Anmeldung. Deine anderen Bots mit diesem Browserprofil werden dort ebenfalls abgemeldet. Andere Websites bleiben unverändert.",
+  "browser_forget_yes": "Vergessen"
 }
