@@ -455,6 +455,7 @@
   "bot_skill_deny": "Nicht geben",
   "payment_card_fill_frame": "Die Kartenfelder liegen in einem Frame von {frame} innerhalb dieser Seite.",
   "vault_login_card": "{bot} möchte sich auf {site} anmelden. Das Passwort wird in deinem Tresor aufbewahrt und vom Server in die Anmeldeseite der Website eingetippt; der Bot sieht es nie.",
+  "vault_login_card_refused": "{site} hat das Passwort aus deinem Tresor nicht angenommen. Gib das richtige ein: {bot} meldet sich damit an, und es ersetzt das alte in deinem Tresor.",
   "vault_login_card_username": "Benutzername oder E-Mail",
   "vault_login_card_password": "Passwort",
   "vault_login_card_submit": "Anmelden",

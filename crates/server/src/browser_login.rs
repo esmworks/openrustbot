@@ -40,7 +40,10 @@ pub fn tools() -> Vec<Tool> {
                           password. A site that asks in the browser's own sign-in box (HTTP sign-in) is answered the same way. Only on the \
                           login's own site over https. With no login kept for the site, just call it: \
                           the person is asked on one card for the username and the password (give account to fill the \
-                          username in), and the login is kept in their vault. Do not ask for them in the chat. On a sign-in \
+                          username in), and the login is kept in their vault. Do not ask for them in the chat. When the \
+                          page says after a sign-in that the password is wrong, call it once more with refused true: the \
+                          person is asked for the right one on the same card, and it takes the kept one's place. Not for \
+                          a wrong code, a robot check or a locked account. On a sign-in \
                           that asks for the username first, the username is sent and the password typed when its field comes \
                           (with submit false, only the username is typed).",
             input_schema: json!({
@@ -49,6 +52,7 @@ pub fn tools() -> Vec<Tool> {
                     "username_n": n("username"),
                     "password_n": n("password"),
                     "account": account.clone(),
+                    "refused": { "type": "boolean", "description": "The site said the kept password is wrong; the person is asked for the right one." },
                     "submit": { "type": "boolean" }
                 }
             }),
@@ -99,9 +103,17 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
     };
     match name {
         "browser_login" => {
-            let login = match choose(&known, account.as_deref(), "browser_login")? {
-                Some(l) => l.clone(),
-                None => match ask(app, caller, &host, account.as_deref()).await? {
+            let kept = choose(&known, account.as_deref(), "browser_login")?.cloned();
+            let refused = args["refused"].as_bool().unwrap_or(false);
+            if refused && let Some(l) = kept.as_ref().filter(|l| managed.iter().any(|m| m.view.id == l.id)) {
+                return Ok(format!(
+                    "The password of {} is kept in the person's password manager, which only they change; nothing was typed. Tell them {host} refused it, and sign in again once they say it is changed there.",
+                    l.username
+                ));
+            }
+            let login = match kept.filter(|_| !refused) {
+                Some(l) => l,
+                None => match ask(app, caller, &host, account.as_deref(), choose(&known, account.as_deref(), "browser_login")?).await? {
                     Ok(l) => l,
                     Err(why) => {
                         // A manager that could not be read may hold the login: the bot says so rather than that there is none.
@@ -262,16 +274,26 @@ fn choose<'a>(logins: &'a [VaultLogin], account: Option<&str>, tool: &str) -> an
 /// With no login kept: the person is asked for the username and its password on one card, the password masked,
 /// and the login is kept. `account`, when the bot names one, fills the username in beforehand; the person may change
 /// it. One card rather than a question in the chat first: the person sees at once what is asked and where it goes.
-async fn ask(app: &App, caller: &Caller, host: &str, account: Option<&str>) -> anyhow::Result<Result<VaultLogin, String>> {
-    let site = vault_logins::site_of(host, crate::connections::private_allowed(app, &caller.person)).map_err(|e| anyhow::anyhow!("No login can be kept for {host}: {e}"))?;
+///
+/// `refused` is the kept login whose password the site did not take: the card says so, and what the person gives takes
+/// its place. Until they do, the kept one stays, since the site may have been wrong or the page not the site's answer.
+async fn ask(app: &App, caller: &Caller, host: &str, account: Option<&str>, refused: Option<&VaultLogin>) -> anyhow::Result<Result<VaultLogin, String>> {
+    let site = match refused {
+        Some(l) => l.site.clone(),
+        None => vault_logins::site_of(host, crate::connections::private_allowed(app, &caller.person)).map_err(|e| anyhow::anyhow!("No login can be kept for {host}: {e}"))?,
+    };
+    let account = refused.map(|l| l.username.as_str()).or(account);
     let locale = app.locales.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&caller.person).copied().unwrap_or_default();
     let card = cards::LoginCard {
-        title: Text::with(Key::VaultLoginCard, [("bot", bot_name(app, caller).await), ("site", site.clone())]).render(locale),
+        title: Text::with(if refused.is_some() { Key::VaultLoginCardRefused } else { Key::VaultLoginCard }, [("bot", bot_name(app, caller).await), ("site", site.clone())]).render(locale),
         username: Text::from(Key::VaultLoginCardUsername).render(locale),
         password: Text::from(Key::VaultLoginCardPassword).render(locale),
         submit: Text::from(Key::VaultLoginCardSubmit).render(locale),
     };
-    let none = format!("No login for {site} is kept in the person's vault");
+    let none = match refused {
+        Some(l) => format!("{site} refused the password kept for {}", l.username),
+        None => format!("No login for {site} is kept in the person's vault"),
+    };
     let (username, password) = match cards::ask_login(app, caller, card, account).await? {
         cards::Login::Filled(username, password) => (username, password),
         cards::Login::Skipped => return Ok(Err(format!("{none} and the person skipped the sign-in card; nothing was typed. Do not ask again in this turn."))),
