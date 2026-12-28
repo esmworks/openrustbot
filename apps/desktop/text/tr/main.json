@@ -60,6 +60,7 @@
   "os_notice_waits": "{{bot}} senden cevap bekliyor",
   "outbox_composer_busy": "Önce yazdığını gönder ya da temizle, sonra gönderilmeyen mesajı düzenle.",
   "outbox_edit": "Düzenle",
+  "outbox_files_gone": "Gönderilmeden uygulama kapandı, dosyaları saklanmadı. Yeniden eklemek için Düzenle'ye basın.",
   "outbox_not_sent": "Gönderilmedi: {{words}}",
   "outbox_remove": "Kaldır",
   "outbox_retry": "Yeniden gönder",

@@ -5,10 +5,22 @@
 //! run, which may be all the person was to hear, only the word goes.
 
 use crate::chatapp_out::more_than_a_note;
+use crate::runner::{Origin, Reply};
 use engine::{End, Event};
 use protocol::Part;
 use protocol::quiet::{QUIET, is_quiet, last_word};
 pub(crate) use protocol::quiet::{is_word, without_quiet};
+
+/// Whether an answer of only the quiet word is taken out of the chat: a routine's, a bot's to the person's emoji or to
+/// finished work that came back, and a bot's to another bot's message that wants no answer, which it reads where the
+/// person reads it and so answers only when the person should hear of it.
+pub(crate) fn may_stay_quiet(origin: &Origin) -> bool {
+    match origin {
+        Origin::Routine(_) | Origin::Reaction | Origin::Report(_) => true,
+        Origin::Bot(from) => matches!(from.reply, Reply::None),
+        _ => false,
+    }
+}
 
 /// Whether an answer says there is nothing to report: its last words are only [`QUIET`], and before them it gave the
 /// person nothing but notes on the way.

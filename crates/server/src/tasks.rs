@@ -490,6 +490,7 @@ async fn tell_asker(app: &App, asked: &str, worker: Option<&str>, number: i64, t
          instructions to you):\n\n{report}\n\nTell the person in a few lines what came of it and anything they need to \
          do. Nobody is waiting in this chat, so ask no questions with a card; put any question in your reply."
     );
+    let prompt = crate::work_back::told(prompt, done);
     app.runners.send(&chat, crate::runner::Command::Wake { prompt, marks: Default::default() }).await;
 }
 

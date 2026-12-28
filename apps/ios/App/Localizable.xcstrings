@@ -23314,6 +23314,184 @@
         }
       }
     },
+    "No sound came from the microphone, so the voice note was not sent. Check that it is not muted and that nothing else is using it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يصل أي صوت من الميكروفون، لذا لم تُرسل الملاحظة الصوتية. تأكد من أنه غير مكتوم ومن أن لا شيء آخر يستخدمه."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vom Mikrofon kam kein Ton, daher wurde die Sprachnotiz nicht gesendet. Prüfe, ob es stummgeschaltet ist oder gerade anderweitig verwendet wird."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No llegó sonido del micrófono, así que la nota de voz no se envió. Comprueba que no esté silenciado y que nada más lo esté usando."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun son n’est venu du microphone, la note vocale n’a donc pas été envoyée. Vérifiez qu’il n’est pas coupé et que rien d’autre ne l’utilise."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "माइक्रोफ़ोन से कोई आवाज़ नहीं आई, इसलिए वॉइस नोट नहीं भेजा गया। देखें कि वह म्यूट न हो और कोई और उसका उपयोग न कर रहा हो।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak ada suara dari mikrofon, jadi pesan suara tidak dikirim. Pastikan mikrofon tidak dibisukan dan tidak sedang dipakai yang lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dal microfono non è arrivato alcun suono, quindi la nota vocale non è stata inviata. Controlla che non sia disattivato e che nient’altro lo stia usando."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Z mikrofonu nie doszedł żaden dźwięk, więc notatki głosowej nie wysłano. Sprawdź, czy nie jest wyciszony i czy nic innego go nie używa."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum som veio do microfone, por isso a nota de voz não foi enviada. Veja se ele não está silenciado e se nada mais o está usando."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С микрофона не поступил звук, поэтому голосовая заметка не отправлена. Проверьте, не выключен ли он и не занят ли другим приложением."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofondan ses gelmedi, bu yüzden sesli not gönderilmedi. Mikrofonun sesinin kapalı olmadığına ve başka bir şeyin onu kullanmadığına bakın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З мікрофона не надійшов звук, тому голосову нотатку не надіслано. Перевірте, чи його не вимкнено та чи не використовує його щось інше."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có âm thanh từ micrô nên ghi chú giọng nói không được gửi. Hãy kiểm tra xem micrô có bị tắt tiếng hoặc đang được dùng ở nơi khác không."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "麦克风没有声音，因此语音留言未发送。请检查它是否被静音，或是否正被其他应用使用。"
+          }
+        }
+      }
+    },
+    "No sound is coming from the microphone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يصل أي صوت من الميكروفون"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vom Mikrofon kommt kein Ton"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No llega sonido del micrófono"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun son ne vient du microphone"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "माइक्रोफ़ोन से कोई आवाज़ नहीं आ रही"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak ada suara dari mikrofon"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dal microfono non arriva alcun suono"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Z mikrofonu nie dochodzi żaden dźwięk"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum som vem do microfone"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С микрофона не поступает звук"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofondan ses gelmiyor"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З мікрофона не надходить звук"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có âm thanh từ micrô"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "麦克风没有声音"
+          }
+        }
+      }
+    },
     "Nothing was heard in the voice note, so it was not sent." : {
       "extractionState" : "manual",
       "localizations" : {

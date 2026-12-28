@@ -8,8 +8,30 @@ start.
 
 ## Unreleased
 
+### Fixed
+
+- When a bot asks a second one and that one passes the work to a third, the third's answer comes back to the bot that
+  asked first. It stopped at the second until now, and the person waited for something that had already come.
+- An answer that is only an emoji leaves nothing else in the chat. Claude Code could add a stray line to it.
+- A damaged PDF no longer passes for one with empty pages: the bot is told what could not be read, and still reads the
+  other pages when one cannot be drawn.
+- A WhatsApp message to a number without an account says so, and that the number may be mistyped or lack its country
+  code.
+- A chat on Gemini whose kept session the service refuses goes on in a new one.
+- `/start` in a paired Telegram chat is answered. It was met with silence.
+- On the phone, what was filled in on a card stays when the chat or the app is left before it is sent. Secret fields
+  are not kept.
+- The phone reaches a server on a Tailscale address over plain http, and so does sharing to a bot from another app.
+- A voice note that cannot start says that a call or another app may be using the microphone.
+
+## 0.75.0 — 2026-12-28
+
 ### Added
 
+- A bot may keep its page open for the person, up to an hour: a code to scan or a sign-in left for them was often gone
+  when they came, as the browser closes a few minutes after the bot's last step. A shortage of memory still closes it.
+- What is written in the desktop app and not sent is there again after a restart, in each chat, and so are the messages
+  that had not gone yet. Files are not kept: a message that had some waits, and says so.
 - A bot with backup accounts can move to the next one a little before the limit, with 2 to 30% of its plan left, so a
   limit no longer stops it halfway through a piece of work. A chat at work when it moves says so, and the bot goes back
   to its own account once that plan starts over. The choice is on the bot's page, with its backup accounts.
@@ -24,14 +46,17 @@ start.
 
 ### Fixed
 
-- A page that asks for a new password no longer gets the one kept in the vault, which the site would have set again as
-  the new one; the bot is told what the page asks for.
-- The field for a sign-in code is found on pages in other languages too, not only by its English label.
-- A chat whose session filled up again right after each time it was summed up stopped at every message. The next message
-  goes to a new session that is told the recent conversation. So does one whose session holds a picture the AI's service
-  cannot read.
-- A connection's sign-in whose renewal was cut off on its way is asked for again at once, instead of failing until the
-  next try.
+- Work that waits for an account at its limit goes on as soon as the account has room again: when the plan is bought up
+  or the limit is lifted before its time. It waited for the time first said.
+- A recording made while the microphone was muted is no longer sent, on the desktop and the phone, where words were made
+  up for it. The app says that no sound comes while there is time to record again.
+- A routine whose agent crashed before its first step starts once more a few minutes later, instead of at its next time.
+- In a WhatsApp chat a bot reads whom a message names, instead of a row of digits.
+- When a thread's or a task's report says only what the person already read in the chat, the bot may leave it there
+  without another message and notice. Work that stopped before it was done is always told.
+- A password or a code a bot asks for in the chat beside the main one is typed masked, as in the main one, and what was
+  written there comes back when the pane is opened again.
+- A bot that asks a question with an option no card can show in full is told so, instead of the option losing a part.
 - Behind a proxy, agents reach the tools the server gives them again. Codex sent even its calls to this computer to the
   proxy, so its bots worked without their tools; addresses of the computer itself never go through it now.
 - Token counts of agents that report what they read from their cache beside what they were sent are right.
@@ -44,21 +69,16 @@ start.
 - Pictures inside a mail's text are kept with its other files, also when they have no name.
 - An API key pasted with characters that show as nothing is cleaned, and one with a letter no key has is refused at once.
   Such a key was taken, and every request with it failed.
+- A page that asks for a new password no longer gets the one kept in the vault, which the site would have set again as
+  the new one; the bot is told what the page asks for.
+- The field for a sign-in code is found on pages in other languages too, not only by its English label.
+- A chat whose session filled up again right after each time it was summed up stopped at every message. The next message
+  goes to a new session that is told the recent conversation. So does one whose session holds a picture the AI's service
+  cannot read.
+- A connection's sign-in whose renewal was cut off on its way is asked for again at once, instead of failing until the
+  next try.
 - The phone's list of bots shows at once which bots were muted or unmuted on a computer, also when it happened while
   the phone was away.
-- When a bot asks a second one and that one passes the work to a third, the third's answer comes back to the bot that
-  asked first. It stopped at the second until now, and the person waited for something that had already come.
-- An answer that is only an emoji leaves nothing else in the chat. Claude Code could add a stray line to it.
-- A damaged PDF no longer passes for one with empty pages: the bot is told what could not be read, and still reads the
-  other pages when one cannot be drawn.
-- A WhatsApp message to a number without an account says so, and that the number may be mistyped or lack its country
-  code.
-- A chat on Gemini whose kept session the service refuses goes on in a new one.
-- `/start` in a paired Telegram chat is answered. It was met with silence.
-- On the phone, what was filled in on a card stays when the chat or the app is left before it is sent. Secret fields
-  are not kept.
-- The phone reaches a server on a Tailscale address over plain http, and so does sharing to a bot from another app.
-- A voice note that cannot start says that a call or another app may be using the microphone.
 
 ## 0.74.0 — 2026-12-28
 

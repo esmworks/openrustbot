@@ -42,6 +42,8 @@ pub(crate) async fn heard(app: &App, row: &crate::hub::ChatRow, account: Option<
 #[derive(Default)]
 pub struct Plan {
     accounts: Mutex<HashMap<String, Account>>,
+    /// Moves on each time an account told its whole plan, for what waits until one has room (`plan_gate`).
+    pub(crate) told: tokio::sync::watch::Sender<u64>,
 }
 
 #[derive(Default)]
@@ -77,7 +79,7 @@ impl Plan {
             .into_iter()
             .map(|w| PlanWindow { kind: w.kind, label: w.label, used: w.used, resets_at: w.resets_at })
             .collect();
-        let changed = {
+        let (changed, now) = {
             let mut accounts = self.lock();
             let entry = accounts.entry(account.to_owned()).or_default();
             let mut usage = entry.usage.take().unwrap_or_default();
@@ -90,8 +92,9 @@ impl Plan {
             let changed = usage.windows != before;
             entry.usage = Some(usage.clone());
             // A turn tells the same windows many times; the apps hear only a change.
-            changed.then_some(usage)
+            (changed.then(|| usage.clone()), usage)
         };
+        crate::limit_watch::heard(app, account, &now, whole);
         if let Some(plan) = changed {
             app.hub.announce(ServerMsg::Plan { account: account.to_owned(), plan });
         }
