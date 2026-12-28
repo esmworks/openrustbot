@@ -44,6 +44,8 @@ start.
 - Pictures inside a mail's text are kept with its other files, also when they have no name.
 - An API key pasted with characters that show as nothing is cleaned, and one with a letter no key has is refused at once.
   Such a key was taken, and every request with it failed.
+- The phone's list of bots shows at once which bots were muted or unmuted on a computer, also when it happened while
+  the phone was away.
 - When a bot asks a second one and that one passes the work to a third, the third's answer comes back to the bot that
   asked first. It stopped at the second until now, and the person waited for something that had already come.
 - An answer that is only an emoji leaves nothing else in the chat. Claude Code could add a stray line to it.

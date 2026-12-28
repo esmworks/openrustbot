@@ -34,6 +34,8 @@ struct Fake {
     refuse_html: bool,
     /// Updates are not given, as when Telegram fails in itself.
     down: bool,
+    /// How long each `getUpdates` asked to be held, in seconds.
+    held: Vec<i64>,
     /// Calls with a file in them: the method and the whole multipart body.
     uploads: Vec<(String, String)>,
 }
@@ -51,6 +53,7 @@ async fn bot_api(State(fake): State<Shared>, Path((bot, method)): Path<(String, 
     }
     let body: Value = serde_json::from_slice(&raw).unwrap();
     if method == "getUpdates" {
+        fake.lock().unwrap().held.push(body["timeout"].as_i64().unwrap());
         if fake.lock().unwrap().down {
             return Json(json!({ "ok": false, "error_code": 502, "description": "Bad Gateway" }));
         }
@@ -253,6 +256,28 @@ async fn an_outage_shows_with_the_link_until_telegram_is_back() {
     until_error(&s, &bot, |e| e.is_some_and(|e| e.contains("Telegram cannot be reached") && e.contains("Bad Gateway"))).await;
     fake.lock().unwrap().down = false;
     until_error(&s, &bot, |e| e.is_none()).await;
+    assert!(fake.lock().unwrap().held.contains(&0), "back, it is seen at once");
+    s.shutdown().await;
+}
+
+/// Another program on the same token is met only by a poll that waits: one answered at once would take the warning back
+/// while the two still take each other's messages.
+#[tokio::test]
+async fn a_conflict_is_taken_back_only_by_a_poll_that_waited() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (url, fake) = fake_telegram().await;
+    s.app.telegram.set_api(&url);
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let (status, body) = s.http("PUT", &format!("/api/bots/{bot}/telegram"), Some(&json!({ "token": TOKEN }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(s.app.config.data_dir.join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    sqlx::query("UPDATE telegram_links SET error = 'Another program reads this bot'").execute(&mut conn).await.unwrap();
+    until_error(&s, &bot, |e| e.is_none()).await;
+    let held = fake.lock().unwrap().held.clone();
+    assert!(!held.is_empty() && held.iter().all(|h| *h > 0), "{held:?}");
     s.shutdown().await;
 }
 

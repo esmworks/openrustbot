@@ -35,6 +35,14 @@ struct StoreTests {
         #expect(store.background.isEmpty)
     }
 
+    @Test func whatThePersonHearsOfIsReadAgainWhenItChangesAndOnConnectingAgain() {
+        let store = ChatStore()
+        store.apply(json: Data(#"{"type":"notice_choices.changed","person":"p1"}"#.utf8))
+        #expect(store.noticeChoicesChanges == 1)
+        store.apply(.hello(ServerMsgHello(rev: 0, minApp: "0.1.0", serverVersion: "0.1.0")))
+        #expect(store.noticeChoicesChanges == 2)
+    }
+
     @Test func aFileBeingWrittenShowsUntilItsStepEnds() {
         let store = ChatStore()
         store.select(chat: "c1")
