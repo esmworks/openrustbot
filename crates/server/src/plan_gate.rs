@@ -7,9 +7,9 @@
 //!
 //! Not knowing holds nothing: no plan heard (after every restart, until a turn or the apps ask), an engine that tells
 //! none, or a window whose time to start over has passed. A held item is kept (`parked_turns`) with when it may go on,
-//! and goes on by the clock, not by plan news, which comes only once a turn runs; at a start the kept ones are taken
-//! up again, a few seconds apart. One the person wrote after is dropped: their own turn took it over. The person is
-//! told once a chat when the first item waits, with when it goes on.
+//! and goes on by the clock at the latest; at a start the kept ones are taken up again, a few seconds apart. One the person wrote after is dropped: their own turn took it over. The person is
+//! told once a chat when the first item waits, with when it goes on. Each time an account tells its whole plan (it is
+//! asked for while work waits, `limit_watch`), the kept items are weighed again, so a larger plan lets them go early.
 //!
 //! A Codex account on an OpenAI key has no plan, and holds nothing, also not by what the login before it had used. An
 //! OpenCode account's plan is its Go subscription, which holds only bots on Go's models. Antigravity's windows are each
@@ -34,7 +34,7 @@ pub const TELL: f64 = 0.90;
 /// The share from which a window is what a limit just met came from; the plan was heard a little before it was full.
 const USED_UP: f64 = 0.98;
 /// The windows that hold every model of an account: a model's own weekly window does not hold the others.
-const WINDOWS: &[&str] = &["five_hour", "seven_day", "month"];
+pub(crate) const WINDOWS: &[&str] = &["five_hour", "seven_day", "month"];
 /// How far apart the items kept over a restart go on.
 const APART: i64 = 10_000;
 
@@ -160,12 +160,38 @@ pub async fn lets(app: &App, chat: &ChatRow, prompt: &str, thread: Option<&str>,
     false
 }
 
-/// Sends a kept item to its chat again at `at`; it is held once more if the plan still holds it there.
+/// Sends a kept item to its chat again at `at`, or as soon as its bot's plan has room; it is held once more if the
+/// plan still holds it there.
 async fn go_on(app: Arc<App>, id: i64, at: i64) {
-    let wait = u64::try_from(at - crate::now_ms()).unwrap_or(0);
-    tokio::time::sleep(Duration::from_millis(wait)).await;
+    let mut told = app.plan.told.subscribe();
+    let clock = tokio::time::sleep(Duration::from_millis(u64::try_from(at - crate::now_ms()).unwrap_or(0)));
+    tokio::pin!(clock);
+    loop {
+        tokio::select! {
+            () = &mut clock => break,
+            changed = told.changed() => {
+                if changed.is_err() || has_room(&app, id).await {
+                    break;
+                }
+            }
+        }
+    }
     if let Err(e) = send_again(&app, id).await {
         tracing::warn!(id, "cannot take up work the plan held: {e:#}");
+    }
+}
+
+/// Whether nothing holds the kept item `id` any more; also when it is gone, as nothing is left to wait for.
+async fn has_room(app: &App, id: i64) -> bool {
+    let chat: Result<Option<String>, _> = sqlx::query_scalar("SELECT chat FROM parked_turns WHERE id = ?").bind(id).fetch_optional(&app.hub.read).await;
+    match chat {
+        Ok(Some(chat)) => match app.hub.chat(&chat).await {
+            Ok(Some(chat)) => held_until(app, &chat, crate::now_ms()).await.is_none(),
+            Ok(None) => true,
+            Err(_) => false,
+        },
+        Ok(None) => true,
+        Err(_) => false,
     }
 }
 
