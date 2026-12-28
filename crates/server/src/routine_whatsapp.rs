@@ -167,8 +167,8 @@ async fn poll_one(app: &App, owner: &str, routine: &Routine, now: i64) -> anyhow
         // Told in the order they were written, which a message that came late does not follow.
         let mut messages: Vec<inbox::Kept> = kept.into_iter().map(|(_, m)| m).collect();
         messages.sort_by_key(|m| m.at);
-        let theirs: Vec<&inbox::Kept> = messages.iter().filter(|m| !m.from_me).collect();
-        // Only the account's own messages came, or none the filter takes: nothing for the routine, and the place moves on.
+        let theirs: Vec<&inbox::Kept> = messages.iter().filter(|m| !m.from_me && m.missing.is_none()).collect();
+        // Only the account's own messages came, ones without their content, or none the filter takes: nothing for the routine, and the place moves on.
         if theirs.is_empty() || !passes(&trigger.filter, &chat, name.as_deref(), &theirs) {
             triggers::note(app, &routine.id, &cursor_key(&trigger.link, &chat), newest).await;
             continue;

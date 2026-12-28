@@ -3,7 +3,7 @@
 //! (the privileged MESSAGE CONTENT intent gives their words) and go out through the REST API.
 
 use crate::App;
-use crate::chatapp::{Account, Attachment, CallError, Heard, Kind, Link, Place, handle, load, nap, plain, set_error, show_outage};
+use crate::chatapp::{Account, Attachment, CallError, Heard, Held, Kind, Link, Place, handle, load, nap, plain, set_error, show_outage};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -504,7 +504,7 @@ fn attachment(a: &Value) -> Option<Attachment> {
         name,
         mime: a.get("content_type").and_then(Value::as_str).map(str::to_owned),
         size: a.get("size").and_then(Value::as_u64),
-        url: a.get("url").and_then(Value::as_str)?.to_owned(),
+        held: Held::At(a.get("url").and_then(Value::as_str)?.to_owned()),
     })
 }
 
