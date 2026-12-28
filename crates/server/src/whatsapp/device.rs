@@ -1,6 +1,7 @@
 //! The linked device itself, on the WhatsApp library: what it tells is turned into the few events the link follows, and
 //! each message it gets into an [`Incoming`] the inbox decides about. Nothing is marked read on the phone.
 
+use super::mentions::Mention;
 use super::{Attachment, Event, Incoming, Library, Session};
 use async_trait::async_trait;
 use std::path::Path;
@@ -139,6 +140,7 @@ async fn incoming(client: &Arc<Client>, m: &InboundMessage, phone: &Arc<super::m
     let quoted = base.extended_text_message.as_option().and_then(|e| e.context_info.as_option()).and_then(|c| c.stanza_id.clone());
     let mentioned = base.context_info().map(|c| c.mentioned_jid.as_slice()).unwrap_or_default();
     let mentions_me = !source.is_from_me && !mentioned.is_empty() && names(mentioned, &[client.pn(), client.lid()]);
+    let mentions = mentions_in(client, &text, mentioned).await;
     let file = attachment(client, base, info, phone);
     if text.trim().is_empty() && file.is_none() {
         return None;
@@ -153,6 +155,7 @@ async fn incoming(client: &Arc<Client>, m: &InboundMessage, phone: &Arc<super::m
         at: info.timestamp.as_millis(),
         text,
         mentions_me,
+        mentions,
         quoted,
         file,
     })
@@ -162,6 +165,23 @@ async fn incoming(client: &Arc<Client>, m: &InboundMessage, phone: &Arc<super::m
 /// hidden id (a LID), whichever the group goes by, and by any of its devices.
 fn names(mentioned: &[String], mine: &[Option<Jid>]) -> bool {
     mentioned.iter().filter_map(|m| m.parse::<Jid>().ok()).any(|m| mine.iter().flatten().any(|me| me.to_non_ad() == m.to_non_ad()))
+}
+
+/// Whom `text` names with an @, each with their number. WhatsApp writes the user part of the address there, which for a
+/// hidden id is no number. Only those the words name are looked up: a message may mention a whole group at once.
+async fn mentions_in(client: &Client, text: &str, mentioned: &[String]) -> Vec<Mention> {
+    let mine = [client.pn(), client.lid()];
+    let mut out = vec![];
+    for address in mentioned {
+        let Ok(jid) = address.parse::<Jid>() else { continue };
+        let written = jid.user_base().to_owned();
+        if written.is_empty() || !text.contains(&format!("@{written}")) {
+            continue;
+        }
+        let number = Some(person_address(client, &jid, None).await).filter(|n| n.bytes().all(|b| b.is_ascii_digit()));
+        out.push(Mention { written, number, me: names(std::slice::from_ref(address), &mine) });
+    }
+    out
 }
 
 /// The file a message carries, fetched only when the inbox wants it.
