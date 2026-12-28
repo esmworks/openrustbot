@@ -761,7 +761,8 @@ mod tests {
     #[test]
     fn a_view_with_a_markdown_of_its_own_breaks_a_cell_where_the_timeline_does() {
         let src = crate::style::reply_source("| A | B |\n|---|---|\n| Ada<br>Izmir | `<br>` |\n");
-        let [Block::Table(t)] = parse_with(&src, REPLY_DIALECT).as_slice() else { panic!("{src}") };
+        let blocks = parse_with(&src, REPLY_DIALECT);
+        let [Block::Table(t)] = blocks.as_slice() else { panic!("{blocks:?}") };
         assert_eq!(t.rows[0][0].text, "Ada\nIzmir");
         assert_eq!(crate::style::reply_source("Write <br> here"), "Write <br> here");
     }
