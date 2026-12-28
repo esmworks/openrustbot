@@ -284,6 +284,9 @@ pub async fn check_change(app: &App, current: &protocol::Bot, engine: &str, chan
             change.backup_accounts = Some(vec![]);
         }
     }
+    if change.backup_at_left.is_some_and(|left| left > protocol::BACKUP_AT_LEFT_MAX) {
+        return Err(bad(Text::with(Key::BotAccountsLeftTooMuch, [("max", protocol::BACKUP_AT_LEFT_MAX.to_string())])));
+    }
     if change.account.is_none() && change.backup_accounts.is_none() {
         return Ok(());
     }

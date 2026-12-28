@@ -55,5 +55,9 @@
   "browser_point": "Sayfada bir yeri göster",
   "browser_point_stop": "Göstermekten vazgeç",
   "browser_point_forget": "Bu yerle ilgili değil",
-  "browser_point_part": "İşaretlenen yer"
+  "browser_point_part": "İşaretlenen yer",
+  "browser_forget": "Bu siteyi unut",
+  "browser_forget_title": "{{site}} unutulsun mu?",
+  "browser_forget_words": "{{site}} sitesinin bu tarayıcıda tuttuğu her şey, girişi de dahil, silinir. Bu tarayıcı profilini paylaşan öbür botlarının da bu sitedeki oturumu kapanır. Öteki sitelere dokunulmaz.",
+  "browser_forget_yes": "Unut"
 }

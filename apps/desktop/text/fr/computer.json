@@ -55,5 +55,9 @@
   "browser_point": "Montrer un endroit de la page",
   "browser_point_stop": "Ne plus montrer",
   "browser_point_forget": "Pas à propos de cet endroit",
-  "browser_point_part": "L'endroit marqué"
+  "browser_point_part": "L'endroit marqué",
+  "browser_forget": "Oublier ce site",
+  "browser_forget_title": "Oublier {{site}} ?",
+  "browser_forget_words": "Ce que {{site}} garde dans ce navigateur est supprimé, connexion comprise. Vos autres bots qui partagent ce profil en sont aussi déconnectés. Les autres sites restent tels quels.",
+  "browser_forget_yes": "Oublier"
 }

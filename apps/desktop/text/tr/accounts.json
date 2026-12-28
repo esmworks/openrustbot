@@ -27,5 +27,9 @@
   "bot_accounts_remove": "Kaldır",
   "accounts_sign_in_title": "Sunucunun oturumu",
   "accounts_sign_in_hint": "Botlar sayfalarında başka bir hesap seçilmedikçe bu oturumla çalışır.",
-  "accounts_secret_hint": "Claude Code kurulu bir bilgisayarda claude setup-token komutunu çalıştırın, tarayıcıda bu hesapla giriş yapın ve terminalin yazdığı sk-ant-oat01- ile başlayan metni buraya yapıştırın."
+  "accounts_secret_hint": "Claude Code kurulu bir bilgisayarda claude setup-token komutunu çalıştırın, tarayıcıda bu hesapla giriş yapın ve terminalin yazdığı sk-ant-oat01- ile başlayan metni buraya yapıştırın.",
+  "bot_accounts_when": "Ne zaman geçsin",
+  "bot_accounts_when_hint": "Limitten biraz önce geçmek, işin yarıda kalmasını önler. Bot, planı yenilenince kendi hesabına döner.",
+  "bot_accounts_at_limit": "Limit dolunca",
+  "bot_accounts_left": "%{{percent}} kalınca"
 }

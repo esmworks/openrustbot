@@ -108,6 +108,7 @@ fn update_for(f: &BotPanel, bot: &Bot, mine: bool) -> protocol::UpdateBot {
         effort: changed(f.effort.as_deref().unwrap_or(""), bot.effort.as_deref()),
         account: crate::accounts::changes(f, bot).0.filter(|_| mine),
         backup_accounts: crate::accounts::changes(f, bot).1.filter(|_| mine),
+        backup_at_left: crate::accounts::left_change(f, bot).filter(|_| mine),
         browser_profile: crate::browser_profiles::change(f, bot).filter(|_| mine),
         ..Default::default()
     }

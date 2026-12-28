@@ -55,5 +55,9 @@
   "browser_point": "Вказати місце на сторінці",
   "browser_point_stop": "Не вказувати",
   "browser_point_forget": "Не про це місце",
-  "browser_point_part": "Позначене місце"
+  "browser_point_part": "Позначене місце",
+  "browser_forget": "Забути цей сайт",
+  "browser_forget_title": "Забути {{site}}?",
+  "browser_forget_words": "Усе, що {{site}} зберігає в цьому браузері, буде видалено, разом із входом. Інші ваші боти з цим профілем теж вийдуть з нього. Решта сайтів не зміниться.",
+  "browser_forget_yes": "Забути"
 }

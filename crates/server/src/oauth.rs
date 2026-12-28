@@ -12,6 +12,7 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::Digest;
+use std::time::{Duration, Instant};
 
 /// Where to sign in and how, as found for one MCP server, with the client and the tokens once there are some.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -355,14 +356,24 @@ pub async fn exchange(client: &reqwest::Client, state: &mut State, code: &str, v
     token_request(client, state, form).await
 }
 
-/// The authorization server could not be reached or failed in itself (5xx, too many requests): no answer about the
-/// sign-in, which may well still be good.
+/// The authorization server could not be reached, its answer broke off, or it failed in itself (5xx, too many
+/// requests): no answer about the sign-in, which may well still be good.
 #[derive(Debug)]
-pub struct Unreachable(pub String);
+pub struct Unreachable {
+    why: String,
+    /// It answered that it is asked too often.
+    asked_too_much: bool,
+}
+
+impl Unreachable {
+    fn new(why: String) -> Self {
+        Unreachable { why, asked_too_much: false }
+    }
+}
 
 impl std::fmt::Display for Unreachable {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.why)
     }
 }
 
@@ -390,10 +401,29 @@ fn refused(client_gone: bool, text: String) -> anyhow::Error {
     if client_gone { ClientGone(text).into() } else { anyhow::anyhow!(text) }
 }
 
+/// How long before a renewal that got no answer is sent again, each time.
+const AGAIN_AFTER: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(3)];
+/// How long a renewal may have taken for it to be sent again: a caller waits for it.
+const AGAIN_WITHIN: Duration = Duration::from_secs(45);
+
 /// A new access token from the refresh token. Fails when there is none or the server refuses it.
+///
+/// A renewal without an answer is sent again at once. The server may have made it and its answer been lost: one that
+/// gives a new refresh token each time takes the old one only for a short while then, and ends the whole sign-in when
+/// it comes hours later, with the next call. One that says it is asked too much is left alone.
 pub async fn refresh(client: &reqwest::Client, state: &mut State) -> anyhow::Result<()> {
     let token = state.refresh_token.clone().context("there is no refresh token; sign in again")?;
     let form = vec![("grant_type", "refresh_token".to_owned()), ("refresh_token", token)];
+    let began = Instant::now();
+    for wait in AGAIN_AFTER {
+        match token_request(client, state, form.clone()).await {
+            Err(e) if e.downcast_ref::<Unreachable>().is_some_and(|u| !u.asked_too_much) && began.elapsed() < AGAIN_WITHIN => {
+                tracing::info!("a sign-in's renewal got no answer; it is sent again: {e:#}");
+                tokio::time::sleep(wait).await;
+            }
+            done => return done,
+        }
+    }
     token_request(client, state, form).await
 }
 
@@ -413,7 +443,9 @@ async fn token_request(client: &reqwest::Client, state: &mut State, mut form: Ve
             }
             Err(second) => {
                 let text = format!("the authorization server refused: {} (with the client secret sent the other way: {})", first.text, second.text);
-                return Err(refused([first.error, second.error].iter().flatten().any(|e| unknown_client(e)), text));
+                // A refusal of the code or token comes only after the client is taken: one of the two ways was the wrong one.
+                let known = second.error.as_deref() == Some("invalid_grant");
+                return Err(refused(!known && [first.error, second.error].iter().flatten().any(|e| unknown_client(e)), text));
             }
         },
         Err(first) => return Err(refused(first.error.as_deref().is_some_and(unknown_client), format!("the authorization server refused: {}", first.text))),
@@ -450,12 +482,16 @@ async fn token_call(client: &reqwest::Client, state: &State, form: &[(&'static s
         }
         None => form.push(("client_id", state.client_id.clone())),
     }
-    let resp = req.form(&form).send().await.map_err(|e| Unreachable(format!("asking for a token: {}", outbound::why(e))))?;
+    let resp = req.form(&form).send().await.map_err(|e| Unreachable::new(format!("asking for a token: {}", outbound::why(e))))?;
     let status = resp.status();
-    let v: Value = resp.json().await.unwrap_or_default();
-    if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        return Err(Unreachable(format!("the authorization server answered {status}")).into());
+    let read = resp.bytes().await;
+    let asked_too_much = status == reqwest::StatusCode::TOO_MANY_REQUESTS;
+    if status.is_server_error() || asked_too_much {
+        return Err(Unreachable { why: format!("the authorization server answered {status}"), asked_too_much }.into());
     }
+    // An answer that broke off says nothing of the sign-in, which the server may well have renewed.
+    let body = read.map_err(|e| Unreachable::new(format!("reading the answer to a token request: {}", outbound::why(e))))?;
+    let v: Value = serde_json::from_slice(&body).unwrap_or_default();
     if !status.is_success() {
         let error = v.get("error").and_then(Value::as_str).map(str::to_owned);
         let text = v.get("error_description").and_then(Value::as_str).map(str::to_owned).or(error.clone()).unwrap_or_else(|| status.as_str().to_owned());
@@ -554,12 +590,70 @@ mod tests {
         refresh(&client, &mut state).await.unwrap();
     }
 
+    /// A token endpoint that gives each answer of `answers` in turn, a cut-off one for an empty status, and counts the
+    /// requests.
+    async fn answers_in_turn(answers: &'static [&'static str]) -> (State, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = asked.clone();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            for answer in answers {
+                let (mut conn, _) = listener.accept().await.unwrap();
+                let mut seen = Vec::new();
+                while !seen.ends_with(b"client_id=cid") {
+                    let mut some = [0; 1024];
+                    let n = conn.read(&mut some).await.unwrap();
+                    assert!(n > 0, "the request ended early");
+                    seen.extend_from_slice(&some[..n]);
+                }
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let body = r#"{"access_token":"at2","refresh_token":"rt2"}"#;
+                let told = if answer.is_empty() {
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 400\r\n\r\n{\"access".to_owned()
+                } else {
+                    format!("HTTP/1.1 {answer}\r\ncontent-type: application/json\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}", body.len())
+                };
+                conn.write_all(told.as_bytes()).await.unwrap();
+            }
+        });
+        (State { token_endpoint: format!("http://{addr}/token"), client_id: "cid".into(), refresh_token: Some("rt".into()), ..Default::default() }, asked)
+    }
+
+    #[tokio::test]
+    async fn a_renewal_whose_answer_was_lost_is_sent_again_at_once() {
+        let (mut state, asked) = answers_in_turn(&["", "502 Bad Gateway", "200 OK"]).await;
+        refresh(&reqwest::Client::new(), &mut state).await.unwrap();
+        assert_eq!((state.access_token.as_deref(), state.refresh_token.as_deref()), (Some("at2"), Some("rt2")));
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn a_server_that_is_asked_too_often_is_left_alone_and_the_sign_in_kept() {
+        let (mut state, asked) = answers_in_turn(&["429 Too Many Requests", "200 OK"]).await;
+        let e = refresh(&reqwest::Client::new(), &mut state).await.unwrap_err();
+        assert!(e.downcast_ref::<Unreachable>().is_some(), "{e:#}");
+        assert_eq!((state.refresh_token.as_deref(), asked.load(std::sync::atomic::Ordering::SeqCst)), (Some("rt"), 1));
+    }
+
     #[tokio::test]
     async fn a_refused_code_is_not_tried_again_with_the_secret_elsewhere() {
         let mut state = State { token_endpoint: header_only_token_endpoint().await, client_id: "cid".into(), client_secret: Some("s+cr:t".into()), secret_basic: true, ..Default::default() };
         let e = exchange(&reqwest::Client::new(), &mut state, "bad", "v", "https://example.com/cb").await.unwrap_err();
         assert_eq!(e.to_string(), "the authorization server refused: invalid_grant");
         assert!(state.secret_basic);
+    }
+
+    /// The secret sent the wrong way is refused as an unknown client's; the code refused the other way shows it is known.
+    #[tokio::test]
+    async fn a_refused_code_does_not_make_the_client_one_the_service_forgot() {
+        let mut state = State { token_endpoint: header_only_token_endpoint().await, client_id: "cid".into(), client_secret: Some("s+cr:t".into()), ..Default::default() };
+        let e = exchange(&reqwest::Client::new(), &mut state, "bad", "v", "https://example.com/cb").await.unwrap_err();
+        assert!(e.to_string().contains("invalid_grant") && e.downcast_ref::<ClientGone>().is_none(), "{e}");
+        state.client_secret = Some("another".into());
+        let e = exchange(&reqwest::Client::new(), &mut state, "good", "v", "https://example.com/cb").await.unwrap_err();
+        assert!(e.downcast_ref::<ClientGone>().is_some(), "{e}");
     }
 
     /// A registration endpoint that answers 400 to a client naming a grant not in `taken`, and counts what it was asked.
