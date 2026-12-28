@@ -77,7 +77,7 @@ pub async fn offered(app: &App, caller: &Caller) -> bool {
 pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     let emoji = args["emoji"].as_str().map(str::trim).context("emoji is needed")?;
     if !one_emoji(emoji) {
-        bail!("Give one emoji, such as 👍.");
+        bail!("Give one emoji, such as 👍. None was left, so answer in words if you do not try again.");
     }
     if !offered(app, caller).await {
         bail!("Emoji show only in the app, not here; answer in words.");
@@ -220,7 +220,8 @@ fn only_reacted(parts: &[Part]) -> bool {
     let mut reacted = false;
     for part in parts {
         match part {
-            Part::Tool { name, .. } if is_react(name) => reacted = true,
+            // A call that was refused left nothing on the message.
+            Part::Tool { name, status, .. } if is_react(name) => reacted |= *status != protocol::ToolStatus::Failed,
             Part::Text { text } if text.trim().is_empty() || protocol::quiet::is_quiet(text) => {}
             Part::Thought { .. } => {}
             _ => return false,
@@ -265,6 +266,9 @@ mod tests {
         assert!(only_reacted(&[react.clone(), Part::Text { text: format!("\n{QUIET}") }]));
         assert!(!only_reacted(&[Part::Text { text: QUIET.into() }]), "a word asked for is an answer");
         assert!(!only_reacted(&[react.clone(), words]));
+        let refused = Part::Tool { id: "r".into(), name: format!("mcp__{}__react", engine::MCP_SERVER_NAME), status: protocol::ToolStatus::Failed, title: None, error: None };
+        assert!(!only_reacted(&[refused.clone(), Part::Text { text: QUIET.into() }]), "no emoji was left, so the answer stays");
+        assert!(only_reacted(&[refused, react.clone()]), "tried again");
         assert!(!only_reacted(&[blank]));
         let other = Part::Tool { id: "u".into(), name: "Bash".into(), status: protocol::ToolStatus::Completed, title: None, error: None };
         assert!(!only_reacted(&[react, other]));
