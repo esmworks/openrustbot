@@ -520,8 +520,16 @@ pub(crate) struct Attachment {
     pub mime: Option<String>,
     /// The size the platform gave, when it gave one.
     pub size: Option<u64>,
-    /// Where it is downloaded from.
-    pub url: String,
+    pub held: Held,
+}
+
+/// Where the platform holds a file sent with a message.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Held {
+    /// Downloaded from this address.
+    At(String),
+    /// The platform named the file and gave nothing else of it: it is asked for by this id.
+    Ask(String),
 }
 
 /// Where in a channel or group a message was written.

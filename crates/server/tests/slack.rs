@@ -132,6 +132,9 @@ fn answer(fake: Shared, method: String, headers: HeaderMap, form: HashMap<String
             json!({ "ok": true })
         }
         "conversations.info" => json!({ "ok": true, "channel": { "name": "general", "is_mpim": false } }),
+        "files.info" if form["file"] == "F0GONE" => json!({ "ok": false, "error": "file_not_found" }),
+        "files.info" => json!({ "ok": true, "file": { "id": form["file"].clone(), "name": "shared.txt", "mimetype": "text/plain", "size": 19, "mode": "hosted",
+            "url_private_download": format!("{}/files/shared.txt", f.base) } }),
         "files.getUploadURLExternal" => json!({ "ok": true, "upload_url": format!("{}/upload/F1", f.base), "file_id": "F1" }),
         "files.completeUploadExternal" => {
             f.shared.push((form["channel_id"].clone(), form.get("thread_ts").cloned(), form["files"].clone()));
@@ -581,6 +584,17 @@ async fn a_file_sent_to_the_app_reaches_the_bot() {
     message["files"] = json!([{ "name": "more.txt", "mimetype": "text/plain", "size": 17, "url_private_download": format!("{base}/files/more.txt") }]);
     fake.lock().unwrap().queue.push_back(event("f2", message));
     until_said(&fake, MY_DM, "more.txt").await;
+
+    // One Slack only names, as it does in a channel shared with another workspace, is asked for; one it cannot give is
+    // told of rather than passed over in silence.
+    let named = |id: &str| json!([{ "id": id, "mode": "file_access", "file_access": "check_file_info", "created": 0, "timestamp": 0, "user": "" }]);
+    let mut message = json!({ "type": "message", "subtype": "file_share", "channel_type": "im", "user": ME, "channel": MY_DM, "ts": "22.0", "text": "", "files": named("F0SHARED") });
+    fake.lock().unwrap().queue.push_back(event("f3", message.clone()));
+    until_said(&fake, MY_DM, "shared.txt").await;
+    message["ts"] = json!("23.0");
+    message["files"] = named("F0GONE");
+    fake.lock().unwrap().queue.push_back(event("f4", message));
+    until_said(&fake, MY_DM, "file could not be downloaded").await;
     s.shutdown().await;
 }
 
