@@ -64,6 +64,11 @@ impl Hub {
         }
     }
 
+    /// The chats a turn runs in now, each with the turn's bot.
+    pub(crate) async fn turns_now(&self) -> Vec<(String, String)> {
+        self.inner.lock().await.live.iter().map(|(chat, l)| (chat.clone(), l.bot.id.clone())).collect()
+    }
+
     pub async fn text(&self, chat: &str, text: &str) -> anyhow::Result<()> {
         self.add_text(chat, text, true).await
     }

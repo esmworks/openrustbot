@@ -134,6 +134,7 @@ mod gmail_files;
 mod gmail_mailbox;
 mod gmail_reply;
 mod gmail_settings;
+mod bot_list;
 pub mod long_calls;
 mod here_tools;
 mod mail_card;

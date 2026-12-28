@@ -502,7 +502,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
         "memory_search" => memory_search(app, caller, &args).await,
         "memory_write" => memory_write(app, caller, &args).await,
         "memory_forget" => memory_forget(app, caller, &args).await,
-        "bots_list" => bots_list(app, caller).await,
+        "bots_list" => crate::bot_list::call(app, caller).await,
         "bot_ask" => bot_ask(app, caller, &args).await,
         "bot_send" => bot_send(app, caller, &args).await,
         "bot_chats_read" => crate::bot_chats::read_tool(app, caller, &args).await,
@@ -675,27 +675,6 @@ pub const ASK_WAIT: std::time::Duration = std::time::Duration::from_secs(600);
 /// The longest message to another bot, in characters.
 const MESSAGE_MAX: usize = 20_000;
 
-async fn bots_list(app: &App, caller: &Caller) -> anyhow::Result<String> {
-    let bots = app.hub.bots(&caller.person).await?;
-    let lines: Vec<String> = bots
-        .iter()
-        .filter(|b| b.id != caller.bot && b.archived != Some(true))
-        .map(|b| {
-            let mut marks = String::new();
-            if b.paused == Some(true) {
-                marks.push_str(" · paused, takes no work");
-            }
-            let engine = b.engine.as_deref().filter(|e| !e.is_empty()).unwrap_or("claude");
-            let model = b.model.as_deref().filter(|m| !m.is_empty()).unwrap_or("default model");
-            marks.push_str(&format!(" · {engine}, {model}"));
-            let first_line = |text: Option<&str>| -> String { text.unwrap_or("").trim().lines().next().unwrap_or("").chars().take(120).collect() };
-            let about = Some(first_line(b.description.as_deref())).filter(|d| !d.is_empty()).unwrap_or_else(|| first_line(b.instructions.as_deref()));
-            if about.is_empty() { format!("- {} (id {}){marks}", b.name, b.id) } else { format!("- {} (id {}){marks}: {about}", b.name, b.id) }
-        })
-        .collect();
-    Ok(if lines.is_empty() { "There are no other bots.".into() } else { lines.join("\n") })
-}
-
 /// Another bot of the caller's person, by id or by name.
 async fn other_bot(app: &App, caller: &Caller, name: &str) -> anyhow::Result<protocol::Bot> {
     let name = name.trim();
@@ -836,7 +815,12 @@ async fn bot_ask(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<Str
             Ok(format!("{text}\n\n(The person has not read this answer; pass on what matters of it.)"))
         }
         Ok(Err(_)) => bail!("{} stopped before it answered.", to.name),
-        Err(_) => bail!("{} did not answer within {} minutes.", to.name, ASK_WAIT.as_secs() / 60),
+        Err(_) => bail!(
+            "{} did not answer within {} minutes. It still has your message, so do not send it again or give the work to another bot: \
+             it answers in its chat with you, which bot_chats_read shows with bot set to it. Go on with what you can, and say what is still to come.",
+            to.name,
+            ASK_WAIT.as_secs() / 60
+        ),
     }
 }
 
