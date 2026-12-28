@@ -176,8 +176,16 @@ impl Host {
                 _ => api.provider_models(&source).await,
             };
             let list = list.unwrap_or_else(|e| ModelList { models: vec![], error: Some(t!("models_list_failed", error = format!("{e:#}"))) });
-            Some(crate::Incoming::Panel(Loaded::Models(source, list)))
+            Some(crate::Incoming::Panel(Loaded::Models(source, account, list)))
         });
+    }
+
+    /// Keeps the models of `source` as they came for `account`. Lists asked for one after another may come in any order:
+    /// one of an account no longer picked is left.
+    pub(crate) fn models_came(&mut self, source: String, account: Option<String>, list: ModelList) {
+        if self.model_accounts.get(&source) == Some(&account) {
+            self.model_lists.insert(source, Some(list));
+        }
     }
 
     /// Saves how hard the bot's model thinks. The menu stays open.

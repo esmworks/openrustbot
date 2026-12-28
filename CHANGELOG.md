@@ -26,7 +26,7 @@ start.
 - A turn waits only for the download of its own agent, not for all of them.
 - OpenCode Go is used through the OpenCode account it belongs to: its models are among OpenCode's, the chat shows how
   much of it is used, and its limit rests apart from the account's free models. Settings › Providers offers a key for it
-  only to who already gave one; their bots go on as they were.
+  only to who already gave one or whose bots run on it by key; their bots go on as they were.
 
 ### Fixed
 

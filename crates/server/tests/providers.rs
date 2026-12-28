@@ -122,7 +122,7 @@ async fn a_codezal_bot_says_what_it_needs() {
 }
 
 #[tokio::test]
-async fn opencode_go_is_offered_by_key_only_to_who_has_one_and_its_bots_go_on_asking_for_it() {
+async fn opencode_go_is_offered_by_key_only_to_who_has_one_or_a_bot_that_asks_for_it() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
     assert!(!providers(&s).await.iter().any(|p| p.id == "opencode-go"), "it is an OpenCode account's");
@@ -132,6 +132,7 @@ async fn opencode_go_is_offered_by_key_only_to_who_has_one_and_its_bots_go_on_as
     let mut feed = s.connect(None).await;
     let why = failed_answer(&s, &mut feed, &created.chat.id, "n1").await;
     assert!(why.contains("Add an API key for OpenCode Go"), "{why}");
+    assert!(providers(&s).await.iter().any(|p| p.id == "opencode-go" && !p.set), "what the bot asks for can be given");
     let (status, body) = put(&s, "opencode-go", serde_json::json!({ "key": "go-key" })).await;
     assert_eq!(status, 200, "{body}");
     assert!(providers(&s).await.iter().any(|p| p.id == "opencode-go" && p.set));

@@ -14,9 +14,12 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// A login holds the name of the account; one named in `full` beside the script has reached its limit.
+/// A login holds the name of the account; one named in `full` beside the script has reached its limit, after a step for
+/// words that ask for one, and one named in `sealed` cannot read a thread it did not start. A slow turn tells that its
+/// plan is used up, once the file `go` is there.
 const CODEX: &str = r#"#!/bin/sh
 here="$(dirname "$0")"
+resumed=
 out() { printf '%s\n' "$1"; }
 id_of() { printf '%s' "$1" | sed -n 's/.*"id":\([0-9]*\).*/\1/p'; }
 while IFS= read -r line; do
@@ -33,11 +36,21 @@ while IFS= read -r line; do
       name=$(sed 's/.*"tokens":"\([a-z]*\)".*/\1/' "$CODEX_HOME/auth.json")
       out '{"id":'$id',"result":{"data":[{"id":"gpt-'$name'","model":"gpt-'$name'","displayName":"GPT","isDefault":true,"supportedReasoningEfforts":[]}]}}' ;;
     *'"method":"thread/start"'*) out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-a"}}' ;;
-    *'"method":"thread/resume"'*) out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-a"}}' ;;
+    *'"method":"thread/resume"'*) resumed=1; out '{"id":'$id',"result":{"thread":{"id":"th-1"},"model":"gpt-a"}}' ;;
     *'"method":"turn/start"'*)
       name=$(sed 's/.*"tokens":"\([a-z]*\)".*/\1/' "$CODEX_HOME/auth.json")
       out '{"id":'$id',"result":{"turn":{"id":"tu-1","status":"inProgress","items":[]}}}'
-      if grep -qx "$name" "$here/full" 2>/dev/null; then
+      printf '%s\n' "$line" >> "$here/prompts-$name"
+      case "$line" in *'a slow one'*)
+        touch "$here/slow"
+        while [ ! -f "$here/go" ]; do sleep 0.05; done
+        out '{"method":"account/rateLimits/updated","params":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":100,"windowDurationMins":300,"resetsAt":4000000000}}}}' ;; esac
+      if [ "$resumed" ] && grep -qx "$name" "$here/sealed" 2>/dev/null; then
+        out '{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-1","status":"failed","items":[],"error":{"message":"The encrypted content gAAA could not be verified. Reason: Encrypted content organization_id did not match the target organization."}}}}'
+      elif grep -qx "$name" "$here/full" 2>/dev/null; then
+        case "$line" in *'with a step'*)
+          out '{"method":"item/started","params":{"threadId":"th-1","turnId":"tu-1","item":{"type":"commandExecution","id":"c1","command":"make all","status":"inProgress"}}}'
+          out '{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","item":{"type":"commandExecution","id":"c1","command":"make all","status":"completed","exitCode":0}}}' ;; esac
         out '{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-1","status":"failed","items":[],"error":{"message":"You have hit your usage limit.","codexErrorInfo":"usageLimitExceeded"}}}}'
       else
         out '{"method":"item/agentMessage/delta","params":{"threadId":"th-1","turnId":"tu-1","itemId":"m1","delta":"ran on '$name'"}}'
@@ -64,6 +77,7 @@ case "$1 $2" in
     sleep 1; touch "$db" "$at/cred_1"; exit ;;
   "auth logout") rm -f "$at/$4"; echo "$at" >> "$here/signed-out"; exit ;;
   "api GET")
+    echo "$at" >> "$here/asked"
     if [ -f "$at/go-full" ]; then used=100; else used=10; fi
     printf '{"data":{"go":{"rolling":{"percent":%s,"resetsAt":4000000000000}}}}' "$used"; exit ;;
 esac
@@ -158,6 +172,16 @@ async fn bot(s: &Server, engine: &str, model: Option<&str>, backup: &str) -> pro
 
 async fn change(s: &Server, bot: &str, change: serde_json::Value) -> (u16, String) {
     s.http("PATCH", &format!("/api/bots/{bot}"), Some(&change.to_string()), &[]).await
+}
+
+async fn until(what: &str, check: impl AsyncFn() -> bool) {
+    for _ in 0..200 {
+        if check().await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("{what} did not come");
 }
 
 async fn answer(s: &Server, feed: &mut Feed, chat: &str, nonce: &str, text: &str) -> String {
@@ -288,5 +312,138 @@ async fn without_the_servers_own_sign_in_a_bot_runs_on_an_account_signed_in() {
     let (status, body) = change(&s, &other.bot.id, json!({ "engine": "codex" })).await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(serde_json::from_str::<protocol::Bot>(&body).unwrap().account.as_deref(), Some(second.id.as_str()));
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_new_sign_in_after_a_limit_is_used_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = server(dir.path()).await;
+    let second = add(&s, "codex").await;
+    sign_in(&s, &second).await;
+    let made = bot(&s, "codex", None, &second.id).await;
+    let mut feed = s.connect(None).await;
+    std::fs::write(dir.path().join("full"), "first\n").unwrap();
+    assert_eq!(answer(&s, &mut feed, &made.chat.id, "n1", "selam").await, "ran on second");
+
+    let (status, body) = s.http("POST", "/api/subscriptions/codex/sign-in", None, &[]).await;
+    assert_eq!(status, 200, "{body}");
+    until("the sign-in", async || subscription(&s, "codex").await.sign_in.is_some_and(|i| i.state == SignInState::Done)).await;
+    std::fs::write(dir.path().join("login/auth.json"), r#"{"tokens":"third"}"#).unwrap();
+    assert_eq!(answer(&s, &mut feed, &made.chat.id, "n2", "selam").await, "ran on third", "the old account's rest is over");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_thread_another_chatgpt_account_cannot_read_goes_on_in_a_new_one_told_the_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = server(dir.path()).await;
+    let second = add(&s, "codex").await;
+    sign_in(&s, &second).await;
+    std::fs::write(dir.path().join("sealed"), "second\n").unwrap();
+    let mut feed = s.connect(None).await;
+    // At the limit before anything was done, and after a step.
+    for (n, text) in ["just answer", "build it with a step"].into_iter().enumerate() {
+        s.app.runners.resting.free("codex", "codex");
+        std::fs::write(dir.path().join("full"), "").unwrap();
+        let _ = std::fs::remove_file(dir.path().join("prompts-second"));
+        let made = bot(&s, "codex", None, &second.id).await;
+        assert_eq!(answer(&s, &mut feed, &made.chat.id, &format!("a{n}"), "remember the blue door").await, "ran on first");
+        std::fs::write(dir.path().join("full"), "first\n").unwrap();
+        let said = answer(&s, &mut feed, &made.chat.id, &format!("b{n}"), text).await;
+        assert!(said.ends_with("ran on second"), "{said}");
+        let told = std::fs::read_to_string(dir.path().join("prompts-second")).unwrap();
+        let last = told.lines().last().unwrap();
+        assert!(last.contains("remember the blue door") && last.contains(text), "{last}");
+        assert_eq!(last.contains("Carry on from where you stopped") && last.contains("[step: bash, done]"), n == 1, "{last}");
+    }
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn what_a_running_turn_tells_of_its_plan_is_its_own_accounts() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = server(dir.path()).await;
+    let second = add(&s, "codex").await;
+    sign_in(&s, &second).await;
+    let made = bot(&s, "codex", None, &second.id).await;
+    let mut feed = s.connect(None).await;
+    s.send(&made.chat.id, "n1", "a slow one").await;
+    until("the turn", async || dir.path().join("slow").exists()).await;
+    // Another chat meets the limit meanwhile: a turn starting now would go to the backup.
+    s.app.runners.resting.rest("codex", server::now_ms() + 3_600_000);
+    std::fs::write(dir.path().join("go"), "").unwrap();
+    feed.until_bot_message().await;
+    let full = |account: &str| s.app.plan.of(account).is_some_and(|p| p.windows.iter().any(|w| w.used == Some(1.0)));
+    assert!(full("codex") && !full(&second.id), "{:?}", s.app.plan.all());
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn gos_limit_holds_a_routine_by_the_routines_model_not_the_bots() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = server(dir.path()).await;
+    let (_, body) = s.http("POST", "/api/bots", Some(&json!({ "name": "Kodcu", "engine": "opencode", "model": "opencode-go/big" }).to_string()), &[]).await;
+    let made: protocol::Created = serde_json::from_str(&body).unwrap();
+    let body = json!({ "name": "Bak", "prompt": "Bak.", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC", "enabled": false, "settings": { "model": "opencode/free" } });
+    let (status, body) = s.http("POST", &format!("/api/bots/{}/routines", made.bot.id), Some(&body.to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let routine: protocol::Routine = serde_json::from_str(&body).unwrap();
+    s.app.runners.resting.rest("opencode/opencode-go", server::now_ms() + 3_600_000);
+    let held = async |chat: &str| {
+        let row = s.app.hub.chat(chat).await.unwrap().unwrap();
+        server::plan_gate::held_until(&s.app, &row, server::now_ms()).await.is_some()
+    };
+    assert!(held(&made.chat.id).await, "the bot's own model is Go's");
+    assert!(!held(&routine.chat).await, "the routine's is free");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn opencode_is_not_asked_for_its_plan_while_another_turn_runs_on_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = server(dir.path()).await;
+    let second = add(&s, "opencode").await;
+    let made = bot(&s, "opencode", None, &second.id).await;
+    let row = s.app.hub.chat(&made.chat.id).await.unwrap().unwrap();
+    let asked = || std::fs::read_to_string(dir.path().join("asked")).unwrap_or_default().lines().count();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
+    s.app.plan.refresh_on(&s.app, "opencode", "opencode", Some("another")).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(asked(), 0, "its turn may be renewing the login");
+    // The turn that ends is no reason to wait, and the question left out before is not counted as asked.
+    s.app.plan.refresh_on(&s.app, "opencode", "opencode", Some(&made.chat.id)).await;
+    until("the question", async || asked() == 1).await;
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn at_its_start_the_server_takes_other_services_accounts_from_bots_and_removes_sign_ins_of_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = server(dir.path()).await;
+    let kept = add(&s, "codex").await;
+    let (status, body) = s.http("POST", "/api/accounts", Some(&json!({ "label": "Claude", "credential": "token", "secret": "t" }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let claudes: AiAccount = serde_json::from_str(&body).unwrap();
+    let moved = bot(&s, "codex", None, &kept.id).await;
+    let own = bot(&s, "claude", None, &claudes.id).await;
+    // As a server before this one left a bot moved from Claude.
+    let left = protocol::UpdateBot { account: Some(claudes.id.clone()), backup_accounts: Some(vec![claudes.id.clone(), "default".into(), kept.id.clone()]), ..Default::default() };
+    s.app.hub.update_bot(&moved.bot.id, &left).await.unwrap();
+    s.shutdown().await;
+    let accounts = dir.path().join("data/accounts");
+    let gone = accounts.join(server::new_id());
+    std::fs::create_dir_all(&gone).unwrap();
+    std::fs::write(gone.join("opencode.db"), "").unwrap();
+    std::fs::write(gone.join("cred_1"), "").unwrap();
+
+    let s = server(dir.path()).await;
+    let bot = async |id: &str| s.app.hub.bot(id).await.unwrap().unwrap().1;
+    until("the bot", async || bot(&moved.bot.id).await.account.is_none()).await;
+    assert_eq!(bot(&moved.bot.id).await.backup_accounts, ["default".to_owned(), kept.id.clone()]);
+    assert_eq!(bot(&own.bot.id).await.backup_accounts, std::slice::from_ref(&claudes.id), "a Claude bot keeps its own");
+    until("the folder", async || !gone.exists()).await;
+    assert!(accounts.join(&kept.id).is_dir(), "an account's folder stays");
+    assert!(std::fs::read_to_string(dir.path().join("signed-out")).unwrap().contains(gone.file_name().unwrap().to_str().unwrap()), "signed out first");
     s.shutdown().await;
 }

@@ -23,6 +23,22 @@ const ASK_EVERY: Duration = Duration::from_secs(5 * 60);
 /// How long an account that cannot say (an API key has no plan) is left before it is asked again.
 const ASK_QUIET: Duration = Duration::from_secs(60 * 60);
 
+/// Takes what an event of a turn of `row` tells of the plan of `account`, the one the turn runs on: its windows, and at
+/// the turn's end that the rest of the plan is to be asked for, as a turn tells only part of it.
+pub(crate) async fn heard(app: &App, row: &crate::hub::ChatRow, account: Option<&str>, event: &engine::Event) {
+    // The turn may have ended on the fallback model, which runs on none of the bot's accounts.
+    let account = account.filter(|_| protocol::plan::own_account(&row.engine).is_some());
+    match (event, account) {
+        (engine::Event::Plan(windows), Some(account)) => app.plan.take(app, account, windows.clone(), false),
+        (engine::Event::Ended(_), Some(account)) => app.plan.refresh_on(app, &row.engine, account, Some(&row.id)).await,
+        // The bot runs on its owner's key, so that is whose plan moved.
+        (engine::Event::Ended(_), None) if row.engine == "codezal" && row.bot.model.as_deref().is_some_and(|m| m.starts_with("opencode-go/")) => {
+            app.plan.refresh_opencode_go(app, row.bot.owner.as_deref().unwrap_or(&row.owner));
+        }
+        _ => {}
+    }
+}
+
 #[derive(Default)]
 pub struct Plan {
     accounts: Mutex<HashMap<String, Account>>,
@@ -126,8 +142,10 @@ impl Plan {
     }
 
     /// Asks for the plan of `account`, one a bot on `engine` runs on, as [`Plan::refresh`] does. Nothing is asked for an
-    /// account that is not signed in or whose CLI is not on the server or is being installed.
-    pub fn refresh_on(&self, app: &App, engine: &str, account: &str) {
+    /// account that is not signed in or whose CLI is not on the server or is being installed, nor of OpenCode while a turn
+    /// runs on it, other than the one ending in the chat `ending`: both would renew the same login at once, and the
+    /// service may take its refresh token only once.
+    pub async fn refresh_on(&self, app: &App, engine: &str, account: &str, ending: Option<&str>) {
         if app.installing.borrow().contains(engine) {
             return;
         }
@@ -152,6 +170,9 @@ impl Plan {
             _ => None,
         };
         let Some(ask) = ask else { return };
+        if engine == "opencode" && app.hub.runs_on(engine, ending).await {
+            return;
+        }
         if !self.claim(account) {
             return;
         }

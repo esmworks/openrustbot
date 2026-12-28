@@ -3,7 +3,7 @@
 //! is closed after a quiet spell, and the runner ends after another (`runner_leave`).
 
 use crate::turn_info::{Marks, TurnInfo};
-use crate::turn_trouble::Recovery;
+use crate::turn_trouble::{Recovery, account_now};
 use crate::runner_queue::{Queue, Queued};
 use crate::{App, hub::ChatRow};
 pub use crate::runner_command::Command;
@@ -306,7 +306,7 @@ fn boxed_run(app: Arc<App>, chat: ChatRow, rx: mpsc::UnboundedReceiver<Command>)
 async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<Command>) {
     let (mut driver, mut _key) = make_driver(&app, &chat).await;
     // The account the chat's agent runs on, so a turn that starts when another one is due starts that one.
-    let mut on = account_now(&app, &chat);
+    let mut on = account_now(&app, &chat).await;
     // What is known of the running turn, for running it again when its account or model cannot answer.
     let mut attempt = crate::turn_trouble::Attempt::default();
     // While one turn runs on the fallback model: the chat's own agent set aside, and what the fallback run is on.
@@ -356,14 +356,14 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             }
             chat = *changed;
             (driver, _key) = make_driver(&app, &chat).await;
-            on = account_now(&app, &chat);
+            on = account_now(&app, &chat).await;
             // A backup account added to the bot may answer now: what waits is weighed again.
             held = None;
         }
         // A paused bot keeps what is written to it until it is resumed, which reloads the chat.
         let paused = chat.bot.paused == Some(true);
         if !running && !paused && held.is_none() && !queue.is_empty()
-            && let Some(wait) = crate::turn_trouble::hold_for(&app, &chat).await
+            && let Some(wait) = crate::turn_trouble::hold_for(&app, &chat, queue.next_run()).await
         {
             held = Some(tokio::time::Instant::now() + wait);
             if !told_held {
@@ -467,7 +467,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             let text = crate::memory_recall::with(&app, &chat, person && run_turn.is_none(), &plain, crate::turn_context::before(context.as_ref().map(|c| c.block.as_str()), &text)).await;
             // The account due now is not the one the agent runs on (the one it ran on rested, or has recovered): the
             // same session goes on under the other where the CLI can read it, and else a new one is told the chat below.
-            if let Some(want) = account_now(&app, &chat)
+            if let Some(want) = account_now(&app, &chat).await
                 && on.as_deref() != Some(want.as_str())
             {
                 let started = session_saved || driver.session_started();
@@ -475,7 +475,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 (driver, _key) = make_driver_with(&app, &with_session(&chat, started), &Plan { account: Some(want.clone()), ..Plan::default() }).await;
                 on = Some(want);
             }
-            attempt = crate::turn_trouble::Attempt::new(&plain, &text, person, on.clone());
+            attempt = crate::turn_trouble::Attempt::new(&plain, &text, person, run_turn.as_ref().map_or_else(|| on.clone(), |run| run.plan.account.clone()));
             attempt.message = taken.last().cloned();
             // An agent that cannot open the chat's session again starts a new one that has to be told the chat.
             if run_turn.is_none() && matches!(driver, Driver::Agent(_) | Driver::Codex(_) | Driver::Codezal(_)) && !driver.is_open() {
@@ -705,7 +705,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 let renew = failed
                     .as_deref()
                     .and_then(crate::turn_trouble::session_cannot_go_on)
-                    .filter(|_| !attempt.acted && !attempt.renewed && !attempt.stopped && !attempt.unasked && !watch.was_cut());
+                    .filter(|_| (!attempt.acted || attempt.moved && parked.is_none()) && !attempt.renewed && !attempt.stopped && !attempt.unasked && !watch.was_cut());
                 // A run's own session is replaced by one of its own; the chat's stays as it is.
                 let renew_run = renew.is_some() && fallback_row.as_ref().is_some_and(|r| run_turn.as_ref().is_some_and(|t| t.row.session_id == r.session_id));
                 let renew = renew.filter(|_| parked.is_none());
@@ -715,7 +715,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     tracing::info!(chat = chat.id, "a routine run's session cannot go on; a new one is told what it needs");
                     crate::routine_session::fresh(&app, &chat, run).await;
                     driver.close().await;
-                    (driver, _fallback_key) = make_driver_with(&app, &run.row, &Plan { account: on.clone(), ..run.plan.clone() }).await;
+                    (driver, _fallback_key) = make_driver_with(&app, &run.row, &Plan { account: attempt.current.clone(), ..run.plan.clone() }).await;
                     fallback_row = Some(run.row.clone());
                     driver.set_person(attempt.person);
                     if let Err(e) = app.hub.reset_turn(&chat.id).await {
@@ -748,10 +748,12 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                             (driver, _key) = make_driver_with(&app, &chat, &Plan { account: on.clone(), ..Plan::default() }).await;
                             driver.set_person(attempt.person);
                             let context = crate::turn_context::unsent(&app, &chat).await;
-                            let text = with_handoff(&app, &chat.id, attempt.person, &attempt.plain).await;
+                            // A turn that had taken steps on another account goes on from them.
+                            let asked = if attempt.moved { crate::turn_trouble::work_so_far(&app, &chat, &attempt).await } else { attempt.plain.clone() };
+                            let text = with_handoff(&app, &chat.id, attempt.person, &asked).await;
                             let text = crate::memory_recall::with(&app, &chat, attempt.person, &attempt.plain, crate::turn_context::before(context.as_ref().map(|c| c.block.as_str()), &text)).await;
                             let line = trouble.line(&chat.bot.name, app.locale_of(&chat.owner));
-                            if let Err(e) = app.hub.reset_turn(&chat.id).await {
+                            if !attempt.moved && let Err(e) = app.hub.reset_turn(&chat.id).await {
                                 tracing::error!(chat = chat.id, "cannot drop what the failed run wrote: {e:#}");
                             }
                             match driver.start_turn(&text).await {
@@ -776,7 +778,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     };
                 }
                 if let Some(why) = failed {
-                    let model = failed_model(&app, &chat).await;
+                    let model = crate::routine_model::failed(&app, &chat, run_turn.as_ref()).await;
                     event = match crate::turn_trouble::recover(&app, &chat, &mut attempt, &why, watch.was_cut(), &model).await {
                         Recovery::Pass => event,
                         Recovery::Failed(text) => Some(Event::Ended(End::Failed(text))),
@@ -798,9 +800,9 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                                 }
                                 _ => {
                                     (driver, _key) = make_driver_with(&app, &with_session(&chat, started), &Plan { account: Some(next.clone()), ..Plan::default() }).await;
+                                    on = Some(next);
                                 }
                             }
-                            on = Some(next);
                             driver.set_recap(crate::turn_trouble::recap_elsewhere(&app, &chat, run_turn.as_ref().map(|run| run.recap.clone()), &attempt).await);
                             driver.set_person(attempt.person);
                             crate::turn_trouble::not_started(driver.start_turn(&text).await)
@@ -847,6 +849,9 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     },
                     other => other,
                 };
+                if let Some(event) = &event {
+                    crate::plan::heard(&app, fallback_row.as_ref().unwrap_or(&chat), attempt.current.as_deref(), event).await;
+                }
                 if let Some(event) = event
                     && let Some(message) = apply(&app, fallback_row.as_ref().unwrap_or(&chat), event).await
                 {
@@ -895,7 +900,9 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 let why = format!("The agent sent nothing for {}, so the turn was stopped. Send a message to carry on.", crate::runner_watch::how_long(limit));
                 running = false;
                 app.runners.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&chat.id);
-                let message = apply(&app, fallback_row.as_ref().unwrap_or(&chat), Event::Ended(End::Failed(why))).await.flatten();
+                let end = Event::Ended(End::Failed(why));
+                crate::plan::heard(&app, fallback_row.as_ref().unwrap_or(&chat), attempt.current.as_deref(), &end).await;
+                let message = apply(&app, fallback_row.as_ref().unwrap_or(&chat), end).await.flatten();
                 // The hung agent is let go of; the next turn starts one anew on the same session.
                 let started = session_saved || (parked.is_none() && driver.session_started());
                 driver.close().await;
@@ -918,7 +925,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             _ = tokio::time::sleep_until(held.map_or_else(tokio::time::Instant::now, |h| h.min(tokio::time::Instant::now() + HOLD_CHECK))), if held.is_some() => {
                 held = None;
             }
-            _ = tokio::time::sleep_until(sum_up.unwrap_or(heard)), if sum_up.is_some() && !running && queue.is_empty() => resting.sum_up(&app, &chat, &mut driver, &mut rx).await,
+            _ = tokio::time::sleep_until(sum_up.unwrap_or(heard)), if sum_up.is_some() && !running && queue.is_empty() => resting.sum_up(&app, &chat, &mut driver, on.as_deref(), &mut rx).await,
             _ = tokio::time::sleep(idle_for), if !running && driver.is_open() => {
                 tracing::info!(chat = chat.id, "closing idle agent");
                 driver.close().await;
@@ -933,23 +940,12 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
     }
 }
 
-/// The account a chat's agent should run on now: the first of the bot's accounts that does not rest; none on an engine
-/// without accounts.
-fn account_now(app: &App, chat: &ChatRow) -> Option<String> {
-    protocol::plan::own_account(&chat.engine).map(|_| crate::turn_trouble::start_account(&app.runners.resting, &chat.engine, &chat.bot, crate::now_ms()))
-}
-
 /// How often what waits for a resting account is weighed again.
 const HOLD_CHECK: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// `chat` with its session known to have started, for an agent made again while the session goes on.
 fn with_session(chat: &ChatRow, started: bool) -> ChatRow {
     ChatRow { session_started: chat.session_started || started, ..chat.clone() }
-}
-
-/// The model the chat's own agent runs on, which a failed turn names to the fallback.
-async fn failed_model(app: &App, chat: &ChatRow) -> String {
-    crate::routine_model::model_of_chat(app, &chat.id).await.or_else(|| chat.bot.model.clone()).unwrap_or_default()
 }
 
 /// Starts a turn. When the agent cannot start, the failure is saved as the turn's message and returned; when
@@ -1096,15 +1092,8 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
         Event::Usage(usage) => crate::usage::record(app, row, usage).await,
         // Looked at before they get here: the turn's limit, and the same call made again.
         Event::Spent(_) | Event::ToolAsked { .. } => Ok(()),
-        // The turn runs on the account the runner starts it on: the bot's first that does not rest.
-        Event::Plan(windows) => {
-            if let Some(account) = account_now(app, row) {
-                app.plan.take(app, &account, windows.clone(), false);
-            }
-            Ok(())
-        }
-        // Read by the runner before it gets here.
-        Event::Trouble(_) => Ok(()),
+        // Read by the runner before it gets here, which knows the account the turn runs on (`plan::heard`).
+        Event::Plan(_) | Event::Trouble(_) => Ok(()),
         Event::Notice(notice) => {
             let line = match notice {
                 engine::Notice::Retrying { tries: Some((attempt, max)), reachable } => i18n::Text::with(
@@ -1145,13 +1134,6 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
         }
         Event::SkillLoaded { skill, path } => crate::usage::record_skill(app, row, skill, path.as_deref()).await,
         Event::Ended(end) => {
-            // A turn tells only part of its account's plan; the rest is asked for when it is stale.
-            if let Some(account) = account_now(app, row) {
-                app.plan.refresh_on(app, &row.engine, &account);
-            } else if row.engine == "codezal" && row.bot.model.as_deref().is_some_and(|m| m.starts_with("opencode-go/")) {
-                // The bot runs on its owner's key, so that is whose plan moved.
-                app.plan.refresh_opencode_go(app, row.bot.owner.as_deref().unwrap_or(&row.owner));
-            }
             // A person's turn that ran out of steps goes on by itself, and says so rather than asking for "continue".
             let going_on = matches!(end, End::Failed(why) if crate::out_of_steps::goes_on(app, row, chat, why));
             let said_going_on = End::Failed(crate::out_of_steps::GOING_ON.into());

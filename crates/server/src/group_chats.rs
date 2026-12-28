@@ -352,6 +352,8 @@ struct Open<'a> {
     row: ChatRow,
     driver: Driver,
     _key: Option<McpKey<'a>>,
+    /// The account its agent runs on.
+    account: Option<String>,
     session_saved: bool,
     /// What it was told of the connections open to the chat.
     connections: String,
@@ -513,6 +515,9 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                 };
                 if let Some(engine::Event::Ended(engine::End::Failed(why))) = &event {
                     r.failed = Some(why.clone());
+                }
+                if let Some(event) = &event {
+                    crate::plan::heard(&app, &o.row, o.account.as_deref(), event).await;
                 }
                 let goes_on = r.tail.more && !r.stopped;
                 let again = if goes_on { go_on::next(&app, &room, &r.turn, &queue).await } else { None };
@@ -767,8 +772,9 @@ async fn begin<'a>(app: &'a App, room: &ChatRow, open: &mut HashMap<String, Open
         old.driver.close().await;
     }
     if !open.contains_key(&bot.id) {
-        let (driver, key) = crate::runner::make_driver(app, &row).await;
-        open.insert(bot.id.clone(), Open { session_saved: row.session_started, row: row.clone(), driver, _key: key, connections });
+        let account = crate::turn_trouble::account_now(app, &row).await;
+        let (driver, key) = crate::runner::make_driver_with(app, &row, &crate::runner::Plan { account: account.clone(), ..Default::default() }).await;
+        open.insert(bot.id.clone(), Open { account, session_saved: row.session_started, row: row.clone(), driver, _key: key, connections });
     }
     let o = open.get_mut(&bot.id).ok_or_else(|| "the bot's agent could not be opened".to_owned())?;
     o.row = row;

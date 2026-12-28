@@ -40,9 +40,10 @@ const APART: i64 = 10_000;
 
 /// When the first account of the chat's bot may take work nobody asked for again, while every one of them is at
 /// [`HOLD`] or rests; `None` when one is free or nothing is known.
-pub fn held_until(app: &App, chat: &ChatRow, now: i64) -> Option<i64> {
+pub async fn held_until(app: &App, chat: &ChatRow, now: i64) -> Option<i64> {
     own_account(&chat.engine)?;
-    let model = chat.bot.model.as_deref();
+    let model = crate::routine_model::for_limits(app, chat).await;
+    let model = model.as_deref();
     let accounts: Vec<(Option<i64>, Option<PlanUsage>)> = crate::turn_trouble::chain(&chat.engine, &chat.bot)
         .iter()
         .map(|a| (app.runners.resting.until(&crate::turn_trouble::rest_key(&chat.engine, a, model), now), plan_of(app, &chat.engine, a, model)))
@@ -83,9 +84,10 @@ pub fn full_until(app: &App, engine: &str, account: &str, model: &str, now: i64)
 }
 
 /// The most used share of the windows of the account the chat's bot starts on, while any is told.
-fn fullest(app: &App, chat: &ChatRow, now: i64) -> Option<(f64, i64)> {
-    let account = crate::turn_trouble::start_account(&app.runners.resting, &chat.engine, &chat.bot, now);
-    let plan = plan_of(app, &chat.engine, &account, chat.bot.model.as_deref())?;
+async fn fullest(app: &App, chat: &ChatRow, now: i64) -> Option<(f64, i64)> {
+    let model = crate::routine_model::for_limits(app, chat).await;
+    let account = crate::turn_trouble::start_account(&app.runners.resting, &chat.engine, &chat.bot, model.as_deref(), now);
+    let plan = plan_of(app, &chat.engine, &account, model.as_deref())?;
     plan.windows
         .iter()
         .filter(|w| WINDOWS.contains(&w.kind.as_str()))
@@ -95,10 +97,10 @@ fn fullest(app: &App, chat: &ChatRow, now: i64) -> Option<(f64, i64)> {
 
 /// What the bot reads before the person's words: that a script sent them (`asked_words`), and how full its plan is
 /// from [`TELL`].
-pub fn aside(app: &App, chat: &ChatRow, by_key: bool) -> String {
+pub async fn aside(app: &App, chat: &ChatRow, by_key: bool) -> String {
     let mut out = crate::asked_words::aside(by_key).to_owned();
     let now = crate::now_ms();
-    if let Some((used, resets)) = fullest(app, chat, now).filter(|(u, _)| *u >= TELL) {
+    if let Some((used, resets)) = fullest(app, chat, now).await.filter(|(u, _)| *u >= TELL) {
         out.push_str(&format!(
             "[Your AI plan is {}% used; it starts over in {}. Do what is asked, and leave long extra work for later.]\n\n",
             (used * 100.0).round(),
@@ -121,7 +123,7 @@ pub(crate) fn span_words(minutes: i64, locale: i18n::Locale) -> String {
 /// go on later and this answers false.
 pub async fn lets(app: &App, chat: &ChatRow, prompt: &str, thread: Option<&str>, marks: Marks) -> bool {
     let now = crate::now_ms();
-    let Some(until) = held_until(app, chat, now) else { return true };
+    let Some(until) = held_until(app, chat, now).await else { return true };
     let first: bool = sqlx::query_scalar("SELECT NOT EXISTS (SELECT 1 FROM parked_turns WHERE chat = ?)").bind(&chat.id).fetch_one(&app.hub.read).await.unwrap_or(true);
     let id: anyhow::Result<i64> = async {
         let mut w = app.hub.writer().await;

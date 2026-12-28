@@ -69,8 +69,8 @@ opencode.ai. It also runs without an account, on OpenCode's free models and on t
 with `opencode auth login` on the server.
 
 OpenCode Go is a subscription of an OpenCode account: signed in, its models are among OpenCode's (`opencode-go/…`) and
-the chat shows how much of it is used. Settings › Providers no longer offers a key for it; who gave one before keeps
-it, and the bots on it go on as they were.
+the chat shows how much of it is used. Settings › Providers offers a key for it only to
+who gave one before or whose bots run on it by key, and those bots go on as they were.
 
 A bot that asks first can run on OpenCode 2.4.4 or later. OpenCode decides by its own settings what it asks about, so
 for such a bot the server starts it with settings a bot cannot loosen:

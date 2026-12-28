@@ -253,15 +253,22 @@ pub async fn delete_route(State(app): State<Arc<App>>, axum::Extension(caller): 
         tx.commit().await.map_err(anyhow::Error::from)?;
         affected
     };
-    // The clients hear of each changed bot the way they hear of any other change.
-    for bot in affected {
-        app.hub.update_bot(&bot, &protocol::UpdateBot::default()).await?;
-    }
-    if stored.credential == SIGN_IN {
-        crate::subscriptions::forget(&app, &stored.kind, &id).await;
-        crate::account_logins::remove(&app, &stored.kind, &id).await;
-    }
-    tracing::info!(account = id, "an AI account was removed");
+    // On a task of its own: the account is gone from the list, so a request that ends early, or a bot that cannot be
+    // told, must not leave its sign-in on the server. One a restart cuts off is finished at the start (`account_upkeep`).
+    let rest = tokio::spawn(async move {
+        // The clients hear of each changed bot the way they hear of any other change.
+        for bot in affected {
+            if let Err(e) = app.hub.update_bot(&bot, &protocol::UpdateBot::default()).await {
+                tracing::error!(bot, "cannot tell of a bot whose account was removed: {e:#}");
+            }
+        }
+        if stored.credential == SIGN_IN {
+            crate::subscriptions::forget(&app, &stored.kind, &id).await;
+            crate::account_logins::remove(&app, &stored.kind, &id).await;
+        }
+        tracing::info!(account = id, "an AI account was removed");
+    });
+    rest.await.map_err(anyhow::Error::from)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

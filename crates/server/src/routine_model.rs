@@ -32,6 +32,41 @@ pub async fn model_of_chat(app: &App, chat: &str) -> Option<String> {
     suited(engine.as_deref().unwrap_or_default(), model, chat)
 }
 
+/// The model whose limit holds the agent of `chat`: the one it runs on. Only OpenCode has a limit of some of its models
+/// (Go's), so for the others the bot's stands, and nothing is read.
+pub(crate) async fn for_limits(app: &App, chat: &crate::hub::ChatRow) -> Option<String> {
+    let own = if chat.engine == "opencode" { model_of_chat(app, &chat.id).await } else { None };
+    own.or_else(|| chat.bot.model.clone())
+}
+
+/// The model of its own `run` is at, its step's or its routine's, whichever chat it writes in; none when that is the
+/// bot's. Read for an OpenCode bot alone, as in [`for_limits`].
+pub(crate) async fn of_run(app: &App, run: &str, engine: &str) -> Option<String> {
+    if engine != "opencode" {
+        return None;
+    }
+    let row: Option<(Option<String>, String)> = sqlx::query_as("SELECT r.step_model, o.settings FROM routine_runs r JOIN routines o ON o.id = r.routine WHERE r.id = ?")
+        .bind(run)
+        .fetch_optional(&app.hub.read)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::error!(run, "cannot read the run's model: {e:#}");
+            None
+        });
+    let (step, settings) = row?;
+    let model = step.or_else(|| serde_json::from_str::<protocol::RoutineSettings>(&settings).ok()?.model).filter(|m| !m.trim().is_empty())?;
+    suited(engine, model, run)
+}
+
+/// The model a failed turn of `chat` ran on, which it names to the fallback and whose limit rests: `run`'s own for a
+/// run in a session of its own, else the chat's.
+pub(crate) async fn failed(app: &App, chat: &crate::hub::ChatRow, run: Option<&crate::routine_session::RunTurn>) -> String {
+    if let Some(model) = run.and_then(|r| r.plan.model.clone()) {
+        return model;
+    }
+    model_of_chat(app, &chat.id).await.or_else(|| chat.bot.model.clone()).unwrap_or_default()
+}
+
 /// The model a step, a trial or the routine asks the agent of `chat` to run on, whether or not its bot can.
 async fn asked_model_of_chat(app: &App, chat: &str) -> Option<String> {
     let settings: Option<String> =

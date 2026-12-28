@@ -10,7 +10,7 @@ use protocol::PlanValue;
 pub(crate) fn pays(app: &App, chat: &ChatRow, model: &str) -> bool {
     let engine = chat.engine.as_str();
     match engine {
-        "claude" | "script" | "codex" => app.plan.of(&crate::turn_trouble::start_account(&app.runners.resting, engine, &chat.bot, crate::now_ms())).is_some(),
+        "claude" | "script" | "codex" => app.plan.of(&crate::turn_trouble::start_account(&app.runners.resting, engine, &chat.bot, None, crate::now_ms())).is_some(),
         "opencode" => crate::plan_gate::on_go(Some(model)),
         "codezal" => model.starts_with("opencode-go/"),
         "antigravity" => true,

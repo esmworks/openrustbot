@@ -46,6 +46,11 @@ impl Queue {
         self.0.remove(at)
     }
 
+    /// The routine's run that comes first now.
+    pub fn next_run(&self) -> Option<&str> {
+        self.0.front().and_then(|q| if let Origin::Routine(run) = &q.origin { Some(run.as_str()) } else { None })
+    }
+
     /// What a person wrote, when that comes first now.
     pub fn next_written(&mut self) -> Option<Queued> {
         self.0.pop_front_if(|q| q.written())

@@ -47,6 +47,11 @@ impl Hub {
     }
 
     /// The id of the chat's running turn, if one runs.
+    /// Whether a turn of a bot on `engine` runs now, in another chat than `besides`.
+    pub async fn runs_on(&self, engine: &str, besides: Option<&str>) -> bool {
+        self.inner.lock().await.live.iter().any(|(chat, l)| l.bot.engine.as_deref() == Some(engine) && besides != Some(chat.as_str()))
+    }
+
     pub async fn running_turn(&self, chat: &str) -> Option<String> {
         self.inner.lock().await.live.get(chat).map(|l| l.turn.clone())
     }

@@ -26,9 +26,9 @@ pub(crate) struct Plan {
 /// The account a chat's turn runs on and what the CLI is given for it: the key of the account, and the credential of an
 /// added Claude account; the others are signed in in a folder of their own (`account_logins`). An account that is gone
 /// or cannot be read falls back to the server's own sign-in. None on an engine without accounts.
-async fn account_for(app: &App, chat: &ChatRow, plan: &Plan) -> Option<(String, Option<engine::Credential>)> {
+async fn account_for(app: &App, chat: &ChatRow, plan: &Plan, model: Option<&str>) -> Option<(String, Option<engine::Credential>)> {
     let own = protocol::plan::own_account(&chat.engine)?;
-    let wanted = plan.account.clone().unwrap_or_else(|| crate::turn_trouble::start_account(&app.runners.resting, &chat.engine, &chat.bot, crate::now_ms()));
+    let wanted = plan.account.clone().unwrap_or_else(|| crate::turn_trouble::start_account(&app.runners.resting, &chat.engine, &chat.bot, model, crate::now_ms()));
     if wanted == own {
         return Some((wanted, None));
     }
@@ -60,7 +60,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         // A routine's chat runs on the routine's model when it has one.
         None => crate::routine_model::model_of_chat(app, &chat.id).await.or_else(|| chat.bot.model.clone()),
     };
-    let account = account_for(app, chat, plan).await;
+    let account = account_for(app, chat, plan, model.as_deref()).await;
     let agent = match chat.engine.as_str() {
         "codezal" => match codezal_provider(app, chat, &model.clone().unwrap_or_default()).await {
             Ok(p) => Agent::Codezal(p),

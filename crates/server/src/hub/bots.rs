@@ -62,11 +62,12 @@ impl Hub {
 
     /// Makes a bot and its first chat.
     pub async fn create_bot(&self, owner: &str, new: &protocol::CreateBot, engine: &str) -> anyhow::Result<protocol::Created> {
-        self.create_bot_as(owner, new, engine, false).await
+        self.create_bot_as(owner, new, engine, None, false).await
     }
 
-    /// As [`Self::create_bot`]; `assistant` for the one the person always has.
-    pub async fn create_bot_as(&self, owner: &str, new: &protocol::CreateBot, engine: &str, assistant: bool) -> anyhow::Result<protocol::Created> {
+    /// As [`Self::create_bot`], on the added account `account` when it names one; `assistant` for the one the person
+    /// always has.
+    pub async fn create_bot_as(&self, owner: &str, new: &protocol::CreateBot, engine: &str, account: Option<String>, assistant: bool) -> anyhow::Result<protocol::Created> {
         let mut inner = self.inner.lock().await;
         let now = now_ms();
         let bot = protocol::Bot {
@@ -80,14 +81,15 @@ impl Hub {
             model: new.model.clone(),
             engine: Some(engine.into()),
             owner: Some(owner.into()),
+            account,
             assistant,
             ..Default::default()
         };
         let chat = protocol::Chat { id: new_id(), title: bot.name.clone(), bot: bot.id.clone(), ..Default::default() };
         let mut tx = sqlx::Connection::begin(&mut inner.conn).await?;
         sqlx::query(
-            "INSERT INTO bots (id, owner, name, engine, group_id, avatar, color, description, instructions, model, assistant, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO bots (id, owner, name, engine, group_id, avatar, color, description, instructions, model, account, assistant, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&bot.id)
         .bind(owner)
@@ -99,6 +101,7 @@ impl Hub {
         .bind(&bot.description)
         .bind(&bot.instructions)
         .bind(&bot.model)
+        .bind(&bot.account)
         .bind(assistant)
         .bind(now)
         .execute(&mut *tx)

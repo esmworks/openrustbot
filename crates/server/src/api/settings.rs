@@ -4,12 +4,13 @@ use super::*;
 
 /// The model providers, and which of them the person gave a key for. Keys are never sent back. OpenCode Go is a
 /// subscription of an OpenCode account, which signs in under the subscriptions with its models and its meter; a key for
-/// it is shown only to who gave one before, whose bots still run on it.
+/// it is shown only to who gave one before or needs one ([`needs_go_key`]).
 pub(super) async fn list_providers(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>) -> Result<Json<Vec<protocol::Provider>>, Failure> {
     let keys = app.hub.provider_keys(&me.id).await?;
+    let go = keys.contains_key(protocol::plan::OPENCODE_GO) || needs_go_key(&app, &me.id).await?;
     let list = engine::codezal::PROVIDERS
         .iter()
-        .filter(|(id, _)| *id != protocol::plan::OPENCODE_GO || keys.contains_key(*id))
+        .filter(|(id, _)| *id != protocol::plan::OPENCODE_GO || go)
         .map(|(id, name)| {
             let given = keys.get(*id);
             // A key sealed under another secret key (a restore without it) reads as not set.
@@ -18,6 +19,20 @@ pub(super) async fn list_providers(State(app): State<AppState>, axum::Extension(
         })
         .collect();
     Ok(Json(list))
+}
+
+/// Whether something of `person`'s runs on OpenCode Go by key and would ask for one: a bot of theirs, or what the
+/// server's settings choose for new bots or as the fallback.
+async fn needs_go_key(app: &App, person: &str) -> anyhow::Result<bool> {
+    let on_go = |model: &str| engine::codezal::split_model(model).is_some_and(|(provider, _)| provider == protocol::plan::OPENCODE_GO);
+    if crate::usage::setting(app, "fallback_model").await?.is_some_and(|m| on_go(m.trim())) {
+        return Ok(true);
+    }
+    if crate::usage::new_bot_default(app).await?.is_some_and(|(engine, model)| engine == "codezal" && model.is_some_and(|m| on_go(&m))) {
+        return Ok(true);
+    }
+    let models: Vec<String> = sqlx::query_scalar("SELECT model FROM bots WHERE owner = ? AND engine = 'codezal' AND model IS NOT NULL").bind(person).fetch_all(&app.hub.read).await?;
+    Ok(models.iter().any(|m| on_go(m)))
 }
 
 /// `GET /api/models/claude`: the models a Claude bot can be given.

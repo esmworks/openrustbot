@@ -103,7 +103,7 @@ pub async fn ask_up_to(
 /// Asks through the Codex account the bot runs on now. Its light model answers the small jobs, with the least effort it takes: the
 /// plan they are paid from is the one every Codex bot works on.
 async fn codex(app: &App, chat: &ChatRow, model: Model<'_>, system: &str, user: &str, wait: Duration) -> anyhow::Result<Completion> {
-    let account = crate::turn_trouble::start_account(&app.runners.resting, "codex", &chat.bot, crate::now_ms());
+    let account = crate::turn_trouble::start_account(&app.runners.resting, "codex", &chat.bot, None, crate::now_ms());
     let listed = crate::models::codex(app, &account, i18n::Locale::En).await.models;
     let own = chat.bot.model.clone().filter(|m| !m.is_empty() && !m.contains('/'));
     let named = match model {
