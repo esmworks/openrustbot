@@ -39,6 +39,7 @@ pub(crate) async fn remove_chats(app: &crate::App, person: &str, chats: &[String
         chats.push(thread);
     }
     let chats = &chats[..];
+    let sessions = crate::agent_records::of_chats(app, chats).await?;
     // A finished run that wrote in a chat that goes is shown in its routine's own chat instead.
     sqlx::query("UPDATE routine_runs SET chat = NULL WHERE chat IN (SELECT value FROM json_each(?))")
         .bind(serde_json::to_string(chats)?)
@@ -57,6 +58,7 @@ pub(crate) async fn remove_chats(app: &crate::App, person: &str, chats: &[String
             }
         }
     }
+    crate::agent_records::forget(app, sessions).await;
     crate::files::remove_unused(app, hashes).await
 }
 

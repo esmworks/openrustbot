@@ -39,7 +39,7 @@ pub(super) struct Home {
 }
 
 /// The CLI's config folder as the server's user has it.
-fn base(config: &ClaudeConfig) -> Option<PathBuf> {
+pub(super) fn base(config: &ClaudeConfig) -> Option<PathBuf> {
     config.config_dir.clone().or_else(|| crate::platform::home().map(|h| h.join(".claude")))
 }
 

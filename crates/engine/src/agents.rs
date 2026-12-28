@@ -29,6 +29,7 @@
 //! the next session is told the recent exchange, like any session that started again. Instructions have no place
 //! in the protocol, so they go in an `<instructions>` block before the first message of a new session.
 
+pub mod forget;
 mod models;
 pub(crate) mod opencode;
 mod walls;
