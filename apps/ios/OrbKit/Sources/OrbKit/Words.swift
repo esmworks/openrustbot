@@ -155,7 +155,33 @@ private func cells(_ line: String) -> [String] {
     }
     if escaped { cell.append("\\") }
     cells.append(cell.trimmingCharacters(in: .whitespaces))
-    return cells
+    return cells.map(broken)
+}
+
+/// A cell with each `<br>` as the line break it asks for: a table's row is one line, so a bot has no other way to
+/// break one in a cell. In code it stays as written.
+private func broken(_ cell: String) -> String {
+    guard cell.contains("<") else { return cell }
+    var out = ""
+    var rest = Substring(cell)
+    while let next = rest.firstIndex(where: { $0 == "`" || $0 == "<" }) {
+        out += rest[..<next]
+        rest = rest[next...]
+        if rest.first == "`" {
+            let ticks = rest.prefix { $0 == "`" }
+            let inside = rest.dropFirst(ticks.count)
+            let end = inside.range(of: ticks)?.upperBound ?? ticks.endIndex
+            out += rest[..<end]
+            rest = rest[end...]
+        } else if let tag = rest.range(of: "^<br *\\/?>", options: [.regularExpression, .caseInsensitive]) {
+            out += "\n"
+            rest = rest[tag.upperBound...]
+        } else {
+            out.append("<")
+            rest = rest.dropFirst()
+        }
+    }
+    return out + rest
 }
 
 /// A line's block marks as what they stand for.
