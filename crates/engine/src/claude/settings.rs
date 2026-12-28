@@ -37,6 +37,13 @@ pub(super) fn shell_env(setup: &ChatSetup) -> Option<(&'static str, &'static str
     setup.permissions.is_some().then_some(("CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR", "1"))
 }
 
+/// The tools a turn may end with and no words. After a turn that wrote nothing the CLI asks the model once more for an
+/// answer the person can see, which costs a request and can bring words nobody needs where an emoji said it all; one
+/// that ended with a tool named here is left as it is. The model may still write after the tool.
+pub(super) fn quiet_tools() -> (&'static str, String) {
+    ("CLAUDE_CODE_TERMINAL_MCP_TOOLS", format!("mcp__{}__{}", crate::MCP_SERVER_NAME, crate::REACT_TOOL))
+}
+
 /// The tools Claude Code asks about in its default mode, which a project's own allow rules could let through unasked.
 pub(super) const ASKED_TOOLS: &[&str] = &["Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "WebFetch", "WebSearch"];
 

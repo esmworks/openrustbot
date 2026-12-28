@@ -490,7 +490,7 @@ impl Claude {
         cmd.env("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", if self.config.scrub_env { "1" } else { "0" });
         // The CLI stays at the version its output was tested with, and sums up at the chat's limit: a pause recaches it all.
         cmd.env("DISABLE_AUTOUPDATER", "1").env("CLAUDE_CODE_AUTO_COMPACT_WINDOW", crate::context_limit(self.setup.context_limit).to_string());
-        cmd.envs(self.setup.claude_cache_env().iter().copied()).envs(settings::shell_env(&self.setup));
+        cmd.envs(self.setup.claude_cache_env().iter().copied()).envs(settings::shell_env(&self.setup)).envs([settings::quiet_tools()]);
         home::folders(&mut cmd, &self.config)?;
         if let Some(home) = &home {
             home.env(&mut cmd);
