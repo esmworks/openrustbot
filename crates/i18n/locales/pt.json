@@ -455,6 +455,7 @@
   "bot_skill_deny": "Não dar",
   "payment_card_fill_frame": "Os campos do cartão estão em um frame de {frame}, dentro dessa página.",
   "vault_login_card": "{bot} quer entrar em {site}. A senha fica guardada no seu cofre e é digitada pelo servidor na página de login do site; o bot nunca a vê.",
+  "vault_login_card_refused": "{site} não aceitou a senha guardada no seu cofre. Digite a certa: {bot} entra com ela, e ela substitui a antiga no seu cofre.",
   "vault_login_card_username": "Usuário ou e-mail",
   "vault_login_card_password": "Senha",
   "vault_login_card_submit": "Entrar",

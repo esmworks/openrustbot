@@ -455,6 +455,7 @@
   "bot_skill_deny": "不给",
   "payment_card_fill_frame": "银行卡字段在该页面内 {frame} 的框架中。",
   "vault_login_card": "{bot} 想登录 {site}。密码保存在你的保险库中，由服务器输入到该网站的登录页面；机器人从不会看到它。",
+  "vault_login_card_refused": "{site} 没有接受保险库中保存的密码。请输入正确的密码：{bot} 会用它登录，并用它替换保险库中的旧密码。",
   "vault_login_card_username": "用户名或邮箱",
   "vault_login_card_password": "密码",
   "vault_login_card_submit": "登录",

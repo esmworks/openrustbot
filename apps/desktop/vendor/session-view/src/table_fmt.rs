@@ -13,6 +13,7 @@
 //! - Promotes plain unaligned (`---`) column separators to right-aligned (`---:`) when at least
 //!   65 % of non-empty body cells match a strict numeric/metric grammar (skipped on an open
 //!   trailing table while `streaming` is true to prevent mid-stream column jitter).
+//! - Turns `<br>` in a cell, outside backtick code spans, into the line break it asks for.
 
 mod stream_cache;
 
@@ -267,6 +268,9 @@ fn scan_from(src: &str, streaming: bool, start_cursor: usize, start_fence: Fence
                                     collect_unit_edits(src, cell.clone(), edits);
                                 }
                             }
+                            for cell in h_cells.iter().chain(body_rows.iter().flatten()) {
+                                collect_break_edits(src, cell.clone(), edits);
+                            }
                             edits[edits_before..].sort_by_key(|e| e.pos);
                             cursor = scan;
                             if settle == SettleGate::Open {
@@ -486,7 +490,12 @@ fn parse_sep_line(line: &str, base: usize) -> Option<Vec<(usize, usize, bool)>> 
 /// Calls `f(abs_byte_index)` for every single ASCII `' '` inside `cell` that lies in plain text
 /// (skipping backtick code spans, `<...>` HTML tags, Markdown link `](...)` targets, and runs of
 /// multiple spaces).
-fn for_each_plain_space(src: &str, cell: Range<usize>, mut f: impl FnMut(usize)) {
+fn for_each_plain_space(src: &str, cell: Range<usize>, f: impl FnMut(usize)) {
+    for_each_plain(src, cell, f, |_| {});
+}
+
+/// [`for_each_plain_space`], and `tag(abs_byte_range)` for every HTML tag it steps over.
+fn for_each_plain(src: &str, cell: Range<usize>, mut f: impl FnMut(usize), mut tag: impl FnMut(Range<usize>)) {
     let s = &src[cell.clone()];
     let b = s.as_bytes();
     let mut i = 0;
@@ -508,6 +517,7 @@ fn for_each_plain_space(src: &str, cell: Range<usize>, mut f: impl FnMut(usize))
                 }
             }
             b'<' if is_unescaped(b, i) && b.get(i + 1).is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, b'/' | b'!')) => {
+                let tag_start = i;
                 i += 1;
                 let mut quote = 0u8;
                 while i < b.len() {
@@ -520,6 +530,7 @@ fn for_each_plain_space(src: &str, cell: Range<usize>, mut f: impl FnMut(usize))
                         quote = c;
                     } else if c == b'>' {
                         i += 1;
+                        tag(cell.start + tag_start..cell.start + i);
                         break;
                     }
                     i += 1;
@@ -566,6 +577,21 @@ fn collect_header_edits(src: &str, cells: &[Range<usize>], edits: &mut Vec<Edit>
             collect_unit_edits(src, r.clone(), edits);
         }
     }
+}
+
+/// Writes a cell's `<br>` as the line break it asks for. A row is one line of source, so the tag is the only way to
+/// break a line in a cell, and the reply dialect shows tags as they are written; the character reference is read as a
+/// line break without ending the row.
+fn collect_break_edits(src: &str, cell: Range<usize>, edits: &mut Vec<Edit>) {
+    if !src[cell.clone()].contains('<') {
+        return;
+    }
+    for_each_plain(src, cell, |_| {}, |tag| {
+        let inner = src[tag.start + 1..tag.end - 1].trim_end();
+        if inner.strip_suffix('/').unwrap_or(inner).trim_end().eq_ignore_ascii_case("br") {
+            edits.push(Edit { pos: tag.start, old_len: tag.len(), rep: "&#10;" });
+        }
+    });
 }
 
 fn collect_unit_edits(src: &str, cell: Range<usize>, edits: &mut Vec<Edit>) {
@@ -702,4 +728,50 @@ fn strip_inline(s: &str) -> String {
 
 fn visible_len(s: &str) -> usize {
     s.chars().filter(|c| !matches!(c, '`' | '*')).count()
+}
+
+#[cfg(test)]
+mod tests {
+    use rune_kit::markdown::{Block, parse_with};
+
+    use super::{StreamRole, TableCacheKey, with_enhanced_tables};
+    use crate::style::REPLY_DIALECT;
+
+    fn cells(src: &str) -> Vec<String> {
+        let blocks = with_enhanced_tables(src, false, None, |v| parse_with(v.text, REPLY_DIALECT));
+        let [Block::Table(t)] = blocks.as_slice() else { panic!("{blocks:?}") };
+        t.head.iter().chain(t.rows.iter().flatten()).map(|c| c.text.clone()).collect()
+    }
+
+    #[test]
+    fn a_break_tag_in_a_cell_is_a_line_break_and_other_tags_are_read_as_written() {
+        let got = cells("| Name<BR/>and town | Note |\n|---|---|\n| Ada<br>Izmir<br />Turkey | <parcel_id> |\n");
+        assert_eq!(got, ["Name\nand town", "Note", "Ada\nIzmir\nTurkey", "<parcel_id>"]);
+    }
+
+    #[test]
+    fn a_break_tag_in_code_or_outside_a_table_stays_as_written() {
+        let got = cells("| Tag | Use |\n|---|---|\n| `<br>` | \\<br> |\n");
+        assert!(got[2].contains("<br>") && got[3] == "<br>", "{got:?}");
+        let blocks = with_enhanced_tables("Write <br> | here", false, None, |v| parse_with(v.text, REPLY_DIALECT));
+        let [Block::Para(words)] = blocks.as_slice() else { panic!("{blocks:?}") };
+        assert_eq!(words.text, "Write <br> | here");
+    }
+
+    /// A find result names bytes of the reply as written: it lands on the same word after the tags before it changed.
+    #[test]
+    fn a_word_after_a_break_tag_is_still_found_where_it_is() {
+        let src = "| A | B |\n|---|---|\n| one<br />two<br>three | x |\n";
+        let at = src.find("three").unwrap();
+        with_enhanced_tables(src, false, None, |v| assert_eq!(&v.text[v.remap_range(at..at + 5)], "three"));
+    }
+
+    #[test]
+    fn a_break_tag_reads_the_same_while_the_reply_is_still_coming() {
+        let whole = "| A | B |\n|---|---|\n| one<br>two | x |\n| three<br>four | y |\n\nDone.\n";
+        let key = Some(TableCacheKey::new(7, StreamRole::Full));
+        for end in (1..=whole.len()).filter(|end| whole.is_char_boundary(*end)) {
+            with_enhanced_tables(&whole[..end], true, key, |v| assert!(!v.text.contains("<br>") || end < 27, "{}", v.text));
+        }
+    }
 }

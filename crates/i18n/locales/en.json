@@ -377,6 +377,7 @@
   "password_manager_server": "The server address must be https, and not on a private network.",
   "password_manager_exists": "This password manager is already connected with that folder or vault.",
   "vault_login_card": "{bot} wants to sign in on {site}. The password is kept in your vault and typed into the site's sign-in page by the server; the bot never sees it.",
+  "vault_login_card_refused": "{site} did not accept the password kept in your vault. Type the right one: {bot} signs in with it, and it replaces the old one in your vault.",
   "vault_login_card_username": "Username or email",
   "vault_login_card_password": "Password",
   "vault_login_card_submit": "Sign in",

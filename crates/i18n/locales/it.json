@@ -455,6 +455,7 @@
   "bot_skill_deny": "Non darla",
   "payment_card_fill_frame": "I campi della carta sono in un frame di {frame}, dentro quella pagina.",
   "vault_login_card": "{bot} vuole accedere a {site}. La password è conservata nella tua cassaforte e digitata dal server nella pagina di accesso del sito; il bot non la vede mai.",
+  "vault_login_card_refused": "{site} non ha accettato la password conservata nella tua cassaforte. Scrivi quella giusta: {bot} accede con quella, che sostituisce la vecchia nella tua cassaforte.",
   "vault_login_card_username": "Nome utente o email",
   "vault_login_card_password": "Password",
   "vault_login_card_submit": "Accedi",

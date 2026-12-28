@@ -10,8 +10,6 @@ start.
 
 ### Fixed
 
-- A bot muted or unmuted on the phone, or on another computer, shows so at once in a desktop app that is already open.
-  It showed only once the app had read the choices again.
 - A bot fills in fields whose value is picked rather than typed in its browser: dates, times, months, weeks, colours and
   sliders. Text put into one left it empty, and pressed as keys it became another date. A value the field does not take
   is refused with how the field is written and its limits.
@@ -27,6 +25,29 @@ start.
 - A Claude account at its spending limit is told in plain words what to do, not with a command of Claude Code's terminal.
 - Searching names finds them without their accents, on the phone and in the desktop app: "gunay" finds "Günay".
 - The address of an own model server is kept with its `/v1` when only that lists models, so one typed without it works.
+
+## 0.74.0 — 2026-12-28
+
+### Fixed
+
+- A bot muted or unmuted on the phone, or on another computer, shows so at once in a desktop app that is already open.
+  It showed only once the app had read the choices again.
+- A chat on Codex whose saved session was left empty, as by a full disk or a cut in power, goes on in a new session that
+  is told the chat. Every message in it failed until now.
+- Work a bot left running in the background is no longer ended when the bot could go back to its first account. The
+  bot goes back once the work is done, or at once when the account it is on reaches its limit.
+- OpenCode's "rate-limit" is taken for the limit it is, so the next account answers. A Codex connection that reached its
+  age is not taken for one, and the account does not rest for it.
+- Words in angle brackets, as in "put `<name>` here", were missing from a bot's answers on the desktop. They are shown as
+  written, and `<br>` in a table's cell breaks the line there, on the desktop and the phone.
+- A mail whose plain text only says "view this mail in your browser" is read with the words of its HTML.
+- Dictation with OpenAI's `gpt-transcribe` is told the language in the field that model reads.
+- When a site refuses a password kept in the vault, the bot asks for the right one on a card, and it replaces the old
+  one. For a login of a password manager the bot says to change it there.
+- A bot that reads the person's other chats is told when a bot is still working in one, so it does not take that work
+  for lost.
+- On a Mac or a PC whose network settings name a proxy, the server the app starts, its agents and the app's update
+  check go through it. A configuration script (PAC) and a SOCKS proxy are not read.
 
 ## 0.73.0 — 2026-12-28
 
