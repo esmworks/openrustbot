@@ -15,6 +15,7 @@
 mod context;
 pub(crate) mod home;
 mod settings;
+mod spend;
 mod steer;
 mod titles;
 mod totals;
@@ -864,7 +865,7 @@ impl Parser {
                 .or_else(|| v["errors"].as_array().map(|e| e.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("; ")))
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| format!("The agent ended the turn with {}.", v["subtype"]));
-            End::Failed(reason)
+            End::Failed(spend::plain(reason))
         }
     }
 }
