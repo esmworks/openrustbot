@@ -681,6 +681,7 @@
   "session_renewed_full": "A sessão de {bot} ficou longa demais para o modelo, então ele continuou em uma nova e recebeu a conversa recente.",
   "session_renewed_refused": "O modelo não aceitava mais a sessão de {bot}, então ele continuou em uma nova e recebeu a conversa recente.",
   "session_left_full": "A próxima mensagem inicia uma sessão nova, que fica sabendo da conversa recente. Provavelmente um arquivo ou uma resposta muito grande encheu esta; peça em partes.",
+  "card_if_unanswered": "Sem resposta em {minutes} min: {what}",
   "fallback_also_failed": "{why}\n\nO modelo reserva {model} foi tentado e também falhou: {fallback}",
   "voice_transcription_model": "O modelo de fala para texto precisa ser um provedor e um modelo, como openai/gpt-4o-mini-transcribe, de um provedor que ofereça transcrição de áudio.",
   "transcribe_off": "Escolha primeiro um modelo de fala para texto nas configurações de voz.",
