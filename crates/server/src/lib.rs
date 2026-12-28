@@ -21,6 +21,7 @@ pub mod background_work;
 pub mod backup;
 pub mod big_results;
 pub mod bot_actions;
+mod bot_answers;
 mod bot_chats;
 mod bot_chats_follow;
 pub mod bot_mail;

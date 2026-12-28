@@ -191,6 +191,44 @@ async fn bots_writing_to_bots_stop_after_a_few_steps() {
 }
 
 #[tokio::test]
+async fn what_comes_of_work_a_bot_passed_on_goes_back_to_the_bot_that_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let (owner, me) = (row.owner.clone(), row.bot.clone());
+    let make = async |name: &str| s.app.hub.create_bot(&owner, &protocol::CreateBot { name: name.into(), ..Default::default() }, "script").await.unwrap().bot;
+    let bora = make("Bora").await;
+    make("Cem").await;
+    let key = |chat: &str, bot: &str| s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.into(), bot: bot.into(), person: owner.clone() });
+
+    // This bot gives Bora work, and Bora passes it on to Cem before its turn ends.
+    let (failed, said) = call(&s, &key(&chat, &me.id), "bot_send", json!({ "bot": "Bora", "message": "Raporu hazırla, slow say \"Cem'e verdim.\"" })).await;
+    assert!(!failed, "{said}");
+    let with_bora = s.app.hub.exchange_chat(&owner, &bora, &bot(&s, &me.id).await).await.unwrap().id;
+    until("Bora's turn to start", async || s.app.runners.depth(&with_bora) == 1).await;
+    let (failed, said) = call(&s, &key(&with_bora, &bora.id), "bot_send", json!({ "bot": "Cem", "message": "Rakamları çıkar." })).await;
+    assert!(!failed, "{said}");
+
+    // Bora's first answer says that more comes; Cem's answer, read by Bora, goes on to this bot, which tells the person.
+    until("both answers of Bora in the asking chat", async || {
+        texts_by(&s, &chat, &me.id).await.iter().filter(|t| t.contains("The answer of the bot Bora")).count() == 2
+    })
+    .await;
+    let read = texts_by(&s, &chat, &me.id).await;
+    let of_bora: Vec<&String> = read.iter().filter(|t| t.contains("The answer of the bot Bora")).collect();
+    assert!(of_bora.iter().all(|t| t.contains("tell them what matters of it")), "{of_bora:?}");
+    let told = |t: &String| t.contains("Bora gave some of this work to another bot");
+    let result = |t: &String| t.contains("Rakamları çıkar.");
+    assert_eq!(of_bora.iter().filter(|t| told(t)).count(), 1, "{of_bora:?}");
+    assert_eq!(of_bora.iter().filter(|t| result(t)).count(), 1, "{of_bora:?}");
+    let boras = texts_by(&s, &with_bora, &bora.id).await;
+    let on_cem = boras.iter().find(|t| t.contains("The answer of the bot Cem")).unwrap();
+    assert!(on_cem.contains(&format!("What you write now goes to {}", me.name)) && !on_cem.contains("tell them what matters"), "{on_cem}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_message_refused_before_it_goes_spends_none_of_the_turns_sends() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
