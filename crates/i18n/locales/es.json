@@ -91,7 +91,7 @@
   "codezal_no_provider": "Este servidor no tiene el proveedor {provider}; el modelo de un bot codezal empieza por uno de: {providers}.",
   "provider_has_address": "{provider} usa su propia dirección; solo tu propio endpoint lleva una.",
   "provider_key_needed": "Se necesita la clave.",
-  "provider_key_shape": "La clave es una sola palabra de como máximo 1000 caracteres.",
+  "provider_key_shape": "La clave es una sola palabra de como máximo 1000 caracteres: solo letras inglesas, cifras y signos simples.",
   "routine_name_length": "El nombre de una rutina tiene de 1 a {max} caracteres.",
   "routine_owner_only": "Solo el propietario del bot configura sus rutinas.",
   "routine_prompt_length": "El prompt de una rutina tiene de 1 a {max} caracteres.",

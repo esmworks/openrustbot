@@ -97,7 +97,7 @@
   "codezal_no_provider": "This server has no provider {provider}; a codezal bot's model starts with one of: {providers}.",
   "provider_has_address": "{provider} uses its own address; only your own endpoint takes one.",
   "provider_key_needed": "The key is needed.",
-  "provider_key_shape": "The key is one word of at most 1000 characters.",
+  "provider_key_shape": "The key is one word of at most 1000 characters: English letters, digits and plain signs only.",
   "routine_name_length": "A routine's name is 1 to {max} characters.",
   "routine_owner_only": "Only the bot's owner sets up its routines.",
   "routine_prompt_length": "A routine's prompt is 1 to {max} characters.",

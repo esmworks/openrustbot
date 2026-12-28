@@ -32,6 +32,8 @@ struct Fake {
     sends_before_failing: u32,
     /// HTML in `sendMessage` is refused as Telegram refuses what it cannot read.
     refuse_html: bool,
+    /// Updates are not given, as when Telegram fails in itself.
+    down: bool,
     /// Calls with a file in them: the method and the whole multipart body.
     uploads: Vec<(String, String)>,
 }
@@ -49,6 +51,9 @@ async fn bot_api(State(fake): State<Shared>, Path((bot, method)): Path<(String, 
     }
     let body: Value = serde_json::from_slice(&raw).unwrap();
     if method == "getUpdates" {
+        if fake.lock().unwrap().down {
+            return Json(json!({ "ok": false, "error_code": 502, "description": "Bad Gateway" }));
+        }
         let offset = body["offset"].as_i64().unwrap_or(0);
         for _ in 0..20 {
             let ready: Vec<Value> = fake.lock().unwrap().updates.iter().filter(|u| u["update_id"].as_i64().unwrap() >= offset).cloned().collect();
@@ -217,6 +222,37 @@ async fn the_paired_account_talks_to_the_bot_and_nobody_else_does() {
     let (status, _) = s.http("DELETE", &format!("/api/bots/{bot}/telegram"), None, &[]).await;
     assert_eq!(status, 204);
     assert!(link(&s, &bot).await.is_none());
+    s.shutdown().await;
+}
+
+/// Waits until the link's error is as `is` wants it.
+async fn until_error(s: &Server, bot: &str, is: impl Fn(Option<&str>) -> bool) {
+    let mut error = None;
+    for _ in 0..800 {
+        error = link(s, bot).await.unwrap().error;
+        if is(error.as_deref()) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("the link shows {error:?}");
+}
+
+/// The person sees that Telegram cannot be reached while it cannot, and no longer once it is back.
+#[tokio::test]
+async fn an_outage_shows_with_the_link_until_telegram_is_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (url, fake) = fake_telegram().await;
+    s.app.telegram.set_api(&url);
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let (status, body) = s.http("PUT", &format!("/api/bots/{bot}/telegram"), Some(&json!({ "token": TOKEN }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    fake.lock().unwrap().down = true;
+    until_error(&s, &bot, |e| e.is_some_and(|e| e.contains("Telegram cannot be reached") && e.contains("Bad Gateway"))).await;
+    fake.lock().unwrap().down = false;
+    until_error(&s, &bot, |e| e.is_none()).await;
     s.shutdown().await;
 }
 

@@ -91,7 +91,7 @@
   "codezal_no_provider": "ليس لدى هذا الخادم مزوّد {provider}؛ يبدأ نموذج بوت codezal بأحد: {providers}.",
   "provider_has_address": "{provider} يستخدم عنوانه الخاص؛ نقطة النهاية الخاصة بك وحدها تأخذ عنوانًا.",
   "provider_key_needed": "المفتاح مطلوب.",
-  "provider_key_shape": "المفتاح كلمة واحدة من 1000 حرف على الأكثر.",
+  "provider_key_shape": "المفتاح كلمة واحدة من 1000 حرف على الأكثر، من أحرف إنجليزية وأرقام وعلامات بسيطة فقط.",
   "routine_name_length": "اسم الروتين من 1 إلى {max} حرفًا.",
   "routine_owner_only": "مالك البوت وحده يضبط روتيناته.",
   "routine_prompt_length": "نص الروتين من 1 إلى {max} حرفًا.",

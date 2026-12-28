@@ -459,6 +459,14 @@ pub(crate) async fn set_error(app: &App, bot: &str, kind: Kind, error: Option<&s
     }
 }
 
+/// Shows on the link that its app cannot be reached, after `failed` tries in a row; the listener clears it when it
+/// listens again.
+pub(crate) async fn show_outage(app: &App, link: &Link, failed: u32, why: &str) {
+    if let Some(said) = crate::chatapp_outage::shown(link.kind.label(), failed, why).filter(|s| link.error.as_ref() != Some(s)) {
+        set_error(app, &link.bot, link.kind, Some(&said)).await;
+    }
+}
+
 /// Sleeps, or returns true when the server is stopping.
 pub(crate) async fn nap(stopping: &mut tokio::sync::watch::Receiver<bool>, secs: u64) -> bool {
     tokio::select! {
