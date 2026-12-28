@@ -293,6 +293,7 @@ pub mod chatapp;
 mod chatapp_guests;
 mod chatapp_in;
 mod chatapp_out;
+mod chatapp_outage;
 pub mod chats;
 mod discord;
 mod slack;

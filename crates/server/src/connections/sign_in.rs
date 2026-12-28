@@ -20,6 +20,9 @@ const SIGN_IN_FOR_MS: i64 = 15 * 60 * 1000;
 /// open presses again. Past it the provider may be one that blocks the wider sign-in without coming back to say so.
 const AGAIN_FOR_MS: i64 = 2 * 60 * 1000;
 
+/// Said when the service does not know the app's registration any more.
+const AGAIN: &str = " — it does not know this app any more. Start the sign-in again: the app registers itself anew.";
+
 /// A sign-in the person has started in the browser.
 pub(super) struct Pending {
     connection: String,
@@ -28,6 +31,8 @@ pub(super) struct Pending {
     redirect: String,
     /// The scopes asked for when they are more than the connection's own; kept as its own once the sign-in is made.
     scope: Option<String>,
+    /// Whether it went out with the client kept from an earlier sign-in rather than one registered for it.
+    kept_client: bool,
     /// When the first sign-in that asked for them was begun.
     asked_at: i64,
     created_at: i64,
@@ -46,9 +51,14 @@ pub async fn sign_in(app: &Arc<App>, me: &Person, id: &str) -> Result<protocol::
     // What the service refused for wanting more is asked for with this sign-in, and not with every one after: a provider
     // that blocks the whole sign-in for it would otherwise never let the person back in.
     let had = secrets.oauth.clone().unwrap_or_default();
-    // A client registered for this redirect address is used again; anything else is found anew.
-    let reuse = secrets.oauth.as_ref().filter(|_| secrets.redirect.as_deref() == Some(redirect.as_str()));
-    let new_client = reuse.is_none();
+    // A client registered for this redirect address is used again; anything else is found anew. A signed-out
+    // connection whose last sign-in went out with it and never came back gets a new one: a service that lost its
+    // registrations says so on its own page, where no one but the person sees it.
+    let left = row.status == ConnectionStatus::SignedOut
+        && app.connections.sign_ins.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values().any(|p| p.connection == row.id && p.kept_client);
+    let kept = secrets.oauth.as_ref().filter(|_| secrets.redirect.as_deref() == Some(redirect.as_str()));
+    let reuse = kept.filter(|_| !left);
+    let mut new_client = reuse.is_none();
     let state = match reuse {
         Some(s) => s.clone(),
         None => {
@@ -66,9 +76,15 @@ pub async fn sign_in(app: &Arc<App>, me: &Person, id: &str) -> Result<protocol::
             let provider = row.catalog.as_deref().and_then(entry).and_then(|e| e.client.as_ref()).and_then(|c| c.help.parse::<reqwest::Url>().ok()).and_then(|u| u.host_str().map(str::to_owned));
             let own = secrets.own_client.as_ref().map(|(id, secret)| oauth::OwnClient { id: id.clone(), secret: secret.clone(), provider: provider.clone() });
             let known = known(app, row.catalog.as_deref());
-            oauth::prepare(client, &url, private, oauth::Asked { resource_metadata: metadata.as_deref(), scope: scope.as_deref() }, &known, own.as_ref(), &redirect)
-                .await
-                .map_err(|e| refuse_why(Key::ConnectionSignInFailed, &row.mask(&format!("{e:#}"))))?
+            match (oauth::prepare(client, &url, private, oauth::Asked { resource_metadata: metadata.as_deref(), scope: scope.as_deref() }, &known, own.as_ref(), &redirect).await, kept) {
+                (Ok(found), _) => found,
+                // Not registered anew: the client it has may still be good, and the person only closed the page.
+                (Err(_), Some(kept)) => {
+                    new_client = false;
+                    kept.clone()
+                }
+                (Err(e), None) => return Err(refuse_why(Key::ConnectionSignInFailed, &row.mask(&format!("{e:#}")))),
+            }
         }
     };
     let (verifier, challenge) = oauth::pkce();
@@ -97,7 +113,7 @@ pub async fn sign_in(app: &Arc<App>, me: &Person, id: &str) -> Result<protocol::
     let mut pending = app.connections.sign_ins.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     // Only the newest sign-in of a connection may finish; old and expired ones go.
     pending.retain(|_, p| p.connection != row.id && now - p.created_at < SIGN_IN_FOR_MS);
-    pending.insert(nonce, Pending { connection: row.id.clone(), person: me.id.clone(), verifier, redirect, scope: widened, asked_at, created_at: now });
+    pending.insert(nonce, Pending { connection: row.id.clone(), person: me.id.clone(), verifier, redirect, scope: widened, kept_client: !new_client, asked_at, created_at: now });
     Ok(protocol::SignInUrl { url })
 }
 
@@ -109,8 +125,13 @@ pub async fn finish_sign_in(app: &Arc<App>, query: &HashMap<String, String>) -> 
         return Err("This sign-in is not valid any more. Start it again from the app.".into());
     };
     if let Some(e) = query.get("error") {
+        let anew = oauth::unknown_client(e)
+            && client_refused(app, &p).await.unwrap_or_else(|e| {
+                tracing::warn!(connection = p.connection, "cannot forget the sign-in's client: {e:#}");
+                false
+            });
         let why = query.get("error_description").unwrap_or(e);
-        return Err(format!("The service did not sign you in: {why}"));
+        return Err(format!("The service did not sign you in: {why}{}", if anew { AGAIN } else { "" }));
     }
     let code = query.get("code").cloned().unwrap_or_default();
     // Read and written under the connection's lock, so a renewal running meanwhile does not undo the new tokens.
@@ -124,7 +145,8 @@ pub async fn finish_sign_in(app: &Arc<App>, query: &HashMap<String, String>) -> 
     let Some(state) = secrets.oauth.as_mut() else { return Err("The connection has no sign-in under way.".into()) };
     let client = &client_of(app, &row);
     if let Err(e) = oauth::exchange(client, state, &code, &p.verifier, &p.redirect).await {
-        return Err(row.mask(&format!("{e:#}")));
+        let anew = e.downcast_ref::<oauth::ClientGone>().is_some() && forget_client(app, &row, &mut secrets).await.map_err(|e| format!("{e:#}"))?;
+        return Err(row.mask(&format!("{e:#}{}", if anew { AGAIN } else { "" })));
     }
     if p.scope.is_some() {
         state.scope = p.scope;
@@ -148,6 +170,27 @@ pub async fn finish_sign_in(app: &Arc<App>, query: &HashMap<String, String>) -> 
     }
     crate::connection_requests::changed(app, &row.owner).await;
     Ok(row.name)
+}
+
+/// The service sent the browser back saying it does not know the client the sign-in `p` went out with. Whether the next
+/// one gets another.
+async fn client_refused(app: &App, p: &Pending) -> anyhow::Result<bool> {
+    let lock = app.connections.secrets_lock(&p.connection);
+    let _held = lock.lock().await;
+    let Some(row) = load(app, &p.connection).await?.filter(|r| r.owner == p.person) else { return Ok(false) };
+    forget_client(app, &row, &mut row.secrets.clone()).await
+}
+
+/// Has the next sign-in find its client anew, as the service does not know this one any more. The rest stays: the
+/// scopes the next sign-in asks for are read from it. False for a client the person gave: that one is theirs to put
+/// right, and no other is found for it. Called under the connection's lock.
+pub(super) async fn forget_client(app: &App, row: &Row, secrets: &mut super::Secrets) -> anyhow::Result<bool> {
+    if secrets.own_client.is_some() {
+        return Ok(false);
+    }
+    secrets.redirect = None;
+    save_secrets(app, row, secrets).await?;
+    Ok(true)
 }
 
 /// The scopes in `have` and those in `more`, each once.
@@ -238,6 +281,7 @@ mod tests {
         let state = State { scope: scope("mail.read"), ..Default::default() };
         let before = Pending {
             connection: "c".into(),
+            kept_client: true,
             person: "p".into(),
             verifier: String::new(),
             redirect: String::new(),
