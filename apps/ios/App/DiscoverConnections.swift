@@ -116,7 +116,7 @@ struct ConnectionsPart: View {
         }
     }
 
-    func matches(_ text: String) -> Bool { text.localizedCaseInsensitiveContains(typed) }
+    func matches(_ text: String) -> Bool { holds(text, typed: typed) }
 
     func serviceSection(_ title: String, _ services: [ConnectedService]) -> some View {
         VStack(alignment: .leading, spacing: 6) {

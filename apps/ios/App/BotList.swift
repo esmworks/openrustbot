@@ -294,7 +294,7 @@ struct BotList: View {
 
     func matches(_ name: String) -> Bool {
         let q = query.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty || name.localizedCaseInsensitiveContains(q)
+        return q.isEmpty || holds(name, typed: q)
     }
 
     func rows(_ bots: [Bot]) -> some View {
