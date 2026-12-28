@@ -6,6 +6,27 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Added
+
+- A bot may keep its page open for the person, up to an hour: a code to scan or a sign-in left for them was often gone
+  when they came, as the browser closes a few minutes after the bot's last step. A shortage of memory still closes it.
+- What is written in the desktop app and not sent is there again after a restart, in each chat, and so are the messages
+  that had not gone yet. Files are not kept: a message that had some waits, and says so.
+
+### Fixed
+
+- Work that waits for an account at its limit goes on as soon as the account has room again: when the plan is bought up
+  or the limit is lifted before its time. It waited for the time first said.
+- A recording made while the microphone was muted is no longer sent, on the desktop and the phone, where words were made
+  up for it. The app says that no sound comes while there is time to record again.
+- A routine whose agent crashed before its first step starts once more a few minutes later, instead of at its next time.
+- In a WhatsApp chat a bot reads whom a message names, instead of a row of digits.
+- When a thread's or a task's report says only what the person already read in the chat, the bot may leave it there
+  without another message and notice. Work that stopped before it was done is always told.
+- A bot that asks a question with an option no card can show in full is told so, instead of the option losing a part.
+
 ## 0.74.0 — 2026-12-28
 
 ### Fixed
