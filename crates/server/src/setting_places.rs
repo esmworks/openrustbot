@@ -79,7 +79,11 @@ fn read<T: Default + serde::de::DeserializeOwned>(text: &str) -> T {
 
 pub fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     let query = args["query"].as_str().map(str::trim).filter(|q| !q.is_empty()).context("query is needed")?;
-    Ok(answer(query, app.locale_of(&caller.person).tag()))
+    Ok(match app.known_locale_of(&caller.person) {
+        Some(locale) => answer(query, locale.tag()),
+        // None of their apps has asked since the server started.
+        None => format!("{}\n\nThe names are the English ones: the language of the person's app is not known now.", answer(query, "en")),
+    })
 }
 
 fn answer(query: &str, language: &str) -> String {
@@ -189,7 +193,9 @@ mod tests {
             assert!(!place.desktop.is_empty(), "{}", place.about);
             for (steps, names) in [(&place.desktop, &NAMES.desktop), (&place.phone, &NAMES.phone)] {
                 for step in steps.iter().filter(|s| *s != "@bot") {
-                    assert!(name(names, step, "tr").is_some(), "{step}");
+                    for locale in i18n::Locale::ALL {
+                        assert!(names.get(step).is_some_and(|said| said.contains_key(locale.tag())), "{step} in {}", locale.tag());
+                    }
                 }
             }
         }
