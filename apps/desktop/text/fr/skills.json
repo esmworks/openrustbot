@@ -42,5 +42,10 @@
   "skills_waiting.other": "{{count}} propositions de compétence attendent votre décision",
   "skills_when": "Quand elle est utilisée",
   "skills_when_placeholder": "Quand on demande un rapport hebdomadaire",
-  "skills_unreadable": "Son SKILL.md n’a pas d’en-tête de nom et de description lisible par le bot. Modifiez-le pour en ajouter un."
+  "skills_unreadable": "Son SKILL.md n’a pas d’en-tête de nom et de description lisible par le bot. Modifiez-le pour en ajouter un.",
+  "skills_new_bots": "Les nouveaux bots la reçoivent aussi",
+  "skills_new_bots_on": "La donner à chaque nouveau bot",
+  "skills_new_bots_off": "Ne plus la donner aux nouveaux bots",
+  "skills_new_bots_given": "Chaque nouveau bot aura {{name}}.",
+  "skills_new_bots_left": "Les nouveaux bots ne recevront plus {{name}} ; ceux qui l'ont la gardent."
 }

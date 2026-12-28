@@ -308,10 +308,9 @@ fn always() -> Vec<Tool> {
         description: "Ask the person 1 to 3 short questions in a card and wait for the answers. Use it, not a question \
                       in your reply, when you need a choice or a detail to go on. A question with options is answered \
                       by choosing; one without, in words. Write in the person's language. Returns JSON: \
-                      {\"status\":\"answered\",\"answers\":[{\"id\",\"question\",\"answer\":[...]}]}, or with \
-                      \"text\" when they wrote in the chat instead; \"skipped\" when they closed it; \"expired\"; or \
-                      \"waiting\" with the card's id, then call wait_for_card. Only while a person's message runs \
-                      this turn.",
+                      {\"status\":\"answered\",\"answers\":[{\"id\",\"question\",\"answer\":[...]}]}, or with \"text\" when \
+                      they wrote in the chat; \"skipped\" when they closed it; \"expired\"; or \"waiting\" with the \
+                      card's id, then call wait_for_card. Only while a person's message runs this turn.",
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -336,7 +335,8 @@ fn always() -> Vec<Tool> {
                         },
                         "required": ["question"]
                     }
-                }
+                },
+                "if_unanswered": { "type": "string", "maxLength": 200, "description": "What you do when nobody answers within 10 minutes (\"I take the PDF\"). Give it whenever a wrong choice is easy to undo, so your work does not stop; the card shows it. Leave it out where it is not: sending, paying, publishing, deleting." }
             },
             "required": ["questions"]
         }),
@@ -540,7 +540,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
         n if crate::whatsapp::tools::names().contains(&n) => crate::whatsapp::tools::call(app, caller, n, &args).await,
         n if crate::chatapp_tools::names().contains(&n) => crate::chatapp_tools::call(app, caller, n, &args).await,
         n if crate::waits::names().contains(&n) => crate::waits::call(app, caller, n, &args).await,
-        "ask_user" => crate::cards::ask(app, caller, crate::cards::question_spec(&args)?).await,
+        "ask_user" => crate::cards::ask_user(app, caller, &args).await,
         "quick_replies" => quick_replies(app, caller, &args).await,
         "ask_form" => crate::cards::ask(app, caller, crate::cards::form_spec(&args)?).await,
         "wait_for_card" => crate::cards::wait(app, caller, args.get("card").and_then(Value::as_str).context("card is needed")?).await,

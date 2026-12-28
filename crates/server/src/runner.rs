@@ -467,13 +467,11 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
             let text = crate::memory_recall::with(&app, &chat, person && run_turn.is_none(), &plain, crate::turn_context::before(context.as_ref().map(|c| c.block.as_str()), &text)).await;
             // The account due now is not the one the agent runs on (the one it ran on rested, or has recovered): the
             // same session goes on under the other where the CLI can read it, and else a new one is told the chat below.
-            if let Some(want) = account_now(&app, &chat).await
-                && on.as_deref() != Some(want.as_str())
-            {
+            if let Some(want) = crate::turn_trouble::moves_to(&app, &chat, on.as_deref(), driver.works_in_background()).await {
                 let started = session_saved || driver.session_started();
                 driver.close().await;
                 (driver, _key) = make_driver_with(&app, &with_session(&chat, started), &Plan { account: Some(want.clone()), ..Plan::default() }).await;
-                on = Some(want);
+                on = Some(crate::early_backup::told(&app, &chat, want).await);
             }
             attempt = crate::turn_trouble::Attempt::new(&plain, &text, person, run_turn.as_ref().map_or_else(|| on.clone(), |run| run.plan.account.clone()));
             attempt.message = taken.last().cloned();

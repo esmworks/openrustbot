@@ -227,6 +227,8 @@ pub fn router(app: AppState) -> Router {
         .route("/api/agents", get(list_agents))
         .route(crate::browser_profiles::PATH, get(crate::browser_profiles::list_route).post(crate::browser_profiles::create_route))
         .route(crate::browser_profiles::ONE, axum::routing::patch(crate::browser_profiles::rename_route).delete(crate::browser_profiles::delete_route))
+        .route(crate::new_bot_skills::PATH, get(crate::new_bot_skills::list_route))
+        .route(crate::new_bot_skills::ONE, axum::routing::put(crate::new_bot_skills::give_route).delete(crate::new_bot_skills::leave_route))
         .route("/api/accounts", get(crate::ai_accounts::list_route).post(crate::ai_accounts::create_route))
         .route("/api/accounts/{id}", axum::routing::patch(crate::ai_accounts::edit_route).delete(crate::ai_accounts::delete_route))
         .route("/api/subscriptions", get(crate::subscriptions::list_route))

@@ -226,7 +226,14 @@ fn work_dir() -> PathBuf {
 }
 
 fn http() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
+    let mut builder = reqwest::Client::builder();
+    // The feed is on the web, which some networks let out only through the proxy set for the computer.
+    for (name, at) in client::local::system_proxy::variables() {
+        if name == "HTTPS_PROXY" {
+            builder = builder.proxy(reqwest::Proxy::https(at).map_err(|e| e.to_string())?);
+        }
+    }
+    builder
         .connect_timeout(Duration::from_secs(15))
         .read_timeout(Duration::from_secs(60))
         .user_agent(concat!("OpenRustBot-desktop/", env!("CARGO_PKG_VERSION")))

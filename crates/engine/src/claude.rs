@@ -22,7 +22,7 @@ mod totals;
 pub mod unasked;
 mod writing;
 
-use crate::{ChatSetup, Decision, End, Event, ModelUsage, PASSED_ENV, PermissionRequest, Usage, answer_later, write_private};
+use crate::{ChatSetup, Decision, End, Event, ModelUsage, PermissionRequest, Usage, answer_later, write_private};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -481,11 +481,7 @@ impl Claude {
             None => crate::platform::command(self.config.bin.as_ref()),
         };
         cmd.env_clear();
-        for key in PASSED_ENV {
-            if let Some(v) = std::env::var_os(key) {
-                cmd.env(key, v);
-            }
-        }
+        cmd.envs(crate::passed_env());
         // The CLI removes login secrets from the environment of the commands it starts, unless told the place it
         // runs in cannot (see `ClaudeConfig::scrub_env`).
         cmd.env("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", if self.config.scrub_env { "1" } else { "0" });

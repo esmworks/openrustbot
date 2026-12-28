@@ -16,7 +16,7 @@
 //! ([`crate::reach`]) is let through anywhere but the server's own data. Only the one-time options are chosen, so no
 //! standing rule is left behind in the agent.
 //!
-//! **Environment.** Only [`crate::PASSED_ENV`] from the server's environment reaches an agent, plus what its
+//! **Environment.** Only [`crate::passed_env`] from the server's environment reaches an agent, plus what its
 //! entry in the catalog adds (its auto-update turned off). The MCP key is given in the session's server
 //! description over the agent's standard input, never on its command line. An agent that keeps its settings in a
 //! folder of its own that can be moved would get one per chat; none of these can be moved without losing its login, so
@@ -31,6 +31,7 @@
 
 pub mod forget;
 mod models;
+mod tokens;
 pub(crate) mod opencode;
 mod walls;
 
@@ -817,15 +818,22 @@ impl Agent {
             .unwrap_or_else(|| self.spec.id.to_owned())
     }
 
-    /// The turn's tokens from the prompt's answer and its cost from the session's totals. An agent counts cached
-    /// input inside `inputTokens`; here it is taken out, as the other engines report it.
+    /// The turn's tokens from the prompt's answer and its cost from the session's totals. Cached input
+    /// counted inside `inputTokens` is taken out, as the other engines report it.
     fn usage(&self, u: &Value) -> Option<Usage> {
         let n = |k: &str| u[k].as_u64().unwrap_or(0) + self.refused.used(k);
         let (cache_read, cache_write) = (n("cachedReadTokens"), n("cachedWriteTokens"));
+        let counted = tokens::Counted {
+            input: n("inputTokens"),
+            output: n("outputTokens"),
+            thought: n("thoughtTokens"),
+            cached: cache_read + cache_write,
+            total: n("totalTokens"),
+        };
         let m = ModelUsage {
             model: self.model(),
-            input_tokens: n("inputTokens").saturating_sub(cache_read + cache_write),
-            output_tokens: n("outputTokens"),
+            input_tokens: counted.uncached(),
+            output_tokens: counted.output,
             cache_read_tokens: cache_read,
             cache_write_tokens: cache_write,
             cost_usd: self.spend.turn(),

@@ -55,5 +55,9 @@
   "browser_point": "Chỉ vào một phần của trang",
   "browser_point_stop": "Thôi chỉ",
   "browser_point_forget": "Không phải về phần này",
-  "browser_point_part": "Phần đã đánh dấu"
+  "browser_point_part": "Phần đã đánh dấu",
+  "browser_forget": "Quên trang này",
+  "browser_forget_title": "Quên {{site}}?",
+  "browser_forget_words": "Những gì {{site}} lưu trong trình duyệt này sẽ bị xóa, kể cả đăng nhập. Các bot khác của bạn dùng chung hồ sơ này cũng bị đăng xuất. Các trang khác giữ nguyên.",
+  "browser_forget_yes": "Quên"
 }

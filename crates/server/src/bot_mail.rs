@@ -204,13 +204,37 @@ pub(crate) fn stored_name(n: usize, given: &str) -> String {
     }
 }
 
-/// A mail's words. An HTML-only mail is read as a page is, so what it hides itself is left out too.
+/// A mail's words. An HTML-only mail is read as a page is, so what it hides itself is left out too. So is one whose
+/// plain text is a stub beside its HTML ("view this mail in your browser"): the person sees the HTML, and a bot given
+/// the stub alone would say the mail holds nothing.
 pub(crate) fn words(mail: &mail_parser::Message) -> String {
-    let body = match mail.text_part(0).map(|p| &p.body) {
-        Some(mail_parser::PartType::Html(html)) => Some(crate::fetch::page_text(html)),
-        _ => mail.body_text(0).map(|t| t.into_owned()),
+    let html = |part: Option<&mail_parser::MessagePart>| match part.map(|p| &p.body) {
+        Some(mail_parser::PartType::Html(html)) => Some(crate::fetch::page_text(html).trim().to_owned()),
+        _ => None,
     };
-    body.map(|t| t.trim().to_owned()).unwrap_or_default()
+    if let Some(words) = html(mail.text_part(0)) {
+        return words;
+    }
+    let plain = mail.body_text(0).map(|t| t.trim().to_owned()).unwrap_or_default();
+    let said = letters(&plain);
+    if said > STUB_MAX {
+        return plain;
+    }
+    match html(mail.html_part(0)) {
+        Some(whole) if letters(&whole) > said * 3 => {
+            let flat = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+            if flat(&whole).contains(&flat(&plain)) { whole } else { format!("{plain}\n\n{whole}") }
+        }
+        _ => plain,
+    }
+}
+
+/// The most a plain text says while it may be a stub of the mail's HTML; a longer one is the mail's own words.
+const STUB_MAX: usize = 500;
+
+/// How much `text` says, in characters, its links aside: a stub is often one long address.
+fn letters(text: &str) -> usize {
+    text.split_whitespace().filter(|w| !w.contains("://")).map(|w| w.chars().count() + 1).sum()
 }
 
 /// Where the mail asks for its answers (`Reply-To`); empty when it names no address, or its sender among them. Only what
@@ -584,5 +608,25 @@ mod tests {
         let file = mail.attachments().next().unwrap();
         assert_eq!((file.attachment_name(), file.contents()), (Some("fatura.pdf"), &b"%PDF-1"[..]));
     }
+    #[test]
+    fn a_plain_text_that_is_a_stub_of_the_html_does_not_stand_for_the_mail() {
+        let said = |plain: &str, html: &str| {
+            let raw = format!(
+                "From: a@example.com\r\nSubject: x\r\nContent-Type: multipart/alternative; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{plain}\r\n--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n{html}\r\n--b--\r\n"
+            );
+            words(&MessageParser::default().parse(raw.as_bytes()).unwrap())
+        };
+        let html = "<p>Order 4182 is on its way.</p><p>Two chairs and a table arrive on Friday between 09:00 and 12:00.</p><p>Total: 4,250 TL</p>";
+        let link = format!("https://news.example.com/view?id={}", "a1b2".repeat(60));
+        let got = said(&format!("View this mail in your browser: {link}"), html);
+        assert!(got.starts_with("View this mail in your browser: https://") && got.contains("arrive on Friday") && got.contains("4,250 TL"), "{got}");
+        let got = said("Order 4182 is on its way.", html);
+        assert_eq!(got.matches("Order 4182").count(), 1, "what the HTML says too is not said twice: {got}");
+        assert!(got.contains("4,250 TL"), "{got}");
+        assert!(said("", html).contains("arrive on Friday"));
+        // The same words in both, or a plain text of some length, is read as it was.
+        assert_eq!(said("Hello, see you at noon.", "<div>Hello, see you at noon.</div>"), "Hello, see you at noon.");
+        let long = "We met on Monday and agreed on the plan. ".repeat(15);
+        assert_eq!(said(&long, &format!("<p>{long}</p><p>{}</p>", "Legal notice. ".repeat(200))), long.trim());
+    }
 }
-

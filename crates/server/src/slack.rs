@@ -4,7 +4,7 @@
 
 use crate::App;
 use i18n::{Key, Text};
-use crate::chatapp::{Account, Attachment, CallError, Heard, Kind, Link, Place, handle, load, nap, plain, set_error};
+use crate::chatapp::{Account, Attachment, CallError, Heard, Kind, Link, Place, handle, load, nap, plain, set_error, show_outage};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use std::sync::Arc;
@@ -307,6 +307,7 @@ const EVENTS_KEPT: usize = 500;
 pub(crate) async fn run(app: Arc<App>, bot: String) {
     let mut stopping = app.stopping.subscribe();
     let mut backoff = 1;
+    let mut unreached = 0;
     // Events are taken one after another apart from the socket, which goes on reading and acknowledging: a message
     // whose files take long to download holds up no other, and Slack does not send them all again.
     let (work, inbox) = tokio::sync::mpsc::channel(WAITING_MAX);
@@ -339,10 +340,11 @@ pub(crate) async fn run(app: Arc<App>, bot: String) {
             // a reason that will not pass in a second (another instance on the same app, sending too fast), so the
             // waits grow instead of opening a socket every second.
             Ok(()) if began.elapsed() >= HEALTHY => {
-                backoff = 1;
+                (backoff, unreached) = (1, 0);
                 1
             }
             Ok(()) => {
+                unreached = 0;
                 let wait = backoff;
                 backoff = (backoff * 2).min(SHORT_LIVED_MAX);
                 wait
@@ -355,6 +357,8 @@ pub(crate) async fn run(app: Arc<App>, bot: String) {
             Err(CallError::Wait(s)) => s,
             Err(CallError::Other(why)) => {
                 tracing::debug!(bot, "cannot reach Slack: {why}");
+                unreached += 1;
+                show_outage(&app, &link, unreached, &why).await;
                 backoff = (backoff * 2).min(60);
                 backoff
             }
@@ -388,7 +392,7 @@ struct Taken {
 async fn session(app: &Arc<App>, link: &Arc<Link>, socket: Socket<'_>, stopping: &mut tokio::sync::watch::Receiver<bool>) -> Result<(), CallError> {
     let opened = call(app, "apps.connections.open", link.app_token.as_deref().unwrap_or_default(), &[]).await?;
     let url = opened.get("url").and_then(Value::as_str).ok_or_else(|| CallError::Other("Slack gave no socket address".into()))?;
-    let (mut ws, _) = tokio_tungstenite::connect_async(url).await.map_err(|e| CallError::Other(e.to_string()))?;
+    let (mut ws, _) = tokio_tungstenite::connect_async(url).await.map_err(|e| CallError::Other(crate::chatapp_outage::socket_failed(e)))?;
     let mut had_error = link.error.is_some();
     let own_app = call(app, "auth.test", &link.token, &[]).await.ok().and_then(|v| v.get("bot_id").and_then(Value::as_str).map(str::to_owned));
     loop {

@@ -32,6 +32,8 @@ struct Fake {
     /// The refresh token given at the first refresh is taken.
     second_refresh: bool,
     registered: usize,
+    /// The service lost its registrations: it knows only a client registered since.
+    forgot: bool,
     calls: Vec<Value>,
     sent: Vec<Value>,
     drafts: Vec<Value>,
@@ -166,9 +168,11 @@ async fn as_meta(State(f): State<Shared>) -> axum::Json<Value> {
 }
 
 async fn register(State(f): State<Shared>, axum::Json(v): axum::Json<Value>) -> axum::Json<Value> {
-    f.lock().unwrap().registered += 1;
     assert_eq!(v["token_endpoint_auth_method"], "none");
-    axum::Json(json!({ "client_id": "dyn-1" }))
+    let mut fake = f.lock().unwrap();
+    fake.registered += 1;
+    fake.forgot = false;
+    axum::Json(json!({ "client_id": format!("dyn-{}", fake.registered) }))
 }
 
 async fn authorize(State(f): State<Shared>, Query(q): Query<HashMap<String, String>>) -> Response {
@@ -186,6 +190,9 @@ async fn token(State(f): State<Shared>, axum::Form(form): axum::Form<HashMap<Str
     let mut fake = f.lock().unwrap();
     if fake.token_down {
         return (StatusCode::SERVICE_UNAVAILABLE, "down").into_response();
+    }
+    if fake.forgot {
+        return (StatusCode::UNAUTHORIZED, axum::Json(json!({ "error": "invalid_client" }))).into_response();
     }
     match form["grant_type"].as_str() {
         "authorization_code" => {
@@ -835,6 +842,58 @@ async fn an_oauth_connection_signs_in_with_pkce_and_refreshes() {
     assert!(got["error"].as_str().unwrap().contains("sign"), "{got}");
     let (_, text) = s.http("GET", "/api/connections", None, &[]).await;
     assert!(text.contains("signed_out"), "{text}");
+    s.shutdown().await;
+}
+
+/// A service that lost its registrations refuses the app's old one for good, so it is not used again: the app registers
+/// itself anew, whether the service said so to the server or only to the person on its own page.
+#[tokio::test]
+async fn a_sign_in_the_service_forgot_the_app_for_is_made_with_a_new_registration() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (f, base) = fake().await;
+    let c = made(&s, json!({ "url": format!("{base}/mcp"), "auth": "oauth" })).await;
+    let callback = async |query: String| s.http("GET", &format!("/api/connections/oauth/callback?{query}"), None, &[]).await;
+    let begin = async || {
+        let (status, text) = s.http("POST", &format!("/api/connections/{}/signin", c.id), None, &[]).await;
+        assert_eq!(status, 200, "{text}");
+        let url: reqwest::Url = serde_json::from_str::<Value>(&text).unwrap()["url"].as_str().unwrap().parse().unwrap();
+        let of = |key: &str| url.query_pairs().find(|(k, _)| k == key).map(|(_, v)| v.into_owned()).unwrap();
+        (of("client_id"), of("state"))
+    };
+
+    // Said when the browser comes back.
+    assert_eq!(begin().await.0, "dyn-1");
+    let (client, state) = begin().await;
+    assert_eq!(client, "dyn-1", "a registration is used again");
+    let (_, page) = callback(format!("error=unauthorized_client&state={state}")).await;
+    assert!(page.contains("Start the sign-in again"), "{page}");
+    // Said when the code is traded.
+    let (client, state) = begin().await;
+    assert_eq!(client, "dyn-2");
+    f.lock().unwrap().forgot = true;
+    let (_, page) = callback(format!("code=c1&state={state}")).await;
+    assert!(page.contains("Start the sign-in again"), "{page}");
+    assert_eq!(begin().await.0, "dyn-3");
+    // Said to the person alone: the browser never comes back from a sign-in with the old registration.
+    assert_eq!(begin().await.0, "dyn-3");
+    assert_eq!(begin().await.0, "dyn-4");
+
+    let page = sign_in(&s, &c.id).await;
+    assert!(page.contains("is connected"), "{page}");
+    // Said when the access is renewed; signed in, a sign-in pressed twice keeps what works.
+    assert_eq!(begin().await.0, "dyn-4");
+    assert_eq!(begin().await.0, "dyn-4");
+    let (_, key) = running_turn(&s).await;
+    {
+        let mut fake = f.lock().unwrap();
+        fake.valid = vec![];
+        fake.forgot = true;
+    }
+    call_tool(&s, &key, &format!("/mcp/c/{}", c.slug), "echo", json!({ "text": "hi" })).await.unwrap();
+    let page = sign_in(&s, &c.id).await;
+    assert!(page.contains("is connected"), "{page}");
+    assert_eq!(f.lock().unwrap().registered, 5);
     s.shutdown().await;
 }
 

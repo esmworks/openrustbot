@@ -577,6 +577,7 @@ mod tests {
             block_rules: vec![],
             account: None,
             backup_accounts: vec![],
+            backup_at_left: None,
             locked_dirs: vec![],
             folder_only: false,
             assistant: false,

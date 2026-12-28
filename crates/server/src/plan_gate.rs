@@ -34,7 +34,7 @@ pub const TELL: f64 = 0.90;
 /// The share from which a window is what a limit just met came from; the plan was heard a little before it was full.
 const USED_UP: f64 = 0.98;
 /// The windows that hold every model of an account: a model's own weekly window does not hold the others.
-const WINDOWS: &[&str] = &["five_hour", "seven_day", "month"];
+pub(crate) const WINDOWS: &[&str] = &["five_hour", "seven_day", "month"];
 /// How far apart the items kept over a restart go on.
 const APART: i64 = 10_000;
 
@@ -63,7 +63,7 @@ fn until_free(accounts: &[(Option<i64>, Option<protocol::plan::PlanUsage>)], now
 }
 
 /// The plan a turn on `model` with `account` of `engine` is paid from, as last told.
-fn plan_of(app: &App, engine: &str, account: &str, model: Option<&str>) -> Option<PlanUsage> {
+pub(crate) fn plan_of(app: &App, engine: &str, account: &str, model: Option<&str>) -> Option<PlanUsage> {
     match engine {
         "claude" => app.plan.of(account),
         "codex" => app.plan.of(account).filter(|_| engine::codex_plan::has_plan(&crate::account_logins::codex(app, account))),
@@ -86,7 +86,7 @@ pub fn full_until(app: &App, engine: &str, account: &str, model: &str, now: i64)
 /// The most used share of the windows of the account the chat's bot starts on, while any is told.
 async fn fullest(app: &App, chat: &ChatRow, now: i64) -> Option<(f64, i64)> {
     let model = crate::routine_model::for_limits(app, chat).await;
-    let account = crate::turn_trouble::start_account(&app.runners.resting, &chat.engine, &chat.bot, model.as_deref(), now);
+    let account = crate::early_backup::account(app, &chat.engine, &chat.bot, model.as_deref(), now);
     let plan = plan_of(app, &chat.engine, &account, model.as_deref())?;
     plan.windows
         .iter()

@@ -133,6 +133,15 @@ async fn dictation_needs_a_chosen_model_and_returns_the_words() {
         assert!(sent.contains("name=\"language\"\r\n\r\nde\r\n"), "{sent}");
         assert!(!sent.contains("name=\"prompt\""), "{sent}");
     }
+
+    // A model that takes a list of languages is given one, and not the single field besides.
+    for model in ["custom/gpt-transcribe", "custom/gpt-transcribe-2026-11-01"] {
+        assert_eq!(s.http("PATCH", "/api/voice", Some(&json!({ "transcription": model }).to_string()), &[]).await.0, 200);
+        assert_eq!(post_audio(&s, "", "audio/mp4", b"sound".to_vec()).await.0, 200);
+        let f = fake.lock().unwrap();
+        let sent = &f.asked.last().unwrap().1;
+        assert!(sent.contains("name=\"languages[]\"\r\n\r\nde\r\n") && !sent.contains("name=\"language\""), "{sent}");
+    }
     s.http("PATCH", "/api/voice", Some(&json!({ "dictationLanguage": "" }).to_string()), &[]).await;
 
     // Not audio, or over the cap, is refused before the provider hears of it.
