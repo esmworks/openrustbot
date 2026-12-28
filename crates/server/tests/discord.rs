@@ -397,6 +397,41 @@ async fn the_paired_account_talks_to_the_bot_and_nobody_else_does() {
     s.shutdown().await;
 }
 
+/// Waits until the link's error is as `is` wants it.
+async fn until_error(s: &Server, bot: &str, is: impl Fn(Option<&str>) -> bool) {
+    let mut error = None;
+    for _ in 0..800 {
+        error = link(s, bot).await.unwrap().error;
+        if is(error.as_deref()) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("the link shows {error:?}");
+}
+
+/// The person sees that Discord cannot be reached while it cannot, and no longer once it is back.
+#[tokio::test]
+async fn an_outage_shows_with_the_link_until_discord_is_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (bot, fake, _) = connected(&s).await;
+    for _ in 0..200 {
+        if fake.lock().unwrap().received.iter().any(|v| v["op"] == 2) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    {
+        let mut f = fake.lock().unwrap();
+        f.refused_sockets = 3;
+        f.queue.push_back(json!({ "op": 7, "d": null }));
+    }
+    until_error(&s, &bot, |e| e.is_some_and(|e| e.contains("Discord cannot be reached") && e.contains("503"))).await;
+    until_error(&s, &bot, |e| e.is_none()).await;
+    s.shutdown().await;
+}
+
 #[tokio::test]
 async fn a_revoked_token_stops_the_session_and_says_why() {
     let dir = tempfile::tempdir().unwrap();

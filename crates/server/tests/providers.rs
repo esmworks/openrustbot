@@ -57,6 +57,7 @@ async fn keys_are_sealed_never_sent_back_and_checked() {
         ("nope", json!({ "key": "k" }), 404),
         ("openrouter", json!({}), 400),
         ("openrouter", json!({ "key": "two words" }), 400),
+        ("openrouter", json!({ "key": "sk\u{2013}or" }), 400),
         ("openai", json!({ "key": "k", "baseUrl": "https://example.com/v1" }), 400),
         ("custom", json!({ "key": "k" }), 400),
         ("custom", json!({ "baseUrl": "file:///etc/passwd" }), 400),

@@ -48,7 +48,7 @@ mod turn;
 
 pub(crate) use aside::ask_once;
 pub use aside::{Model, complete, models};
-use crate::{ChatSetup, End, Event, MCP_TOOL_TIMEOUT, PASSED_ENV, Usage, write_private};
+use crate::{ChatSetup, End, Event, MCP_TOOL_TIMEOUT, Usage, write_private};
 use errors::{error_text, named_trouble, thread_gone};
 use serde_json::{Value, json};
 use std::collections::{HashSet, VecDeque};
@@ -805,11 +805,7 @@ fn spawn_process(config: &CodexConfig, home: &Path, workdir: &Path, key: Option<
         None => crate::platform::command(config.bin.as_ref()),
     };
     cmd.env_clear();
-    for name in PASSED_ENV {
-        if let Some(v) = std::env::var_os(name) {
-            cmd.env(name, v);
-        }
-    }
+    cmd.envs(crate::passed_env());
     if let Some((_, Some(user_home))) = &walls {
         std::fs::create_dir_all(user_home)?;
         cmd.env("HOME", user_home);

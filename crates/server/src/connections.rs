@@ -709,6 +709,9 @@ pub(crate) async fn refresh_token(app: &App, row: &Row) -> anyhow::Result<Option
         }
         Err(e) => {
             tracing::info!(connection = row.id, "refreshing the sign-in failed: {}", row.mask(&format!("{e:#}")));
+            if e.downcast_ref::<oauth::ClientGone>().is_some() {
+                sign_in::forget_client(app, &fresh, &mut secrets).await?;
+            }
             set_status(app, &row.id, ConnectionStatus::SignedOut, Some("The sign-in ended; sign in again.")).await?;
             Ok(None)
         }

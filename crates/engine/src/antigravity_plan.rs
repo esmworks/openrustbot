@@ -29,11 +29,7 @@ pub async fn usage(bin: &Path, home: &Path, scratch: &Path) -> anyhow::Result<Ve
 
     let mut cmd = crate::platform::command(bin);
     cmd.env_clear();
-    for key in crate::PASSED_ENV {
-        if let Some(v) = std::env::var_os(key) {
-            cmd.env(key, v);
-        }
-    }
+    cmd.envs(crate::passed_env());
     cmd.envs(crate::sign_in::ANTIGRAVITY_ENV.iter().copied())
         .env("HOME", scratch)
         .env("USERPROFILE", scratch)

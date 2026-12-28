@@ -25,7 +25,21 @@ start.
 - In a WhatsApp chat a bot reads whom a message names, instead of a row of digits.
 - When a thread's or a task's report says only what the person already read in the chat, the bot may leave it there
   without another message and notice. Work that stopped before it was done is always told.
+- A password or a code a bot asks for in the chat beside the main one is typed masked, as in the main one, and what was
+  written there comes back when the pane is opened again.
 - A bot that asks a question with an option no card can show in full is told so, instead of the option losing a part.
+- Behind a proxy, agents reach the tools the server gives them again. Codex sent even its calls to this computer to the
+  proxy, so its bots worked without their tools; addresses of the computer itself never go through it now.
+- Token counts of agents that report what they read from their cache beside what they were sent are right.
+- A bot's page says when Slack, Discord or Telegram cannot be reached, and why, until it is reached again. It said it was
+  connected through the whole outage.
+- Signing in again to a connection whose service forgot this app works. It failed every time, until the connection was
+  removed and added anew.
+- A bot can give a file through the button of a form that a page shows from another site, as many job and support forms
+  are.
+- Pictures inside a mail's text are kept with its other files, also when they have no name.
+- An API key pasted with characters that show as nothing is cleaned, and one with a letter no key has is refused at once.
+  Such a key was taken, and every request with it failed.
 
 ## 0.74.0 — 2026-12-28
 
