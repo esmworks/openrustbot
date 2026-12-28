@@ -26,6 +26,8 @@ struct Fake {
     events: Vec<mpsc::UnboundedSender<Event>>,
     /// Every message sent: the chat and the words.
     sent: Vec<(String, String)>,
+    /// The numbers WhatsApp has no account for.
+    no_account: Vec<String>,
 }
 
 /// A WhatsApp library that links at once and keeps what it sends.
@@ -55,6 +57,11 @@ impl Session for FakeSession {
 
     async fn group_subject(&self, _: &str) -> anyhow::Result<Option<String>> {
         Ok(None)
+    }
+
+    async fn account_of(&self, number: &str) -> anyhow::Result<Option<String>> {
+        let known = !self.0.lock().unwrap().no_account.iter().any(|n| n == number);
+        Ok(known.then(|| number.to_owned()))
     }
 
     async fn send_text(&self, chat: &str, text: &str) -> anyhow::Result<String> {
@@ -210,6 +217,27 @@ async fn a_listed_number_goes_without_a_card_and_one_not_listed_waits_as_a_draft
     let said = t.send(ALI, "Bir daha").await;
     assert!(said.contains("draft"), "{said}");
     assert_eq!(t.fake.sent().len(), 1);
+    t.s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_listed_line_written_the_other_way_goes_to_the_number_its_account_has() {
+    let dir = tempfile::tempdir().unwrap();
+    let t = setup(dir.path(), json!({})).await;
+    t.run("running", false).await;
+    let (listed, account) = ("5215512345678", "525512345678");
+    assert_eq!(t.put(&t.link, &[listed]).await.0, 200);
+    t.fake.0.lock().unwrap().no_account = vec![listed.into(), "525587654321".into(), "5215587654321".into()];
+    // Either way of the listed line is the listed line; the message goes to the one with an account.
+    for (n, to) in [listed, account].into_iter().enumerate() {
+        let said = t.send(to, &format!("Rapor {n}")).await;
+        assert!(said.starts_with("Sent"), "{said}");
+    }
+    assert_eq!(t.fake.sent(), vec![(account.to_owned(), "Rapor 0".to_owned()), (account.to_owned(), "Rapor 1".to_owned())]);
+    // A number with no account either way is told of, and waits nowhere.
+    let said = t.send("525587654321", "Merhaba").await;
+    assert!(said.contains("no account for +525587654321"), "{said}");
+    assert_eq!(t.drafts().await, 0);
     t.s.shutdown().await;
 }
 

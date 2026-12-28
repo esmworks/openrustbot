@@ -5,7 +5,7 @@
 
 use super::chats;
 use super::drafts::{self, Writer};
-use super::inbox;
+use super::{inbox, numbers};
 use crate::App;
 use crate::send_edit::Choice;
 use crate::mcp::{Caller, Tool};
@@ -120,9 +120,10 @@ async fn link_of(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<sup
     found.context("There is no such linked WhatsApp account; whatsapp_chats lists them.")
 }
 
-fn chat_of(args: &Value) -> anyhow::Result<String> {
+async fn chat_of(app: &App, link: &str, args: &Value) -> anyhow::Result<String> {
     let given = args.get("chat").and_then(Value::as_str).context("chat is needed")?;
-    chats::address(given).context("chat is a number with its country code (like +90 532 123 45 67) or a group's address ending @g.us")
+    let chat = chats::address(given).context("chat is a number with its country code (like +90 532 123 45 67) or a group's address ending @g.us")?;
+    numbers::known(app, link, chat).await
 }
 
 fn account(r: &super::Row) -> String {
@@ -181,7 +182,7 @@ async fn list(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String
 
 async fn read(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     let link = link_of(app, caller, args).await?;
-    let chat = chat_of(args)?;
+    let chat = chat_of(app, &link.id, args).await?;
     if !chats::reads(app, &link.id, &chat).await? {
         bail!("The person does not let bots read this chat. whatsapp_chats lists the ones they do.");
     }
@@ -200,7 +201,7 @@ async fn read(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String
 
 async fn file(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     let link = link_of(app, caller, args).await?;
-    let chat = chat_of(args)?;
+    let chat = chat_of(app, &link.id, args).await?;
     if !chats::reads(app, &link.id, &chat).await? {
         bail!("The person does not let bots read this chat.");
     }
@@ -253,12 +254,12 @@ async fn may_answer(app: &App, caller: &Caller, link: &str, chat: &str) -> anyho
     Ok((started && drafts::may_answer(app, link, chat).await?, Some(routine.id)))
 }
 
-/// The routine whose run may write to `chat` without a card, if one may: a run of it is going on in the caller's chat
+/// The routine whose run may write to `chat`, the account of the number `given`, without a card, if one may: a run of it is going on in the caller's chat
 /// now (not waiting, when the person may be the one writing there), the routine does more than look, the run was not
-/// started or taken further by words from outside, the person listed `chat` for it (`recipients.rs`), and the hour's
+/// started or taken further by words from outside, the person listed the number for it (`recipients.rs`), and the hour's
 /// limit is not reached. Anything not known is a no: the message then waits for the person as any other. A turn the
 /// person started is theirs to decide on a card, as any other message.
-async fn allowed_run(app: &App, caller: &Caller, link: &str, chat: &str) -> Option<String> {
+async fn allowed_run(app: &App, caller: &Caller, link: &str, given: &str, chat: &str) -> Option<String> {
     if chats::is_group(chat) || app.hub.running(&caller.chat).await && app.runners.asked_by_person(&caller.chat) {
         return None;
     }
@@ -285,17 +286,22 @@ async fn allowed_run(app: &App, caller: &Caller, link: &str, chat: &str) -> Opti
     if owner != caller.person || !matches!(crate::routine_trials::look_of_run(app, &run).await, Ok(None)) {
         return None;
     }
-    let listed = super::recipients::allows(app, &routine, link, chat).await.ok()?;
+    let listed = super::recipients::allows(app, &routine, link, given).await.ok()?;
     (listed && drafts::may_answer(app, link, chat).await.ok()?).then_some(routine)
 }
 
 async fn send(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     let link = link_of(app, caller, args).await?;
-    let chat = chat_of(args)?;
+    let chat = chat_of(app, &link.id, args).await?;
     let text = drafts::cut(args.get("text").and_then(Value::as_str).context("text is needed")?);
     if text.is_empty() {
         bail!("text is empty");
     }
+    // The number as it was given is the one the person may have listed for the routine.
+    let given = chat;
+    let Some(chat) = numbers::reached(app, &link.id, given.clone()).await? else {
+        bail!("WhatsApp has no account for +{given}, so nothing was sent or kept. The number may be wrong; ask the person for the right one.");
+    };
     let (answer, routine) = may_answer(app, caller, &link.id, &chat).await?;
     let by = Writer { bot: Some(&caller.bot), routine: routine.as_deref() };
     if answer {
@@ -304,7 +310,7 @@ async fn send(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String
             Err(why) => format!("Not sent: {why}."),
         });
     }
-    if let Some(allowed) = allowed_run(app, caller, &link.id, &chat).await {
+    if let Some(allowed) = allowed_run(app, caller, &link.id, &given, &chat).await {
         let by = Writer { bot: Some(&caller.bot), routine: Some(&allowed) };
         return Ok(match drafts::send_now(app, &link.id, &chat, &text, &by, true).await? {
             Ok(_) => {
