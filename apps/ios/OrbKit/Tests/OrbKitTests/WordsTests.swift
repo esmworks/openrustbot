@@ -44,6 +44,14 @@ struct WordsTests {
         ])
     }
 
+    @Test func aBreakTagInACellIsALineBreakButNotInCode() {
+        let text = "| Ad<BR/>ve yer | Not |\n|---|---|\n| Ada<br>İzmir<br />Türkiye | `<br>` ve <ad> |"
+        #expect(wordBlocks(text) == [
+            .table(WordTable(header: ["Ad\nve yer", "Not"], rows: [["Ada\nİzmir\nTürkiye", "`<br>` ve <ad>"]])),
+        ])
+        #expect(wordBlocks("a <br> b") == [.words("a <br> b")])
+    }
+
     @Test func pipesWithoutARuleUnderThemOrInCodeStayWords() {
         #expect(wordBlocks("a | b\nc | d") == [.words("a | b\nc | d")])
         let code = "```\n| a | b |\n|---|---|\n```"

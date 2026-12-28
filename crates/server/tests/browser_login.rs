@@ -330,6 +330,30 @@ async fn a_bot_signs_in_with_the_vault_without_ever_reading_the_password_or_the_
     let messages: String = sqlx::query_scalar("SELECT group_concat(parts, ' ') FROM messages").fetch_one(&s.app.hub.read).await.unwrap_or_default();
     assert!(!messages.contains("Carol-Pass"), "{messages}");
 
+    // A kept password the site refuses is asked for again, on a card that says so and names the account; skipped, the
+    // kept one stays, and given, the new one takes its place.
+    call(&s, &key, "browser_open", json!({ "url": other })).await.unwrap();
+    let asked = call(&s, &key, "browser_login", json!({ "refused": true }));
+    let card = asked_card(&mut feed).await;
+    sign_in_card(&card, "localhost", Some("carol@example.com"));
+    let protocol::CardSpec::Form { title, .. } = &card.spec else { panic!("{:?}", card.spec) };
+    assert!(title.contains("did not accept"), "{title}");
+    assert_eq!(s.http("POST", &format!("/api/cards/{}/skip", card.id), None, &[]).await.0, 200);
+    let (_, said) = asked.await.unwrap();
+    assert!(said.contains("refused the password kept for carol@example.com and the person skipped"), "{said}");
+    call(&s, &key, "browser_login", json!({})).await.unwrap();
+    assert_eq!(seen.lock().unwrap()[6]["pw"], "Carol-Pass-2");
+    call(&s, &key, "browser_open", json!({ "url": other })).await.unwrap();
+    let asked = call(&s, &key, "browser_login", json!({ "refused": true }));
+    let card = asked_card(&mut feed).await;
+    sign_in(&s, &card, "carol@example.com", "Carol-Pass-3").await;
+    let (failed, said) = asked.await.unwrap();
+    assert!(!failed && !said.contains("Carol-Pass"), "{said}");
+    assert_eq!(seen.lock().unwrap()[7]["pw"], "Carol-Pass-3");
+    call(&s, &key, "browser_open", json!({ "url": other })).await.unwrap();
+    call(&s, &key, "browser_login", json!({})).await.unwrap();
+    assert_eq!(seen.lock().unwrap()[8]["pw"], "Carol-Pass-3", "the one login was changed, not another kept beside it");
+
     // Nothing typed is kept in plain anywhere in the database.
     let cards: String = sqlx::query_scalar("SELECT group_concat(coalesce(answer, ''), ' ') FROM cards").fetch_one(&s.app.hub.read).await.unwrap();
     assert!(!cards.contains("Bob-Pass") && !cards.contains("Fresh-Pass") && !cards.contains("Carol-Pass"), "{cards}");
@@ -365,6 +389,11 @@ async fn a_bot_signs_in_with_a_login_read_from_a_password_manager_which_is_never
     assert!(!failed && said.contains("The username ayse@example.com and its password were typed."), "{said}");
     assert!(!said.contains("bw-Sifresi-7"), "{said}");
     assert_eq!(seen.lock().unwrap()[0]["pw"], "bw-Sifresi-7");
+
+    // Refused by the site, it is the person's to change in the manager: no card asks for it, as nothing kept here is used.
+    let (failed, said) = call(&s, &key, "browser_login", json!({ "refused": true })).await.unwrap();
+    assert!(!failed && said.contains("password manager, which only they change"), "{said}");
+    assert_eq!(seen.lock().unwrap().len(), 1, "nothing was typed");
 
     // The manager's authenticator setup makes the code.
     call(&s, &key, "browser_open", json!({ "url": format!("{base}/code") })).await.unwrap();

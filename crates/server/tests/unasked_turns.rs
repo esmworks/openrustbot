@@ -56,7 +56,7 @@ async fn start(dir: &std::path::Path) -> Server {
     std::fs::write(&bin, BACKGROUND_CLAUDE).unwrap();
     std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
     Server::start_with(&dir.join("data"), |c| {
-        c.engine = server::EngineChoice::Claude(engine::claude::ClaudeConfig { bin, model: None, config_dir: None, scrub_env: false, transcript: None, sandbox: None });
+        c.engine = server::EngineChoice::Claude(engine::claude::ClaudeConfig { bin, model: None, config_dir: None, scrub_env: true, transcript: None, sandbox: None });
     })
     .await
 }
@@ -172,5 +172,40 @@ async fn work_left_running_is_shown_until_the_person_ends_it_though_no_turn_runs
             break;
         }
     }
+    s.shutdown().await;
+}
+
+/// The bot answered on its backup while its own account rested. Once that has recovered, the next turn would go back to
+/// it in a new process, and work left running under the old one would end with it: the return waits for the work.
+#[tokio::test]
+async fn a_return_to_the_first_account_waits_for_work_left_running_on_the_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = start(dir.path()).await;
+    let owner = s.app.hub.chat(&s.chat().await).await.unwrap().unwrap().owner;
+    let made = s.app.hub.create_bot(&owner, &protocol::CreateBot { name: "Ada".into(), ..Default::default() }, "claude").await.unwrap();
+    let chat = made.chat.id;
+    let account = serde_json::json!({ "label": "Backup", "credential": "token", "secret": "tok-a" }).to_string();
+    let (status, body) = s.http("POST", "/api/accounts", Some(&account), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let backup: protocol::AiAccount = serde_json::from_str(&body).unwrap();
+    let list = serde_json::json!({ "backupAccounts": [backup.id] }).to_string();
+    assert_eq!(s.http("PATCH", &format!("/api/bots/{}", made.bot.id), Some(&list), &[]).await.0, 200);
+    let resting = &s.app.runners.resting;
+    resting.rest("default", server::now_ms() + 3_600_000);
+    let mut feed = s.connect(None).await;
+    s.send(&chat, "n1", "serve it").await;
+    assert_eq!(text_of(&answer(&mut feed, &chat).await), "started");
+    assert_eq!(s.app.left_running.all().len(), 1);
+
+    resting.free("claude", "default");
+    s.send(&chat, "n2", "hello").await;
+    assert_eq!(text_of(&answer(&mut feed, &chat).await), "answered: hello");
+    assert_eq!(s.app.left_running.all().len(), 1, "the work still runs");
+
+    // The backup rests now: the turn cannot stay on it, and moves although the work ends.
+    resting.rest(&backup.id, server::now_ms() + 3_600_000);
+    s.send(&chat, "n3", "hello again").await;
+    assert_eq!(text_of(&answer(&mut feed, &chat).await), "answered: hello again");
+    assert!(s.app.left_running.all().is_empty());
     s.shutdown().await;
 }
