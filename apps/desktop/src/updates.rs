@@ -225,15 +225,10 @@ fn work_dir() -> PathBuf {
     home.join("Library/Caches").join(BUNDLE_ID).join("update")
 }
 
-fn http() -> Result<reqwest::Client, String> {
-    let mut builder = reqwest::Client::builder();
+async fn http() -> Result<reqwest::Client, String> {
     // The feed is on the web, which some networks let out only through the proxy set for the computer.
-    for (name, at) in client::local::system_proxy::variables() {
-        if name == "HTTPS_PROXY" {
-            builder = builder.proxy(reqwest::Proxy::https(at).map_err(|e| e.to_string())?);
-        }
-    }
-    builder
+    let _ = tokio::task::spawn_blocking(system_proxy::refresh).await;
+    system_proxy::through(reqwest::Client::builder())
         .connect_timeout(Duration::from_secs(15))
         .read_timeout(Duration::from_secs(60))
         .user_agent(concat!("OpenRustBot-desktop/", env!("CARGO_PKG_VERSION")))
@@ -244,7 +239,7 @@ fn http() -> Result<reqwest::Client, String> {
 /// The latest release's description, when it is newer than this app.
 async fn look(feed: &str) -> Result<Option<Manifest>, String> {
     let url = format!("{feed}/latest/download/{}", manifest_name(std::env::consts::OS, std::env::consts::ARCH));
-    let response = http()?.get(&url).timeout(Duration::from_secs(30)).send().await.map_err(|e| t!("updates_unreachable", why = e).to_string())?;
+    let response = http().await?.get(&url).timeout(Duration::from_secs(30)).send().await.map_err(|e| t!("updates_unreachable", why = e).to_string())?;
     let status = response.status();
     if !status.is_success() {
         return Err(t!("updates_no_description", status = status.as_u16()).into());
@@ -262,7 +257,7 @@ async fn fetch(feed: &str, dir: &Path, m: Manifest, team: String) -> Result<Path
     tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
     let zip = dir.join(&m.name);
     let url = format!("{feed}/download/v{}/{}", m.version, m.name);
-    let mut response = http()?.get(&url).send().await.map_err(|e| t!("updates_unreachable", why = e).to_string())?;
+    let mut response = http().await?.get(&url).send().await.map_err(|e| t!("updates_unreachable", why = e).to_string())?;
     if !response.status().is_success() {
         return Err(t!("updates_no_file", status = response.status().as_u16()).into());
     }

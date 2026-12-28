@@ -155,8 +155,8 @@ async fn read(app: &App, caller: &crate::mcp::Caller, bot: &protocol::Bot, reade
     let limit = args["limit"].as_i64().unwrap_or(DEFAULT_LIMIT).clamp(1, 50);
     let listed = list(app, owner, bot, reader, text("chat"), text("before"), limit).await?;
     // Only the newest messages say how a chat stands now.
-    let running = if text("before").is_none() { still_running(app, caller, bot, reader).await? } else { vec![] };
-    let notes = running.iter().filter(|(id, _)| text("chat").is_none_or(|c| c == id)).map(|(id, title)| {
+    let running = if text("before").is_none() { still_running(app, caller, bot, reader, text("chat")).await? } else { vec![] };
+    let notes = running.iter().map(|(id, title)| {
         format!("\n\n{} is working in chat \"{title}\" ({id}) now: its answer is not all here yet, so do not take that work for stopped or lost.", bot.name)
     });
     Ok(listed + &notes.collect::<String>())
@@ -165,14 +165,16 @@ async fn read(app: &App, caller: &crate::mcp::Caller, bot: &protocol::Bot, reade
 /// The most chats told of as running; a bot rarely works in more at once.
 const RUNNING_MAX: usize = 5;
 
-/// `bot`'s chats a turn runs in now, by id and title, but the one the call came from.
-async fn still_running(app: &App, caller: &crate::mcp::Caller, bot: &protocol::Bot, reader: Reader) -> anyhow::Result<Vec<(String, String)>> {
+/// `bot`'s chats a turn runs in now, by id and title, but the one the call came from; only `chat` when one is read.
+async fn still_running(app: &App, caller: &crate::mcp::Caller, bot: &protocol::Bot, reader: Reader, chat: Option<&str>) -> anyhow::Result<Vec<(String, String)>> {
     let chats = app.hub.running_chats(&bot.id).await;
-    let sql = format!("SELECT c.id, c.title FROM chats c WHERE c.owner = ? AND c.bot = ? AND c.id <> ? AND c.id IN (SELECT value FROM json_each(?)){} ORDER BY c.id LIMIT ?", reader.filter());
+    let sql = format!("SELECT c.id, c.title FROM chats c WHERE c.owner = ? AND c.bot = ? AND c.id <> ? AND (? IS NULL OR c.id = ?) AND c.id IN (SELECT value FROM json_each(?)){} ORDER BY c.id LIMIT ?", reader.filter());
     let rows = sqlx::query_as(&sql)
         .bind(&caller.person)
         .bind(&bot.id)
         .bind(&caller.chat)
+        .bind(chat)
+        .bind(chat)
         .bind(serde_json::to_string(&chats)?)
         .bind(i64::try_from(RUNNING_MAX)?)
         .fetch_all(&app.hub.read)

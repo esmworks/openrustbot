@@ -374,6 +374,18 @@ async fn a_bot_signs_in_with_the_vault_without_ever_reading_the_password_or_the_
     call(&s, &key, "browser_open", json!({ "url": other })).await.unwrap();
     call(&s, &key, "browser_login", json!({})).await.unwrap();
     assert_eq!(seen.lock().unwrap()[8]["pw"], "Carol-Pass-3", "the one login was changed, not another kept beside it");
+    // What was wrong may be the username: the login takes the new one, and is still the only one of the site.
+    call(&s, &key, "browser_open", json!({ "url": other })).await.unwrap();
+    let asked = call(&s, &key, "browser_login", json!({ "refused": true }));
+    let card = asked_card(&mut feed).await;
+    sign_in(&s, &card, "carol@new.example", "Carol-Pass-4").await;
+    let (failed, said) = asked.await.unwrap();
+    assert!(!failed && said.contains("carol@new.example"), "{said}");
+    call(&s, &key, "browser_open", json!({ "url": other })).await.unwrap();
+    let (failed, said) = call(&s, &key, "browser_login", json!({})).await.unwrap();
+    assert!(!failed, "{said}");
+    let last = seen.lock().unwrap().last().unwrap().clone();
+    assert_eq!((last["email"].as_str(), last["pw"].as_str()), ("carol@new.example", "Carol-Pass-4"));
 
     // Nothing typed is kept in plain anywhere in the database.
     let cards: String = sqlx::query_scalar("SELECT group_concat(coalesce(answer, ''), ' ') FROM cards").fetch_one(&s.app.hub.read).await.unwrap();

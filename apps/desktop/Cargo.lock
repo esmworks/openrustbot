@@ -955,7 +955,7 @@ dependencies = [
 
 [[package]]
 name = "client"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "anyhow",
  "egress",
@@ -1514,7 +1514,7 @@ dependencies = [
 
 [[package]]
 name = "crashes"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1871,7 +1871,7 @@ dependencies = [
 
 [[package]]
 name = "egress"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4496,7 +4496,7 @@ dependencies = [
 
 [[package]]
 name = "openrustbot-desktop"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "anyhow",
  "authenticator",
@@ -4542,6 +4542,7 @@ dependencies = [
  "serde_json",
  "session-view",
  "sha2 0.10.9",
+ "system-proxy",
  "tokio",
  "unicode-normalization",
  "uuid",
@@ -5086,7 +5087,7 @@ checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
 
 [[package]]
 name = "protocol"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "schemars",
  "serde",
@@ -5556,7 +5557,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "relay"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5572,6 +5573,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "system-proxy",
  "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite",
@@ -7355,6 +7357,13 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "system-proxy"
+version = "0.76.0"
+dependencies = [
+ "reqwest",
 ]
 
 [[package]]

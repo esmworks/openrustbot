@@ -88,7 +88,7 @@ pub struct Account {
 impl Account {
     pub fn new(base: &str, token: Option<String>) -> anyhow::Result<Account> {
         let tls = (*crate::signal::tls()?).clone();
-        let http = reqwest::Client::builder().tls_backend_preconfigured(tls).timeout(std::time::Duration::from_secs(20)).build()?;
+        let http = system_proxy::through(reqwest::Client::builder()).tls_backend_preconfigured(tls).timeout(std::time::Duration::from_secs(20)).build()?;
         Ok(Account { http, base: base.trim_end_matches('/').to_owned(), token })
     }
 
