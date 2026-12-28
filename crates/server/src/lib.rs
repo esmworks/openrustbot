@@ -134,6 +134,7 @@ mod gmail_files;
 mod gmail_mailbox;
 mod gmail_reply;
 mod gmail_settings;
+pub mod long_calls;
 mod here_tools;
 mod mail_card;
 mod mail_words;
@@ -401,6 +402,7 @@ pub struct App {
     pub engine_link: engine_link::EngineLink,
     /// The keys of the agent processes for `/mcp`.
     pub mcp_keys: mcp::Keys,
+    pub long_calls: long_calls::LongCalls,
     /// Where the agents reach `/mcp`: the bound port on the loopback address. Set once the server listens.
     pub mcp_url: std::sync::OnceLock<String>,
     /// Seals and opens the provider keys.
@@ -545,6 +547,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         this_mac: Default::default(),
         engine_link: Default::default(),
         mcp_keys: Default::default(),
+        long_calls: Default::default(),
         mcp_url: Default::default(),
         secrets,
         routines_changed: Default::default(),
