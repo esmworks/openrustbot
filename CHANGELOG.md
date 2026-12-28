@@ -11,8 +11,8 @@ start.
 ### Added
 
 - A bot with backup accounts can move to the next one a little before the limit, with 2 to 30% of its plan left, so a
-  limit no longer stops it halfway through a piece of work. It says so in the chat and goes back to its own account
-  once that plan starts over. The choice is on the bot's page, with its backup accounts.
+  limit no longer stops it halfway through a piece of work. A chat at work when it moves says so, and the bot goes back
+  to its own account once that plan starts over. The choice is on the bot's page, with its backup accounts.
 - A skill can be given to every new bot: the button is on the skill's line in the box of a bot's skills. A new bot gets
   the skill as that bot has it then.
 - One site can be forgotten in a bot's browser, its sign-in included, from the bar over the page. The other sites stay
