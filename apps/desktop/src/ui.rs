@@ -140,6 +140,8 @@ pub(crate) enum YesFor {
     /// Sign a server CLI out of its subscription, by the subscription's id.
     SignOutSubscription(String),
     DeleteBrowserProfile(String),
+    /// What the site of this address keeps in the bot's browser.
+    ForgetSite(String),
     DeleteConnection(String),
     DeleteVaultKey(String),
     DeleteVaultLogin(String),
@@ -458,6 +460,7 @@ impl Host {
             YesFor::DeleteAiAccount(id) => self.delete_ai_account(id),
             YesFor::SignOutSubscription(id) => self.sign_out_subscription(id),
             YesFor::DeleteBrowserProfile(id) => self.delete_browser_profile(id),
+            YesFor::ForgetSite(address) => self.forget_site(address),
             YesFor::DeleteConnection(id) => self.delete_connection(id),
             YesFor::GiveBotsAModel => self.give_bots_a_model(),
             YesFor::UnlinkWhatsApp(link) => self.unlink_whatsapp(link),
