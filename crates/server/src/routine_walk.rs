@@ -544,7 +544,7 @@ async fn ask_bot_there(app: &App, there: &crate::hub::ChatRow, me: protocol::Bot
     let from = crate::runner::FromBot::routine(chat, tx);
     crate::tools::post_to_bot(app, there, me, words, from).await.map_err(fail)?;
     let answer = match tokio::time::timeout(crate::tools::ASK_WAIT, rx).await {
-        Ok(Ok(answer)) => answer,
+        Ok(Ok(answer)) => answer.message,
         Ok(Err(_)) => return Err(format!("{} stopped before it answered.", to.name)),
         Err(_) => return Err(format!("{} did not answer within {} minutes.", to.name, crate::tools::ASK_WAIT.as_secs() / 60)),
     };

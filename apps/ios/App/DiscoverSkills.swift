@@ -60,7 +60,7 @@ struct SkillsPart: View {
 
     var typed: String { find.trimmingCharacters(in: .whitespaces) }
 
-    func matches(_ texts: String...) -> Bool { typed.isEmpty || texts.contains { $0.localizedCaseInsensitiveContains(typed) } }
+    func matches(_ texts: String...) -> Bool { typed.isEmpty || texts.contains { holds($0, typed: typed) } }
 
     func botName(_ id: String) -> String { store.bots.first { $0.id == id }?.name ?? String(localized: "Bot") }
 

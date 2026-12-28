@@ -665,6 +665,7 @@
   "provider_retrying_once": "Modelin hizmeti cevap veremedi; yeniden soruluyor.",
   "tool_servers_failed": "Botun şu araç sunucuları başlamadı, bot onların araçları olmadan çalışıyor: {names}.",
   "context_compacted": "Konuşma uzadı; {bot} devam edebilmek için önceki kısmı özetledi, çok eski ayrıntılar gözden kaçabilir.",
+  "model_rerouted": "OpenAI bu mesajı başka bir modele verdi: {from} yerine {to} cevap veriyor.",
   "answer_cut_words": "{bot} cevabını yarıda kesti: model bir seferde yazabileceği kadarını yazdı. Devam etmesi için \"devam\" yazın.",
   "answer_cut_steps": "{bot} durdu: bir turda atabileceği kadar adım attı. Devam etmesi için \"devam\" yazın.",
   "session_renewed_lost": "{bot} önceki oturumunu bulamadı; yeni bir oturumda devam etti ve son konuşma ona anlatıldı.",

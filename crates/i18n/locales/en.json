@@ -665,6 +665,7 @@
   "provider_retrying_once": "The model's service failed to answer; it is being asked again.",
   "tool_servers_failed": "These tool servers of the bot did not start, so it works without their tools: {names}.",
   "context_compacted": "The conversation grew long, so {bot} summed up its earlier part to go on; details from long ago may be missed.",
+  "model_rerouted": "OpenAI gave this message to another model: {to} answers instead of {from}.",
   "answer_cut_words": "{bot}'s answer was cut short: the model wrote as much as it may at once. Send \"continue\" to let it go on.",
   "answer_cut_steps": "{bot} stopped: it took as many steps as it may in one turn. Send \"continue\" to let it go on.",
   "session_renewed_lost": "{bot}'s earlier session could not be found, so it went on in a new one and was told the recent conversation.",

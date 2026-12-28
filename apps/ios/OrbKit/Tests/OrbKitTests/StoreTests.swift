@@ -276,6 +276,32 @@ struct StoreTests {
         #expect(store.takeDraft(of: "b") == "")
     }
 
+    private func form(_ state: String) -> Data {
+        Data(#"{"type":"card","rev":\#(state == "pending" ? 1 : 2),"card":{"id":"k1","chat":"c1","turn":"t1","bot":"b1","spec":{"kind":"form","title":"Sign in","fields":[{"id":"user","kind":"text","label":"User"},{"id":"pass","kind":"text","label":"Password","secret":true}]},"state":"\#(state)","createdAt":1}}"#.utf8)
+    }
+
+    @Test func whatWasFilledInOnACardStaysUntilItIsAnsweredWithoutItsSecrets() throws {
+        let store = ChatStore()
+        store.apply(.hello(ServerMsgHello(rev: 1, minApp: "0", serverVersion: "1")))
+        store.apply(json: form("pending"))
+        let card = try #require(store.cards["k1"])
+        store.keepAnswers(CardAnswers(written: ["user": "ada", "pass": "hunter2"]), on: card)
+        #expect(store.answers(on: "k1") == CardAnswers(written: ["user": "ada"]))
+
+        // It comes back after the app was ended, and the password is nowhere in what the phone keeps.
+        let data = try JSONEncoder().encode(try #require(store.snapshot(me: nil, people: [])))
+        #expect(!String(decoding: data, as: UTF8.self).contains("hunter2"))
+        let again = ChatStore()
+        again.restore(try JSONDecoder().decode(StoreSnapshot.self, from: data))
+        #expect(again.answers(on: "k1")?.written == ["user": "ada"])
+
+        // Only a password written keeps nothing; an answered card holds nothing more.
+        store.keepAnswers(CardAnswers(written: ["pass": "hunter2"]), on: card)
+        #expect(store.answers(on: "k1") == nil)
+        again.apply(json: form("answered"))
+        #expect(again.answers(on: "k1") == nil)
+    }
+
     @Test func aSecretBeingTypedForACardIsNeverKept() {
         let store = ChatStore()
         let secret = #"{"type":"card","rev":1,"card":{"id":"k1","chat":"c1","turn":"t1","bot":"b1","spec":{"kind":"question","questions":[{"id":"q1","question":"Code?","secret":true}]},"state":"pending","createdAt":1}}"#

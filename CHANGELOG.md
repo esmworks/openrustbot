@@ -23,6 +23,39 @@ start.
 - A skill given to new bots can be taken back after the bot it came from is gone. The button shows the skill of the bot
   it was chosen on, not another bot's of the same name, and is not shown on bots of other people, where it only failed.
 
+## 0.77.0 — 2026-12-28
+
+### Fixed
+
+- A bot fills in fields whose value is picked rather than typed in its browser: dates, times, months, weeks, colours and
+  sliders. Text put into one left it empty, and pressed as keys it became another date. A value the field does not take
+  is refused with how the field is written and its limits.
+- A bot that reads a WhatsApp chat is told which message an answer quotes, and in the chat with yourself your quote goes
+  with your words. Which message was meant was kept but never told.
+- A message sent from the phone while the connection broke off no longer comes twice when it is sent again before the app
+  is closed, and one that had arrived after all is not put back into the field.
+- A routine's schedule that names something its kind does not have, such as a time zone inside it, is refused and says
+  so. It was left out in silence, and the routine ran at another time than the bot had said.
+- A voice call whose session Google no longer takes up goes on in a new one. It ended.
+- The chat says so when OpenAI gives a message to another model than the bot's.
+- An emoji a Claude bot leaves as its whole answer costs no second request, which asked it for words after all.
+- A Claude account at its spending limit is told in plain words what to do, not with a command of Claude Code's terminal.
+- Searching names finds them without their accents, on the phone and in the desktop app: "gunay" finds "Günay".
+- The address of an own model server is kept with its `/v1` when only that lists models, so one typed without it works.
+- When a bot asks a second one and that one passes the work to a third, the third's answer comes back to the bot that
+  asked first. It stopped at the second until now, and the person waited for something that had already come.
+- An answer that is only an emoji leaves nothing else in the chat. Claude Code could add a stray line to it.
+- A damaged PDF no longer passes for one with empty pages: the bot is told what could not be read, and still reads the
+  other pages when one cannot be drawn.
+- A WhatsApp message to a number without an account says so, and that the number may be mistyped or lack its country
+  code.
+- A chat on Gemini whose kept session the service refuses goes on in a new one.
+- `/start` in a paired Telegram chat is answered. It was met with silence.
+- On the phone, what was filled in on a card stays when the chat or the app is left before it is sent. Secret fields
+  are not kept.
+- The phone reaches a server on a Tailscale address over plain http, and so does sharing to a bot from another app.
+- A voice note that cannot start says that a call or another app may be using the microphone.
+
 ## 0.76.0 — 2026-12-28
 
 ### Fixed

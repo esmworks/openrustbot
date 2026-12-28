@@ -134,3 +134,37 @@ async fn the_bot_puts_an_emoji_on_the_message_it_answers() {
     assert_eq!(s.app.hub.message(&asked.id).await.unwrap().unwrap().reaction.as_deref(), Some("🙏"));
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn an_answer_of_only_an_emoji_leaves_nothing_in_the_chat_and_words_beside_one_stay() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = quick(dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+
+    // The quiet word that ends such a turn is never shown, and the message that holds it goes.
+    s.send(&chat, "n1", "leaves-emoji say \"NO_REPLY\"").await;
+    let mut wordless = None;
+    loop {
+        match feed.next().await {
+            ServerMsg::Delta { text, .. } => assert!(!"NO_REPLY".contains(text.trim()) || text.trim().is_empty(), "shown: {text}"),
+            ServerMsg::Message { message, hushed, .. } if matches!(message.author, Author::Bot { .. }) => {
+                assert!(hushed, "the apps are told not to make a notice of it");
+                wordless = Some(message.id);
+            }
+            ServerMsg::MessagesDeleted { ids, .. } if wordless.as_ref().is_some_and(|w| ids.contains(w)) => break,
+            _ => {}
+        }
+    }
+    assert!(bot_messages(&s, &chat).await.is_empty());
+
+    // Words beside the emoji are the answer; the quiet word after them is left out.
+    s.send(&chat, "n2", "leaves-emoji say \"Rica ederim! NO_REPLY\"").await;
+    let (_, reply) = feed.until_bot_message().await;
+    assert_eq!(text_of(&reply).trim(), "Rica ederim!");
+    // Without an emoji the word is what the person asked for.
+    s.send(&chat, "n3", "say \"NO_REPLY\"").await;
+    let reply = next_answer(&mut feed, &reply.id).await;
+    assert_eq!(text_of(&reply), "NO_REPLY");
+    s.shutdown().await;
+}

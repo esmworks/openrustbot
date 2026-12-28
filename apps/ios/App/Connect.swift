@@ -170,7 +170,7 @@ struct ManualView: View {
                 .autocorrectionDisabled()
                 .modifier(SignInField())
             if url.lowercased().hasPrefix("http://") {
-                Text("Plain http works only for a server on this network; a server on the internet needs https.")
+                Text("Plain http works only for a server on this network or on Tailscale; a server on the internet needs https.")
                     .font(.system(size: 15))
                     .foregroundStyle(Palette.amber)
                     .multilineTextAlignment(.center)

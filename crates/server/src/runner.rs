@@ -71,6 +71,11 @@ impl Origin {
     fn budget(&self) -> Option<Budget> {
         if let Origin::Bot(f) = self { Some(f.budget.clone()) } else { None }
     }
+
+    /// The chats this turn's answer is owed to (`bot_answers`).
+    fn owed(&self) -> Vec<String> {
+        if let Origin::Bot(f) = self { f.owed.clone() } else { vec![] }
+    }
 }
 
 /// Where a message from another bot came from, and where the answer goes.
@@ -84,15 +89,17 @@ pub struct FromBot {
     /// Messages to other bots still allowed for everything that follows from one person's message.
     pub budget: Budget,
     pub reply: Reply,
+    /// The chats an answer is owed to, nearest first; see `bot_answers`.
+    pub owed: Vec<String>,
     /// The writing turn's marks, which this one has too.
     pub marks: Marks,
 }
 
 impl FromBot {
     /// A routine run's question from `chat`, whose answer it waits for on `tx`: the first step, with a whole budget.
-    pub(crate) fn routine(chat: &str, tx: oneshot::Sender<protocol::ChatMessage>) -> Self {
+    pub(crate) fn routine(chat: &str, tx: oneshot::Sender<crate::bot_answers::Answer>) -> Self {
         let budget = std::sync::Arc::new(crate::tools::SENDS_IN_ALL.into());
-        FromBot { bot: protocol::Bot::default(), chat: chat.to_owned(), depth: 1, budget, reply: Reply::Wait(tx), marks: Marks::default() }
+        FromBot { bot: protocol::Bot::default(), chat: chat.to_owned(), depth: 1, budget, reply: Reply::Wait(tx), owed: vec![], marks: Marks::default() }
     }
 }
 
@@ -116,7 +123,7 @@ pub enum Reply {
     /// The answer goes to the writing bot's chat as a new message, which it reads in a turn of its own.
     Message,
     /// The writing bot waits for the answer (`bot_ask`).
-    Wait(oneshot::Sender<protocol::ChatMessage>),
+    Wait(oneshot::Sender<crate::bot_answers::Answer>),
 }
 
 /// A chat's runner: where to send commands, and its task.
@@ -420,7 +427,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 Origin::Thread(_, marks) | Origin::Wake(marks) | Origin::Report(marks) => *marks,
                 _ => Marks::default(),
             };
-            let info = TurnInfo { person: matches!(from, Origin::Person), continues: text == CONTINUE_PROMPT, run, page, marks, ..TurnInfo::new(from.depth(), from.budget()) };
+            let info = TurnInfo { person: matches!(from, Origin::Person), continues: text == CONTINUE_PROMPT, run, page, owed: from.owed(), marks, ..TurnInfo::new(from.depth(), from.budget()) };
             app.runners.begin(&chat.id, info);
             let person = matches!(from, Origin::Person) && text != CONTINUE_PROMPT;
             crate::card_place::settle(&app, &chat, if let Origin::Bot(f) = &from { Some(&f.chat) } else { None }).await;
@@ -824,12 +831,15 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     };
                 }
                 // An answer of only the quiet word is held back while it streams, where the turn's end takes it out.
+                let person_turn = matches!(answering, Origin::Person);
+                quiet_hold.reacted |= person_turn && matches!(&event, Some(Event::ToolStarted { name, .. }) if crate::reactions::is_react(name));
                 let event = match event {
-                    Some(event) if crate::quiet_hold::may_stay_quiet(&answering) => match quiet_hold.pass(event) {
+                    Some(event) if crate::quiet_hold::may_stay_quiet(&answering) || quiet_hold.reacted => match quiet_hold.pass(event) {
                         crate::quiet_hold::Pass::Hold => None,
                         crate::quiet_hold::Pass::Go { held, event } => {
                             match held {
                                 Some((text, true)) => { apply(&app, fallback_row.as_ref().unwrap_or(&chat), Event::Text(text)).await; }
+                                Some((text, false)) if person_turn => crate::reactions::end_quietly(&app, &chat.id, &text).await,
                                 Some((text, false)) => crate::quiet_hold::end_quietly(&app, &chat.id, &text, matches!(answering, Origin::Routine(_))).await,
                                 None => {}
                             }
@@ -1001,7 +1011,7 @@ async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protoc
                 // Only the quiet word: the bot found nothing the person should hear of.
                 crate::work_back::heard(app, message.as_ref()).await;
             } else if let Some(message) = message {
-                deliver(app, chat, from, message).await;
+                crate::bot_answers::deliver(app, chat, from, message).await;
             }
         }
         Origin::Routine(run) => crate::routines::finished(app, &run, message.as_ref()).await,
@@ -1009,38 +1019,6 @@ async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protoc
         Origin::Meeting(meeting) => crate::meetings::finished(app, &meeting, message.as_ref()).await,
         Origin::Trial(trial) => crate::routine_trials::trial_finished(app, &trial, message.as_ref()).await,
         Origin::Thread(thread, marks) => crate::threads::finished(app, &thread, marks, message.as_ref()).await,
-    }
-}
-
-/// Gives a bot the answer to its message: back to the tool that waits, or into its chat as a new message.
-async fn deliver(app: &App, chat: &ChatRow, from: Box<FromBot>, answer: protocol::ChatMessage) {
-    match from.reply {
-        Reply::None => {}
-        Reply::Wait(tx) => {
-            let _ = tx.send(answer);
-        }
-        Reply::Message => {
-            let back = match app.hub.chat(&from.chat).await {
-                Ok(Some(back)) if !back.archived => back,
-                _ => return,
-            };
-            let text = answer_text(&answer);
-            // The chat asking shows that the answer came, and opens it in place; the person does not read the chat in
-            // which the two bots talk, so the turn below passes on what matters of it.
-            if let Err(e) = app.hub.mark_bot_answer(&back.id, &chat.bot, &chat.id).await {
-                tracing::error!(chat = back.id, "cannot show a bot's answer: {e:#}");
-                return;
-            }
-            let prompt = format!(
-                "The answer of the bot {} to your message. The person has not read it: tell them what matters of it. \
-                 {}\n\n{text}",
-                chat.bot.name,
-                write_in(app, &back.owner)
-            );
-            // The answer's turn stays at the answering turn's depth, so bots writing back and forth still stop.
-            let from = FromBot { bot: chat.bot.clone(), chat: chat.id.clone(), depth: from.depth, budget: from.budget, reply: Reply::None, marks: from.marks };
-            app.runners.send(&back, Command::FromBot { prompt, from: Box::new(from) }).await;
-        }
     }
 }
 
@@ -1083,22 +1061,11 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
         // Read by the runner before it gets here, which knows the account the turn runs on (`plan::heard`).
         Event::Plan(_) | Event::Trouble(_) => Ok(()),
         Event::Notice(notice) => {
-            let line = match notice {
-                engine::Notice::Retrying { tries: Some((attempt, max)), reachable } => i18n::Text::with(
-                    if *reachable { i18n::Key::ProviderRetrying } else { i18n::Key::ProviderUnreachable },
-                    [("attempt", attempt.to_string()), ("max", max.to_string())],
-                ),
-                engine::Notice::Retrying { tries: None, .. } => i18n::Text::from(i18n::Key::ProviderRetryingOnce),
-                engine::Notice::ToolsFailed(names) => i18n::Text::with(i18n::Key::ToolServersFailed, [("names", names.join(", "))]),
-                engine::Notice::Compacted => {
-                    // The summary may have left the person's notes out: the next turn tells them again.
-                    crate::turn_context::forget(app, chat).await;
-                    i18n::Text::with(i18n::Key::ContextCompacted, [("bot", row.bot.name.trim().to_owned())])
-                }
-                engine::Notice::CutShort { steps } => {
-                    i18n::Text::with(if *steps { i18n::Key::AnswerCutSteps } else { i18n::Key::AnswerCutWords }, [("bot", row.bot.name.trim().to_owned())])
-                }
-            };
+            if matches!(notice, engine::Notice::Compacted) {
+                // The summary may have left the person's notes out: the next turn tells them again.
+                crate::turn_context::forget(app, chat).await;
+            }
+            let line = crate::turn_notices::line(notice, row.bot.name.trim());
             app.hub.add_system_message(chat, &line.render(app.locale_of(&row.owner))).await.map(|_| ())
         }
         Event::Text(t) => app.hub.text(chat, t).await,

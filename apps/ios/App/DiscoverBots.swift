@@ -23,7 +23,7 @@ struct StartersPart: View {
                 let starters = catalog.starters ?? []
                 let typed = find.trimmingCharacters(in: .whitespaces)
                 if !typed.isEmpty {
-                    let found = starters.filter { $0.name.localizedCaseInsensitiveContains(typed) || $0.description.localizedCaseInsensitiveContains(typed) }
+                    let found = starters.filter { holds($0.name, typed: typed) || holds($0.description, typed: typed) }
                     if found.isEmpty {
                         PartNote(text: String(localized: "Nothing matches “\(typed)”."))
                     } else {

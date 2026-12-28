@@ -60,7 +60,7 @@ struct AppsView: View {
     func shownApps(_ apps: [PageApp]) -> [PageApp] {
         let typed = find.trimmingCharacters(in: .whitespaces)
         return apps
-            .filter { typed.isEmpty || $0.name.localizedCaseInsensitiveContains(typed) }
+            .filter { typed.isEmpty || holds($0.name, typed: typed) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 

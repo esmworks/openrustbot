@@ -95,7 +95,7 @@ mod tests {
 
     #[test]
     fn a_server_waiting_to_stop_starts_only_a_bots_question() {
-        let bot = Origin::Bot(Box::new(FromBot { bot: protocol::Bot::default(), chat: "c".into(), depth: 1, budget: Budget::default(), reply: Reply::None, marks: Default::default() }));
+        let bot = Origin::Bot(Box::new(FromBot { bot: protocol::Bot::default(), chat: "c".into(), depth: 1, budget: Budget::default(), reply: Reply::None, owed: vec![], marks: Default::default() }));
         let mut queue = Queue::default();
         queue.push_said("hi".into(), "m1".into());
         queue.push("ask".into(), bot);

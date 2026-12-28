@@ -243,7 +243,9 @@ struct PartsView: View {
                     FileChip(file: f, api: api)
                 case .card(let c):
                     if let card = store.cards[c.id] {
-                        CardView(card: card, api: api, store: store)
+                        // Known by the card and not by its place: another card there must not take over what was
+                        // written on this one, a password least of all.
+                        CardView(card: card, api: api, store: store).id(card.id)
                     }
                 case .replies, .unknown:
                     // The phone does not offer a bot's quick answers yet; the person writes theirs.
@@ -345,6 +347,18 @@ struct CardView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: 20))
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(waiting ? Palette.brand.opacity(0.3) : Palette.border, lineWidth: 1))
+        // What was filled in goes into the store as it is written: the card's own copy goes with the chat's screen.
+        .onAppear {
+            guard waiting, let kept = store?.answers(on: card.id) else { return }
+            chosen.merge(kept.chosen) { _, kept in kept }
+            written.merge(kept.written) { _, kept in kept }
+        }
+        .onChange(of: chosen) { keepAnswers() }
+        .onChange(of: written) { keepAnswers() }
+    }
+
+    func keepAnswers() {
+        store?.keepAnswers(CardAnswers(chosen: chosen, written: written), on: card)
     }
 
     var waiting: Bool { card.state == .pending && othersAnswer == nil }

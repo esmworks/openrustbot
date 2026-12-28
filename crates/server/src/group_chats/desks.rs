@@ -217,7 +217,7 @@ impl Desks {
         }
         let (started, answer) = ask(app, room, seat, &seats, &turn).await.map_err(|e| format!("{e:#}"))?;
         self.working.insert(turn.bot.clone(), started);
-        self.answers.push(Box::pin(async move { (turn, answer.await.ok()) }));
+        self.answers.push(Box::pin(async move { (turn, answer.await.ok().map(|a| a.message)) }));
         Ok(())
     }
 
@@ -319,7 +319,7 @@ impl Desks {
 }
 
 /// Has the bot answer the turn's message at its desk; the answer comes on what this gives.
-async fn ask(app: &App, room: &ChatRow, seat: &Seat, seats: &[Seat], turn: &Turn) -> anyhow::Result<(Working, oneshot::Receiver<ChatMessage>)> {
+async fn ask(app: &App, room: &ChatRow, seat: &Seat, seats: &[Seat], turn: &Turn) -> anyhow::Result<(Working, oneshot::Receiver<crate::bot_answers::Answer>)> {
     let (desk, upto) = desk_of(app, room, &seat.bot).await?;
     // A session that begins now is told the chat since it was last started over, its own words with it.
     let new = !desk.session_started || desk.handoff;
@@ -340,7 +340,7 @@ async fn ask(app: &App, room: &ChatRow, seat: &Seat, seats: &[Seat], turn: &Turn
     let (tx, answer) = oneshot::channel();
     let asked = crate::asked_words::among(app, std::slice::from_ref(&turn.chain)).await;
     // One step deep whatever the hand-overs before it, which the chat counts itself.
-    let from = FromBot { bot: protocol::Bot::default(), chat: room.id.clone(), depth: 1, budget: turn.budget.clone(), reply: Reply::Wait(tx), marks: crate::turn_info::Marks { asked, shared: false } };
+    let from = FromBot { bot: protocol::Bot::default(), chat: room.id.clone(), depth: 1, budget: turn.budget.clone(), reply: Reply::Wait(tx), owed: vec![], marks: crate::turn_info::Marks { asked, shared: false } };
     app.runners.send(&desk, Command::FromBot { prompt: text, from: Box::new(from) }).await;
     Ok((Working { desk: desk.id, chain: turn.chain.clone(), ask: line.id, told: false, stopped: false }, answer))
 }

@@ -13,6 +13,7 @@ use session_view::palette::Pal;
 use crate::panels::{self, Loaded};
 use crate::text::t;
 use crate::{Host, shell, ui};
+use unicode_normalization::UnicodeNormalization;
 use rune_kit::SegmentedControl;
 
 const PAGE_W: f32 = 1120.0;
@@ -115,10 +116,12 @@ pub(crate) fn own_bots(s: &Host) -> Vec<&protocol::Bot> {
     s.store.bots().iter().filter(|b| b.archived != Some(true) && b.owner.as_deref() == me).collect()
 }
 
-/// Lowercase with Turkish dots folded, for matching typed words against names.
+/// Lowercase, without accents and with Turkish's dotted and dotless i as one, for matching typed words against names:
+/// "gunay" finds "Günay" and "isi" finds "Işı". Only the marks of European scripts go; a vowel sign of another
+/// script is part of its word.
 pub(crate) fn fold(s: &str) -> String {
     // `İ` is folded before lowering, which would turn it into an `i` with a combining dot.
-    s.replace(['İ', 'I'], "i").to_lowercase().replace('ı', "i")
+    s.replace(['İ', 'I'], "i").nfd().filter(|c| !('\u{300}'..='\u{36f}').contains(c)).collect::<String>().to_lowercase().replace('ı', "i")
 }
 
 /// Whether every word of `find` is in one of `hay`.

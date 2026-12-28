@@ -27,6 +27,8 @@ struct Heard {
     messages: Vec<Value>,
     /// What the person is heard saying, when not the usual words.
     says: Option<String>,
+    /// The first connection gives a handle and drops once it hears the person, and the handle is then refused.
+    forgets: bool,
 }
 
 const PATH: &str = "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
@@ -39,12 +41,21 @@ async fn voice(State(heard): State<Arc<Mutex<Heard>>>, Query(q): Query<HashMap<S
 /// Sets up, hears the person ask once the microphone is heard, and says the answer it is given.
 async fn speak(mut socket: WebSocket, heard: Arc<Mutex<Heard>>) {
     let mut asked = false;
+    let (forgets, first) = { let h = heard.lock().unwrap(); (h.forgets, h.keys.len() == 1) };
     while let Some(Ok(m)) = socket.recv().await {
         let WsMessage::Text(text) = m else { continue };
         let v: Value = serde_json::from_str(text.as_str()).unwrap();
         heard.lock().unwrap().messages.push(v.clone());
+        if forgets && v.pointer("/setup/sessionResumption/handle").is_some() {
+            let refused = axum::extract::ws::CloseFrame { code: 1008, reason: "BidiGenerateContent session not found".into() };
+            let _ = socket.send(WsMessage::Close(Some(refused))).await;
+            return;
+        }
+        if forgets && first && v.get("realtimeInput").is_some() {
+            return;
+        }
         let replies = if v.get("setup").is_some() {
-            vec![json!({ "setupComplete": {} })]
+            vec![json!({ "setupComplete": {} }), json!({ "sessionResumptionUpdate": { "newHandle": "h1", "resumable": true } })]
         } else if v.get("realtimeInput").is_some() && !asked {
             asked = true;
             let says = heard.lock().unwrap().says.clone();
@@ -160,6 +171,41 @@ async fn a_call_hands_what_the_person_asks_to_the_bot_and_gives_its_answer_to_th
     let mut again = open_call(&s, &chat).await.unwrap();
     assert_eq!(next_said(&mut again).await, CallSays::Ready);
     drop(again);
+    s.shutdown().await;
+}
+
+/// Google can lose a session it gave a handle for. The call then goes on in a new one rather than ending.
+#[tokio::test]
+async fn a_call_goes_on_in_a_new_session_when_the_old_one_cannot_be_taken_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let (origin, heard) = fake_voice().await;
+    heard.lock().unwrap().forgets = true;
+    let s = Server::start_with(dir.path(), |c| c.live_origin = Some(origin)).await;
+    let chat = s.chat().await;
+    for (method, path, body) in [("PATCH", "/api/voice", json!({ "live": "gemini/gemini-4-live" })), ("PUT", "/api/providers/gemini", json!({ "key": "gem-key" }))] {
+        let (status, body) = s.http(method, path, Some(&body.to_string()), &[]).await;
+        assert_eq!(status, 200, "{body}");
+    }
+    let mut call = open_call(&s, &chat).await.unwrap();
+    assert_eq!(next_said(&mut call).await, CallSays::Ready);
+    // Sound sent while no session listens is dropped, so the microphone goes on until one hears it.
+    let asked = tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            call.send(tungstenite::Message::Binary(vec![0u8; 960].into())).await.unwrap();
+            if let Ok(said) = tokio::time::timeout(Duration::from_millis(200), next_said(&mut call)).await {
+                return said;
+            }
+        }
+    })
+    .await
+    .expect("the call never went on");
+    assert!(matches!(asked, CallSays::Asked { .. }), "{asked:?}");
+    let handles: Vec<Option<String>> = {
+        let heard = heard.lock().unwrap();
+        heard.messages.iter().filter_map(|m| m.get("setup")).map(|s| s.pointer("/sessionResumption/handle").and_then(Value::as_str).map(str::to_owned)).collect()
+    };
+    assert_eq!(handles, [None, Some("h1".to_owned()), None], "the handle is tried once, then let go");
+    drop(call);
     s.shutdown().await;
 }
 

@@ -25628,91 +25628,91 @@
         }
       }
     },
-    "Plain http works only for a server on this network; a server on the internet needs https." : {
+    "Plain http works only for a server on this network or on Tailscale; a server on the internet needs https." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يعمل http العادي فقط مع خادم على هذه الشبكة؛ الخادم على الإنترنت يحتاج إلى https."
+            "value" : "يعمل http العادي فقط مع خادم على هذه الشبكة أو على Tailscale؛ الخادم على الإنترنت يحتاج إلى https."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Einfaches http funktioniert nur für einen Server in diesem Netzwerk; ein Server im Internet braucht https."
+            "value" : "Einfaches http funktioniert nur für einen Server in diesem Netzwerk oder über Tailscale; ein Server im Internet braucht https."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El http simple solo funciona con un servidor de esta red; un servidor en internet necesita https."
+            "value" : "El http simple solo funciona con un servidor de esta red o de Tailscale; un servidor en internet necesita https."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le http simple ne fonctionne que pour un serveur de ce réseau ; un serveur sur internet a besoin de https."
+            "value" : "Le http simple ne fonctionne que pour un serveur de ce réseau ou sur Tailscale ; un serveur sur internet a besoin de https."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "सादा http केवल इसी नेटवर्क के सर्वर के लिए काम करता है; इंटरनेट पर सर्वर के लिए https चाहिए।"
+            "value" : "सादा http केवल इसी नेटवर्क या Tailscale के सर्वर के लिए काम करता है; इंटरनेट पर सर्वर के लिए https चाहिए।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "http biasa hanya berfungsi untuk server di jaringan ini; server di internet memerlukan https."
+            "value" : "http biasa hanya berfungsi untuk server di jaringan ini atau di Tailscale; server di internet memerlukan https."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’http semplice funziona solo per un server su questa rete; un server su internet richiede https."
+            "value" : "L’http semplice funziona solo per un server su questa rete o su Tailscale; un server su internet richiede https."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zwykłe http działa tylko dla serwera w tej sieci; serwer w internecie wymaga https."
+            "value" : "Zwykłe http działa tylko dla serwera w tej sieci lub w Tailscale; serwer w internecie wymaga https."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O http simples só funciona para um servidor nesta rede; um servidor na internet precisa de https."
+            "value" : "O http simples só funciona para um servidor nesta rede ou no Tailscale; um servidor na internet precisa de https."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Обычный http работает только для сервера в этой сети; серверу в интернете нужен https."
+            "value" : "Обычный http работает только для сервера в этой сети или в Tailscale; серверу в интернете нужен https."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Düz http yalnızca bu ağdaki bir sunucu için çalışır; internetteki bir sunucu https ister."
+            "value" : "Düz http yalnızca bu ağdaki ya da Tailscale'deki bir sunucu için çalışır; internetteki bir sunucu https ister."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Звичайний http працює лише для сервера в цій мережі; серверу в інтернеті потрібен https."
+            "value" : "Звичайний http працює лише для сервера в цій мережі або в Tailscale; серверу в інтернеті потрібен https."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "http thường chỉ dùng được với máy chủ trong mạng này; máy chủ trên internet cần https."
+            "value" : "http thường chỉ dùng được với máy chủ trong mạng này hoặc trên Tailscale; máy chủ trên internet cần https."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "普通 http 仅适用于本网络中的服务器；互联网上的服务器需要 https。"
+            "value" : "普通 http 仅适用于本网络或 Tailscale 中的服务器；互联网上的服务器需要 https。"
           }
         }
       }
@@ -66463,91 +66463,91 @@
         }
       }
     },
-    "The recording could not start." : {
+    "The recording could not start. A call or another app may be using the microphone: end it, then try again." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "تعذّر بدء التسجيل."
+            "value" : "تعذّر بدء التسجيل. ربما تستخدم مكالمة أو تطبيق آخر الميكروفون: أنهِ ذلك ثم أعد المحاولة."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Aufnahme konnte nicht starten."
+            "value" : "Die Aufnahme konnte nicht starten. Vielleicht nutzt ein Anruf oder eine andere App das Mikrofon: Beende das und versuche es erneut."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo iniciar la grabación."
+            "value" : "No se pudo iniciar la grabación. Puede que una llamada u otra app esté usando el micrófono: termínala e inténtalo de nuevo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’enregistrement n’a pas pu démarrer."
+            "value" : "L’enregistrement n’a pas pu démarrer. Un appel ou une autre app utilise peut-être le micro : mettez-y fin, puis réessayez."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "रिकॉर्डिंग शुरू नहीं हो सकी।"
+            "value" : "रिकॉर्डिंग शुरू नहीं हो सकी। शायद कोई कॉल या दूसरा ऐप माइक्रोफ़ोन इस्तेमाल कर रहा है: उसे बंद करें, फिर दोबारा कोशिश करें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perekaman tidak dapat dimulai."
+            "value" : "Perekaman tidak dapat dimulai. Mungkin panggilan atau aplikasi lain sedang memakai mikrofon: akhiri dulu, lalu coba lagi."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Impossibile avviare la registrazione."
+            "value" : "Impossibile avviare la registrazione. Forse una chiamata o un’altra app sta usando il microfono: chiudila e riprova."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nie udało się rozpocząć nagrywania."
+            "value" : "Nie udało się rozpocząć nagrywania. Być może mikrofonu używa połączenie lub inna aplikacja: zakończ je i spróbuj ponownie."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Não foi possível iniciar a gravação."
+            "value" : "Não foi possível iniciar a gravação. Talvez uma chamada ou outro app esteja usando o microfone: encerre e tente de novo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не удалось начать запись."
+            "value" : "Не удалось начать запись. Возможно, микрофон занят звонком или другим приложением: завершите их и попробуйте снова."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kayıt başlatılamadı."
+            "value" : "Kayıt başlatılamadı. Mikrofonu bir arama ya da başka bir uygulama kullanıyor olabilir: onu bitirip yeniden dene."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не вдалося почати запис."
+            "value" : "Не вдалося почати запис. Можливо, мікрофон зайнятий дзвінком або іншою програмою: завершіть їх і спробуйте ще раз."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Không thể bắt đầu ghi âm."
+            "value" : "Không thể bắt đầu ghi âm. Có thể một cuộc gọi hoặc ứng dụng khác đang dùng micrô: hãy kết thúc rồi thử lại."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法开始录音。"
+            "value" : "无法开始录音。可能有通话或其他应用正在使用麦克风：请先结束，然后重试。"
           }
         }
       }

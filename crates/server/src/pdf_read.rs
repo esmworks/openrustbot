@@ -5,6 +5,8 @@
 //!
 //! The file must be in a folder the bot's agent works in: its working folder or one beside it. A damaged or hostile
 //! PDF is given a minute, and the pictures of one call are capped, so a long document is read a few pages at a time.
+//! Poppler reads on past a damaged page and only complains of it beside its output: that is passed on where words may
+//! be missing for it, or the bot would take the page for an empty one.
 
 use crate::App;
 use crate::mcp::{Caller, Tool};
@@ -27,6 +29,8 @@ const PICTURE_SIDE: u32 = 1568;
 /// The most picture bytes one call returns; pages past it are left for the next call.
 const PICTURE_BYTES: usize = 8 << 20;
 const TIMEOUT: Duration = Duration::from_secs(60);
+/// The most of a damaged PDF's faults the bot is told.
+const FAULTS_SHOWN: usize = 3;
 
 /// A page drawn as a picture.
 pub struct Picture {
@@ -81,18 +85,20 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<(S
     let path = copied.path().join("read.pdf");
     tokio::io::copy(&mut tokio::fs::File::from_std(file), &mut tokio::fs::File::create(&path).await?).await?;
     let info = run("pdfinfo", &[path.as_os_str()]).await?;
-    let count = page_count(&String::from_utf8_lossy(&info)).context("This file is not a PDF that can be read, or it is damaged.")?;
+    let count = page_count(&String::from_utf8_lossy(&info.stdout)).context("This file is not a PDF that can be read, or it is damaged.")?;
     let (from, to) = page_range(args.get("pages").and_then(Value::as_str), count)?;
     let (f, l) = (from.to_string(), to.to_string());
     let range = [std::ffi::OsStr::new("-f"), f.as_ref(), "-l".as_ref(), l.as_ref()];
     let mut text_args: Vec<&std::ffi::OsStr> = range.to_vec();
     text_args.extend(["-layout".as_ref(), "-enc".as_ref(), "UTF-8".as_ref(), path.as_os_str(), "-".as_ref()]);
-    let text = String::from_utf8_lossy(&run("pdftotext", &text_args).await?).into_owned();
-    let texts = page_texts(&text, (to - from + 1) as usize);
+    let read = run("pdftotext", &text_args).await?;
+    let texts = page_texts(&String::from_utf8_lossy(&read.stdout), (to - from + 1) as usize);
+    let damage = damage(&String::from_utf8_lossy(&read.stderr), &texts);
     let text_of = |n: u32| texts.get((n - from) as usize).map_or("", String::as_str);
     let drawn: Vec<u32> = (from..=to).filter(|n| drawn(pictures, text_of(*n))).collect();
     let mut shown = vec![];
     let mut left = vec![];
+    let mut undrawn = vec![];
     if !drawn.is_empty() {
         let dir = tempfile::tempdir()?;
         let side = PICTURE_SIDE.to_string();
@@ -114,8 +120,13 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<(S
                 path.as_os_str(),
                 out.as_os_str(),
             ];
-            run("pdftoppm", &draw_args).await?;
-            let data = tokio::fs::read(out.with_extension("jpg")).await.context("poppler drew no picture of the page")?;
+            // A page that cannot be drawn does not keep the others from being read.
+            let ran = finish("pdftoppm", &draw_args).await?;
+            let data = tokio::fs::read(out.with_extension("jpg")).await.unwrap_or_default();
+            if !ran.status.success() || data.is_empty() {
+                undrawn.push(n);
+                continue;
+            }
             if bytes + data.len() > PICTURE_BYTES && !shown.is_empty() {
                 left.push(n);
                 continue;
@@ -126,12 +137,18 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<(S
     }
     let name = real.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let mut out = format!("{name}: {count} pages; pages {from}-{to} follow.");
+    if let Some(damage) = &damage {
+        out.push_str(&format!("\n\n{damage}"));
+    }
     for n in from..=to {
         let t = text_of(n);
         out.push_str(&format!("\n\n--- Page {n} ---\n"));
         out.push_str(if t.is_empty() { "(no text on this page)" } else { t });
         if shown.iter().any(|(p, _)| *p == n) {
             out.push_str("\n(This page also follows as a picture.)");
+        }
+        if undrawn.contains(&n) {
+            out.push_str("\n(This page could not be drawn as a picture; it may be damaged or missing.)");
         }
     }
     if !left.is_empty() {
@@ -160,11 +177,11 @@ pub async fn text_of(path: &Path, pages: u32) -> Option<String> {
     }
     let last = pages.to_string();
     let args: [&std::ffi::OsStr; 7] = ["-l".as_ref(), last.as_ref(), "-enc".as_ref(), "UTF-8".as_ref(), "-q".as_ref(), path.as_os_str(), "-".as_ref()];
-    run("pdftotext", &args).await.ok().map(|t| String::from_utf8_lossy(&t).into_owned())
+    run("pdftotext", &args).await.ok().map(|t| String::from_utf8_lossy(&t.stdout).into_owned())
 }
 
-/// Runs a poppler program and gives what it wrote, or why it failed in words for the bot.
-async fn run(program: &str, args: &[&std::ffi::OsStr]) -> anyhow::Result<Vec<u8>> {
+/// Runs a poppler program to its end, well or not.
+async fn finish(program: &str, args: &[&std::ffi::OsStr]) -> anyhow::Result<std::process::Output> {
     let child = tokio::process::Command::new(program)
         .args(args)
         .stdin(std::process::Stdio::null())
@@ -173,18 +190,51 @@ async fn run(program: &str, args: &[&std::ffi::OsStr]) -> anyhow::Result<Vec<u8>
         .kill_on_drop(true)
         .spawn()
         .with_context(|| format!("{program} could not be started"))?;
-    let out = match tokio::time::timeout(TIMEOUT, child.wait_with_output()).await {
-        Ok(out) => out?,
+    match tokio::time::timeout(TIMEOUT, child.wait_with_output()).await {
+        Ok(out) => Ok(out?),
         Err(_) => bail!("The PDF took too long to read; it may be damaged."),
-    };
+    }
+}
+
+/// Runs a poppler program and gives what it wrote, or why it failed in words for the bot.
+async fn run(program: &str, args: &[&std::ffi::OsStr]) -> anyhow::Result<std::process::Output> {
+    let out = finish(program, args).await?;
     if out.status.success() {
-        return Ok(out.stdout);
+        return Ok(out);
     }
     let why = String::from_utf8_lossy(&out.stderr);
     if why.to_lowercase().contains("password") {
         bail!("The PDF is locked with a password.");
     }
     bail!("The PDF could not be read: {}", why.lines().next().unwrap_or("it may be damaged").trim())
+}
+
+/// What the bot is told of the faults poppler named in `complaints` while it read `texts`; nothing when they cost no
+/// words. Many PDFs have faults that change nothing, so they count only where a page came without text. A page that is
+/// not there at all counts always: poppler gives the pages after it under numbers too low, or not at all.
+fn damage(complaints: &str, texts: &[String]) -> Option<String> {
+    let mut faults: Vec<&str> = vec![];
+    let mut missing = false;
+    // A broken file can have hundreds of thousands, each with its place in the file: only those shown are compared.
+    for line in complaints.lines().map(str::trim) {
+        // A font it has to replace costs no words.
+        if !line.contains("Error") || line.contains("font") {
+            continue;
+        }
+        missing |= line.contains("Kid object");
+        if faults.len() < FAULTS_SHOWN && !faults.contains(&line) {
+            faults.push(line);
+        }
+    }
+    if faults.is_empty() || !(missing || texts.iter().any(String::is_empty)) {
+        return None;
+    }
+    let numbers = if missing { " At least one page is missing from it, and the pages after it have numbers too low here, or are missing too." } else { "" };
+    Some(format!(
+        "This PDF is damaged ({}). A page shown here without text may have had some. Read it from its picture; where there \
+         is none or it shows nothing, do not take the page for an empty one, and tell the person that part could not be read.{numbers}",
+        faults.join("; ")
+    ))
 }
 
 fn page_count(info: &str) -> Option<u32> {
@@ -256,4 +306,20 @@ mod tests {
         assert_eq!(page_count("Pages: 0"), None);
     }
 
+    #[test]
+    fn faults_are_told_only_where_they_may_have_cost_words() {
+        let page = |t: &str| t.to_owned();
+        let stream = "Syntax Error (606): Unknown compression method in flate stream\n";
+        assert!(damage(stream, &[page("one"), page("")]).unwrap().contains("Unknown compression method"));
+        assert_eq!(damage(stream, &[page("one"), page("two")]), None);
+        assert_eq!(damage("", &[page("")]), None, "an empty page of a sound PDF");
+        assert_eq!(damage("Syntax Warning: Bad annotation\nSyntax Error: Couldn't find a font for 'X'\n", &[page("")]), None);
+        let gone = damage("Syntax Error: Kid object (page 2) is wrong type (null)\n", &[page("three")]).unwrap();
+        assert!(gone.contains("numbers too low"), "{gone}");
+        // Of very many faults only the first few are told, and a page missing after them still counts.
+        let mut many: String = (0..200_000).map(|n| format!("Syntax Error ({n}): Unknown operator 'z{n}'\n")).collect();
+        many.push_str("Syntax Error: Kid object (page 2) is wrong type (null)\n");
+        let told = damage(&many, &[page("one")]).unwrap();
+        assert!(told.contains("'z2'") && !told.contains("'z3'") && told.contains("numbers too low"), "{told}");
+    }
 }

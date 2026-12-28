@@ -569,9 +569,10 @@ impl SessionTrouble {
 const THRASHING: &str = "autocompact is thrashing";
 
 /// How a model's service refuses a session's history: a step's result twice, one without the other, a kind of record
-/// it does not take, a picture it cannot read, or reasoning sealed for the organization of another ChatGPT account. The history is
-/// sent with every turn, so each one after it is refused as well.
-const REFUSED_HISTORY: [&str; 11] = [
+/// it does not take, a picture it cannot read, reasoning sealed for the organization of another ChatGPT account, or a
+/// call Gemini made without the signature Google wants back with it. The history is sent with every turn, so each one
+/// after it is refused as well.
+const REFUSED_HISTORY: [&str; 12] = [
     "duplicate function_call_output",
     "no tool output found for function call",
     "no tool call found for function call output",
@@ -583,6 +584,7 @@ const REFUSED_HISTORY: [&str; 11] = [
     "tool_use` ids must be unique",
     "invalid_encrypted_content",
     "encrypted content organization_id did not match",
+    "missing a thought_signature",
 ];
 
 /// Whether `why` says a secure connection failed on a certificate this computer does not trust, as a network that
@@ -643,6 +645,8 @@ mod tests {
             Some(SessionTrouble::Full)
         );
         assert_eq!(session_cannot_go_on("Duplicate function_call_output for call_id 'call_9'"), Some(SessionTrouble::Refused));
+        assert_eq!(session_cannot_go_on("Function call is missing a thought_signature in functionCall parts."), Some(SessionTrouble::Refused));
+        assert_eq!(session_cannot_go_on("Request contains an invalid argument."), None, "said of more than the history");
         assert_eq!(session_cannot_go_on("No tool call found for custom tool call output with call_id call_7."), Some(SessionTrouble::Refused));
         assert_eq!(session_cannot_go_on("Invalid image in your last message. Please remove it and try again."), Some(SessionTrouble::Refused));
         assert_eq!(session_cannot_go_on("Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact."), Some(SessionTrouble::Full));

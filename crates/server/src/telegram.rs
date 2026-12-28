@@ -590,9 +590,12 @@ async fn handle(app: &Arc<App>, bot: &str, client: &Client, update: &Value) -> a
                 .execute(&mut *w)
                 .await?;
             }
+        }
+        // Telegram's own Start button sends it again without a code: the paired account is told how the chat works.
+        if valid || (code.is_empty() && paired) {
             let bot_name = app.hub.bot(bot).await?.map(|(_, b)| b.name).unwrap_or_default();
             say(Text::with(Key::TelegramPaired, [("bot", bot_name)]), asked).await;
-        } else if !code.is_empty() || !paired {
+        } else {
             say(Key::TelegramPairInvalid.into(), asked).await;
         }
         return Ok(());

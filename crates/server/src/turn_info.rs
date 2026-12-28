@@ -62,6 +62,10 @@ pub(crate) struct TurnInfo {
     pub(crate) run: Option<String>,
     /// A published page's words are among those that started it (`this_mac`).
     pub(crate) page: bool,
+    /// The chats its answer is owed to, nearest first (`bot_answers`).
+    pub(crate) owed: Vec<String>,
+    /// It gave work to another bot whose answer comes back later.
+    pub(crate) passed_work: bool,
     pub(crate) marks: Marks,
     /// It goes on with a turn that was cut off or ran out of steps: the same work, not a new message of the person's.
     pub(crate) continues: bool,
@@ -75,7 +79,7 @@ impl TurnInfo {
 
     pub(crate) fn new(depth: u32, budget: Option<Budget>) -> Self {
         let budget = budget.unwrap_or_else(|| std::sync::Arc::new(crate::tools::SENDS_IN_ALL.into()));
-        TurnInfo { depth, person: true, sent: 0, budget, run: None, page: false, marks: Marks::default(), continues: false }
+        TurnInfo { depth, person: true, sent: 0, budget, run: None, page: false, owed: vec![], passed_work: false, marks: Marks::default(), continues: false }
     }
 
     /// A turn the agent started on its own; no person asked it. `marks` are those of the turn it goes on from.

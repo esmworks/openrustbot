@@ -155,8 +155,8 @@ async fn models_endpoint() -> (String, std::sync::Arc<std::sync::Mutex<Vec<Strin
             let line = head.lines().next().unwrap_or("").to_owned();
             let auth = head.lines().find_map(|l| l.strip_prefix("authorization: ").or(l.strip_prefix("Authorization: "))).unwrap_or("").to_owned();
             seen.lock().unwrap().push(format!("{line} | {auth}"));
-            let body = r#"{"data":[{"id":"qwen3"},{"id":"llama3.2","name":"Llama 3.2"}]}"#;
-            let reply = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            let (status, body) = if line.starts_with("GET /v1/") { ("200 OK", r#"{"data":[{"id":"qwen3"},{"id":"llama3.2","name":"Llama 3.2"}]}"#) } else { ("404 Not Found", "{}") };
+            let reply = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
             let _ = conn.write_all(reply.as_bytes()).await;
         }
     });
@@ -188,6 +188,27 @@ async fn a_providers_models_are_listed_with_the_persons_key() {
     // A server that runs no Claude lists no Claude models.
     let (status, body) = s.http("GET", "/api/models/claude", None, &[]).await;
     assert_eq!((status, body.as_str()), (200, r#"{"models":[],"error":null}"#));
+    s.shutdown().await;
+}
+
+/// An own endpoint's address without its `/v1` would be saved and then answer nothing.
+#[tokio::test]
+async fn an_own_endpoints_address_is_kept_where_it_lists_its_models() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (base, asked) = models_endpoint().await;
+    let bare = base.trim_end_matches("/v1");
+    let kept = async |given: &str| {
+        let (status, body) = put(&s, "custom", json!({ "key": "own-key", "baseUrl": given })).await;
+        assert_eq!(status, 200, "{body}");
+        serde_json::from_str::<protocol::Provider>(&body).unwrap().base_url.unwrap()
+    };
+    assert_eq!(kept(&format!("{bare}/")).await, base);
+    assert_eq!(asked.lock().unwrap().clone(), ["GET /models HTTP/1.1 | Bearer own-key", "GET /v1/models HTTP/1.1 | Bearer own-key"]);
+    assert_eq!(providers(&s).await.iter().find(|p| p.id == "custom").unwrap().base_url.as_deref(), Some(base.as_str()));
+    // One with a path is the person's own choice, and one that does not answer is kept as given.
+    assert_eq!(kept(&format!("{bare}/other")).await, format!("{bare}/other"));
+    assert_eq!(kept("http://127.0.0.1:9").await, "http://127.0.0.1:9");
     s.shutdown().await;
 }
 

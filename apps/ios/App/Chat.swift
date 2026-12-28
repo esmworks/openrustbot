@@ -313,6 +313,16 @@ struct ChatView: View {
                 // A kept draft does not go into a field that takes a secret, where sending would answer the card.
                 putBack(now.flatMap { store.asksSecret(in: $0) ? nil : store.takeDraft(of: $0) } ?? "")
             }
+            .onChange(of: store.arrivedLate) { _, late in
+                // It had reached the server: what was put back to be sent again goes, unless it was changed since; what
+                // was written beside it stays.
+                guard let late, late.chat == store.chat, late.files.allSatisfy(files.map(\.id).contains),
+                      let rest = late.takenOut(of: draft) else { return }
+                putBack(rest)
+                files.removeAll { late.files.contains($0.id) }
+                if replying?.id == late.replyTo { replying = nil }
+                error = nil
+            }
             .onAppear {
                 if draft.isEmpty, let chat = store.chat, !store.asksSecret(in: chat) { putBack(store.takeDraft(of: chat)) }
             }
@@ -878,38 +888,40 @@ struct ChatView: View {
         }
         guard !text.isEmpty || !files.isEmpty else { return }
         let sending = files
-        let answering = replying?.id
+        let answering = replying
+        let ids = sending.map(\.id)
         draft = ""
         typingTold.sent()
         files = []
         replying = nil
         var parts: [Part] = text.isEmpty ? [] : [.text(PartText(text: text))]
         parts += sending.map { .file(PartFile(id: "", name: $0.name, mime: $0.mime, size: UInt64($0.data.count))) }
-        let nonce = UUID().uuidString
+        let nonce = store.nonce(for: text, files: ids, replyTo: answering?.id, in: chat)
         store.addPending(ChatMessage(id: "pending-\(nonce)", chat: chat, author: .person(AuthorPerson(id: me.id, name: me.name)),
                                      parts: parts, createdAt: Int64(Date().timeIntervalSince1970 * 1000),
                                      turn: nil, clientNonce: nonce, status: .done))
         Task {
             do {
                 // Each file goes up first; the message then names them.
-                var ids: [String] = []
+                var uploaded: [String] = []
                 for f in sending {
-                    ids.append(try await api.upload(name: f.name, mime: f.mime, data: f.data).id)
+                    uploaded.append(try await api.upload(name: f.name, mime: f.mime, data: f.data).id)
                 }
-                _ = try await api.send(chat: chat, nonce: nonce, text: text, files: ids, replyTo: answering)
+                _ = try await api.send(chat: chat, nonce: nonce, text: text, files: uploaded, replyTo: answering?.id)
                 error = nil
                 let open = store.chats.first { $0.id == chat }
                 let bot = open.flatMap { c in store.bots.first { $0.id == c.bot } }
                 // A group has no single bot to name; its title says whose turn it is.
                 TurnActivity.start(chat: chat, bot: open?.group != nil ? open?.title ?? String(localized: "Group") : bot?.name ?? String(localized: "Bot"), api: api)
             } catch {
-                store.dropPending(nonce: nonce)
+                guard store.couldNotSend(Unsent(chat: chat, nonce: nonce, text: text, files: ids, replyTo: answering?.id)) else { return }
                 // What was written comes back to be sent again: into the field, after anything written since, or into
                 // the draft of the chat it was written in when the person has moved to another.
                 if store.chat == chat {
                     let now = draft.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !text.isEmpty { putBack(now.isEmpty ? text : text + "\n\n" + draft) }
                     files = sending + files
+                    replying = replying ?? answering
                 } else if !text.isEmpty {
                     store.addToDraft(text, in: chat)
                 }
@@ -942,18 +954,6 @@ struct ChatView: View {
                 self.error = error.localizedDescription
             }
         }
-    }
-}
-
-/// A small button on a muted round ground, inside a chat.
-struct SoftButton: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 16, weight: .medium))
-            .foregroundStyle(Palette.foreground)
-            .padding(.horizontal, 14)
-            .frame(height: 34)
-            .background(configuration.isPressed ? Palette.accent : Palette.muted, in: Capsule())
     }
 }
 

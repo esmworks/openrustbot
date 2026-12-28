@@ -6,8 +6,9 @@
 //! can come after the call. Words of the model's own would go to the chat as the person's, and the model hears the
 //! bot's answers, which can carry what a web page or a mail told it to say. A connection lasts about ten minutes, so the session asks
 //! for resumption handles and, when Google says it will go away or the connection drops, opens a new connection on the
-//! last handle; the person hears nothing of it. Context compression lets a call run longer than an uncompressed
-//! session's fifteen minutes.
+//! last handle; the person hears nothing of it. A handle Google no longer takes is let go, and the call goes on in a
+//! new session, whose voice does not remember the talk but asks the same bot. Context compression lets a call run
+//! longer than an uncompressed session's fifteen minutes.
 //!
 //! Google takes the key in the URL, so neither the URL nor an error that could carry it is ever logged or shown.
 
@@ -19,6 +20,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
 const PATH: &str = "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
 const TOOL: &str = "ask_bot";
@@ -48,6 +50,10 @@ pub(crate) async fn run(open: Opening, mut say: mpsc::Receiver<Say>, heard: mpsc
                 if resumes > RESUMES_MAX {
                     break why;
                 }
+            }
+            Ended::Refused(why) => {
+                tracing::info!(why = why.as_deref().unwrap_or_default(), "Gemini did not take the call's session up again; a new one goes on");
+                state.handle = None;
             }
             Ended::Moved => resumes = 0,
         }
@@ -82,6 +88,8 @@ enum Ended {
     Call,
     /// Google said the connection would close; a new one goes on.
     Moved,
+    /// Google did not take the resumption handle (an old one, or one of a session it ended).
+    Refused(Option<String>),
     /// The connection closed or failed, with what went wrong when anything did.
     Lost(Option<String>),
 }
@@ -144,7 +152,9 @@ async fn connection(open: &Opening, say: &mut mpsc::Receiver<Say>, heard: &mpsc:
                     // Google sends its JSON in binary frames as well.
                     Some(Ok(Message::Binary(b))) => String::from_utf8_lossy(&b).into_owned(),
                     Some(Ok(Message::Close(frame))) => {
-                        return Ended::Lost(frame.map(|f| f.reason.to_string()).filter(|r| !r.is_empty()));
+                        let refused = !state.ready && state.handle.is_some() && frame.as_ref().is_some_and(|f| matches!(f.code, CloseCode::Invalid | CloseCode::Policy));
+                        let why = frame.map(|f| f.reason.to_string()).filter(|r| !r.is_empty());
+                        return if refused { Ended::Refused(why) } else { Ended::Lost(why) };
                     }
                     Some(Ok(_)) => continue,
                     Some(Err(e)) => return Ended::Lost(Some(reached(&e))),

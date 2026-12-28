@@ -5,7 +5,10 @@
 //! few in a row tells the bot once, about the last one, and putting back the one it heard of tells it nothing new.
 //!
 //! The bot's emoji on the person's message is left with [`NAME`] while it answers that message. A turn that only
-//! reacted, with no words, leaves no empty answer behind: its message is taken out once it ends.
+//! reacted, with no words, leaves no empty answer behind: its message is taken out once it ends. The bot ends such a
+//! turn with [`QUIET`] rather than with nothing: Claude Code asks a model that wrote nothing to write something the
+//! person sees, and writes "No response requested." in the bot's name into a session opened again after it, which
+//! the bot then reads as its own words.
 
 use crate::App;
 use crate::mcp::{Caller, Tool};
@@ -16,7 +19,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-pub const NAME: &str = "react";
+pub const NAME: &str = engine::REACT_TOOL;
 
 /// How long the person's emoji stays put before the bot is told of it.
 pub const WAIT: std::time::Duration = std::time::Duration::from_secs(4);
@@ -39,11 +42,12 @@ pub struct Reactions {
 pub fn tool() -> Tool {
     Tool {
         name: NAME,
+        // The word at the end is [`QUIET`].
         description: "Put one emoji on the person's message you are answering, as people do in a chat app: 👍 for an ok or \
                       a thanks, ❤️ 🙏 😂 🎉 for a warm, grateful, funny or happy moment, 😢 for a sad one. For a short \
-                      message that needs no answer (thanks, ok, hi) you may react and end without writing anything; a \
-                      question or a request still gets its answer in words. React now and then, not to every message, and \
-                      do not mention it. Calling it again replaces your emoji. Only while a person's message runs this turn.",
+                      message that needs no answer (thanks, ok, hi) you may react and then write only NO_REPLY, which the \
+                      person does not see; a question or a request still gets its answer in words. React now \
+                      and then, not to every message, and do not mention it. Calling it again replaces your emoji. Only while a person's message runs this turn.",
         input_schema: json!({
             "type": "object",
             "properties": { "emoji": { "type": "string", "description": "One emoji, such as 👍." } },
@@ -73,7 +77,7 @@ pub async fn offered(app: &App, caller: &Caller) -> bool {
 pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     let emoji = args["emoji"].as_str().map(str::trim).context("emoji is needed")?;
     if !one_emoji(emoji) {
-        bail!("Give one emoji, such as 👍.");
+        bail!("Give one emoji, such as 👍. None was left, so answer in words if you do not try again.");
     }
     if !offered(app, caller).await {
         bail!("Emoji show only in the app, not here; answer in words.");
@@ -94,7 +98,7 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     .await?;
     let Some(message) = message else { bail!("There is no message of the person's to react to.") };
     app.hub.set_reaction(&message, Some(emoji)).await?;
-    Ok(format!("Left {emoji} on the person's message. If it needs no answer in words, end without writing anything else."))
+    Ok(format!("Left {emoji} on the person's message. If it needs no answer in words, write only {QUIET} and nothing else."))
 }
 
 /// The person put `emoji` on message `id`, or took theirs off: the bot hears of the last one once it stays put.
@@ -194,14 +198,31 @@ pub(crate) async fn answer_ended(app: &App, message: Option<&ChatMessage>) {
     }
 }
 
+/// Whether `tool` is the one a bot leaves an emoji with, as an engine names it.
+pub(crate) fn is_react(tool: &str) -> bool {
+    tool.strip_prefix("mcp__").and_then(|t| t.strip_prefix(engine::MCP_SERVER_NAME)).and_then(|t| t.strip_prefix("__")) == Some(NAME)
+}
+
+/// The person's turn in `chat` ends with only the quiet word, `text`, after an emoji. When the emoji is all there is,
+/// the word is kept unshown, for [`answer_ended`] to take the answer out by; otherwise it is left out.
+pub(crate) async fn end_quietly(app: &App, chat: &str, text: &str) {
+    if !app.hub.live_parts(chat).await.is_some_and(|(_, parts)| only_reacted(&parts)) {
+        return;
+    }
+    app.hub.hush(chat).await;
+    if let Err(e) = app.hub.unshown_text(chat, text).await {
+        tracing::error!(chat, "cannot save a turn event: {e:#}");
+    }
+}
+
 /// Whether `parts` hold an emoji left with [`NAME`] and nothing else the person reads.
 fn only_reacted(parts: &[Part]) -> bool {
-    let own = format!("mcp__{}__{NAME}", engine::MCP_SERVER_NAME);
     let mut reacted = false;
     for part in parts {
         match part {
-            Part::Tool { name, .. } if *name == own => reacted = true,
-            Part::Text { text } if text.trim().is_empty() => {}
+            // A call that was refused left nothing on the message.
+            Part::Tool { name, status, .. } if is_react(name) => reacted |= *status != protocol::ToolStatus::Failed,
+            Part::Text { text } if text.trim().is_empty() || protocol::quiet::is_quiet(text) => {}
             Part::Thought { .. } => {}
             _ => return false,
         }
@@ -232,12 +253,22 @@ mod tests {
     }
 
     #[test]
+    fn the_tool_names_the_quiet_word() {
+        assert!(tool().description.contains(&format!("write only {QUIET},")));
+    }
+
+    #[test]
     fn only_an_emoji_with_no_words_is_a_wordless_answer() {
         let react = Part::Tool { id: "t".into(), name: format!("mcp__{}__react", engine::MCP_SERVER_NAME), status: protocol::ToolStatus::Completed, title: None, error: None };
         let words = Part::Text { text: "Rica ederim!".into() };
         let blank = Part::Text { text: "\n".into() };
         assert!(only_reacted(&[react.clone(), blank.clone()]));
+        assert!(only_reacted(&[react.clone(), Part::Text { text: format!("\n{QUIET}") }]));
+        assert!(!only_reacted(&[Part::Text { text: QUIET.into() }]), "a word asked for is an answer");
         assert!(!only_reacted(&[react.clone(), words]));
+        let refused = Part::Tool { id: "r".into(), name: format!("mcp__{}__react", engine::MCP_SERVER_NAME), status: protocol::ToolStatus::Failed, title: None, error: None };
+        assert!(!only_reacted(&[refused.clone(), Part::Text { text: QUIET.into() }]), "no emoji was left, so the answer stays");
+        assert!(only_reacted(&[refused, react.clone()]), "tried again");
         assert!(!only_reacted(&[blank]));
         let other = Part::Tool { id: "u".into(), name: "Bash".into(), status: protocol::ToolStatus::Completed, title: None, error: None };
         assert!(!only_reacted(&[react, other]));

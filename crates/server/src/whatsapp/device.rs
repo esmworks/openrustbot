@@ -22,6 +22,9 @@ use whatsapp_rust::{Client, Jid, Server};
 /// How long a device may take to close before it is ended as it is.
 const CLOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// How long WhatsApp may take to say whether a number has an account.
+const ACCOUNT_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// The library as it is.
 pub struct Real;
 
@@ -154,6 +157,7 @@ async fn placed(client: &Client, info: &MessageInfo) -> Option<Incoming> {
         mentions_me: false,
         mentions: vec![],
         quoted: None,
+        quoted_words: None,
         file: None,
         missing: None,
     })
@@ -179,16 +183,19 @@ fn missing_of(mode: DecryptFailMode, unavailable: UnavailableType) -> Option<Mis
 async fn incoming(client: &Arc<Client>, m: &InboundMessage, phone: &Arc<super::media::Phone>) -> Option<Incoming> {
     let info = &m.info;
     let base = m.message.get_base_message();
-    let text = base.text_content().or_else(|| base.get_caption()).map(str::to_owned).or_else(|| super::unworded::words(base)).unwrap_or_default();
-    let quoted = base.extended_text_message.as_option().and_then(|e| e.context_info.as_option()).and_then(|c| c.stanza_id.clone());
-    let mentioned = base.context_info().map(|c| c.mentioned_jid.as_slice()).unwrap_or_default();
+    let said = |of: &wa::Message| of.text_content().or_else(|| of.get_caption()).map(str::to_owned).or_else(|| super::unworded::words(of));
+    let text = said(base).unwrap_or_default();
+    let context = base.context_info();
+    let quoted = context.and_then(|c| c.stanza_id.clone());
+    let quoted_words = context.and_then(|c| c.quoted_message.as_option()).and_then(|q| said(q.get_base_message()));
+    let mentioned = context.map(|c| c.mentioned_jid.as_slice()).unwrap_or_default();
     let mentions_me = !info.source.is_from_me && !mentioned.is_empty() && names(mentioned, &[client.pn(), client.lid()]);
     let mentions = mentions_in(client, &text, mentioned).await;
     let file = attachment(client, base, info, phone);
     if text.trim().is_empty() && file.is_none() {
         return None;
     }
-    Some(Incoming { text, mentions_me, mentions, quoted, file, ..placed(client, info).await? })
+    Some(Incoming { text, mentions_me, mentions, quoted, quoted_words, file, ..placed(client, info).await? })
 }
 
 /// Whether the addresses a message mentions hold one of `mine`. WhatsApp names an account by its number or by its
@@ -263,6 +270,15 @@ impl Running {
     fn handle(&self) -> Option<BotHandle> {
         self.handle.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()
     }
+
+    /// Whether WhatsApp says that no account goes by the number `to`. Asked only after a message to it failed, whose
+    /// own error names a missing device and not the reason; no clear answer counts as no.
+    async fn has_no_account(&self, to: &Jid) -> bool {
+        if !to.is_pn() {
+            return false;
+        }
+        matches!(tokio::time::timeout(ACCOUNT_WAIT, self.account_of(to.user_base())).await, Ok(Ok(None)))
+    }
 }
 
 #[async_trait]
@@ -298,8 +314,15 @@ impl Session for Running {
     }
 
     async fn send_text(&self, chat: &str, text: &str) -> anyhow::Result<String> {
-        let sent = self.client.send_text(jid_of(chat)?, text).await.map_err(|e| anyhow::anyhow!("WhatsApp did not take the message: {e}"))?;
-        Ok(sent.message_id.to_string())
+        let to = jid_of(chat)?;
+        match self.client.send_text(to.clone(), text).await {
+            Ok(sent) => Ok(sent.message_id.to_string()),
+            Err(_) if self.has_no_account(&to).await => anyhow::bail!(
+                "The number {chat} has no WhatsApp account, so nothing was sent. It may be mistyped or lack its country \
+                 code; sending again does not help until the number is corrected."
+            ),
+            Err(e) => anyhow::bail!("WhatsApp did not take the message: {e}"),
+        }
     }
 
     async fn logout(&self) {

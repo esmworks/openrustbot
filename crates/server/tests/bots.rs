@@ -234,6 +234,62 @@ async fn bots_writing_to_bots_stop_after_a_few_steps() {
 }
 
 #[tokio::test]
+async fn what_comes_of_work_a_bot_passed_on_goes_back_to_the_bot_that_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let (owner, me) = (row.owner.clone(), row.bot.clone());
+    let make = async |name: &str| s.app.hub.create_bot(&owner, &protocol::CreateBot { name: name.into(), ..Default::default() }, "script").await.unwrap().bot;
+    let bora = make("Bora").await;
+    make("Cem").await;
+    let key = |chat: &str, bot: &str| s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.into(), bot: bot.into(), person: owner.clone() });
+
+    // This bot gives Bora work, and Bora passes it on to Cem before its turn ends.
+    let (failed, said) = call(&s, &key(&chat, &me.id), "bot_send", json!({ "bot": "Bora", "message": "Raporu hazırla, slow say \"Cem'e verdim.\"" })).await;
+    assert!(!failed, "{said}");
+    let with_bora = s.app.hub.exchange_chat(&owner, &bora, &bot(&s, &me.id).await).await.unwrap().id;
+    until("Bora's turn to start", async || s.app.runners.depth(&with_bora) == 1).await;
+    let (failed, said) = call(&s, &key(&with_bora, &bora.id), "bot_send", json!({ "bot": "Cem", "message": "Rakamları çıkar." })).await;
+    assert!(!failed, "{said}");
+
+    // Bora's first answer says that more comes; Cem's answer, read by Bora, goes on to this bot, which tells the person.
+    until("both answers of Bora in the asking chat", async || {
+        texts_by(&s, &chat, &me.id).await.iter().filter(|t| t.contains("The answer of the bot Bora")).count() == 2
+    })
+    .await;
+    let read = texts_by(&s, &chat, &me.id).await;
+    let of_bora: Vec<&String> = read.iter().filter(|t| t.contains("The answer of the bot Bora")).collect();
+    assert!(of_bora.iter().all(|t| t.contains("tell them what matters of it")), "{of_bora:?}");
+    let told = |t: &String| t.contains("Bora gave some of this work to another bot");
+    let result = |t: &String| t.contains("Rakamları çıkar.");
+    assert_eq!(of_bora.iter().filter(|t| told(t)).count(), 1, "{of_bora:?}");
+    assert_eq!(of_bora.iter().filter(|t| result(t)).count(), 1, "{of_bora:?}");
+    let boras = texts_by(&s, &with_bora, &bora.id).await;
+    let on_cem = boras.iter().find(|t| t.contains("The answer of the bot Cem")).unwrap();
+    assert!(on_cem.contains(&format!("What you write now goes to {}", me.name)) && !on_cem.contains("tell them what matters"), "{on_cem}");
+
+    // A bot that waits for the answer is told so too, though Cem's answer starts Bora's next turn at once.
+    until("Bora to be done", async || s.app.hub.running_turn(&with_bora).await.is_none()).await;
+    // A new message of the person's, so that the bots' steps are counted anew.
+    s.send(&chat, "n1", "say \"Özete geçiyorum.\"").await;
+    until("the person's turn to be over", async || {
+        texts_by(&s, &chat, &me.id).await.iter().any(|t| t == "Özete geçiyorum.") && s.app.hub.running_turn(&chat).await.is_none()
+    })
+    .await;
+    let (asking, passing) = (key(&chat, &me.id), key(&with_bora, &bora.id));
+    let ask = call(&s, &asking, "bot_ask", json!({ "bot": "Bora", "message": "Özeti hazırla, slow say \"Cem'e verdim.\"" }));
+    let pass = async {
+        until("Bora's turn to start", async || s.app.hub.running_turn(&with_bora).await.is_some()).await;
+        call(&s, &passing, "bot_send", json!({ "bot": "Cem", "message": "Özeti çıkar." })).await
+    };
+    let ((failed, answer), (refused, said)) = tokio::join!(ask, pass);
+    assert!(!failed && !refused, "{answer} {said}");
+    assert!(answer.contains("Bora gave some of this work to another bot"), "{answer}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_message_refused_before_it_goes_spends_none_of_the_turns_sends() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
@@ -774,6 +830,15 @@ async fn a_bot_reads_every_bots_setup_and_sets_a_routines_model() {
     let daily = json!({ "type": "daily", "time": "09:00" });
     let (failed, said) = call(&s, &key, "routine_create", json!({ "bot": "Mira", "name": "x", "prompt": "y", "schedule": daily })).await;
     assert!(failed && said.contains("a card cannot show"), "{said}");
+
+    // A key a kind of schedule does not have is refused, not left out: the routine would run at another time.
+    for (schedule, refused) in [
+        (json!({ "type": "daily", "time": "09:00", "timezone": "Europe/Istanbul" }), "no timezone; the time zone goes beside schedule"),
+        (json!({ "type": "daily", "time": "09:00", "days": [1] }), "no days."),
+    ] {
+        let (failed, said) = call(&s, &key, "routine_create", json!({ "name": "x", "prompt": "y", "schedule": schedule })).await;
+        assert!(failed && said.contains(refused), "{said}");
+    }
 
     // A routine's model, asked for where the person does not read the chat, waits for their yes when the bot asks
     // before its steps; with no turn to show a card in, it is not made.

@@ -24,6 +24,10 @@ public final class ChatStore {
     private var saved: [String: [ChatMessage]] = [:]
     /// Messages sent from here that the server has not confirmed yet, in any chat.
     private var unconfirmed: [ChatMessage] = []
+    /// The last messages of each chat whose sending failed, until they are sent again or turn out to have arrived.
+    var unsent: [String: [Unsent]] = [:]
+    /// The last of those that turned out to have arrived.
+    public internal(set) var arrivedLate: Unsent?
     /// The turn being written in each chat that has one. It changes with every word streamed in; whether a chat has
     /// one at all is kept apart in `running`, so a view that only asks that is not drawn again for each word.
     private var lives: [String: LiveTurn] = [:] {
@@ -69,6 +73,8 @@ public final class ChatStore {
     /// What was written and not sent in each chat left, by chat id: it comes back when the chat is opened again, and
     /// is kept on the phone with the rest (`StoreSnapshot`), so an app ended meanwhile loses none of it.
     private var drafts: [String: String] = [:]
+    /// What was filled in on each waiting card and not sent, by card id (`CardAnswers.swift`).
+    var cardAnswers: [String: CardAnswers] = [:]
     /// Where the person keeps each bot, by bot id: pinned among the large faces at the top or not, and its order.
     /// A bot not named here is unpinned and comes after the placed ones.
     public private(set) var places: [String: BotPlace] = [:]
@@ -187,6 +193,9 @@ public final class ChatStore {
         caughtUp = true
         for (chat, text) in s.drafts ?? [:] where drafts[chat] == nil {
             drafts[chat] = text
+        }
+        for (card, answers) in s.cardAnswers ?? [:] where cardAnswers[card] == nil && cards[card]?.state == .pending {
+            cardAnswers[card] = answers
         }
     }
 
@@ -330,6 +339,7 @@ public final class ChatStore {
             }
             if let nonce = msg.clientNonce {
                 unconfirmed.removeAll { $0.clientNonce == nonce }
+                settleUnsent(nonce: nonce, in: msg.chat)
             }
             if let turn = msg.turn, lives[msg.chat]?.turn == turn { lives[msg.chat] = nil }
             var list = saved[msg.chat] ?? []
@@ -393,6 +403,7 @@ public final class ChatStore {
             advance(c.rev)
             let card = c.card
             cards[card.id] = card
+            if card.state != .pending { cardAnswers[card.id] = nil }
             if var l = lives[card.chat], l.turn == card.turn, !l.parts.contains(.card(PartCard(id: card.id))) {
                 l.parts.append(.card(PartCard(id: card.id)))
                 lives[card.chat] = l
@@ -417,10 +428,12 @@ public final class ChatStore {
                 background[gone] = nil
                 typing[gone] = nil
                 drafts[gone] = nil
+                unsent[gone] = nil
                 seen[gone] = nil
             }
             unconfirmed.removeAll { d.chats.contains($0.chat) }
             cards = cards.filter { !d.chats.contains($0.value.chat) }
+            cardAnswers = cardAnswers.filter { cards[$0.key] != nil }
         case .messagesDeleted(let d):
             advance(d.rev)
             if let shown = latest[d.chat], d.ids.contains(shown.id) { latest[d.chat] = nil }
@@ -492,7 +505,7 @@ extension ChatStore {
         setDraft(text, in: chat)
     }
 
-    private func setDraft(_ text: String, in chat: String) {
+    func setDraft(_ text: String, in chat: String) {
         drafts[chat] = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
     }
 
@@ -512,6 +525,8 @@ extension ChatStore {
         // answered.
         setDraft(kept.isEmpty ? text : kept + "\n\n" + text, in: chat)
     }
+
+    func keptDraft(of chat: String) -> String? { drafts[chat] }
 
     /// What was kept for `chat`, taken out: once back in its field it is the field's.
     public func takeDraft(of chat: String) -> String {

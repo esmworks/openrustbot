@@ -504,7 +504,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
         "memory_write" => memory_write(app, caller, &args).await,
         "memory_forget" => memory_forget(app, caller, &args).await,
         "bots_list" => crate::bot_list::call(app, caller).await,
-        "bot_ask" => bot_ask(app, caller, &args).await,
+        "bot_ask" => crate::bot_answers::bot_ask(app, caller, &args).await,
         "bot_send" => bot_send(app, caller, &args).await,
         "bot_chats_read" => crate::bot_chats::read_tool(app, caller, &args).await,
         crate::bot_read::NAME => crate::bot_read::call(app, caller, &args).await,
@@ -695,7 +695,7 @@ async fn other_bot(app: &App, caller: &Caller, name: &str) -> anyhow::Result<pro
 
 /// Saves the message in the other bot's chat for this bot and queues it there. Returns the other bot, and for
 /// `bot_ask` the mark that this chat waits for that one.
-async fn hand_over<'a>(
+pub(crate) async fn hand_over<'a>(
     app: &'a App,
     caller: &Caller,
     args: &Value,
@@ -729,7 +729,8 @@ async fn hand_over<'a>(
             bail!("Bots have written to bots {SENDS_IN_ALL} times for this already; answer with what you have.")
         }
     };
-    post_to_bot(app, &chat, me.clone(), message, crate::runner::FromBot { bot: protocol::Bot::default(), chat: caller.chat.clone(), depth, budget, reply, marks: crate::turn_info::passed_on(app, &caller.chat).await }).await?;
+    let (owed, marks) = (app.runners.owes(&caller.chat, &reply), crate::turn_info::passed_on(app, &caller.chat).await);
+    post_to_bot(app, &chat, me.clone(), message, crate::runner::FromBot { bot: protocol::Bot::default(), chat: caller.chat.clone(), depth, budget, reply, owed, marks }).await?;
     app.hub.mark_bot_message(&caller.person, &caller.chat, &me, &to, &chat.id).await;
     Ok((to, waiting))
 }
@@ -799,29 +800,6 @@ async fn person_chat(app: &App, chat: &crate::hub::ChatRow) -> Option<crate::hub
         tracing::warn!(chat = id, "cannot read a bot's main chat: {e:#}");
         None
     })
-}
-
-async fn bot_ask(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    let (to, _waiting) = hand_over(app, caller, args, crate::runner::Reply::Wait(tx)).await?;
-    match tokio::time::timeout(ASK_WAIT, rx).await {
-        Ok(Ok(answer)) => {
-            let text = crate::runner::answer_text(&answer);
-            // This chat shows that the answer came, which opens it in place; the person does not read the chat in
-            // which the two bots talk, so the bot asking passes on what matters in its own answer.
-            if let Err(e) = app.hub.mark_bot_answer(&caller.chat, &to, &answer.chat).await {
-                tracing::warn!(chat = caller.chat, "cannot show a bot's answer: {e:#}");
-            }
-            Ok(format!("{text}\n\n(The person has not read this answer; pass on what matters of it.)"))
-        }
-        Ok(Err(_)) => bail!("{} stopped before it answered.", to.name),
-        Err(_) => bail!(
-            "{} did not answer within {} minutes. It still has your message, so do not send it again or give the work to another bot: \
-             it answers in its chat with you, which bot_chats_read shows with bot set to it. Go on with what you can, and say what is still to come.",
-            to.name,
-            ASK_WAIT.as_secs() / 60
-        ),
-    }
 }
 
 async fn bot_send(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
