@@ -1,10 +1,10 @@
 //! A run whose bot step failed for a reason that passes on its own is taken up again once, by itself: a provider that
-//! was overloaded or out of reach a few minutes later, an account at its limit once the limit resets. A bot whose
-//! sign-in was refused does not get better by trying, so its routine's times are skipped for a while and the person is
-//! told once.
+//! was overloaded or out of reach, or an agent that did not get ready, a few minutes later, an account at its limit
+//! once the limit resets. A bot whose sign-in was refused does not get better by trying, so its routine's times are
+//! skipped for a while and the person is told once.
 
 use crate::App;
-use engine::trouble::Kind;
+use engine::trouble::{Kind, Trouble};
 use i18n::{Key, Text};
 
 /// How long after an overloaded provider or a lost connection the run is tried again.
@@ -17,12 +17,14 @@ const SIGNIN_KEY: &str = "problem:signin";
 
 /// The engine failures of runs' turns, by run, until the run's failure is handled: only these are tried again, not a
 /// failure the bot reported in its own words (a site that refused it is not a provider that was busy).
-static ENGINE_FAILED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, engine::trouble::Trouble>>> = std::sync::LazyLock::new(Default::default);
+static ENGINE_FAILED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, Trouble>>> = std::sync::LazyLock::new(Default::default);
 
 /// Notes that the turn of `run` failed in its engine with `why`. A turn that called a tool may have done part of its
 /// work, which running it again could do twice, so it is not tried again; a refused sign-in is noted either way.
 pub(crate) fn engine_failed(run: &str, why: &str, acted: bool) {
-    let trouble = engine::trouble::classify(why);
+    // An agent too slow to start is to a run what a busy provider is. Only here: a person at the chat would rather
+    // read it than have their words sent again for a day.
+    let trouble = if engine::agents::not_ready(why) { Trouble::of(Kind::Overloaded) } else { engine::trouble::classify(why) };
     if acted && trouble.kind != Kind::Auth {
         return;
     }
