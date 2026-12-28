@@ -59,6 +59,8 @@ start.
   cannot read.
 - A connection's sign-in whose renewal was cut off on its way is asked for again at once, instead of failing until the
   next try.
+- The phone's list of bots shows at once which bots were muted or unmuted on a computer, also when it happened while
+  the phone was away.
 
 ## 0.74.0 — 2026-12-28
 
