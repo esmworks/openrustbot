@@ -92,7 +92,7 @@ pub fn tools() -> Vec<Tool> {
         Tool {
             name: "browser_fill",
             description: "Write into several fields at once, each by its number, replacing what is there (a select takes \
-                          the option's text). Nothing is sent: press the form's button or browser_press Enter after. \
+                          the option's text, a date 2027-01-31, a time 14:30). Nothing is sent: press the form's button or browser_press Enter after. \
                           Returns the page afterwards.",
             input_schema: json!({
                 "type": "object",

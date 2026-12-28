@@ -41,15 +41,66 @@ const PAGE: &str = r##"<html><head><title>Steps</title></head><body><h1>Steps</h
 <div style="height:3000px"></div><p>Bottom of the page</p>
 <div role="button" aria-label="Far bin" style="width:200px;height:100px" ondragover="event.preventDefault()" ondrop="event.preventDefault(); document.getElementById('farout').textContent = 'Dropped far'">Far bin</div><p id="farout">nothing dropped far</p></body></html>"##;
 
+/// Fields whose value is picked. The date's setter is one a page's framework put on it, which would miss a change.
+const PICKED: &str = r##"<html><head><title>Picked</title></head><body>
+<input type="date" id="day" aria-label="Day" min="2027-01-01"><input type="time" id="hour" aria-label="Hour"><input type="datetime-local" id="both" aria-label="Both">
+<input type="month" id="month" aria-label="Month"><input type="color" id="paint" aria-label="Paint"><input type="range" id="slide" aria-label="Slide" min="0" max="10">
+<input type="date" id="shut" aria-label="Shut" readonly><p id="out">nothing</p>
+<script>
+let heard = [];
+Object.defineProperty(day, 'value', { configurable: true, get() { return Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').get.call(this); }, set() { heard.push('framework'); } });
+for (const e of document.querySelectorAll('input')) for (const kind of ['input', 'change']) e.addEventListener(kind, () => { heard.push(kind); out.textContent = [day, hour, both, month, paint, slide].map(e => e.value).join(' | ') + ' heard ' + heard.join(','); });
+</script></body></html>"##;
+
 async fn site() -> String {
     let second = "<html><head><title>Second</title></head><body><p>The second page</p></body></html>";
     let app = axum::Router::new()
         .route("/", axum::routing::get(|| async { axum::response::Html(PAGE) }))
+        .route("/picked", axum::routing::get(|| async { axum::response::Html(PICKED) }))
         .route("/second", axum::routing::get(move || async move { axum::response::Html(second) }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await });
     base
+}
+
+/// A date put in as text left the field empty, and pressed as keys it became another date.
+#[tokio::test]
+async fn a_bot_sets_fields_whose_value_is_picked() {
+    if let Err(why) = server::browser::find_binary() {
+        println!("skipped: no browser to drive here ({why:?})");
+        return;
+    }
+    let base = site().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
+    let (status, body) = s.http("PATCH", &format!("/api/bots/{}", row.bot.id), Some(&json!({ "browser": true }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/picked") })).await;
+    assert!(!failed, "{page}");
+    let n = |what: &str| number_of(&page, &format!("\"{what}\""));
+
+    let fields = json!([
+        { "n": n("Day"), "text": "2027-05-01" }, { "n": n("Hour"), "text": "14:30" }, { "n": n("Both"), "text": "2027-05-01 09:15" },
+        { "n": n("Month"), "text": "2027-05" }, { "n": n("Paint"), "text": "#1A2B3C" }, { "n": n("Slide"), "text": "7" }
+    ]);
+    let (failed, filled) = call(&s, &key, "browser_fill", json!({ "fields": fields })).await;
+    assert!(!failed && filled.contains("2027-05-01 | 14:30 | 2027-05-01T09:15 | 2027-05 | #1a2b3c | 7 heard input,change"), "{filled}");
+    assert!(!filled.contains("framework"), "{filled}");
+    // Asked to press keys, a date is still set whole.
+    let (failed, typed) = call(&s, &key, "browser_type", json!({ "n": n("Day"), "text": "2027-06-02", "keys": true })).await;
+    assert!(!failed && typed.contains("2027-06-02 | 14:30"), "{typed}");
+    // One the field does not take leaves it as it was and says how it is written.
+    for (field, text, why) in [("Day", "03.07.2027", "Write it as 2027-01-31, from 2027-01-01"), ("Day", "2026-12-31", "from 2027-01-01"), ("Slide", "11", "from 0 to 10"), ("Shut", "2027-05-01", "read-only")] {
+        let (failed, said) = call(&s, &key, "browser_type", json!({ "n": n(field), "text": text })).await;
+        assert!(failed && said.contains(why), "{field}: {said}");
+    }
+    let (_, after) = call(&s, &key, "browser_read", json!({})).await;
+    assert!(after.contains("2027-06-02 | 14:30 | 2027-05-01T09:15 | 2027-05 | #1a2b3c | 7"), "{after}");
+    s.shutdown().await;
 }
 
 #[tokio::test]

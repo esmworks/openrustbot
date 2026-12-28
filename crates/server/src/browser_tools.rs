@@ -68,7 +68,8 @@ pub fn tools(local: bool) -> Vec<Tool> {
         },
         Tool {
             name: "browser_type",
-            description: "Write text into a field by its number, replacing what is there (for a select, give the option's text); \
+            description: "Write text into a field by its number, replacing what is there (for a select, give the option's text; \
+                          a date is 2027-01-31, a time 14:30, both 2027-01-31T14:30, a month 2027-01, a colour #1a2b3c); \
                           without n, into the field in focus, where its cursor is. Lines are kept in a field of several \
                           lines. With keys true each character is pressed as a key, for a page that reacts to keys rather \
                           than to what a field holds (suggestions as you type, an editor, a game). With submit true it then \
@@ -590,17 +591,22 @@ pub(crate) async fn locate(s: &mut Session, n: u64) -> anyhow::Result<Option<(f6
 }
 
 /// Gets field `n` ready to be written in: in view, focused, what it holds selected. A select is set to the option
-/// like `text` here; true when the words are still to be typed.
+/// like `text` here, and a field whose value is picked (a date, a colour) to `text`; true when the words are still to
+/// be typed.
 pub(crate) async fn prepare_field(s: &mut Session, n: u64, text: &str) -> anyhow::Result<bool> {
     let quoted = serde_json::to_string(text)?;
     let prepared = s.eval_at(n, &script(&format!("const e = find({n}); if (!e) return 'gone'; e.scrollIntoView({{ block: 'center', inline: 'center' }}); e.focus(); const t = {quoted};
         if (e.tagName === 'SELECT') {{ const all = [...e.options]; const exact = all.filter(o => o.text.trim() === t || o.value === t); const like = all.filter(o => o.text.toLowerCase().includes(t.toLowerCase())); const o = exact[0] || (like.length === 1 ? like[0] : null); if (!o) return like.length > 1 ? 'many:' + JSON.stringify(like.slice(0, 8).map(o => o.text.trim())) : 'nooption'; if (o.disabled) return 'disabled'; e.value = o.value; e.dispatchEvent(new Event('input', {{ bubbles: true }})); e.dispatchEvent(new Event('change', {{ bubbles: true }})); return 'done'; }}
         if (e.type === 'checkbox' || e.type === 'radio' || e.type === 'button' || e.type === 'submit') return 'notfield';
+        {}
         if (typeof e.select === 'function') e.select(); else if (e.isContentEditable) document.execCommand('selectAll');
-        return 'ready';"))).await?;
+        return 'ready';", crate::browser_picked::SET))).await?;
     if let Some(many) = prepared.strip_prefix("many:") {
         let many: Vec<String> = serde_json::from_str(many).unwrap_or_default();
         bail!("More than one option of element {n} is like {text:?}: {}. Give the whole text of the one you mean.", many.join(", "));
+    }
+    if let Some(refused) = prepared.strip_prefix("picked:") {
+        bail!("{}", crate::browser_picked::refused(n, text, refused));
     }
     match prepared.as_str() {
         "gone" => bail!("{}", gone(n)),
@@ -612,10 +618,11 @@ pub(crate) async fn prepare_field(s: &mut Session, n: u64, text: &str) -> anyhow
     Ok(prepared == "ready")
 }
 
-/// Whether the element in focus takes typing: a field, a box of several lines or an editable part of the page.
+/// Whether the element in focus takes typing: a field, a box of several lines or an editable part of the page. One
+/// whose value is picked (a date, a colour) is written in by its number only.
 const FOCUSED_EDITABLE: &str = "(() => { const e = document.activeElement; if (!e || e === document.body) return false;
     if (e.isContentEditable || e.tagName === 'TEXTAREA') return !e.disabled && !e.readOnly;
-    return e.tagName === 'INPUT' && !e.disabled && !e.readOnly && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color', 'image'].includes(e.type); })()";
+    return e.tagName === 'INPUT' && !e.disabled && !e.readOnly && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'range', 'color', 'image', 'date', 'time', 'datetime-local', 'month', 'week'].includes(e.type); })()";
 
 /// Presses each character of `text` as a key; a new line is Enter.
 async fn press_keys(s: &mut Session, text: &str) -> anyhow::Result<()> {
