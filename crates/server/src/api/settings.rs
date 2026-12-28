@@ -122,11 +122,15 @@ pub(super) async fn set_provider(
         (false, Some(_)) => return Err(bad(Text::with(Key::ProviderHasAddress, [("provider", name.to_string())]))),
         (false, None) => {}
     }
+    let base_url = match base_url {
+        Some(u) => Some(crate::models::listing_address(&app, u, key).await),
+        None => None,
+    };
     let sealed = app.secrets.seal(key, &crate::secrets::provider_bound(&me.id, &provider));
-    app.hub.put_provider_key(&me.id, &provider, &sealed, base_url).await?;
+    app.hub.put_provider_key(&me.id, &provider, &sealed, base_url.as_deref()).await?;
     app.models.forget(&me.id).await;
     reload_codezal_chats(&app, &me).await?;
-    Ok(Json(protocol::Provider { id: provider, name: name.into(), set: true, base_url: base_url.map(Into::into) }))
+    Ok(Json(protocol::Provider { id: provider, name: name.into(), set: true, base_url }))
 }
 
 pub(super) async fn delete_provider(
