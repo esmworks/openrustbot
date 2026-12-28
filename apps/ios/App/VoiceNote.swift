@@ -74,7 +74,7 @@ final class VoiceNote {
                 guard began else { return }
                 MainActor.assumeIsolated { self?.interrupted() }
             }
-            guard recorder.record(forDuration: Self.longest) else { return String(localized: "The recording could not start.") }
+            guard recorder.record(forDuration: Self.longest) else { return Self.taken }
             self.recorder = recorder
             file = url
             started = Date()
@@ -84,10 +84,22 @@ final class VoiceNote {
                 MainActor.assumeIsolated { self?.measure() }
             }
             return nil
+        } catch let error as NSError where Self.takenCodes.contains(error.code) {
+            return Self.taken
         } catch {
             return String(localized: "The recording could not start: \(error.localizedDescription)")
         }
     }
+
+    /// Said when something else holds the microphone: the phone's own words for it are only a number.
+    private static var taken: String {
+        String(localized: "The recording could not start. A call or another app may be using the microphone: end it, then try again.")
+    }
+
+    /// How the audio session refuses while a call or another app holds the microphone.
+    private static let takenCodes = [
+        AVAudioSession.ErrorCode.insufficientPriority, .cannotInterruptOthers, .isBusy, .siriIsRecording, .cannotStartRecording,
+    ].map(\.rawValue)
 
     private func measure() {
         guard let recorder, recorder.isRecording else { return }

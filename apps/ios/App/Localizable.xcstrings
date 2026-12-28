@@ -66285,91 +66285,91 @@
         }
       }
     },
-    "The recording could not start." : {
+    "The recording could not start. A call or another app may be using the microphone: end it, then try again." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "تعذّر بدء التسجيل."
+            "value" : "تعذّر بدء التسجيل. ربما تستخدم مكالمة أو تطبيق آخر الميكروفون: أنهِ ذلك ثم أعد المحاولة."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Aufnahme konnte nicht starten."
+            "value" : "Die Aufnahme konnte nicht starten. Vielleicht nutzt ein Anruf oder eine andere App das Mikrofon: Beende das und versuche es erneut."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo iniciar la grabación."
+            "value" : "No se pudo iniciar la grabación. Puede que una llamada u otra app esté usando el micrófono: termínala e inténtalo de nuevo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’enregistrement n’a pas pu démarrer."
+            "value" : "L’enregistrement n’a pas pu démarrer. Un appel ou une autre app utilise peut-être le micro : mettez-y fin, puis réessayez."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "रिकॉर्डिंग शुरू नहीं हो सकी।"
+            "value" : "रिकॉर्डिंग शुरू नहीं हो सकी। शायद कोई कॉल या दूसरा ऐप माइक्रोफ़ोन इस्तेमाल कर रहा है: उसे बंद करें, फिर दोबारा कोशिश करें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perekaman tidak dapat dimulai."
+            "value" : "Perekaman tidak dapat dimulai. Mungkin panggilan atau aplikasi lain sedang memakai mikrofon: akhiri dulu, lalu coba lagi."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Impossibile avviare la registrazione."
+            "value" : "Impossibile avviare la registrazione. Forse una chiamata o un’altra app sta usando il microfono: chiudila e riprova."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nie udało się rozpocząć nagrywania."
+            "value" : "Nie udało się rozpocząć nagrywania. Być może mikrofonu używa połączenie lub inna aplikacja: zakończ je i spróbuj ponownie."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Não foi possível iniciar a gravação."
+            "value" : "Não foi possível iniciar a gravação. Talvez uma chamada ou outro app esteja usando o microfone: encerre e tente de novo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не удалось начать запись."
+            "value" : "Не удалось начать запись. Возможно, микрофон занят звонком или другим приложением: завершите их и попробуйте снова."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kayıt başlatılamadı."
+            "value" : "Kayıt başlatılamadı. Mikrofonu bir arama ya da başka bir uygulama kullanıyor olabilir: onu bitirip yeniden dene."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не вдалося почати запис."
+            "value" : "Не вдалося почати запис. Можливо, мікрофон зайнятий дзвінком або іншою програмою: завершіть їх і спробуйте ще раз."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Không thể bắt đầu ghi âm."
+            "value" : "Không thể bắt đầu ghi âm. Có thể một cuộc gọi hoặc ứng dụng khác đang dùng micrô: hãy kết thúc rồi thử lại."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法开始录音。"
+            "value" : "无法开始录音。可能有通话或其他应用正在使用麦克风：请先结束，然后重试。"
           }
         }
       }
