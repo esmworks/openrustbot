@@ -82,9 +82,13 @@ final class VoiceNote {
             recording = true
             sound = NoteSound()
             muted = false
-            meter = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            let meter = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.measure() }
             }
+            // In the common modes, as the default one stands still while the person scrolls the chat, and a voice not
+            // measured would be taken for a muted microphone.
+            RunLoop.main.add(meter, forMode: .common)
+            self.meter = meter
             return nil
         } catch {
             return String(localized: "The recording could not start: \(error.localizedDescription)")
