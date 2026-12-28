@@ -38,6 +38,8 @@ struct Fake {
     socket_url: String,
     sockets_opened: u32,
     revoked: bool,
+    /// No socket is given, as when Slack fails in itself.
+    down: bool,
     /// This many `chat.postMessage` calls fail before they work again.
     failing_posts: u32,
     /// This many `chat.postMessage` calls are refused as too many before they work again.
@@ -79,6 +81,7 @@ fn answer(fake: Shared, method: String, headers: HeaderMap, form: HashMap<String
     }
     Json(match method.as_str() {
         "auth.test" => json!({ "ok": true, "user_id": "U_BOT", "bot_id": "B_OWN", "user": "openrustbot", "team": "Acme", "team_id": "T1" }),
+        "apps.connections.open" if f.down => json!({ "ok": false, "error": "internal_error" }),
         "apps.connections.open" => {
             f.sockets_opened += 1;
             json!({ "ok": true, "url": f.socket_url })
@@ -380,6 +383,36 @@ async fn a_revoked_token_stops_the_socket_and_says_why() {
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
     panic!("the link never said the token was refused");
+}
+
+/// Waits until the link's error is as `is` wants it.
+async fn until_error(s: &Server, bot: &str, is: impl Fn(Option<&str>) -> bool) {
+    let mut error = None;
+    for _ in 0..800 {
+        error = link(s, bot).await.unwrap().error;
+        if is(error.as_deref()) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("the link shows {error:?}");
+}
+
+/// The person sees that Slack cannot be reached while it cannot, and no longer once it is back.
+#[tokio::test]
+async fn an_outage_shows_with_the_link_until_slack_is_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (bot, fake, _) = connected(&s).await;
+    {
+        let mut f = fake.lock().unwrap();
+        f.down = true;
+        f.queue.push_back(json!({ "type": "disconnect", "reason": "refresh_requested" }));
+    }
+    until_error(&s, &bot, |e| e.is_some_and(|e| e.contains("Slack cannot be reached") && e.contains("internal_error"))).await;
+    fake.lock().unwrap().down = false;
+    until_error(&s, &bot, |e| e.is_none()).await;
+    s.shutdown().await;
 }
 
 #[tokio::test]

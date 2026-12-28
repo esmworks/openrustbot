@@ -119,9 +119,8 @@ fn clean_label(label: &str) -> Result<String, Failure> {
     crate::api::name(label, Key::AiAccountLabel, LABEL_MAX)
 }
 
-fn clean_secret(secret: &str) -> Result<&str, Failure> {
-    let secret = secret.trim();
-    if secret.is_empty() || secret.chars().any(char::is_whitespace) { Err(bad(Key::AiAccountSecret)) } else { Ok(secret) }
+fn clean_secret(secret: &str) -> Result<String, Failure> {
+    crate::secrets::pasted(secret).filter(|s| !s.is_empty()).ok_or_else(|| bad(Key::AiAccountSecret))
 }
 
 /// `GET /api/accounts`: the default sign-in first, then the others. Anyone signed in may list them, as a bot's owner
@@ -165,7 +164,7 @@ pub async fn create_route(State(app): State<Arc<App>>, axum::Extension(caller): 
     };
     let label = clean_label(&new.label)?;
     let id = new_id();
-    let sealed = if signs_in { vec![] } else { app.secrets.seal(clean_secret(&new.secret)?, &crate::secrets::ai_account_bound(&id)) };
+    let sealed = if signs_in { vec![] } else { app.secrets.seal(&clean_secret(&new.secret)?, &crate::secrets::ai_account_bound(&id)) };
     if signs_in {
         crate::account_logins::make_folder(&app, &id).map_err(anyhow::Error::from)?;
     }
@@ -201,7 +200,7 @@ pub async fn edit_route(
         return Err(bad(Key::AiAccountCredential));
     }
     let label = edit.label.as_deref().map(clean_label).transpose()?;
-    let sealed = edit.secret.as_deref().map(clean_secret).transpose()?.map(|s| app.secrets.seal(s, &crate::secrets::ai_account_bound(&id)));
+    let sealed = edit.secret.as_deref().map(clean_secret).transpose()?.map(|s| app.secrets.seal(&s, &crate::secrets::ai_account_bound(&id)));
     if sealed.is_some() {
         retire(&app, &id).await;
     }

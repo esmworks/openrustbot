@@ -91,7 +91,7 @@
   "codezal_no_provider": "Server ini tidak punya penyedia {provider}; model bot codezal diawali salah satu dari: {providers}.",
   "provider_has_address": "{provider} memakai alamatnya sendiri; hanya endpoint Anda sendiri yang memakai alamat.",
   "provider_key_needed": "Kunci diperlukan.",
-  "provider_key_shape": "Kunci berupa satu kata paling banyak 1000 karakter.",
+  "provider_key_shape": "Kunci berupa satu kata paling banyak 1000 karakter: hanya huruf Inggris, angka, dan tanda biasa.",
   "routine_name_length": "Nama rutin harus 1 sampai {max} karakter.",
   "routine_owner_only": "Hanya pemilik bot yang bisa mengatur rutinnya.",
   "routine_prompt_length": "Prompt rutin harus 1 sampai {max} karakter.",

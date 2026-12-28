@@ -102,10 +102,7 @@ pub(super) async fn set_provider(
 ) -> Result<Json<protocol::Provider>, Failure> {
     let name = known_provider(&provider)?;
     let given = body(b)?;
-    let key = given.key.as_deref().map(str::trim).unwrap_or("");
-    if key.chars().count() > 1000 || key.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(bad(Key::ProviderKeyShape));
-    }
+    let key = crate::secrets::pasted(given.key.as_deref().unwrap_or("")).filter(|k| k.len() <= 1000).ok_or_else(|| bad(Key::ProviderKeyShape))?;
     let custom = provider == "custom";
     if key.is_empty() && !custom {
         return Err(bad(Key::ProviderKeyNeeded));
@@ -123,10 +120,10 @@ pub(super) async fn set_provider(
         (false, None) => {}
     }
     let base_url = match base_url {
-        Some(u) => Some(crate::models::listing_address(&app, u, key).await),
+        Some(u) => Some(crate::models::listing_address(&app, u, &key).await),
         None => None,
     };
-    let sealed = app.secrets.seal(key, &crate::secrets::provider_bound(&me.id, &provider));
+    let sealed = app.secrets.seal(&key, &crate::secrets::provider_bound(&me.id, &provider));
     app.hub.put_provider_key(&me.id, &provider, &sealed, base_url.as_deref()).await?;
     app.models.forget(&me.id).await;
     reload_codezal_chats(&app, &me).await?;

@@ -52,11 +52,20 @@ Object.defineProperty(day, 'value', { configurable: true, get() { return Object.
 for (const e of document.querySelectorAll('input')) for (const kind of ['input', 'change']) e.addEventListener(kind, () => { heard.push(kind); out.textContent = [day, hour, both, month, paint, slide].map(e => e.value).join(' | ') + ' heard ' + heard.join(','); });
 </script></body></html>"##;
 
+/// A form in another site's frame (localhost, against the page's 127.0.0.1), whose button opens the picker of a field
+/// no one sees.
+const FRAMED: &str = r##"<html><head><title>Framed</title></head><body><h1>Apply here</h1><iframe id="form" style="width:420px;height:200px"></iframe>
+<script>document.getElementById('form').src = 'http://localhost:' + location.port + '/form';</script></body></html>"##;
+const FORM: &str = r##"<html><body><input type="file" id="cv" style="display:none" onchange="document.getElementById('got').textContent = 'Framed ' + this.files[0].name + ' ' + this.files[0].size">
+<button onclick="document.getElementById('cv').click()">Attach CV</button><p id="got">nothing attached</p></body></html>"##;
+
 async fn site() -> String {
     let second = "<html><head><title>Second</title></head><body><p>The second page</p></body></html>";
     let app = axum::Router::new()
         .route("/", axum::routing::get(|| async { axum::response::Html(PAGE) }))
         .route("/picked", axum::routing::get(|| async { axum::response::Html(PICKED) }))
+        .route("/framed", axum::routing::get(|| async { axum::response::Html(FRAMED) }))
+        .route("/form", axum::routing::get(|| async { axum::response::Html(FORM) }))
         .route("/second", axum::routing::get(move || async move { axum::response::Html(second) }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -217,5 +226,35 @@ async fn a_bot_points_presses_chooses_fills_waits_gives_files_answers_scrolls_an
     assert!(page.contains("Bottom of the page"), "{page}");
     let (failed, said) = call(&s, &key, "browser_tabs", json!({ "action": "select", "index": 5 })).await;
     assert!(failed && said.contains("There is no tab 5"), "{said}");
+    s.shutdown().await;
+}
+
+/// Many forms are another site's, shown in a frame, and take a file only through a button of theirs.
+#[tokio::test]
+async fn a_bot_gives_a_file_through_the_button_of_a_form_in_another_sites_frame() {
+    if let Err(why) = server::browser::find_binary() {
+        println!("skipped: no browser to drive here ({why:?})");
+        return;
+    }
+    let base = site().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let bot = row.bot.id.clone();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat, bot: bot.clone(), person: row.owner });
+    let (status, body) = s.http("PATCH", &format!("/api/bots/{bot}"), Some(&json!({ "browser": true }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{body}");
+    let own = s.app.config.data_dir.join("workspaces").join(&bot);
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("cv.txt"), "twelve bytes").unwrap();
+
+    let (failed, page) = call(&s, &key, "browser_open", json!({ "url": format!("{base}/framed") })).await;
+    assert!(!failed && page.contains("nothing attached"), "{page}");
+    let (failed, page) = call(&s, &key, "browser_upload", json!({ "n": number_of(&page, "button \"Attach CV\""), "paths": ["cv.txt"] })).await;
+    assert!(!failed && page.contains("Framed cv.txt 12"), "{page}");
+    // The frame's pickers were let go of again, so the next file goes the same way.
+    let (failed, page) = call(&s, &key, "browser_upload", json!({ "n": number_of(&page, "button \"Attach CV\""), "paths": ["cv.txt"] })).await;
+    assert!(!failed && page.contains("Framed cv.txt 12"), "{page}");
     s.shutdown().await;
 }

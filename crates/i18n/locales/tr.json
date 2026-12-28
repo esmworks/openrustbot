@@ -97,7 +97,7 @@
   "codezal_no_provider": "Bu sunucuda {provider} sağlayıcısı yok; bir codezal botunun modeli şunlardan biriyle başlar: {providers}.",
   "provider_has_address": "{provider} kendi adresini kullanır; adres yalnızca kendi uç noktanıza verilir.",
   "provider_key_needed": "Anahtar gerekli.",
-  "provider_key_shape": "Anahtar, en çok 1000 karakterlik tek bir sözcüktür.",
+  "provider_key_shape": "Anahtar, en çok 1000 karakterlik tek bir sözcüktür; yalnızca İngilizce harf, rakam ve düz işaret içerir.",
   "routine_name_length": "Rutin adı 1 ile {max} karakter arasında olmalı.",
   "routine_owner_only": "Botun rutinlerini yalnızca sahibi kurar.",
   "routine_prompt_length": "Rutin istemi 1 ile {max} karakter arasında olmalı.",
