@@ -143,6 +143,20 @@ pub(crate) async fn account_now(app: &App, chat: &ChatRow) -> Option<String> {
     Some(start_account(&app.runners.resting, &chat.engine, &chat.bot, model.as_deref(), crate::now_ms()))
 }
 
+/// The account the chat's agent moves to before its next turn, when that is not `on`, the one it runs on. An agent whose
+/// work in the background still runs stays where it is while its account answers: only a return to an account before it
+/// in the list would end that work, and the next turn after the work makes it.
+pub(crate) async fn moves_to(app: &App, chat: &ChatRow, on: Option<&str>, works: bool) -> Option<String> {
+    let want = account_now(app, chat).await.filter(|want| on != Some(want.as_str()))?;
+    let model = crate::routine_model::for_limits(app, chat).await;
+    (!works || !answers(&app.runners.resting, &chat.engine, &chat.bot, on, model.as_deref(), crate::now_ms())).then_some(want)
+}
+
+/// Whether `account` is still one of the bot's and does not rest.
+fn answers(resting: &Resting, engine: &str, bot: &protocol::Bot, account: Option<&str>, model: Option<&str>, now_ms: i64) -> bool {
+    account.is_some_and(|a| chain(engine, bot).iter().any(|c| c == a) && !resting.is_resting(&rest_key(engine, a, model), now_ms))
+}
+
 /// What is known of one turn's attempts, for the runner to decide whether it may run again.
 #[derive(Debug, Default)]
 pub struct Attempt {
@@ -550,6 +564,18 @@ mod tests {
 
     fn attempt(on: &str) -> Attempt {
         Attempt::new("hi", "hi", true, Some(on.into()))
+    }
+
+    #[test]
+    fn an_account_answers_while_it_is_the_bots_and_does_not_rest() {
+        let resting = Resting::default();
+        let bot = protocol::Bot { backup_accounts: vec!["a".into()], ..Default::default() };
+        let answers = |account: Option<&str>, now| answers(&resting, "claude", &bot, account, None, now);
+        assert!(answers(Some("a"), 0) && answers(Some("default"), 0));
+        assert!(!answers(Some("b"), 0), "an account taken off the bot runs nothing more, whatever works on it");
+        assert!(!answers(None, 0));
+        resting.rest("a", 2000);
+        assert!(!answers(Some("a"), 1000) && answers(Some("a"), 3000));
     }
 
     #[test]

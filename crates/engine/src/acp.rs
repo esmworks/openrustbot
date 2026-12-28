@@ -4,7 +4,7 @@
 //! stays with the driver of each: [`crate::codezal`] for our own agent, [`crate::agents`] for the others.
 
 use crate::invented_note::InventedNote;
-use crate::{Decision, End, Event, Gate, MCP_SERVER_NAME, PASSED_ENV, PermissionRequest, answer_later};
+use crate::{Decision, End, Event, Gate, MCP_SERVER_NAME, PermissionRequest, answer_later};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::ffi::OsString;
@@ -23,7 +23,7 @@ pub struct Launch<'a> {
     pub args: &'a [&'a str],
     /// The agent's working folder, which is also where its process starts.
     pub cwd: &'a Path,
-    /// Added to the few variables of the server's environment that agents get ([`PASSED_ENV`]).
+    /// Added to the few variables of the server's environment that agents get ([`crate::passed_env`]).
     pub env: &'a [(&'a str, OsString)],
     /// When set, the lines read from and written to the agent are appended here as JSON, for fixtures.
     pub transcript: Option<&'a Path>,
@@ -72,11 +72,7 @@ impl Link {
             None => crate::platform::command(l.bin),
         };
         cmd.env_clear();
-        for key in PASSED_ENV {
-            if let Some(v) = std::env::var_os(key) {
-                cmd.env(key, v);
-            }
-        }
+        cmd.envs(crate::passed_env());
         for (k, v) in l.env {
             cmd.env(k, v);
         }

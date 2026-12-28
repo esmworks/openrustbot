@@ -3,7 +3,7 @@
 //! (the privileged MESSAGE CONTENT intent gives their words) and go out through the REST API.
 
 use crate::App;
-use crate::chatapp::{Account, Attachment, CallError, Heard, Kind, Link, Place, handle, load, nap, plain, set_error};
+use crate::chatapp::{Account, Attachment, CallError, Heard, Kind, Link, Place, handle, load, nap, plain, set_error, show_outage};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -263,6 +263,7 @@ pub(crate) async fn run(app: Arc<App>, bot: String) {
                 // Not reaching Discord says nothing of the session: resumed, it brings the events sent meanwhile, and
                 // a new one loses them. Discord says when it cannot be resumed (op 9, close codes 4007 and 4009).
                 unreached += 1;
+                show_outage(&app, &link, unreached, &why).await;
                 if unreached >= UNREACHED_MAX {
                     resume = Resume::default();
                 }
@@ -346,7 +347,7 @@ async fn session(app: &Arc<App>, link: &Link, resume: &mut Resume, inbox: &mpsc:
             g.get("url").and_then(Value::as_str).ok_or_else(|| CallError::Other("Discord gave no gateway address".into()))?.to_owned()
         }
     };
-    let (mut ws, _) = tokio_tungstenite::connect_async(format!("{}/?v=10&encoding=json", url.trim_end_matches('/'))).await.map_err(|e| CallError::Other(e.to_string()))?;
+    let (mut ws, _) = tokio_tungstenite::connect_async(format!("{}/?v=10&encoding=json", url.trim_end_matches('/'))).await.map_err(|e| CallError::Other(crate::chatapp_outage::socket_failed(e)))?;
     let Some(Ok(hello)) = frame(&mut ws, stopping).await else { return Ok(()) };
     if hello.get("op").and_then(Value::as_i64) != Some(10) {
         return Err(CallError::Other("Discord did not say hello".into()));
