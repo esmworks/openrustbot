@@ -199,6 +199,9 @@ impl Hub {
         if let Some(backups) = &change.backup_accounts {
             sqlx::query("UPDATE bots SET backup_accounts = ? WHERE id = ?").bind(serde_json::to_string(backups)?).bind(id).execute(&mut *tx).await?;
         }
+        if let Some(left) = change.backup_at_left {
+            sqlx::query("UPDATE bots SET backup_at_left = ? WHERE id = ?").bind(Some(i64::from(left)).filter(|l| *l > 0)).bind(id).execute(&mut *tx).await?;
+        }
         if let Some(browser) = change.browser {
             sqlx::query("UPDATE bots SET browser = ? WHERE id = ?").bind(browser).bind(id).execute(&mut *tx).await?;
         }
@@ -427,9 +430,9 @@ pub(super) const BOT_COLUMNS: &str = "b.id, b.name, b.group_id, b.avatar, b.inst
     b.instructions_url, b.instructions_checked_at, b.instructions_error, b.instructions_pending, b.reviewer,
     b.account, b.backup_accounts, b.browser_profile, b.locked_dirs,
     (SELECT json_group_array(pattern) FROM (SELECT pattern FROM approval_rules WHERE bot = b.id AND kind = 'block' ORDER BY position)),
-    b.folder_only, b.assistant";
+    b.folder_only, b.assistant, b.backup_at_left";
 
-/// A bot from the thirty-four columns of [`BOT_COLUMNS`], starting at `at`.
+/// A bot from the thirty-five columns of [`BOT_COLUMNS`], starting at `at`.
 pub(super) fn bot_from(r: &sqlx::sqlite::SqliteRow, at: usize, every_computer: bool) -> protocol::Bot {
     protocol::Bot {
         id: r.get(at),
@@ -468,6 +471,7 @@ pub(super) fn bot_from(r: &sqlx::sqlite::SqliteRow, at: usize, every_computer: b
         block_rules: serde_json::from_str(r.get::<&str, _>(at + 31)).unwrap_or_default(),
         folder_only: r.get::<i64, _>(at + 32) != 0,
         assistant: r.get::<i64, _>(at + 33) != 0,
+        backup_at_left: r.get::<Option<i64>, _>(at + 34).and_then(|l| u8::try_from(l).ok()),
     }
 }
 

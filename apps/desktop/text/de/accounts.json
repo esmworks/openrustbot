@@ -27,5 +27,9 @@
   "bot_accounts_backups_hint": "Erreicht das Konto ein Limit, wechselt der Bot in dieser Reihenfolge zum nächsten und antwortet von dort.",
   "bot_accounts_hint": "Das Konto, mit dem dieser Bot läuft.",
   "bot_accounts_label": "Konto",
-  "bot_accounts_remove": "Entfernen"
+  "bot_accounts_remove": "Entfernen",
+  "bot_accounts_when": "Wann wechseln",
+  "bot_accounts_when_hint": "Ein Wechsel kurz vor dem Limit verhindert, dass Arbeit mittendrin abbricht. Sobald der Tarif neu beginnt, kehrt der Bot zu seinem Konto zurück.",
+  "bot_accounts_at_limit": "Am Limit",
+  "bot_accounts_left": "Bei {{percent}} % Rest"
 }

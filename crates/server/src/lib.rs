@@ -85,6 +85,7 @@ pub mod browser_requests;
 pub mod browser_steps;
 pub mod browser_tabs;
 mod browser_seen;
+mod early_backup;
 mod early_summary;
 mod browser_watch;
 pub mod browser_tools;

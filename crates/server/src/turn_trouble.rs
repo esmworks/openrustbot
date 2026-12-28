@@ -140,7 +140,7 @@ pub fn start_account(resting: &Resting, engine: &str, bot: &protocol::Bot, model
 pub(crate) async fn account_now(app: &App, chat: &ChatRow) -> Option<String> {
     own_account(&chat.engine)?;
     let model = crate::routine_model::for_limits(app, chat).await;
-    Some(start_account(&app.runners.resting, &chat.engine, &chat.bot, model.as_deref(), crate::now_ms()))
+    Some(crate::early_backup::account(app, &chat.engine, &chat.bot, model.as_deref(), crate::now_ms()))
 }
 
 /// What is known of one turn's attempts, for the runner to decide whether it may run again.
