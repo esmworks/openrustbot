@@ -27,5 +27,9 @@
   "bot_accounts_backups_hint": "عندما يبلغ الحساب حدًّا ينتقل البوت إلى التالي بهذا الترتيب ويجيب منه.",
   "bot_accounts_hint": "الحساب الذي يعمل عليه هذا البوت.",
   "bot_accounts_label": "الحساب",
-  "bot_accounts_remove": "إزالة"
+  "bot_accounts_remove": "إزالة",
+  "bot_accounts_when": "متى ينتقل",
+  "bot_accounts_when_hint": "الانتقال قبل بلوغ الحد بقليل يمنع توقف العمل في منتصفه. يعود البوت إلى حسابه عند تجدد خطته.",
+  "bot_accounts_at_limit": "عند بلوغ الحد",
+  "bot_accounts_left": "عند بقاء {{percent}}%"
 }

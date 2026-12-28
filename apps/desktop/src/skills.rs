@@ -15,6 +15,7 @@ use crate::ui;
 use crate::{Host, shell};
 
 pub(crate) mod list;
+mod for_new;
 
 /// A skill being written in the box.
 #[derive(Default)]

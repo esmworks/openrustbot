@@ -125,3 +125,64 @@ async fn the_bots_on_a_profile_share_their_sign_ins_and_a_bot_of_its_own_keeps_n
     }
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn forgetting_one_site_signs_the_profiles_bots_out_of_it_and_of_no_other() {
+    use futures_util::{SinkExt, StreamExt};
+    use protocol::computer::{BrowserAsk, BrowserSays, BrowserView};
+    use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest};
+    if let Err(why) = server::browser::find_binary() {
+        println!("skipped: no browser to drive here ({why:?})");
+        return;
+    }
+    let base = site().await;
+    let other = base.replace("127.0.0.1", "localhost");
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let (first, owner) = (row.bot.id.clone(), row.owner.clone());
+    let (_, body) = s.http("POST", "/api/bots", Some(&json!({ "name": "Second", "engine": "script" }).to_string()), &[]).await;
+    let second = serde_json::from_str::<protocol::Created>(&body).unwrap().bot.id;
+    let mut keys = vec![];
+    for bot in [&first, &second] {
+        assert_eq!(patch_bot(&s, bot, json!({ "browser": true })).await.0, 200);
+        keys.push(s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: bot.clone(), person: owner.clone() }));
+    }
+    let (a, b) = (&keys[0], &keys[1]);
+    let at = async |key: &str, url: String| title(&call(&s, key, "browser_open", json!({ "url": url })).await);
+    assert_eq!(at(a, format!("{other}/signin")).await, "Signed in");
+    assert_eq!(at(a, format!("{base}/signin")).await, "Signed in");
+    assert_eq!(at(b, format!("{base}/whoami")).await, "Who: ann");
+    assert_eq!(at(a, format!("{base}/whoami")).await, "Who: ann");
+
+    let path = protocol::computer::browser_screen_path(&first);
+    let mut req = format!("ws://127.0.0.1:{}{path}?{}", s.addr.port(), protocol::computer::BROWSER_WATCH_QUERY).into_client_request().unwrap();
+    req.headers_mut().insert("Authorization", format!("Bearer {KEY}").parse().unwrap());
+    let (mut ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+    let ask = |a: BrowserAsk| tungstenite::Message::Text(serde_json::to_string(&a).unwrap().into());
+    let mut until = async |what: &str, send: BrowserAsk, ok: &dyn Fn(&BrowserView) -> bool| {
+        ws.send(ask(send)).await.unwrap();
+        let wait = async {
+            loop {
+                if let tungstenite::Message::Text(text) = ws.next().await.unwrap().unwrap() {
+                    match serde_json::from_str::<BrowserSays>(&text).unwrap() {
+                        BrowserSays::View(v) if ok(&v) => return,
+                        BrowserSays::Failed { error } => panic!("{what}: {error}"),
+                        _ => {}
+                    }
+                }
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(20), wait).await.unwrap_or_else(|_| panic!("{what}"));
+    };
+    until("the person holds the browser", BrowserAsk::Take, &|v| v.held && v.forgets).await;
+    // The page it is about is read again, and says nobody is signed in.
+    let forget = BrowserAsk::Forget { address: format!("{base}/whoami") };
+    until("the open page is signed out", forget, &|v| v.tabs.iter().any(|t| t.title == "Who: nobody")).await;
+    until("the browser is given back", BrowserAsk::Release, &|v| !v.held).await;
+
+    assert_eq!(at(b, format!("{base}/whoami")).await, "Who: nobody", "the bot that shares the sign-in is signed out too");
+    assert_eq!(at(a, format!("{other}/whoami")).await, "Who: ann", "another site's sign-in stays");
+    s.shutdown().await;
+}

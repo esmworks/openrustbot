@@ -27,5 +27,9 @@
   "bot_accounts_backups_hint": "Saat akun mencapai batas, bot pindah ke akun berikutnya dalam urutan ini dan menjawab dari sana.",
   "bot_accounts_hint": "Akun tempat bot ini berjalan.",
   "bot_accounts_label": "Akun",
-  "bot_accounts_remove": "Hapus"
+  "bot_accounts_remove": "Hapus",
+  "bot_accounts_when": "Kapan pindah",
+  "bot_accounts_when_hint": "Pindah sedikit sebelum batas mencegah pekerjaan berhenti di tengah. Bot kembali ke akunnya setelah paketnya dimulai lagi.",
+  "bot_accounts_at_limit": "Saat mencapai batas",
+  "bot_accounts_left": "Saat tersisa {{percent}}%"
 }

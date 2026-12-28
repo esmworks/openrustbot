@@ -201,6 +201,35 @@ async fn a_long_wait_comes_back_until_the_card_is_answered_or_too_old() {
 }
 
 #[tokio::test]
+async fn a_bot_goes_on_as_it_said_when_nobody_answers_a_question_easy_to_undo() {
+    let dir = tempfile::tempdir().unwrap();
+    let waits = server::cards::Waits { each: std::time::Duration::from_millis(100), assumed: std::time::Duration::from_millis(300), ..Default::default() };
+    let s = Server::start_with(dir.path(), |c| c.card_waits = waits).await;
+    let (_, _, key) = running_turn(&s).await;
+    let mut feed = s.connect(None).await;
+
+    let refused = call_tool(&s, &key, "ask_user", json!({ "questions": [{ "question": "Kod?", "secret": true }], "if_unanswered": "boş geçerim" })).await.unwrap();
+    assert!(refused["error"].as_str().unwrap().contains("stands in for a secret"), "{refused}");
+
+    let asked = call_tool(&s, &key, "ask_user", json!({ "questions": [{ "question": "PDF mi Word mü?", "detail": "Rapor için." }], "if_unanswered": "PDF yaparım" }));
+    let card = asked_card(&mut feed).await;
+    let protocol::CardSpec::Question { questions } = &card.spec else { panic!("{card:?}") };
+    let detail = questions[0].detail.as_deref().unwrap();
+    assert!(detail.starts_with("Rapor için.\n") && detail.ends_with("PDF yaparım"), "the person reads what happens without them: {detail}");
+    let mut last = asked.await.unwrap();
+    for _ in 0..20 {
+        if last["status"] != "waiting" {
+            break;
+        }
+        last = call_tool(&s, &key, "wait_for_card", json!({ "card": card.id })).await.unwrap();
+    }
+    assert_eq!(last["status"], "expired", "{last}");
+    assert!(last["note"].as_str().unwrap().contains("Go on as you said: PDF yaparım"), "{last}");
+    assert_eq!(next_card(&mut feed).await.state, CardState::Expired);
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn words_sent_with_an_ask_key_answer_no_card() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;

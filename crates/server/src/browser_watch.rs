@@ -175,7 +175,7 @@ impl Watch {
             held_since: Instant::now(),
             acted: Instant::now(),
             tab_order: vec![],
-            view: BrowserView { points: true, ..BrowserView::default() },
+            view: BrowserView { points: true, forgets: true, ..BrowserView::default() },
             pointing: None,
             sent: None,
             glance: false,
@@ -569,6 +569,7 @@ async fn act(app: &App, bot: &str, s: &mut Session, ask: BrowserAsk) -> anyhow::
         }
         BrowserAsk::Select { tab } => crate::browser_tabs::select(s, app, bot, &tab).await?,
         BrowserAsk::Close { tab } => crate::browser_tabs::close(s, app, bot, &tab).await?,
+        BrowserAsk::Forget { address } => crate::browser_forget::forget(app, bot, s, &address).await?,
         BrowserAsk::Take | BrowserAsk::Release | BrowserAsk::Touch | BrowserAsk::Point { .. } | BrowserAsk::Unpoint => {}
     }
     Ok(())

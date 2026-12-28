@@ -104,6 +104,7 @@ impl Host {
         self.discover.list = SkillList::default();
         self.ask_catalog();
         self.read_own_skills();
+        self.read_new_bot_skills();
     }
 
     /// Copies a skill into the bot. A skill of that name it was given meanwhile is not written over.
@@ -230,7 +231,7 @@ fn round(p: &Pal, key: String, label: &'static str, mark: El) -> El {
 fn one(s: &Host, p: &Pal, bot: &Bot, l: &Line, to: &[(String, String)]) -> El {
     let on = l.place == Place::Here;
     let source = match l.place {
-        Place::Here => None,
+        Place::Here => super::for_new::given(s, &l.name).then(|| t!("skills_new_bots").to_owned()),
         Place::Bot(_) => Some(l.bots.join(", ")),
         Place::Catalog => Some(t!("discover_skills_catalog").to_owned()),
     };
@@ -261,6 +262,9 @@ fn one(s: &Host, p: &Pal, bot: &Bot, l: &Line, to: &[(String, String)]) -> El {
                 .child(text(words).font(TextStyle::new(13.0, 400.0)).color(color).wrap().max_lines(2))
                 .children(source.map(|from| text(from).font(TextStyle::new(12.0, 400.0)).color(p.faint).truncate())),
         );
+    if on && !l.unreadable {
+        line = line.children(super::for_new::toggle(s, p, bot, &l.name));
+    }
     if on && !to.is_empty() {
         let key = format!("skill-copy-{}", l.name);
         let (from, skill, to, at) = (bot.id.clone(), l.name.clone(), to.to_vec(), key.clone());
