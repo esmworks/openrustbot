@@ -142,4 +142,29 @@ async fn a_scanned_page_comes_as_a_picture_and_a_long_pdf_is_read_in_parts() {
     std::fs::write(outside.path(), pdf(&[Page::Text("x")])).unwrap();
     let r = call(json!({ "path": outside.path() })).await;
     assert!(r["result"]["content"][0]["text"].as_str().unwrap().contains("outside your folders"), "{r}");
+
+    // A page that is gone is told of, and the others are still read.
+    let sound = pdf(&[Page::Text("Some words on the first page"), Page::Text("Some words on the second page"), Page::Text("Some words on the third page")]);
+    // Pages are the objects 4, 6 and 8, each followed by its words; what stands for one keeps its length, so the places
+    // in the file stay as they are.
+    let without = |object: &str, instead: &str| {
+        let find = |from: usize, what: &str| from + sound[from..].windows(what.len()).position(|w| w == what.as_bytes()).unwrap();
+        let start = find(0, &format!("\n{object} 0 obj\n")) + object.len() + 8;
+        let end = find(start, "\nendobj");
+        let mut bytes = sound.clone();
+        bytes[start..end].fill(b' ');
+        bytes[start..start + instead.len()].copy_from_slice(instead.as_bytes());
+        bytes
+    };
+    std::fs::write(folder.join("sound.pdf"), &sound).unwrap();
+    std::fs::write(folder.join("gone.pdf"), without("6", "null")).unwrap();
+    let read = async |name: &str| {
+        let r = call(json!({ "path": name })).await;
+        assert_ne!(r["result"]["isError"], true, "{r}");
+        r["result"]["content"][0]["text"].as_str().unwrap().to_owned()
+    };
+    assert!(!read("sound.pdf").await.contains("damaged"));
+    let text = read("gone.pdf").await;
+    assert!(text.contains("This PDF is damaged") && text.contains("numbers too low"), "{text}");
+    assert!(text.contains("--- Page 2 ---\nSome words on the third page") && text.contains("could not be drawn"), "{text}");
 }
