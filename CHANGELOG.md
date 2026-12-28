@@ -22,6 +22,17 @@ start.
 - Pictures inside a mail's text are kept with its other files, also when they have no name.
 - An API key pasted with characters that show as nothing is cleaned, and one with a letter no key has is refused at once.
   Such a key was taken, and every request with it failed.
+- A laptop taken from a network with a proxy to one without, or the other way, keeps its bots working. The proxy was read
+  once, as the server started, and the server goes on after the app is closed.
+- The proxy of one network interface alone, such as a VPN's, is no longer taken for the whole computer's, and a model on
+  the local network whose name has no dot is reached without the proxy where the settings say so.
+- The desktop's update check leaves the proxy out for the addresses the computer's settings leave out.
+- Correcting the username of a login a site refused changes that login. It was kept as a second one, and the bot then had
+  to ask which to use.
+- A Codex turn that meets a connection too old to be used is asked again over a new one. It ended with the advice to check
+  the internet connection.
+- A bot reading another bot's chat is told that work still runs there however many chats that bot works in.
+- `<br>` in a table's cell breaks the line in the bot dock and in answers about the screen too.
 
 ## 0.74.0 — 2026-12-28
 
