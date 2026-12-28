@@ -73,6 +73,8 @@ async fn folder(app: &App, caller: &Caller) -> anyhow::Result<PathBuf> {
 /// A file part of a message: its name, its type, and its bytes or where Gmail keeps them.
 struct Part {
     name: String,
+    /// The mail gives it no name; `name` is made here ([`files`]).
+    unnamed: bool,
     mime: String,
     data: Option<String>,
     attachment: Option<String>,
@@ -93,6 +95,14 @@ fn files(payload: &Value) -> Vec<Part> {
     out
 }
 
+/// `all` in the order they are kept, each with its place in the mail: a mail can show more small pictures than are kept
+/// at once, so those without a name wait until the files someone attached have their room.
+fn kept_order(all: &[Part]) -> Vec<(usize, &Part)> {
+    let mut order: Vec<_> = all.iter().enumerate().collect();
+    order.sort_by_key(|(_, part)| part.unnamed);
+    order
+}
+
 /// [`files`], a picture without a name still without one.
 fn parts(payload: &Value, out: &mut Vec<Part>) {
     let name = payload.get("filename").and_then(Value::as_str).map(str::trim).unwrap_or_default();
@@ -101,6 +111,7 @@ fn parts(payload: &Value, out: &mut Vec<Part>) {
         let body = payload.get("body").cloned().unwrap_or(Value::Null);
         out.push(Part {
             name: name.to_owned(),
+            unnamed: name.is_empty(),
             mime,
             data: body.get("data").and_then(Value::as_str).map(str::to_owned),
             attachment: body.get("attachmentId").and_then(Value::as_str).map(str::to_owned),
@@ -134,7 +145,7 @@ async fn save_attachments(to: &Gmail<'_>, id: &str, home: &std::path::Path, args
     let mut saved = Vec::new();
     let mut skipped = Vec::new();
     let mut total = 0usize;
-    for (n, part) in all.iter().enumerate() {
+    for (n, part) in kept_order(&all) {
         if !wanted.is_empty() && !wanted.contains(&part.name) {
             continue;
         }
@@ -220,5 +231,15 @@ mod tests {
         let found = files(&payload);
         let seen: Vec<(&str, Option<&str>, bool)> = found.iter().map(|p| (p.name.as_str(), p.attachment.as_deref(), p.data.is_some())).collect();
         assert_eq!(seen, vec![("bakiye.pdf", Some("a1"), false), ("inline-1.jpg", Some("a2"), false), ("inline-2.svg", None, true), ("logo.png", None, true)]);
+    }
+
+    #[test]
+    fn the_pictures_in_a_mails_text_take_no_room_from_its_attachments() {
+        let mut inside = vec![json!({ "mimeType": "image/gif", "filename": "", "body": { "data": "R0lG", "size": 3 } }); FILES_MAX + 2];
+        inside.push(json!({ "mimeType": "application/pdf", "filename": "fatura.pdf", "body": { "attachmentId": "a1", "size": 10 } }));
+        let found = files(&json!({ "mimeType": "multipart/mixed", "parts": inside }));
+        let order: Vec<(usize, &str)> = kept_order(&found).into_iter().map(|(n, p)| (n, p.name.as_str())).collect();
+        assert_eq!(order[..3], [(FILES_MAX + 2, "fatura.pdf"), (0, "inline-1.gif"), (1, "inline-2.gif")]);
+        assert_eq!(order.len(), FILES_MAX + 3);
     }
 }
