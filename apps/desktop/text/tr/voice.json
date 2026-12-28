@@ -5,6 +5,7 @@
   "voice_mic_denied": "OpenRustBot mikrofonu kullanamıyor. Sistem Ayarları > Gizlilik ve Güvenlik > Mikrofon bölümünden izin verip tekrar deneyin.",
   "voice_failed": "Kayıt başarısız oldu: {{why}}",
   "voice_nothing_heard": "Kayıtta söz duyulmadı.",
+  "voice_no_sound": "Mikrofondan ses gelmiyor. Sesinin kapalı olmadığına ve Sistem Ayarları > Ses bölümünde hangi mikrofonun seçili olduğuna bakın.",
   "voice_too_big": "Kayıt {{mb}} MB'tan büyük.",
   "settings_voice_title": "Ses",
   "settings_voice_model": "Konuşmayı yazıya çeviren model",

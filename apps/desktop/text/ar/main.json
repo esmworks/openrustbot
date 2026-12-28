@@ -80,6 +80,7 @@
   "os_notice_waits": "{{bot}} ينتظر ردك",
   "outbox_composer_busy": "أرسل ما تكتبه أو امسحه أولًا، ثم عدّل الرسالة التي لم تُرسل.",
   "outbox_edit": "تعديل",
+  "outbox_files_gone": "أُغلق التطبيق قبل إرسالها ولم تُحفظ ملفاتها. اضغط تعديل لإضافتها من جديد.",
   "outbox_not_sent": "لم تُرسل: {{words}}",
   "outbox_remove": "إزالة",
   "outbox_retry": "إرسال مرة أخرى",

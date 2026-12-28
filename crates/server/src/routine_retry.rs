@@ -1,13 +1,13 @@
 //! A run whose bot step failed for a reason that passes on its own is taken up again once, by itself: a provider that
-//! was overloaded or out of reach, or an agent that did not get ready, a few minutes later, an account at its limit
-//! once the limit resets. A bot whose sign-in was refused does not get better by trying, so its routine's times are
-//! skipped for a while and the person is told once.
+//! was overloaded or out of reach and an agent that crashed before its first step or did not get ready a few minutes
+//! later, an account at its limit once the limit resets. A bot whose sign-in was refused does not get better by trying,
+//! so its routine's times are skipped for a while and the person is told once.
 
 use crate::App;
-use engine::trouble::{Kind, Trouble};
+use engine::trouble::Kind;
 use i18n::{Key, Text};
 
-/// How long after an overloaded provider or a lost connection the run is tried again.
+/// How long after an overloaded provider, a lost connection or an agent that did not start the run is tried again.
 const AGAIN_AFTER: i64 = 5 * 60_000;
 /// The longest wait for a limit to reset; a limit further off leaves the run to the routine's next time.
 const LIMIT_WAIT_MAX: i64 = 12 * 3_600_000;
@@ -17,18 +17,23 @@ const SIGNIN_KEY: &str = "problem:signin";
 
 /// The engine failures of runs' turns, by run, until the run's failure is handled: only these are tried again, not a
 /// failure the bot reported in its own words (a site that refused it is not a provider that was busy).
-static ENGINE_FAILED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, Trouble>>> = std::sync::LazyLock::new(Default::default);
+static ENGINE_FAILED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, Failure>>> = std::sync::LazyLock::new(Default::default);
+
+struct Failure {
+    trouble: engine::trouble::Trouble,
+    /// The agent itself stopped or did not get ready, for nothing that would keep it from it each time.
+    crashed: bool,
+}
 
 /// Notes that the turn of `run` failed in its engine with `why`. A turn that called a tool may have done part of its
 /// work, which running it again could do twice, so it is not tried again; a refused sign-in is noted either way.
 pub(crate) fn engine_failed(run: &str, why: &str, acted: bool) {
-    // An agent too slow to start is to a run what a busy provider is. Only here: a person at the chat would rather
-    // read it than have their words sent again for a day.
-    let trouble = if engine::agents::not_ready(why) { Trouble::of(Kind::Overloaded) } else { engine::trouble::classify(why) };
+    let trouble = engine::trouble::classify(why);
     if acted && trouble.kind != Kind::Auth {
         return;
     }
-    ENGINE_FAILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(run.to_owned(), trouble);
+    let crashed = engine::output::may_run_next_time(why) || engine::agents::not_ready(why);
+    ENGINE_FAILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(run.to_owned(), Failure { trouble, crashed });
 }
 
 /// The note, with the run's id after it, on a run that failed on a usage limit, a refused sign-in or the provider
@@ -37,7 +42,7 @@ pub(crate) const PASSING_PREFIX: &str = "passing:";
 
 /// After a run ended failed: sets when it is tried again, or notes a refused sign-in, when its engine failed.
 pub(crate) async fn after_failure(app: &App, owner: &str, routine: &str, bot: &str, run: &str) {
-    let Some(trouble) = ENGINE_FAILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(run) else { return };
+    let Some(Failure { trouble, crashed }) = ENGINE_FAILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(run) else { return };
     let now = crate::now_ms();
     // A failure that passes by itself, or that the person mends outside the routine, says nothing of its instructions:
     // it does not space the routine's times out (`routine_backoff`).
@@ -61,6 +66,8 @@ pub(crate) async fn after_failure(app: &App, owner: &str, routine: &str, bot: &s
             signin_lost(app, owner, routine, bot, now).await;
             None
         }
+        // Not noted as passing above: a routine whose agent crashes every time is spaced out like any that fails.
+        Kind::Other if crashed => Some(now + AGAIN_AFTER),
         _ => None,
     };
     let Some(at) = at else { return };
@@ -112,6 +119,29 @@ pub async fn due(app: &App, now: i64) -> Option<i64> {
         crate::routines::announce(app, &routine).await;
     }
     sqlx::query_scalar("SELECT MIN(resume_at) FROM routine_runs WHERE status = 'failed' AND resume_at IS NOT NULL").fetch_one(&app.hub.read).await.ok().flatten()
+}
+
+/// `account` may answer before its limit was to lift: the failed runs of its bots that wait for that go now.
+pub(crate) async fn freed(app: &App, account: &str) -> anyhow::Result<()> {
+    let now = crate::now_ms();
+    // A run that waits longer than after a busy provider waits for a limit.
+    let waiting: Vec<(String, String)> = sqlx::query_as(
+        "SELECT r.id, o.bot FROM routine_runs r JOIN routines o ON o.id = r.routine WHERE r.status = 'failed' AND r.resume_at > ?",
+    )
+    .bind(now + AGAIN_AFTER)
+    .fetch_all(&app.hub.read)
+    .await?;
+    for (run, bot) in waiting {
+        let Some((_, bot)) = app.hub.bot(&bot).await? else { continue };
+        let engine = bot.engine.as_deref().unwrap_or("claude");
+        let model = crate::routine_model::of_run(app, &run, engine).await.or_else(|| bot.model.clone());
+        let rests = crate::turn_trouble::all_rest_until(&app.runners.resting, engine, &bot, model.as_deref(), now).is_some();
+        if !rests && crate::turn_trouble::chain(engine, &bot).iter().any(|a| a == account) {
+            sqlx::query("UPDATE routine_runs SET resume_at = ? WHERE id = ? AND status = 'failed' AND resume_at > ?").bind(now).bind(&run).bind(now).execute(&mut *app.hub.writer().await).await?;
+            app.routines_changed.notify_one();
+        }
+    }
+    Ok(())
 }
 
 /// Why the routine's time is skipped: its bot's sign-in was refused a short while ago.

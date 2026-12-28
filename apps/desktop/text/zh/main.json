@@ -59,6 +59,7 @@
   "os_notice_waits": "{{bot}} 在等你回复",
   "outbox_composer_busy": "请先发送或清除你正在写的内容，再编辑未发送的消息。",
   "outbox_edit": "编辑",
+  "outbox_files_gone": "应用在发送前关闭，文件未被保留。按“编辑”重新添加。",
   "outbox_not_sent": "未发送：{{words}}",
   "outbox_remove": "移除",
   "outbox_retry": "重新发送",

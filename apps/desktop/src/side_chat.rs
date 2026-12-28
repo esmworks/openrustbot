@@ -166,15 +166,14 @@ pub(crate) fn pane(s: &Host, p: &Pal) -> Option<El> {
 }
 
 impl Host {
-    /// Opens `chat` beside the one on screen, its box ready to write in.
+    /// Opens `chat` beside the one on screen, its box ready to write in, with what was written there before.
     pub(crate) fn open_side(&mut self, chat: String) {
         if self.chat.as_deref() == Some(chat.as_str()) {
             return;
         }
-        if let Some(old) = self.side.take() {
-            self.let_go(old.chat);
-        }
-        self.side = Some(Side { chat, edit: TextEdit::new(""), talk: Transcript::default() });
+        self.close_side();
+        let words = crate::host_chat::take_words(&mut self.drafts, &chat);
+        self.side = Some(Side { chat, edit: TextEdit::new(&words), talk: Transcript::default() });
         self.focus_soon = Some(PROMPT.into());
         self.rebuild();
     }
@@ -201,9 +200,19 @@ impl Host {
     }
 
     pub(crate) fn close_side(&mut self) {
-        if let Some(side) = self.side.take() {
-            self.let_go(side.chat);
+        if let Some(chat) = self.take_side() {
+            self.let_go(chat);
         }
+    }
+
+    /// Takes the pane away and gives its chat; what is written in its box goes to the chat's draft, a secret nowhere.
+    pub(crate) fn take_side(&mut self) -> Option<String> {
+        let Side { chat, edit, .. } = self.side.take()?;
+        let secret = edit.is_secure() || self.store.waiting_card(&chat).is_some_and(crate::session_host::is_secret);
+        if !secret && !edit.text.trim().is_empty() {
+            crate::add_to_draft(&mut self.drafts, &chat, &edit.text, "\n\n");
+        }
+        Some(chat)
     }
 
     /// The chat the pane leaves: deleted when nothing was said in it, else what it showed was read there.
@@ -221,12 +230,8 @@ impl Host {
 
     /// The side chat takes the chat's place, with what was written in its box.
     pub(crate) fn move_side_to_chat(&mut self) {
-        let Some(side) = self.side.take() else { return };
-        let draft = side.edit.text.clone();
-        self.select(&side.chat);
-        if !draft.trim().is_empty() && self.edit.text.trim().is_empty() {
-            self.edit = TextEdit::new(&draft);
-        }
+        let Some(chat) = self.side_chat().map(str::to_owned) else { return };
+        self.select(&chat);
         self.focus_soon = Some("prompt".into());
     }
 
@@ -246,7 +251,14 @@ impl Host {
     /// Closes the pane once its chat is gone, put away, or the one on screen.
     pub(crate) fn side_check(&mut self) {
         let Some(side) = &self.side else { return };
-        if !stays(self.store.chats().iter().find(|c| c.id == side.chat), self.chat.as_deref(), self.now_ms) {
+        let chat = self.store.chats().iter().find(|c| c.id == side.chat);
+        let there = chat.is_some();
+        if stays(chat, self.chat.as_deref(), self.now_ms) {
+            return;
+        }
+        if there {
+            self.take_side();
+        } else {
             self.side = None;
         }
     }

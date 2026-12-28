@@ -8,8 +8,35 @@ start.
 
 ## Unreleased
 
+### Fixed
+
+- What a mail says after a picture placed in its text is read too, in a bot's own mailbox and in a saved mail. The bot
+  saw only what came before the first picture.
+- A bot on Google's Antigravity or Gemini gets the answer of a tool that takes longer than three minutes, such as a card
+  answered late, another bot's answer or a video. Its agent gave the call up at three minutes, and the answer was lost
+  or the work done twice.
+- A video asked for still comes to the chat when its turn is stopped while it is made. It was paid for and lost.
+- Deleting a chat, a bot or a routine, or taking a bot out of a group chat, also removes what the agents keep of it in
+  their own folders: Claude's record of the session and its notes on a folder made for that chat or bot, and the
+  sessions of an agent that can delete them, such as OpenCode's. Those stayed there. A chat started over keeps no note
+  of its session before, so that one stays until the agent clears it itself.
+- The card that asks about a Gmail draft shows all of its text, also what comes after a picture. It showed the first
+  part only, while all of it was sent. A routine started by a mail reads the whole mail the same way.
+- A routine whose agent was not ready in time is tried again once after a few minutes, as is one whose agent crashed at
+  the start.
+- "Run out of credits" and "add a payment method" are read as money having run out, so the bot goes on with its backup.
+- A one-time routine whose last day is before its time is refused with the reason. It was saved and never ran.
+- A bot sees which of the person's other bots are working now, and is told that one that did not answer in time still
+  has its message, so that the same work is not given twice.
+
+## 0.75.0 — 2026-12-28
+
 ### Added
 
+- A bot may keep its page open for the person, up to an hour: a code to scan or a sign-in left for them was often gone
+  when they came, as the browser closes a few minutes after the bot's last step. A shortage of memory still closes it.
+- What is written in the desktop app and not sent is there again after a restart, in each chat, and so are the messages
+  that had not gone yet. Files are not kept: a message that had some waits, and says so.
 - A bot with backup accounts can move to the next one a little before the limit, with 2 to 30% of its plan left, so a
   limit no longer stops it halfway through a piece of work. A chat at work when it moves says so, and the bot goes back
   to its own account once that plan starts over. The choice is on the bot's page, with its backup accounts.
@@ -24,14 +51,17 @@ start.
 
 ### Fixed
 
-- A page that asks for a new password no longer gets the one kept in the vault, which the site would have set again as
-  the new one; the bot is told what the page asks for.
-- The field for a sign-in code is found on pages in other languages too, not only by its English label.
-- A chat whose session filled up again right after each time it was summed up stopped at every message. The next message
-  goes to a new session that is told the recent conversation. So does one whose session holds a picture the AI's service
-  cannot read.
-- A connection's sign-in whose renewal was cut off on its way is asked for again at once, instead of failing until the
-  next try.
+- Work that waits for an account at its limit goes on as soon as the account has room again: when the plan is bought up
+  or the limit is lifted before its time. It waited for the time first said.
+- A recording made while the microphone was muted is no longer sent, on the desktop and the phone, where words were made
+  up for it. The app says that no sound comes while there is time to record again.
+- A routine whose agent crashed before its first step starts once more a few minutes later, instead of at its next time.
+- In a WhatsApp chat a bot reads whom a message names, instead of a row of digits.
+- When a thread's or a task's report says only what the person already read in the chat, the bot may leave it there
+  without another message and notice. Work that stopped before it was done is always told.
+- A password or a code a bot asks for in the chat beside the main one is typed masked, as in the main one, and what was
+  written there comes back when the pane is opened again.
+- A bot that asks a question with an option no card can show in full is told so, instead of the option losing a part.
 - Behind a proxy, agents reach the tools the server gives them again. Codex sent even its calls to this computer to the
   proxy, so its bots worked without their tools; addresses of the computer itself never go through it now.
 - Token counts of agents that report what they read from their cache beside what they were sent are right.
@@ -44,23 +74,16 @@ start.
 - Pictures inside a mail's text are kept with its other files, also when they have no name.
 - An API key pasted with characters that show as nothing is cleaned, and one with a letter no key has is refused at once.
   Such a key was taken, and every request with it failed.
-- What a mail says after a picture placed in its text is read too, in a bot's own mailbox and in a saved mail. The bot
-  saw only what came before the first picture.
-- A bot on Google's Antigravity or Gemini gets the answer of a tool that takes longer than three minutes, such as a card
-  answered late, another bot's answer or a video. Its agent gave the call up at three minutes, and the answer was lost
-  or the work done twice.
-- A video asked for still comes to the chat when its turn is stopped while it is made. It was paid for and lost.
-- Deleting a chat, a bot or a routine, or taking a bot out of a group chat, also removes what the agents keep of it in
-  their own folders: Claude's record of the session and its notes on a folder made for that chat or bot, and the
-  sessions of an agent that can delete them, such as OpenCode's. Those stayed there. A chat started over keeps no note
-  of its session before, so that one stays until the agent clears it itself.
-- The card that asks about a Gmail draft shows all of its text, also what comes after a picture. It showed the first
-  part only, while all of it was sent. A routine started by a mail reads the whole mail the same way.
-- A routine whose agent was not ready in time is tried again after a few minutes, as with a busy provider.
-- "Run out of credits" and "add a payment method" are read as money having run out, so the bot goes on with its backup.
-- A one-time routine whose last day is before its time is refused with the reason. It was saved and never ran.
-- A bot sees which of the person's other bots are working now, and is told that one that did not answer in time still
-  has its message, so that the same work is not given twice.
+- A page that asks for a new password no longer gets the one kept in the vault, which the site would have set again as
+  the new one; the bot is told what the page asks for.
+- The field for a sign-in code is found on pages in other languages too, not only by its English label.
+- A chat whose session filled up again right after each time it was summed up stopped at every message. The next message
+  goes to a new session that is told the recent conversation. So does one whose session holds a picture the AI's service
+  cannot read.
+- A connection's sign-in whose renewal was cut off on its way is asked for again at once, instead of failing until the
+  next try.
+- The phone's list of bots shows at once which bots were muted or unmuted on a computer, also when it happened while
+  the phone was away.
 
 ## 0.74.0 — 2026-12-28
 

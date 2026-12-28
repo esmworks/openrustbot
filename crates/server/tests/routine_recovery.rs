@@ -168,3 +168,40 @@ async fn the_pre_check_skips_an_item_with_nothing_new_and_lets_the_others_run() 
     assert_eq!(server::routine_gate::skipped(&s.app, &r, "A new order came in.").await, None);
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_run_whose_agent_crashed_before_its_first_step_starts_again_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let r = made(&s, &bot, "fail-saying: The agent stopped unexpectedly: it crashed.", json!({})).await;
+    let failed = run_by_hand(&s, &r).await;
+    assert_eq!(failed.status, RunStatus::Failed, "{failed:?}");
+    let mut at = None;
+    for _ in 0..100 {
+        at = runs(&s, &r.id).await.into_iter().find(|x| x.id == failed.id).and_then(|x| x.resume_at);
+        if at.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    server::routine_retry::due(&s.app, at.expect("a time to try again")).await;
+    let mut all = vec![];
+    for _ in 0..500 {
+        all = runs(&s, &r.id).await;
+        if all.len() == 2 && all.iter().all(|x| x.status != RunStatus::Running) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(all.len(), 2, "{all:?}");
+    // The second crashed as well, and is not set to go a third time. Unlike a busy provider, both count as failures of
+    // the routine, whose times are spaced out when it goes on.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let all = runs(&s, &r.id).await;
+    assert!(all.iter().all(|x| x.status == RunStatus::Failed && x.resume_at.is_none()), "{all:?}");
+    let passing: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM routine_events WHERE routine = ? AND key LIKE 'passing:%'").bind(&r.id).fetch_one(&s.app.hub.read).await.unwrap();
+    assert_eq!(passing, 0);
+    s.shutdown().await;
+}

@@ -221,6 +221,7 @@ async fn report_back(app: &App, id: &str, status: ThreadStatus, report: &str, ma
          this, so ask no questions with a card; put any question in your reply. Change or send nothing without asking the person.",
         title = title.replace('\n', " "),
     );
+    let prompt = crate::work_back::told(prompt, status == ThreadStatus::Done);
     app.runners.send(&chat, crate::runner::Command::Wake { prompt, marks }).await;
     Ok(())
 }
