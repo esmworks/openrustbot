@@ -368,10 +368,10 @@ impl Draft {
             })
             .collect();
         let mut attachments = Vec::new();
-        let plain = part_text(&payload, "text/plain", &mut attachments).map(|t| t.replace("\r\n", "\n").trim().to_owned());
+        let plain = part_text(&payload, "text/plain", |t| t.replace("\r\n", "\n").trim().to_owned(), &mut attachments);
         // A mail program shows the HTML part when there is one, so that is what the person is asked about; a plain
         // part that says something else goes too, as some receivers read only that.
-        let html = part_text(&payload, "text/html", &mut Vec::new()).map(|h| html_text(&h).trim().to_owned());
+        let html = part_text(&payload, "text/html", |h| html_text(h).trim().to_owned(), &mut Vec::new());
         let words = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
         let (text, plain) = match (html, plain) {
             (Some(h), Some(p)) if words(&h) != words(&p) => (h, Some(p)),
@@ -412,25 +412,22 @@ impl Draft {
     }
 }
 
-/// The first part of `mime` in a message's parts, decoded; the names of attached files go to `attachments`.
-fn part_text(part: &Value, mime: &str, attachments: &mut Vec<String>) -> Option<String> {
+/// The words of each part of `mime` in a message's parts, as `read` makes them of what it holds, a blank line between
+/// two: all of them are mailed. Each is read by itself, as a mail program shows it, so that a tag left open in one hides
+/// nothing of the next. The names of attached files go to `attachments`.
+fn part_text(part: &Value, mime: &str, read: fn(&str) -> String, attachments: &mut Vec<String>) -> Option<String> {
     if let Some(name) = part.get("filename").and_then(Value::as_str).filter(|n| !n.is_empty()) {
         attachments.push(name.to_owned());
         return None;
     }
-    let mut found = None;
+    let mut found = Vec::new();
     if part.get("mimeType").and_then(Value::as_str).is_some_and(|m| m.eq_ignore_ascii_case(mime))
         && let Some(data) = part.pointer("/body/data").and_then(Value::as_str)
     {
-        found = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(data.trim_end_matches('=')).ok().map(|b| String::from_utf8_lossy(&b).into_owned());
+        found.extend(base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(data.trim_end_matches('=')).ok().map(|b| read(&String::from_utf8_lossy(&b))));
     }
-    for child in part.get("parts").and_then(Value::as_array).into_iter().flatten() {
-        let text = part_text(child, mime, attachments);
-        if found.is_none() {
-            found = text;
-        }
-    }
-    found
+    found.extend(part.get("parts").and_then(Value::as_array).into_iter().flatten().filter_map(|child| part_text(child, mime, read, attachments)));
+    (!found.is_empty()).then(|| found.join("\n\n"))
 }
 
 /// An HTML body as plain text, enough to read what it says.
@@ -647,6 +644,18 @@ mod tests {
             { "mimeType": "text/html", "body": { "data": b64("<p>Same words</p>") } },
         ] } } });
         assert_eq!(Draft::read(&same).unwrap().plain, None);
+        let parts = json!({ "id": "d5", "message": { "id": "m5", "payload": { "mimeType": "multipart/mixed", "parts": [
+            { "mimeType": "text/plain", "body": { "data": b64("Above the photo") } },
+            { "mimeType": "image/jpeg", "filename": "a.jpg", "body": { "attachmentId": "a1" } },
+            { "mimeType": "text/plain", "body": { "data": b64("Under it") } },
+        ] } } });
+        let d = Draft::read(&parts).unwrap();
+        assert_eq!((d.text.as_str(), d.attachments), ("Above the photo\n\nUnder it", vec!["a.jpg".to_owned()]), "nothing is mailed that the card does not show");
+        let open = json!({ "id": "d6", "message": { "id": "m6", "payload": { "mimeType": "multipart/mixed", "parts": [
+            { "mimeType": "text/html", "body": { "data": b64("<p>Hello</p><style>") } },
+            { "mimeType": "text/html", "body": { "data": b64("<p>and this</p>") } },
+        ] } } });
+        assert_eq!(Draft::read(&open).unwrap().text, "Hello\n\nand this");
         let twice = json!({ "id": "d4", "message": { "id": "m4", "payload": { "mimeType": "text/plain",
             "headers": [{ "name": "Bcc", "value": "ada@example.com" }, { "name": "bcc", "value": "eve@example.net" }],
             "body": { "data": b64("hi") } } } });

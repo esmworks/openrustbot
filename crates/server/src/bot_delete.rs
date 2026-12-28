@@ -62,7 +62,9 @@ async fn delete(app: &App, by: &Person, bot: &protocol::Bot) -> anyhow::Result<(
         remove_chats(app, owner, theirs).await?;
     }
     app.browsers.close(id).await;
+    let seats = crate::agent_records::of_leaving(app, &rooms, &[id.to_owned()]).await?;
     app.hub.delete_bot(id).await?;
+    crate::agent_records::forget(app, seats).await;
     let who = Person { id: by.id.clone(), name: by.name.clone() };
     crate::access_log::record(app, Some(&who), "bot.deleted", id, Some(&bot.name), &[]).await;
     // The bot is gone by now: what cannot be removed is logged, and is no reason to say it is still there.

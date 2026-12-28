@@ -560,6 +560,7 @@ pub async fn delete(app: &App, owner: &str, id: &str) -> anyhow::Result<()> {
     .bind(id)
     .fetch_all(&app.hub.read)
     .await?;
+    let sessions = crate::agent_records::of_routine(app, id).await?;
     let mut conn = app.hub.writer().await;
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     sqlx::query("DELETE FROM routines WHERE id = ?").bind(id).execute(&mut *tx).await?;
@@ -570,6 +571,7 @@ pub async fn delete(app: &App, owner: &str, id: &str) -> anyhow::Result<()> {
     for (run, chat) in going {
         app.runners.stop_run(&chat, &run).await;
     }
+    crate::agent_records::forget(app, sessions).await;
     Ok(())
 }
 

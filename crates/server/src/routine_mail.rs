@@ -100,15 +100,20 @@ fn header(message: &Value, name: &str) -> String {
         .to_owned()
 }
 
-/// The first `text/plain` part's words, whole message or nested parts.
+/// The words of the `text/plain` parts, whole message or nested, a blank line between two: what is written under a
+/// picture is a part of its own. An attached file is none of them.
 pub(crate) fn plain_part(part: &Value) -> Option<String> {
+    if part["filename"].as_str().is_some_and(|n| !n.is_empty()) {
+        return None;
+    }
     if part["mimeType"].as_str() == Some("text/plain")
         && let Some(data) = part.pointer("/body/data").and_then(Value::as_str)
     {
         let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(data.trim_end_matches('=')).ok()?;
         return Some(String::from_utf8_lossy(&bytes).into_owned());
     }
-    part["parts"].as_array()?.iter().find_map(plain_part)
+    let all: Vec<String> = part["parts"].as_array()?.iter().filter_map(plain_part).collect();
+    (!all.is_empty()).then(|| all.join("\n\n"))
 }
 
 pub(crate) fn read(message: &Value) -> Mail {
@@ -310,6 +315,10 @@ mod tests {
             "parts": [{ "mimeType": "text/html", "body": { "data": enc("<b>x</b>") } }, { "mimeType": "text/plain", "body": { "data": enc("Merhaba dünya") } }] } });
         let m = read(&nested);
         assert_eq!((m.text.as_str(), m.subject.as_str(), m.at), ("Merhaba dünya", "Hi", 1_700_000_000_000));
+        let photo = json!({ "id": "m3", "payload": { "mimeType": "multipart/mixed", "parts": [
+            { "mimeType": "text/plain", "filename": "", "body": { "data": enc("Above") } }, { "mimeType": "image/png", "filename": "a.png", "body": {} },
+            { "mimeType": "text/plain", "body": { "data": enc("Under") } }, { "mimeType": "text/plain", "filename": "log.txt", "body": { "data": enc("error 1") } }] } });
+        assert_eq!(read(&photo).text, "Above\n\nUnder");
         let html_only = json!({ "id": "m2", "snippet": "snip", "payload": { "mimeType": "text/html", "body": { "data": enc("<b>x</b>") } } });
         assert_eq!(read(&html_only).text, "snip");
     }

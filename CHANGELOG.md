@@ -18,9 +18,12 @@ start.
   answered late, another bot's answer or a video. Its agent gave the call up at three minutes, and the answer was lost
   or the work done twice.
 - A video asked for still comes to the chat when its turn is stopped while it is made. It was paid for and lost.
-- Deleting a chat, or a bot, also removes what the agents keep of it in their own folders: Claude's record of the
-  session, and the sessions of an agent that can delete them, such as OpenCode's. Those stayed
-  there. A chat started over keeps no note of its session before, so that one stays until the agent clears it itself.
+- Deleting a chat, a bot or a routine, or taking a bot out of a group chat, also removes what the agents keep of it in
+  their own folders: Claude's record of the session and its notes on a folder made for that chat or bot, and the
+  sessions of an agent that can delete them, such as OpenCode's. Those stayed there. A chat started over keeps no note
+  of its session before, so that one stays until the agent clears it itself.
+- The card that asks about a Gmail draft shows all of its text, also what comes after a picture. It showed the first
+  part only, while all of it was sent. A routine started by a mail reads the whole mail the same way.
 - A routine whose agent was not ready in time is tried again after a few minutes, as with a busy provider.
 - "Run out of credits" and "add a payment method" are read as money having run out, so the bot goes on with its backup.
 - A one-time routine whose last day is before its time is refused with the reason. It was saved and never ran.
