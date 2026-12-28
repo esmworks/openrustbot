@@ -54,10 +54,10 @@ fn read(file: &Path) -> Map<String, Value> {
 fn with(mut all: Map<String, Value>, person: &str, words: &Value, now: i64) -> String {
     all.retain(|_, kept| kept["at"].as_i64().is_some_and(|at| now - at < FORGET_AFTER));
     all.remove(person);
-    if !words.is_null() {
+    if let Value::Object(words) = words {
         let mut words = words.clone();
-        words["at"] = now.into();
-        all.insert(person.to_owned(), words);
+        words.insert("at".into(), now.into());
+        all.insert(person.to_owned(), words.into());
     }
     Value::Object(all).to_string()
 }
@@ -97,7 +97,7 @@ fn read_back(kept: &Value, known: impl Fn(&str) -> bool) -> (Vec<(String, String
                 nonce: text(&u["nonce"])?,
                 words: text(&u["words"])?,
                 files: Vec::new(),
-                reply: text(&u["reply"]["id"]).map(|id| Quoted { id, text: text(&u["reply"]["text"]).unwrap_or_default() }),
+                reply: u.pointer("/reply/id").and_then(text).map(|id| Quoted { id, text: u.pointer("/reply/text").and_then(text).unwrap_or_default() }),
                 beside: text(&u["beside"]),
                 offline: error.is_none(),
                 error: error.or_else(|| Some(t!("outbox_waits_for_connection").to_owned())),
