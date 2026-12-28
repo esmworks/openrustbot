@@ -24,6 +24,10 @@ public final class ChatStore {
     private var saved: [String: [ChatMessage]] = [:]
     /// Messages sent from here that the server has not confirmed yet, in any chat.
     private var unconfirmed: [ChatMessage] = []
+    /// The last message of each chat whose sending failed, until it is sent again or turns out to have arrived.
+    var unsent: [String: Unsent] = [:]
+    /// The last of those that turned out to have arrived.
+    public internal(set) var arrivedLate: Unsent?
     /// The turn being written in each chat that has one. It changes with every word streamed in; whether a chat has
     /// one at all is kept apart in `running`, so a view that only asks that is not drawn again for each word.
     private var lives: [String: LiveTurn] = [:] {
@@ -327,6 +331,7 @@ public final class ChatStore {
             }
             if let nonce = msg.clientNonce {
                 unconfirmed.removeAll { $0.clientNonce == nonce }
+                settleUnsent(nonce: nonce, in: msg.chat)
             }
             if let turn = msg.turn, lives[msg.chat]?.turn == turn { lives[msg.chat] = nil }
             var list = saved[msg.chat] ?? []
@@ -414,6 +419,7 @@ public final class ChatStore {
                 background[gone] = nil
                 typing[gone] = nil
                 drafts[gone] = nil
+                unsent[gone] = nil
                 seen[gone] = nil
             }
             unconfirmed.removeAll { d.chats.contains($0.chat) }
@@ -509,6 +515,8 @@ extension ChatStore {
         // answered.
         setDraft(kept.isEmpty ? text : kept + "\n\n" + text, in: chat)
     }
+
+    func keptDraft(of chat: String) -> String? { drafts[chat] }
 
     /// What was kept for `chat`, taken out: once back in its field it is the field's.
     public func takeDraft(of chat: String) -> String {
