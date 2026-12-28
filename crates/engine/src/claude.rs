@@ -1193,7 +1193,8 @@ mod tests {
         // What kind it is is read before the sentence is put in words for a chat, which leaves the limit's name out.
         let spent = json!({"type": "result", "subtype": "success", "is_error": true, "result": "Usage limit reached, run /usage-credits to continue"}).to_string();
         assert_eq!(trouble(std::slice::from_ref(&spent)), Some(Trouble::of(Kind::Limit)));
-        assert!(matches!(ended(Parser::default().feed(&spent)), Some(Output::Event(Event::Ended(End::Failed(why)))) if !why.contains("/usage")));
+        let said = Parser::default().feed(&spent).into_iter().find_map(|o| if let Output::Event(Event::Ended(End::Failed(why))) = o { Some(why) } else { None });
+        assert!(said.is_some_and(|why| !why.contains("/usage")));
         let other = json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "result": "boom"}).to_string();
         assert_eq!(trouble(&[event("allowed"), other]), Some(Trouble::of(Kind::Other)));
         let done = json!({"type": "result", "subtype": "success", "is_error": false, "result": "ok"}).to_string();
