@@ -12,5 +12,12 @@
   "plan_meter_title_chatgpt": "ChatGPT प्लान",
   "plan_meter_title_gemini": "Gemini प्लान",
   "plan_meter_title_opencode_go": "OpenCode Go प्लान",
+  "plan_meter_unknown": "उपयोग अज्ञात",
+  "plan_meter_unknown_label": "{{plan}} प्लान: उपयोग अज्ञात",
+  "plan_meter_unread_again": "आपके बॉट जवाब देते हैं तो इसे फिर पूछा जाता है।",
+  "plan_meter_unread_busy": "{{plan}} से उपयोग बहुत बार पूछा गया।",
+  "plan_meter_unread_failed": "प्लान का कितना उपयोग हुआ, यह पढ़ा नहीं जा सका। कारण सर्वर के लॉग में है।",
+  "plan_meter_unread_slow": "{{plan}} ने समय पर उपयोग नहीं बताया।",
+  "plan_meter_unread_unreachable": "{{plan}} तक पहुँचा नहीं जा सका।",
   "plan_meter_used": "{{percent}}% इस्तेमाल"
 }

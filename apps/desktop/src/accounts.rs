@@ -98,8 +98,10 @@ fn words(s: &Host, a: &AiAccount) -> String {
         SIGN_IN => t!("accounts_signed_in"),
         _ => t!("accounts_credential_token"),
     };
-    match s.store.plan(&a.id).filter(|_| !out).and_then(|plan| plan.headline(crate::now_ms())) {
+    let plan = s.store.plan(&a.id).filter(|_| !out);
+    match plan.and_then(|plan| plan.headline(crate::now_ms())) {
         Some(w) => format!("{state} · {}", t!("plan_meter_used", percent = w.percent())),
+        None if plan.is_some_and(|plan| plan.unread.is_some()) => format!("{state} · {}", t!("plan_meter_unknown")),
         None => state.to_owned(),
     }
 }
