@@ -209,9 +209,7 @@ pub async fn get(State(app): State<Arc<App>>, axum::Extension(me): axum::Extensi
 pub async fn post_send(State(app): State<Arc<App>>, axum::Extension(me): axum::Extension<Person>, UrlPath(id): UrlPath<String>) -> Result<Json<WhatsAppDrafts>, Failure> {
     let (link, chat, text) = draft_of(&app, &me.id, &id).await?;
     // A draft written while the account was not connected holds the number as it was given.
-    let Some(chat) = super::numbers::reached(&app, &link, chat.clone()).await? else {
-        return Err(bad(i18n::Text::with(Key::WhatsappNotSent, [("why", format!("WhatsApp has no account for +{chat}"))])));
-    };
+    let chat = super::numbers::reached(&app, &link, chat).await?;
     // Taken from `draft` to `sending` once, so two presses send it once.
     let taken = {
         let mut w = app.hub.writer().await;

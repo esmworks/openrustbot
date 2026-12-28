@@ -234,10 +234,9 @@ async fn a_listed_line_written_the_other_way_goes_to_the_number_its_account_has(
         assert!(said.starts_with("Sent"), "{said}");
     }
     assert_eq!(t.fake.sent(), vec![(account.to_owned(), "Rapor 0".to_owned()), (account.to_owned(), "Rapor 1".to_owned())]);
-    // A number with no account either way is told of, and waits nowhere.
+    // One WhatsApp knows neither way keeps the way it was given.
     let said = t.send("525587654321", "Merhaba").await;
-    assert!(said.contains("no account for +525587654321"), "{said}");
-    assert_eq!(t.drafts().await, 0);
+    assert!(said.contains("draft") && said.contains("525587654321") && !said.contains("5215587654321"), "{said}");
     t.s.shutdown().await;
 }
 

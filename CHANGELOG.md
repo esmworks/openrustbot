@@ -51,8 +51,8 @@ start.
   had no words, got no answer.
 - A WhatsApp message whose content only the phone gets, as one to be seen once, keeps its place in what a bot reads, so
   the bot knows it is there.
-- A WhatsApp message to a Brazilian or Mexican number goes to the way of writing it that has the account. A bot that is
-  given a number with no WhatsApp account says so instead of sending to nobody.
+- A WhatsApp message to a Brazilian or Mexican number goes to the way of writing it that has the account; it went to the
+  one the bot was given, which may reach nobody.
 - Sites that save a sign-in only as their page is left get to do so before a bot's tab or browser is closed.
 
 ## 0.74.0 — 2026-12-28

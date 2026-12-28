@@ -919,6 +919,12 @@ async fn a_number_that_wrote_is_not_asked_for_and_a_rule_belongs_to_the_account(
     assert!(said.contains("draft"), "{said}");
     assert_eq!(drafts(&s).await.drafts[0].chat, account);
     assert_eq!(fake.0.lock().unwrap().looked_up.len(), asked, "one that wrote is known to be right");
+    // A number written one way only goes as it is, whatever WhatsApp would say of it.
+    let ali = "905551112233";
+    fake.0.lock().unwrap().no_account.push(ali.into());
+    let said = tool(&s, &key, "whatsapp_send", json!({ "chat": ali, "text": "Merhaba" })).await.unwrap();
+    assert!(said.contains("draft") && said.contains(ali), "{said}");
+    assert_eq!(fake.0.lock().unwrap().looked_up.len(), asked, "nor is one with a single way of writing it");
     s.shutdown().await;
 }
 

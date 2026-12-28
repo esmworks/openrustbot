@@ -299,9 +299,7 @@ async fn send(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String
     }
     // The number as it was given is the one the person may have listed for the routine.
     let given = chat;
-    let Some(chat) = numbers::reached(app, &link.id, given.clone()).await? else {
-        bail!("WhatsApp has no account for +{given}, so nothing was sent or kept. The number may be wrong; ask the person for the right one.");
-    };
+    let chat = numbers::reached(app, &link.id, given.clone()).await?;
     let (answer, routine) = may_answer(app, caller, &link.id, &chat).await?;
     let by = Writer { bot: Some(&caller.bot), routine: routine.as_deref() };
     if answer {
