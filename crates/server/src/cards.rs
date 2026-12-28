@@ -182,6 +182,11 @@ pub fn question_spec(args: &Value) -> anyhow::Result<CardSpec> {
         };
         let mut options = vec![];
         for (i, o) in raw.iter().enumerate() {
+            // The card shows only these two: words given under another name would be left out without the bot knowing,
+            // and the person would choose between "a" and "b".
+            if let Some(other) = o.as_object().and_then(|o| o.keys().find(|k| !matches!(k.as_str(), "label" | "description"))) {
+                bail!("An option has no {other:?}: put what the person reads in label, and what more there is to say in description.");
+            }
             let label = text_arg(o, "label", "An option's label", LABEL_MAX, true)?.unwrap_or_default();
             if options.iter().any(|x: &CardOption| x.label == label) {
                 bail!("The option {label:?} is given twice.");
@@ -997,6 +1002,9 @@ mod tests {
         for args in bad {
             assert!(question_spec(&args).is_err(), "{args}");
         }
+        let misplaced = json!({ "questions": [{ "question": "Which?", "options": [{ "label": "a", "text": "Keep the cloud copy" }] }] });
+        let why = question_spec(&misplaced).unwrap_err().to_string();
+        assert!(why.contains("\"text\"") && why.contains("label") && why.contains("description"), "it is told where the words go: {why}");
         assert!(form_spec(&json!({ "title": "t", "fields": [{ "id": "a", "kind": "select", "label": "A" }] })).is_err());
         let sum = json!({ "title": "t", "fields": [{ "id": "a", "kind": "number", "label": "A" }, { "id": "b", "kind": "text", "label": "B" }], "total": { "label": "Toplam", "of": ["a"] } });
         let form = form_spec(&sum).unwrap();

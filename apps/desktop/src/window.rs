@@ -207,6 +207,7 @@ pub(crate) fn poll(s: &mut Host, now: f64, tx: &mut Tx) -> bool {
         bot_dock::feed(s);
     }
     changed |= s.voice_poll(now, tx);
+    s.keep_words(now, tx);
     changed |= s.whatsapp_poll(now, tx);
     let found = s.screen == panels::Screen::Chat && opencode_feature_find::poll(s, tx);
     // `session_view::poll` step by step, to ask for motion right after the timeline paces the text in by a

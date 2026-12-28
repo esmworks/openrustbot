@@ -646,6 +646,7 @@ fn incoming(chat: &str, id: &str, name: &str, text: &str, at: i64) -> Incoming {
         at,
         text: text.into(),
         mentions_me: false,
+        mentions: vec![],
         quoted: None,
         quoted_words: None,
         file: None,
@@ -1468,5 +1469,25 @@ async fn in_a_group_only_words_that_mention_the_person_wait_for_their_answer() {
     take(&s, &link, Incoming { from_me: true, ..incoming(GROUP, "G4", "Ada", "Akşama gönderiyorum", 1_800_000_180_000) }).await;
     let listed = tool(&s, &key, "whatsapp_chats", json!({})).await.unwrap();
     assert!(!listed.contains("mentioned"), "{listed}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn whom_a_message_names_reads_as_a_name_and_not_as_digits() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeLibrary::default();
+    let s = start(dir.path(), &fake).await;
+    let link = connected(&s, &fake).await;
+    let chat = s.chat().await;
+    let (key, _) = key_of(&s, &chat).await;
+    set_reads(&s, &link, "chosen").await;
+    set_rule(&s, &link, GROUP, Some("read")).await;
+    let mention = |written: &str, number: Option<&str>, me: bool| server::whatsapp::mentions::Mention { written: written.into(), number: number.map(str::to_owned), me };
+    // Ali has written here, so his name is known; the group names him by his hidden id.
+    take(&s, &link, incoming(GROUP, "G1", "Ali", "Merhaba", 1_800_000_000_000)).await;
+    let mentions = vec![mention("111222333", Some("905551112233"), false), mention("444", Some("905559998877"), false), mention("555", None, false), mention("905321234567", Some("905321234567"), true)];
+    take(&s, &link, Incoming { mentions, ..incoming(GROUP, "G2", "Veli", "@111222333 @444 @555 @905321234567 toplantı kaçta?", 1_800_000_060_000) }).await;
+    let read = tool(&s, &key, "whatsapp_read", json!({ "chat": GROUP })).await.unwrap();
+    assert!(read.contains("@Ali (+905551112233) @+905559998877 @555 @me toplantı kaçta?"), "{read}");
     s.shutdown().await;
 }

@@ -5,6 +5,7 @@
   "voice_mic_denied": "OpenRustBot cannot use the microphone. Allow it in System Settings > Privacy & Security > Microphone, then try again.",
   "voice_failed": "The recording failed: {{why}}",
   "voice_nothing_heard": "No words were heard in the recording.",
+  "voice_no_sound": "No sound comes from the microphone. Check that it is not muted, and which one is chosen in System Settings > Sound.",
   "voice_too_big": "The recording is larger than {{mb}} MB.",
   "settings_voice_title": "Voice",
   "settings_voice_model": "Speech-to-text model",

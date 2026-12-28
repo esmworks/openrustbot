@@ -68,6 +68,7 @@ mod memory_recall;
 pub mod memory_quiet;
 mod memory_review;
 pub mod memory_settings;
+mod work_back;
 pub mod work_finder;
 mod work_news;
 mod work_unheard;
@@ -316,6 +317,7 @@ mod runner_queue;
 pub mod waiting_messages;
 mod step_search;
 pub mod library;
+mod limit_watch;
 pub mod stop_words;
 pub mod tools;
 pub mod tool_catalog;
@@ -663,6 +665,7 @@ pub async fn serve_on(
     tokio::spawn(restart_turns::resume(app.clone()));
     tokio::spawn(plan_gate::rearm(app.clone()));
     tokio::spawn(outage_retry::rearm(app.clone()));
+    let limits = limit_watch::spawn(app.clone());
     tokio::spawn(vault_notes::seal_plain(app.clone()));
     let scheduler = routines::spawn_scheduler(app.clone());
     let poller = access::spawn_poller(app.clone());
@@ -706,6 +709,7 @@ pub async fn serve_on(
     let _ = notices.await;
     let _ = reaper.await;
     let _ = computer_reaper.await;
+    limits.abort();
     if let Some(door) = exit_door {
         door.abort();
     }

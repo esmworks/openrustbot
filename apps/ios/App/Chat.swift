@@ -762,7 +762,7 @@ struct ChatView: View {
             }
             Group {
                 if voice.recording, let started = voice.started {
-                    RecordingStrip(started: started, stopped: voice.stopped) { voice.cancel() }
+                    RecordingStrip(started: started, stopped: voice.stopped, muted: voice.muted) { voice.cancel() }
                 } else if secretQuestion != nil {
                     SecureField("Secret answer", text: $draft)
                 } else {
@@ -938,6 +938,8 @@ struct ChatView: View {
             send()
         case .silent:
             error = String(localized: "Nothing was heard in the voice note, so it was not sent.")
+        case .muted:
+            error = String(localized: "No sound came from the microphone, so the voice note was not sent. Check that it is not muted and that nothing else is using it.")
         case .tooShort:
             break
         }

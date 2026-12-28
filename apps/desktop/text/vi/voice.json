@@ -9,6 +9,7 @@
   "voice_mic_denied": "OpenRustBot không dùng được micrô. Hãy cho phép trong Cài đặt hệ thống > Quyền riêng tư & Bảo mật > Micrô, rồi thử lại.",
   "voice_note": "Tin nhắn thoại",
   "voice_nothing_heard": "Không nghe thấy lời nào trong bản ghi âm.",
+  "voice_no_sound": "Không có âm thanh từ micrô. Hãy kiểm tra xem micrô có bị tắt tiếng không và micrô nào đang được chọn trong Cài đặt hệ thống > Âm thanh.",
   "voice_too_big": "Bản ghi âm lớn hơn {{mb}} MB.",
   "call_start": "Gọi bot",
   "call_end": "Gác máy",

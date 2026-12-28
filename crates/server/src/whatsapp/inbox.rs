@@ -81,7 +81,7 @@ pub async fn take(app: &App, link: &str, m: Incoming) -> anyhow::Result<bool> {
     }
     let theirs = !m.from_me;
     let withheld = looks_like_code(&m.text);
-    let text: String = if withheld { String::new() } else { m.text.chars().take(TEXT_MAX).collect() };
+    let text: String = if withheld { String::new() } else { super::mentions::named(app, link, &m.text, &m.mentions).await?.chars().take(TEXT_MAX).collect() };
     // The other side's own name names a direct chat; a group keeps its subject.
     let name = (!m.group && !m.from_me).then(|| m.sender_name.trim().to_owned()).filter(|n| !n.is_empty());
     let file_name = m.file.as_ref().map(|f| f.name.clone());

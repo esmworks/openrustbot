@@ -4,10 +4,11 @@
 //! sees the others. A server elsewhere keeps a browser left alone ten minutes, and half a minute too while its machine
 //! or its container runs low on memory: a browser takes hundreds of megabytes, and a server out of memory is stopped
 //! by the system, turns and all. A browser on a bot's own computer takes none of this one's memory, and keeps its ten
-//! minutes (`Browsers::close_idle`).
+//! minutes (`Browsers::close_idle`). A page the bot keeps open for the person (`browser_tabs`) stays as long as it said,
+//! unless memory runs low.
 
 use std::collections::HashSet;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How long a browser left alone stays open on the desktop app's own server.
 pub const LOCAL_IDLE: Duration = Duration::from_secs(3 * 60);
@@ -29,6 +30,34 @@ pub fn spawn_reaper(app: std::sync::Arc<crate::App>) -> tokio::task::JoinHandle<
             app.browsers.close_idle(idle(&app).await).await;
         }
     })
+}
+
+impl crate::browser::Browsers {
+    /// Closes the browsers here nobody has used for `idle`, and one on a bot's computer after [`crate::browser::IDLE`].
+    pub async fn close_idle(&self, idle: Duration) {
+        let slots: Vec<_> = self.slots.lock().await.iter().map(|(bot, slot)| (bot.clone(), slot.clone())).collect();
+        for (bot, slot) in slots {
+            // One in use now is not idle, nor one its owner watches.
+            if self.watched(&bot) {
+                continue;
+            }
+            let Ok(mut slot) = slot.try_lock() else { continue };
+            // One on the bot's computer takes nothing of this one's memory, so it keeps the usual time there.
+            let idle = |s: &crate::browser::Session| if s.desktop() { crate::browser::IDLE } else { idle };
+            if slot.session.as_ref().is_some_and(|s| closes(s.last_used.elapsed(), idle(s), s.kept_open.is_some_and(|t| t > Instant::now())))
+                && let Some(session) = slot.session.take()
+            {
+                session.kill().await;
+                self.show(&bot, None);
+            }
+        }
+    }
+}
+
+/// Whether a browser nobody used for `unused` closes, when one left alone stays open for `idle`: one `kept` for the
+/// person only gives way to a shortage of memory.
+fn closes(unused: Duration, idle: Duration, kept: bool) -> bool {
+    unused >= idle && (!kept || idle <= LOW_MEMORY_IDLE)
 }
 
 /// How long a browser left alone stays open, now.
@@ -173,6 +202,13 @@ mod tests {
         assert!(!cgroup_low("9223372036854771712\n", "9000000000000000000", "", v1), "no limit is never low");
         assert_eq!((idle_for(false), idle_for(true)), (LOCAL_IDLE, LOW_MEMORY_IDLE));
         assert!(LOCAL_IDLE < crate::browser::IDLE);
+    }
+
+    #[test]
+    fn a_page_kept_for_the_person_gives_way_only_to_a_shortage_of_memory() {
+        assert!(closes(LOCAL_IDLE, LOCAL_IDLE, false) && !closes(Duration::from_secs(60), LOCAL_IDLE, false));
+        assert!(!closes(Duration::from_secs(1800), LOCAL_IDLE, true));
+        assert!(closes(Duration::from_secs(1800), LOW_MEMORY_IDLE, true));
     }
 
     #[tokio::test]
