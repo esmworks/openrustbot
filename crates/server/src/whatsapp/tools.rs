@@ -254,11 +254,11 @@ async fn may_answer(app: &App, caller: &Caller, link: &str, chat: &str) -> anyho
     Ok((started && drafts::may_answer(app, link, chat).await?, Some(routine.id)))
 }
 
-/// The routine whose run may write to `chat`, the account of the number `given`, without a card, if one may: a run of it is going on in the caller's chat
-/// now (not waiting, when the person may be the one writing there), the routine does more than look, the run was not
-/// started or taken further by words from outside, the person listed the number for it (`recipients.rs`), and the hour's
-/// limit is not reached. Anything not known is a no: the message then waits for the person as any other. A turn the
-/// person started is theirs to decide on a card, as any other message.
+/// The routine whose run may write to `chat`, the account of the number `given`, without a card, if one may: a run of
+/// it is going on in the caller's chat now (not waiting, when the person may be the one writing there), the routine
+/// does more than look, the run was not started or taken further by words from outside, the person listed the number
+/// for it (`recipients.rs`), and the hour's limit is not reached. Anything not known is a no: the message then waits
+/// for the person as any other. A turn the person started is theirs to decide on a card, as any other message.
 async fn allowed_run(app: &App, caller: &Caller, link: &str, given: &str, chat: &str) -> Option<String> {
     if chats::is_group(chat) || app.hub.running(&caller.chat).await && app.runners.asked_by_person(&caller.chat) {
         return None;

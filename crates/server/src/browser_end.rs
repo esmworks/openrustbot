@@ -59,12 +59,12 @@ async fn leave_other(devtools: &Devtools, tab: &str) -> anyhow::Result<()> {
     while let Some(message) = ws.next().await {
         let Message::Text(text) = message? else { continue };
         let Ok(v) = serde_json::from_str::<Value>(text.as_str()) else { continue };
-        if v["id"] == 2 {
+        if v.get("id").and_then(Value::as_u64) == Some(2) {
             return Ok(());
         }
         // A page that asks whether to be left is left; any other question is answered no, as in the bot's own tab.
-        if v["method"] == "Page.javascriptDialogOpening" {
-            let accept = matches!(v["params"]["type"].as_str(), Some("alert" | "beforeunload"));
+        if v.get("method").and_then(Value::as_str) == Some("Page.javascriptDialogOpening") {
+            let accept = matches!(v.pointer("/params/type").and_then(Value::as_str), Some("alert" | "beforeunload"));
             ws.send(Message::Text(json!({ "id": 3, "method": "Page.handleJavaScriptDialog", "params": { "accept": accept } }).to_string().into())).await?;
         }
     }
