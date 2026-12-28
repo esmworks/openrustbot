@@ -263,7 +263,8 @@ fn engine_page(s: &Host, p: &Pal, bot: &str) -> Option<El> {
             s.desk.watched.typing = false;
         },
     );
-    Some(el().key("engine-frame").w_full().h_full().fill(crate::shell::hex("#151517")).clip_rounded(0.0).child(page).children(bot_pointer(s, zoom)).children(point::over(&s.desk.watched, 1.0 / zoom)))
+    // What lies over the page is placed by the page's own points, counted from its left.
+    Some(el().key("engine-frame").dir(rune::Direction::Ltr).w_full().h_full().fill(crate::shell::hex("#151517")).clip_rounded(0.0).child(page).children(bot_pointer(s, zoom)).children(point::over(&s.desk.watched, 1.0 / zoom)))
 }
 
 static ARROW: Icon = Icon {
@@ -491,6 +492,8 @@ fn tabs(p: &Pal, w: &Watched, held: bool) -> El {
 
 /// A small button with an icon that asks `ask` of the browser.
 fn tool(p: &Pal, key: &str, what: &'static Icon, label: &str, live: bool, ask: BrowserAsk) -> El {
+    // Back and forward point along the line; the reload arrow turns the same way everywhere.
+    let turned = if key == "reload" { icon(what, 16.0) } else { icon(what, 16.0).mirror_in_rtl() };
     let b = el().key(key.to_owned())
         .role("button")
         .label(label.to_owned())
@@ -498,7 +501,7 @@ fn tool(p: &Pal, key: &str, what: &'static Icon, label: &str, live: bool, ask: B
         .h(32.0)
         .radius(6.0)
         .center()
-        .child(icon(what, 16.0).color(if live { p.text } else { p.muted.alpha(0.4) }));
+        .child(turned.color(if live { p.text } else { p.muted.alpha(0.4) }));
     if live { b.hover(rune::Color::WHITE.alpha(0.12)).on_press(move |s: &mut Host| s.browser_ask(ask.clone())) } else { b }
 }
 

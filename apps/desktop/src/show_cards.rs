@@ -267,7 +267,8 @@ pub fn chart(
                 .child(heading(p, title).grow(1.0).min_w(0.0))
                 .children(unit.map(|u| text(u.to_owned()).font(style(12.0, 400.0)).color(p.muted))),
         )
-        .child(row().key("chart-body").w_full().gap(8.0).child(axis).child(plot))
+        // The drawing runs from the left, so its axis and its labels do as well.
+        .child(row().key("chart-body").dir(rune::Direction::Ltr).w_full().gap(8.0).child(axis).child(plot))
         .children(legend)
 }
 
@@ -433,6 +434,7 @@ pub fn timeline(p: &Pal, title: &str, day: Option<&str>, events: &[TimelineEvent
         .child(
             // The hour lines lie under the lanes: an element out of flow is painted over the ones in it.
             el().key("timeline-track")
+                .dir(rune::Direction::Ltr)
                 .w_full()
                 .h(track_h)
                 .radius(10.0)
@@ -441,7 +443,7 @@ pub fn timeline(p: &Pal, title: &str, day: Option<&str>, events: &[TimelineEvent
                 .child(canvas(grid).w_full().h(track_h))
                 .child(col().key("timeline-lanes").absolute(0.0, 0.0).w_full().h(track_h).py(4.0).gap(LANE_GAP).children(lane_rows)),
         )
-        .child(row().key("timeline-hours").w_full().children(ticks))
+        .child(row().key("timeline-hours").dir(rune::Direction::Ltr).w_full().children(ticks))
 }
 
 fn block(p: &Pal, lane: usize, i: usize, start: u32, end: u32, e: &TimelineEvent) -> El {

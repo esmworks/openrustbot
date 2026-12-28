@@ -70,7 +70,7 @@ fn top(s: &Host, p: &Pal, leading: f32) -> El {
     let plus_y = if leading > 0.0 { TOP_ROW } else { 12.0 };
     top = top.child(icon_button(p, "new-bot", &PLUS, t!("shell_new"), s.screen == panels::Screen::NewBot).help(t!("shell_new")).on_press(
         move |s: &mut Host| {
-            s.menu = Some(ui::OpenMenu { on: ui::MenuFor::New, x: SIDEBAR_RAIL + 4.0, y: plus_y, sub: false });
+            s.menu = Some(ui::OpenMenu { on: ui::MenuFor::New, x: s.from_start(SIDEBAR_RAIL + 4.0), y: plus_y, sub: false });
         },
     ));
     if let Some(shown) = s.shown_side() {

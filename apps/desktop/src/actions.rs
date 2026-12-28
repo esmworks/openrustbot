@@ -279,7 +279,7 @@ pub(crate) fn react_button(p: &Pal, id: &str) -> El {
 /// Makes reply `id`, saved as `message` in `chat`, the one the next prompt answers.
 pub(crate) fn reply_button(p: &Pal, id: &str, chat: &str, message: &str, words: &str) -> El {
     let (m, chat, text) = (message.to_owned(), chat.to_owned(), excerpt(words, 160));
-    button(p, format!("reply-{id}"), t!("actions_reply"), &shell::REPLY).on_press(move |s: &mut Host, tx: &mut Tx| {
+    button_with(p, format!("reply-{id}"), t!("actions_reply"), icon(&shell::REPLY, 14.0).mirror_in_rtl().color(p.icon_muted)).on_press(move |s: &mut Host, tx: &mut Tx| {
         s.actions.replying = Some(Replying { chat: chat.clone(), message: m.clone(), text: text.clone() });
         s.actions.version += 1;
         if s.side_chat() == Some(chat.as_str()) {
@@ -471,7 +471,7 @@ pub fn user_quote(s: &Host, p: &Pal, session: &str, id: &str) -> Option<El> {
             .gap(6.0)
             .center_y()
             .label(t!("actions_replied", text = plain(&quoted.text)))
-            .child(icon(&shell::REPLY, 12.0).color(ink))
+            .child(icon(&shell::REPLY, 12.0).mirror_in_rtl().color(ink))
             .child(text(plain(&quoted.text)).font(TextStyle::new(12.0, 400.0)).color(ink).truncate()),
     )
 }
@@ -534,7 +534,7 @@ pub fn reply_bar(s: &Host, p: &Pal, chat: &str) -> Option<El> {
             .fill(p.layer1)
             .border(1.0, p.border)
             .center_y()
-            .child(icon(&shell::REPLY, 14.0).color(p.muted))
+            .child(icon(&shell::REPLY, 14.0).mirror_in_rtl().color(p.muted))
             .child(text(t!("actions_replied", text = plain(&replying.text))).font(TextStyle::new(13.0, 400.0)).color(p.muted).grow(1.0).min_w(0.0).truncate())
             .child(button(p, "reply-cancel".into(), t!("actions_cancel_reply"), &shell::X).on_press(|s: &mut Host, tx: &mut Tx| {
                 s.actions.replying = None;

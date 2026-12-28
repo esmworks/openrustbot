@@ -237,7 +237,12 @@ fn overlays(s: &Host, p: &Pal, cx: &mut Cx<Host>) -> Vec<El> {
     out
 }
 
+/// The window, laid out the way its language is read.
 pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
+    laid_out(s, cx).dir(crate::text::direction())
+}
+
+fn laid_out(s: &Host, cx: &mut Cx<Host>) -> El {
     // A window too narrow for the chosen text size at the list's narrowest beside a chat draws a smaller one.
     let (window_w, window_h) = cx.window_size();
     let zoom = shell::fit_zoom(s.prefs.zoom, window_w);
@@ -257,7 +262,9 @@ pub(crate) fn view(s: &Host, cx: &mut Cx<Host>) -> El {
         // Nothing of a server is shown until the one the window stays on has answered.
         return el().key("root").w_full().h_full().child(arriving::view(p, view_w)).children(ui::top(s, p));
     }
-    let leading = cx.chrome_insets().leading;
+    // The room the window's own buttons take where a line starts; read from right to left, that is the right.
+    let insets = cx.chrome_insets();
+    let leading = if crate::text::rtl() { insets.trailing } else { insets.leading };
     if setup::shown(s) {
         // A server's setup covers the window until it is finished or skipped.
         return el()

@@ -729,7 +729,7 @@ pub(crate) fn screen_in(s: &Host, p: &Pal, bot: &str, mine: bool, ring: rune::Co
     s.desk.drawn.set((w, h));
     let link = s.desk.link.borrow();
     let link = link.as_ref().filter(|l| l.bot == bot);
-    let mut screen = el().key("screen").w(w).h(h).radius(8.0).clip_rounded(8.0).border(if mine { 2.0 } else { 1.0 }, ring).fill(rune::Color::BLACK);
+    let mut screen = el().key("screen").dir(rune::Direction::Ltr).w(w).h(h).radius(8.0).clip_rounded(8.0).border(if mine { 2.0 } else { 1.0 }, ring).fill(rune::Color::BLACK);
     match link.map(|l| (l.state, l)) {
         Some((LinkState::Live, link)) => {
             screen = screen.child(el().key("pixels").w_full().h_full().pixels(&link.pixels));

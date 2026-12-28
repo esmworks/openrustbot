@@ -826,7 +826,7 @@ impl Host {
     }
 }
 
-/// `leading` is the room the window's own buttons take at the left, when the page covers the whole window.
+/// `leading` is the room the window's own buttons take where a line starts, when the page covers the whole window.
 pub fn view(s: &Host, p: &Pal, width: f32, leading: f32) -> El {
     let f = &s.routine_page;
     let gone = f.saved.as_ref().is_some_and(|r| !s.store.routines().iter().any(|x| x.id == r.id));

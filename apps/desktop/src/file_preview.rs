@@ -385,7 +385,7 @@ pub fn pane(p: &Pal, preview: &Preview, width: f32) -> El {
         .child(edge())
 }
 
-/// The file's left edge, dragged to widen or narrow it; a double click gives it back its first width.
+/// The file's near edge, dragged to widen or narrow it; a double click gives it back its first width.
 fn edge() -> El {
     rune::el()
         .key("file-preview-edge")
@@ -397,7 +397,7 @@ fn edge() -> El {
             tx.instant();
             match d.phase {
                 rune::Phase::Down => d.data = beside(s).unwrap_or(BESIDE_MIN),
-                rune::Phase::Move => s.prefs.file_w = Some((d.data - d.dx).clamp(BESIDE_LEAST, BESIDE_MOST).round()),
+                rune::Phase::Move => s.prefs.file_w = Some((d.data - crate::text::along(d.dx)).clamp(BESIDE_LEAST, BESIDE_MOST).round()),
                 rune::Phase::Up if d.cancelled() => s.prefs.file_w = Some(d.data),
                 rune::Phase::Up => s.save_prefs(),
             }

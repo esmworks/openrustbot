@@ -777,7 +777,7 @@ fn view(st: &Ask, _: &mut Cx<Ask>) -> El {
         return bubble(st);
     }
     // Where the panel's window is, once drawn and after each drag, so a small panel comes back there.
-    let root = col().key("screen-ask").w_full().h_full().on_screen_layout(|st: &mut Ask, r: [f32; 4]| {
+    let root = col().key("screen-ask").dir(crate::text::direction()).w_full().h_full().on_screen_layout(|st: &mut Ask, r: [f32; 4]| {
         if st.open && !st.small {
             st.at = (r[0], r[1]);
         }

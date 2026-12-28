@@ -258,5 +258,13 @@ pub(super) fn icon_button(p: &Pal, key: &str, what: &'static Icon, label: &str, 
         .center()
         .fill(if on { soft(p) } else { Color::TRANSPARENT })
         .hover(soft(p))
-        .child(icon(what, 20.0).color(p.text))
+        .child(along_line(what, 20.0).color(p.text))
+}
+
+/// An icon that turns with the window's direction where it points along the line, as the way back does; any other
+/// keeps its drawing.
+pub(crate) fn along_line(what: &'static Icon, size: f32) -> El {
+    let shown = icon(what, size);
+    let points = [&CHEVRON_LEFT, &CHEVRON_RIGHT, &PANEL_RIGHT, &REPLY].iter().any(|i| i.name == what.name);
+    if points { shown.mirror_in_rtl() } else { shown }
 }

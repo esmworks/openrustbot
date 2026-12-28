@@ -281,6 +281,7 @@ pub fn notes(s: &Host) -> Vec<El> {
                 .role("button")
                 .label(t!("routine_flow_note_size"))
                 .absolute((note.w - 14) as f32, (note.h - 14) as f32)
+                .unmirrored()
                 .w(14.0)
                 .h(14.0)
                 .child(canvas(Shape::new().stroke(vec![[3.0, 12.0], [12.0, 3.0]], 1.2, ink.alpha(0.5)).stroke(vec![[8.0, 12.0], [12.0, 8.0]], 1.2, ink.alpha(0.5))).w(14.0).h(14.0))
@@ -319,6 +320,7 @@ pub fn overview(p: &Pal, boxes: &[(String, Pt)], notes: &[FlowNote], size: (f32,
         .radius(10.0)
         .fill(p.layer1)
         .border(1.0, p.border_muted)
+        .dir(rune::Direction::Ltr)
         .child(canvas(shape).key("flow-overview-map").w(size.0 * scale).h(size.1 * scale))
         .on_drag(move |_: &mut Host, d: &mut Drag, tx: &mut Tx| {
             if d.phase != Phase::Down {

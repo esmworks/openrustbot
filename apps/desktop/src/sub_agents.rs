@@ -110,7 +110,7 @@ fn back_line(s: &Host, p: &Pal, chat: &Chat, parent: String) -> El {
     let stop = chat.running_turn.is_some().then(|| stop_button(p, &chat.id));
     line(format!("sub-agent-of-{}", chat.id), parent)
         .label(t!("sub_agents_back"))
-        .child(icon(&CHEVRON_LEFT, 14.0).color(p.muted))
+        .child(icon(&CHEVRON_LEFT, 14.0).mirror_in_rtl().color(p.muted))
         .child(text(t!("sub_agents_back")).font(style(13.0, 500.0)).color(p.text))
         .children(face(s, chat, 16.0, chat.running_turn.is_some()))
         .child(note(&t!("sub_agents_here", title = chat.title, state = state(chat)), p).truncate().shrink().min_w(0.0))

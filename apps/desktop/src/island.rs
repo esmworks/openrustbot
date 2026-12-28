@@ -712,12 +712,13 @@ fn hung(st: &Island) -> El {
 }
 
 fn view(st: &Island, _: &mut Cx<Island>) -> El {
-    let root = col().key("island").w_full().h_full().items_center();
+    let root = col().key("island").dir(crate::text::direction()).w_full().h_full().items_center();
     let f = &st.feed;
     if !f.shown() && !st.held() {
         return root;
     }
-    let root = root.child(hung(st));
+    // The small shape sits around the camera, whose sides do not turn with the language.
+    let root = root.child(hung(st).dir(rune::Direction::Ltr));
     let talk = f.live.as_ref().map(|live| talk::view(st, live));
     let below = match st.mode {
         Mode::Open => st.current().map(|(at, card)| open(st, at, card)),
@@ -838,7 +839,7 @@ fn quiet_button(key: &str, words: String) -> El {
 }
 
 fn round_button(key: &str, glyph: &'static rune::Icon, label: String) -> El {
-    el().key(key.to_owned()).role("button").label(label).w(26.0).h(26.0).radius(13.0).center().hover(white(0.12)).child(icon(glyph, 15.0).color(white(0.8)))
+    el().key(key.to_owned()).role("button").label(label).w(26.0).h(26.0).radius(13.0).center().hover(white(0.12)).child(shell::along_line(glyph, 15.0).color(white(0.8)))
 }
 
 fn open(st: &Island, at: usize, card: &Waiting) -> El {

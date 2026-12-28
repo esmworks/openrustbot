@@ -554,6 +554,8 @@ pub fn view(p: &Pal, pages: &Pages, width: f32) -> El {
     let key = format!("office-pages-{:x}", Arc::as_ptr(&pages.book) as usize);
     col()
         .key(key.clone())
+        // A document lies as it was laid out.
+        .dir(rune::Direction::Ltr)
         .w_full()
         .grow(1.0)
         .min_h(0.0)

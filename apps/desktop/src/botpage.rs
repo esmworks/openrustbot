@@ -451,7 +451,7 @@ pub(crate) fn round(p: &Pal, key: &str, what: &'static Icon, label: &str) -> El 
         .radius(18.0)
         .center()
         .hover(shell::soft(p))
-        .child(icon(what, 20.0).color(p.text))
+        .child(shell::along_line(what, 20.0).color(p.text))
 }
 
 pub(crate) fn note(p: &Pal, key: &str, words: &str) -> El {

@@ -566,6 +566,8 @@ pub fn view(p: &Pal, book: &Book, width: f32) -> El {
     let bar = (book.sheets.len() > 1).then(|| sheet_bar(p, book));
     col()
         .key("office-sheets")
+        // A column's place and the drag that sizes it are counted from the left.
+        .dir(rune::Direction::Ltr)
         .w_full()
         .grow(1.0)
         .min_h(0.0)

@@ -165,7 +165,7 @@ fn item(p: &Pal, key: &str, glyph: &'static Icon, label: impl Into<String>, dang
 fn sub_item(s: &Host, p: &Pal, key: &str, glyph: &'static Icon, label: String, sub: Sub) -> El {
     let open = s.chat_menu_sub == Some(sub);
     item(p, key, glyph, label, false)
-        .child(icon(if open { &CHEVRON_DOWN } else { &CHEVRON_RIGHT }, 14.0).color(p.muted))
+        .child(icon(if open { &CHEVRON_DOWN } else { &CHEVRON_RIGHT }, 14.0).mirror_in_rtl().color(p.muted))
         .on_press(move |s: &mut Host| s.chat_menu_sub = if open { None } else { Some(sub) })
 }
 

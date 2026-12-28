@@ -100,7 +100,7 @@ fn bots(s: &Host, p: &Pal) -> Option<El> {
                 Some(el().key("face").w(28.0).h(28.0).child(shell::avatar(b, 28.0))),
                 b.name.clone(),
                 None,
-                vec![icon(&shell::CHEVRON_RIGHT, 16.0).color(p.muted)],
+                vec![icon(&shell::CHEVRON_RIGHT, 16.0).mirror_in_rtl().color(p.muted)],
             )
             .role("button")
             .label(t!("settings_bot_notes_label", name = b.name))

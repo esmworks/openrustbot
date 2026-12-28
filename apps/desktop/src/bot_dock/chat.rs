@@ -55,7 +55,7 @@ pub(super) fn view(st: &Dock) -> Option<El> {
     let writes = !card.is_some_and(|c| c.answer == Answer::InApp);
     let name = bot.name.clone();
     let foot = if writes { composer(st, &name) } else { el().key("dock-no-box").h(14.0) };
-    let panel = dark(col().key("dock-chat").hit().w(WIDTH).h(HEIGHT).radius(20.0));
+    let panel = dark(col().key("dock-chat").dir(crate::text::direction()).hit().w(WIDTH).h(HEIGHT).radius(20.0));
     Some(panel.child(head).child(body).children(stuck).child(foot))
 }
 

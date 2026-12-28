@@ -329,7 +329,7 @@ fn part_available(p: &Pal, f: &BotPanel, mine: bool, part: Part) -> bool {
 fn part_row(p: &Pal, bot: &str, part: Part, label: &str, glyph: &'static Icon, value: Option<String>) -> El {
     let bot = bot.to_owned();
     let mut controls: Vec<El> = value.map(|v| crate::settings::value(p, v)).into_iter().collect();
-    controls.push(icon(&shell::CHEVRON_RIGHT, 16.0).color(p.muted));
+    controls.push(icon(&shell::CHEVRON_RIGHT, 16.0).mirror_in_rtl().color(p.muted));
     crate::settings::item(p, &format!("part-{part:?}"), Some(el().key("glyph").child(icon(glyph, 18.0).color(p.muted))), label, None, controls)
         .role("button")
         .label(label.to_owned())

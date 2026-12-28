@@ -231,7 +231,7 @@ pub(super) fn toolbar(s: &Host, p: &Pal) -> El {
 /// lights are centred in, so they line up with the rows' buttons.
 pub const TOP_ROW: f32 = 56.0;
 
-/// The list's right edge, dragged to widen or narrow the list, or far enough left to fold it to its faces; a double
+/// The list's far edge, dragged to widen or narrow the list, or far enough left to fold it to its faces; a double
 /// click gives it its first width back.
 pub(super) fn sidebar_edge() -> El {
     use crate::prefs::{SIDEBAR, sidebar_width};
@@ -245,7 +245,7 @@ pub(super) fn sidebar_edge() -> El {
             match d.phase {
                 rune::Phase::Down => d.data = s.sidebar_w(),
                 rune::Phase::Move => {
-                    s.prefs.sidebar = sidebar_width(d.data + d.dx);
+                    s.prefs.sidebar = sidebar_width(d.data + crate::text::along(d.dx));
                     // The folded list has no search field or unread switch to show them by, so it lists every bot.
                     if s.prefs.rail() {
                         s.bot_search = None;
@@ -325,7 +325,7 @@ pub(super) fn strip(s: &Host, p: &Pal, leading: f32) -> El {
     // A group chat is made here too: its section shows only once there is one.
     .child(icon_button(p, "new-bot", &PLUS, t!("shell_new"), s.screen == panels::Screen::NewBot).on_press(|s: &mut Host| {
         let right = s.sidebar_w() - 236.0;
-        s.menu = Some(ui::OpenMenu { on: ui::MenuFor::New, x: right.max(8.0), y: TOP_ROW - 6.0, sub: false });
+        s.menu = Some(ui::OpenMenu { on: ui::MenuFor::New, x: s.from_start(right.max(8.0)), y: TOP_ROW - 6.0, sub: false });
     }))
 }
 
@@ -401,7 +401,7 @@ pub(super) fn bot_row(s: &Host, p: &Pal, bot: &Bot, spot: Option<Spot>, next: Op
             let typing = chats.iter().find_map(|c| crate::typing_line::words(s, &c.id));
             let color = if typing.is_some() { p.success } else if unread { p.text } else { p.muted };
             let mut line = row().key("preview").w_full().gap(8.0).center_y().child(
-                text(typing.unwrap_or_else(|| s.bot_words(bot)))
+                text(typing.unwrap_or_else(|| crate::text::own(s.bot_words(bot))))
                     .font(style(14.0, if unread { 500.0 } else { 400.0 }))
                     .color(color)
                     .truncate()
@@ -470,7 +470,7 @@ pub(super) fn drag_source(el: El, bot: &str) -> El {
 /// Where a drop on the bot `bot` in `spot` goes: before it on its first half, before `next` on the other. Tiles
 /// split `across`, rows down.
 pub(super) fn drop_before(ev: &PointerEvent, bot: &str, next: &Option<String>, across: bool) -> Option<String> {
-    let first = if across { ev.x < ev.w / 2.0 } else { ev.y < ev.h / 2.0 };
+    let first = if across { (ev.x < ev.w / 2.0) != crate::text::rtl() } else { ev.y < ev.h / 2.0 };
     if first { Some(bot.to_owned()) } else { next.clone() }
 }
 

@@ -161,7 +161,8 @@ pub fn acting(bot: &Bot, size: f32, doing: Doing, moving: bool, place: &str) -> 
     if doing == Doing::Asking && has_face(bot) {
         return bang(bot, size, moving);
     }
-    lively(bot, size, moving.then_some(doing), place)
+    // A face is a drawing: its eyes stay where they are drawn, whichever way the window is read.
+    lively(bot, size, moving.then_some(doing), place).dir(rune::Direction::Ltr)
 }
 
 /// Whether the bot is drawn as a face with eyes (one of the drawn faces, or the circle for none), not a picture.

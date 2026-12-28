@@ -117,6 +117,11 @@ impl Host {
             .unwrap_or_else(|| t!("shell_no_messages").into())
     }
 
+    /// Where a menu opens in the window, `x` points from the side a line starts at.
+    pub(super) fn from_start(&self, x: f32) -> f32 {
+        if crate::text::rtl() { self.window.get().w - x } else { x }
+    }
+
     /// Whether the bot has words the person has not read. An exchange with another bot leaves no dot: the person
     /// reads it from the line in the chat that sent it.
     pub(crate) fn bot_unread(&self, bot: &str) -> bool {

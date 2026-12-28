@@ -217,7 +217,7 @@ pub(crate) fn back(p: &Pal, key: &str, words: &str, then: impl Fn(&mut Host) + '
         .radius(8.0)
         .center_y()
         .hover(p.layer2)
-        .child(icon(&shell::CHEVRON_LEFT, 16.0).color(p.muted))
+        .child(icon(&shell::CHEVRON_LEFT, 16.0).mirror_in_rtl().color(p.muted))
         .child(text(words.to_owned()).font(type_::LABEL).color(p.muted))
         .on_press(then)
 }

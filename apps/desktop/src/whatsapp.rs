@@ -142,7 +142,7 @@ fn account(s: &Host, p: &Pal, l: &WhatsAppStatus) -> El {
         .radius(16.0)
         .center()
         .hover(shell::soft(p))
-        .child(icon(if open { &shell::CHEVRON_DOWN } else { &shell::CHEVRON_RIGHT }, 18.0).color(p.text))
+        .child(icon(if open { &shell::CHEVRON_DOWN } else { &shell::CHEVRON_RIGHT }, 18.0).mirror_in_rtl().color(p.text))
         .on_press(move |s: &mut Host| s.open_whatsapp(id.clone()));
     let mut out = vec![item(p, "head", Some(arrow), account_words(l), Some(state_words(l)), controls)];
     if l.state == WhatsAppState::Linking {

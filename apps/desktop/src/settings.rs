@@ -44,7 +44,7 @@ fn nav(s: &Host, p: &Pal, leading: f32) -> El {
         .radius(10.0)
         .center_y()
         .hover(p.layer2)
-        .child(icon(&shell::CHEVRON_LEFT, 20.0).color(p.text))
+        .child(icon(&shell::CHEVRON_LEFT, 20.0).mirror_in_rtl().color(p.text))
         .child(text(t!("settings_title")).font(TextStyle::new(16.0, 600.0)).color(p.text))
         .on_press(|s: &mut Host| s.screen = Screen::Chat);
     let search = el()

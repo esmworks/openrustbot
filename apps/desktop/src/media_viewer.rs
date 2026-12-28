@@ -551,7 +551,8 @@ pub(crate) fn view(s: &Host, cx: &Cx<Host>) -> Vec<El> {
     let name = text(item.name.clone()).font(TextStyle::new(14.0, 500.0)).color(p.text).truncate().max_w((room.w - 240.0).max(80.0));
     let title = row().key("viewer-name").pin(Some(0.0), Some(16.0), Some(0.0), None).justify_center().inert().child(name);
     let scrim = el().key("viewer-scrim").absolute(0.0, 0.0).w_full().h_full().fill(Color::BLACK.alpha(0.94));
-    vec![scrim, shown.child(title).children(arrows(p, open, room.h))]
+    // The arrow keys go back to the left and on to the right, so the arrows on screen stay on those sides.
+    vec![scrim, shown.child(title).children(arrows(p, open, room.h)).dir(rune::Direction::Ltr)]
 }
 
 #[cfg(test)]

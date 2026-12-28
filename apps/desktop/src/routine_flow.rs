@@ -446,9 +446,10 @@ fn card(
         .child(body)
         .children(below.map(|b| col().key("below").w_full().px(12.0).py(10.0).gap(8.0).border_sides([1.0, 0.0, 0.0, 0.0], p.border_muted).child(b)));
     if target != Target::Start {
-        boxed = boxed.child(port("port-in").absolute(-6.0, PORT_Y - 6.0));
+        boxed = boxed.child(port("port-in").absolute(-6.0, PORT_Y - 6.0).unmirrored());
     }
-    boxed.child(port("port-out").absolute(BOX_W - 6.0, PORT_Y - 6.0))
+    // The words in a box are read their own way; the lines come and go at the same sides.
+    boxed.child(port("port-out").absolute(BOX_W - 6.0, PORT_Y - 6.0).unmirrored()).dir(crate::text::direction())
 }
 
 /// What the run shows under a step's box: what it gave, or why it failed or was passed over.
@@ -733,6 +734,8 @@ pub fn view(s: &Host, p: &Pal, width: f32) -> El {
 
     let inner = el()
         .key(format!("flow-inner-{}", f.zoom))
+        // The boxes stand where they were dragged, counted from the left.
+        .dir(rune::Direction::Ltr)
         .absolute(0.0, 0.0)
         .w(cw)
         .h(ch)

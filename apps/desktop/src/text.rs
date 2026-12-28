@@ -60,7 +60,31 @@ pub fn choose(chosen: Option<&str>) -> &'static str {
         other => other,
     };
     opencode_i18n::set_locale(library);
+    // The system's own menus and the window's buttons take their side from this.
+    rune::labels::set_direction(direction());
     id
+}
+
+/// The way the chosen language is read, which the window lays out in: right to left for Arabic.
+pub fn direction() -> rune::Direction {
+    if rtl() { rune::Direction::Rtl } else { rune::Direction::Ltr }
+}
+
+/// Whether the chosen language is read from right to left.
+pub fn rtl() -> bool {
+    current().rtl()
+}
+
+/// How far a drag went along the line, for `dx` points to the right: a width grows towards the line's end, which is
+/// at the left where the language is read from right to left.
+pub fn along(dx: f32) -> f32 {
+    if rtl() { -dx } else { dx }
+}
+
+/// Words of a person or a bot in a line of the app's own: they keep their own order, whichever way the line is read.
+/// Without it a sentence in another script ends with its full stop at its start.
+pub fn own(words: String) -> String {
+    if rtl() { format!("\u{2068}{words}\u{2069}") } else { words }
 }
 
 /// Tests read the texts in Turkish, the language their expected words are written in. They share one process, so
