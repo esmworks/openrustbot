@@ -7,9 +7,10 @@
 //!
 //! Not knowing holds nothing: no plan heard (after every restart, until a turn or the apps ask), an engine that tells
 //! none, or a window whose time to start over has passed. A held item is kept (`parked_turns`) with when it may go on,
-//! and goes on by the clock at the latest; at a start the kept ones are taken up again, a few seconds apart. One the person wrote after is dropped: their own turn took it over. The person is
-//! told once a chat when the first item waits, with when it goes on. Each time an account tells its whole plan (it is
-//! asked for while work waits, `limit_watch`), the kept items are weighed again, so a larger plan lets them go early.
+//! and goes on by the clock at the latest; at a start the kept ones are taken up again, a few seconds apart. One the
+//! person wrote after is dropped: their own turn took it over. The person is told once a chat when the first item
+//! waits, with when it goes on. Each time an account tells its whole plan (it is asked for while work waits,
+//! `limit_watch`), the kept items are weighed again, so a larger plan lets them go early.
 //!
 //! A Codex account on an OpenAI key has no plan, and holds nothing, also not by what the login before it had used. An
 //! OpenCode account's plan is its Go subscription, which holds only bots on Go's models. Antigravity's windows are each
@@ -41,18 +42,33 @@ const APART: i64 = 10_000;
 /// When the first account of the chat's bot may take work nobody asked for again, while every one of them is at
 /// [`HOLD`] or rests; `None` when one is free or nothing is known.
 pub async fn held_until(app: &App, chat: &ChatRow, now: i64) -> Option<i64> {
+    until_free(&weighed(app, chat, now).await?, now)
+}
+
+/// Until when an account rests, and its plan as last told.
+type Weighed = (Option<i64>, Option<PlanUsage>);
+
+/// What is known of each account of the chat's bot; none for an engine whose accounts have no plan.
+async fn weighed(app: &App, chat: &ChatRow, now: i64) -> Option<Vec<Weighed>> {
     own_account(&chat.engine)?;
     let model = crate::routine_model::for_limits(app, chat).await;
     let model = model.as_deref();
-    let accounts: Vec<(Option<i64>, Option<PlanUsage>)> = crate::turn_trouble::chain(&chat.engine, &chat.bot)
-        .iter()
-        .map(|a| (app.runners.resting.until(&crate::turn_trouble::rest_key(&chat.engine, a, model), now), plan_of(app, &chat.engine, a, model)))
-        .collect();
-    until_free(&accounts, now)
+    let chain = crate::turn_trouble::chain(&chat.engine, &chat.bot);
+    Some(chain.iter().map(|a| (app.runners.resting.until(&crate::turn_trouble::rest_key(&chat.engine, a, model), now), plan_of(app, &chat.engine, a, model))).collect())
+}
+
+/// Whether a kept item goes on before its time. Nothing known is no room here: after a restart no account rests and no
+/// plan is told, though the limit still stands. So the hold must have been `seen` since, or an account's plan show room.
+fn goes_early(accounts: &[Weighed], seen: &mut bool, now: i64) -> bool {
+    if until_free(accounts, now).is_some() {
+        *seen = true;
+        return false;
+    }
+    *seen || accounts.iter().any(|a| a.1.is_some() && until_free(std::slice::from_ref(a), now).is_none())
 }
 
 /// [`held_until`] from each account's rest and plan.
-fn until_free(accounts: &[(Option<i64>, Option<protocol::plan::PlanUsage>)], now: i64) -> Option<i64> {
+fn until_free(accounts: &[Weighed], now: i64) -> Option<i64> {
     let mut first: Option<i64> = None;
     for (rest, plan) in accounts {
         let full = plan.iter().flat_map(|p| &p.windows).filter(|w| WINDOWS.contains(&w.kind.as_str()) && w.used.is_some_and(|u| u >= HOLD)).filter_map(|w| w.resets_at).filter(|t| *t > now).max();
@@ -155,14 +171,14 @@ pub async fn lets(app: &App, chat: &ChatRow, prompt: &str, thread: Option<&str>,
         }
     }
     if let Some(app) = app.runners.app() {
-        tokio::spawn(go_on(app, id, until));
+        tokio::spawn(go_on(app, id, until, true));
     }
     false
 }
 
 /// Sends a kept item to its chat again at `at`, or as soon as its bot's plan has room; it is held once more if the
-/// plan still holds it there.
-async fn go_on(app: Arc<App>, id: i64, at: i64) {
+/// plan still holds it there. `seen` when the hold was weighed since the server started ([`goes_early`]).
+async fn go_on(app: Arc<App>, id: i64, at: i64, mut seen: bool) {
     let mut told = app.plan.told.subscribe();
     let clock = tokio::time::sleep(Duration::from_millis(u64::try_from(at - crate::now_ms()).unwrap_or(0)));
     tokio::pin!(clock);
@@ -170,7 +186,7 @@ async fn go_on(app: Arc<App>, id: i64, at: i64) {
         tokio::select! {
             () = &mut clock => break,
             changed = told.changed() => {
-                if changed.is_err() || has_room(&app, id).await {
+                if changed.is_err() || has_room(&app, id, &mut seen).await {
                     break;
                 }
             }
@@ -182,11 +198,14 @@ async fn go_on(app: Arc<App>, id: i64, at: i64) {
 }
 
 /// Whether nothing holds the kept item `id` any more; also when it is gone, as nothing is left to wait for.
-async fn has_room(app: &App, id: i64) -> bool {
+async fn has_room(app: &App, id: i64, seen: &mut bool) -> bool {
     let chat: Result<Option<String>, _> = sqlx::query_scalar("SELECT chat FROM parked_turns WHERE id = ?").bind(id).fetch_optional(&app.hub.read).await;
     match chat {
         Ok(Some(chat)) => match app.hub.chat(&chat).await {
-            Ok(Some(chat)) => held_until(app, &chat, crate::now_ms()).await.is_none(),
+            Ok(Some(chat)) => {
+                let now = crate::now_ms();
+                weighed(app, &chat, now).await.is_none_or(|accounts| goes_early(&accounts, seen, now))
+            }
             Ok(None) => true,
             Err(_) => false,
         },
@@ -231,7 +250,7 @@ pub async fn rearm(app: Arc<App>) {
     };
     let now = crate::now_ms();
     for (n, (id, until)) in (0_i64..).zip(rows) {
-        tokio::spawn(go_on(app.clone(), id, until.max(now + n * APART)));
+        tokio::spawn(go_on(app.clone(), id, until.max(now + n * APART), false));
     }
 }
 
@@ -255,6 +274,17 @@ mod tests {
         assert_eq!(until_free(&[(None, plan("five_hour", 0.99, 5_000)), (None, None)], now), None, "a backup account is free");
         assert_eq!(until_free(&[(None, plan("five_hour", 0.99, 5_000)), (Some(3_000), None)], now), Some(3_000), "the first to come back");
         assert_eq!(until_free(&[(Some(9_000), plan("five_hour", 0.99, 5_000))], now), Some(9_000), "both must be over");
+    }
+
+    #[test]
+    fn after_a_restart_kept_work_waits_until_its_own_account_shows_room() {
+        let now = 1_000;
+        let mut seen = false;
+        // Another account told its plan; of this one nothing is known yet.
+        assert!(!goes_early(&[(None, None)], &mut seen, now) && !seen);
+        assert!(goes_early(&[(None, plan("five_hour", 0.3, 5_000))], &mut seen, now), "its plan shows room");
+        assert!(!goes_early(&[(None, plan("five_hour", 0.99, 5_000))], &mut seen, now) && seen);
+        assert!(goes_early(&[(None, None)], &mut seen, now), "the hold that was seen is over");
     }
 
     #[test]
