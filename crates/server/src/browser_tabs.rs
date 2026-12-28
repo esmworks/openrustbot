@@ -87,11 +87,17 @@ pub async fn call(app: &App, bot: &str, args: &Value) -> anyhow::Result<String> 
         "keep" if s.desktop() => Ok("The page is in the Chrome of your computer, where it stays open while the computer is on.".to_owned()),
         "keep" => {
             let minutes = args["minutes"].as_u64().unwrap_or(KEEP).min(KEEP_MAX);
+            let open = tabs(s).await?;
+            // A browser left alone was closed, and this step started a new one: there is nothing in it to keep.
+            if minutes != 0 && open.iter().all(|t| t.url == "about:blank") {
+                bail!("There is no page to keep: your browser was closed after your last step, or opened none. Open the page again, then keep it.");
+            }
             s.kept_open = (minutes > 0).then(|| Instant::now() + Duration::from_secs(minutes * 60));
-            Ok(match minutes {
+            let said = match minutes {
                 0 => "The page is not kept open any more; your browser closes a few minutes after your last step.".to_owned(),
                 _ => format!("The page stays open for {minutes} minutes, unless the computer runs short of memory. The person opens your browser in the app, from your panel."),
-            })
+            };
+            Ok(format!("{said}\n\n{}", listed(&open, &s.target)))
         }
         other => bail!("{other:?} is not something done with tabs; use list, new, select, close or keep."),
     })
