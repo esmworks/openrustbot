@@ -397,9 +397,27 @@ pub async fn list(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
 
 fn schedule_of(args: &Value) -> anyhow::Result<Option<protocol::Schedule>> {
     match args.get("schedule").filter(|v| !v.is_null()) {
-        Some(v) => serde_json::from_value(v.clone()).map(Some).map_err(|e| anyhow::anyhow!("The schedule is not one of the kinds listed: {e}")),
+        Some(v) => {
+            let schedule = serde_json::from_value(v.clone()).map_err(|e| anyhow::anyhow!("The schedule is not one of the kinds listed: {e}"))?;
+            if let Some(key) = unread_key(v, &schedule) {
+                let place = if matches!(key.as_str(), "timezone" | "timeZone" | "tz") { "; the time zone goes beside schedule, as timezone" } else { "" };
+                bail!("A schedule of this kind takes no {key}{place}. Nothing was saved.");
+            }
+            Ok(Some(schedule))
+        }
         None => Ok(None),
     }
+}
+
+/// A key of the schedule as given that its kind does not have. Reading a schedule leaves such a key out without a
+/// word, and the routine would then run at other times than the bot told the person.
+fn unread_key(given: &Value, read: &protocol::Schedule) -> Option<String> {
+    // A kind that is not known is refused by name where the schedule is checked.
+    if matches!(read, protocol::Schedule::Unknown) {
+        return None;
+    }
+    let kept = serde_json::to_value(read).ok()?;
+    given.as_object()?.iter().find(|(k, v)| !v.is_null() && kept.get(k.as_str()).is_none()).map(|(k, _)| k.clone())
 }
 
 fn text_of(args: &Value, key: &str) -> Option<String> {
