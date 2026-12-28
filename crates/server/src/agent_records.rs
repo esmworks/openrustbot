@@ -19,14 +19,20 @@ pub(crate) struct Sessions {
     theirs: BTreeMap<(String, String), Vec<String>>,
 }
 
-/// The sessions of `chats`: to be asked before the chats and their folders go, as the ids lie there.
-pub(crate) async fn of_chats(app: &App, chats: &[String]) -> anyhow::Result<Sessions> {
+/// The sessions of those of `chats` that are `person`'s, as only those are deleted: to be asked before the chats and
+/// their folders go, as the ids lie there.
+pub(crate) async fn of_chats(app: &App, person: &str, chats: &[String]) -> anyhow::Result<Sessions> {
+    let chats: Vec<String> = sqlx::query_scalar("SELECT id FROM chats WHERE owner = ? AND id IN (SELECT value FROM json_each(?))")
+        .bind(person)
+        .bind(serde_json::to_string(chats)?)
+        .fetch_all(&app.hub.read)
+        .await?;
     let ours = sqlx::query_scalar(
         "SELECT session_id FROM chats WHERE id IN (SELECT value FROM json_each(?1))
          UNION SELECT session_id FROM group_chat_bots WHERE chat IN (SELECT value FROM json_each(?1))
          UNION SELECT session FROM routine_runs WHERE session IS NOT NULL AND chat IN (SELECT value FROM json_each(?1))",
     )
-    .bind(serde_json::to_string(chats)?)
+    .bind(serde_json::to_string(&chats)?)
     .fetch_all(&app.hub.read)
     .await?;
     let folders: Vec<_> = chats.iter().map(|chat| app.config.data_dir.join("private").join(chat)).collect();

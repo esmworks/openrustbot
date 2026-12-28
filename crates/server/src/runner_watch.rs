@@ -81,6 +81,7 @@ pub(crate) async fn answer_left_unanswered(app: Arc<App>) {
 pub(crate) async fn supervised(app: Arc<App>, chat: String, run: std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>) {
     let ended = tokio::spawn(run).await;
     app.waiting_messages.over(&app, &chat);
+    app.long_calls.turn_ended(&chat);
     let Err(e) = ended else { return };
     if !e.is_panic() {
         return;
