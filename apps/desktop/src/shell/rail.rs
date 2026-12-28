@@ -136,7 +136,8 @@ fn stack(s: &Host, p: &Pal, key: &str, bots: Vec<&Bot>, spot: Option<Spot>) -> E
 }
 
 /// A bot in the column: its face with the row's marks (an answer waiting or unread at the top left, a running turn at
-/// the bottom right, paused or a failing routine at the bottom left), its name on the card beside it and read out.
+/// the bottom right, paused or a failing routine at the bottom left, muted at the top right), its name on the card
+/// beside it and read out.
 fn face_cell(s: &Host, p: &Pal, bot: &Bot, spot: Option<Spot>, next: Option<String>) -> El {
     let selected = match &s.screen {
         panels::Screen::Chat => s.open_bot_id() == Some(bot.id.as_str()),
@@ -167,6 +168,9 @@ fn face_cell(s: &Host, p: &Pal, bot: &Bot, spot: Option<Spot>, next: Option<Stri
                 .fill(p.danger)
                 .border(2.0, p.bg_deep),
         );
+    }
+    if s.is_muted(&bot.id) {
+        face = face.child(muted_badge(p, 16.0).pin(None, Some(-3.0), Some(-3.0), None));
     }
     let line = spot.as_ref().and_then(|spot| {
         let at = |before: Option<String>| s.drop_at.as_ref() == Some(&DropAt { spot: spot.clone(), before, whole: false });

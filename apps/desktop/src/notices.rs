@@ -166,9 +166,10 @@ impl Host {
         self.job(async move { Ok(Loaded::Push(api.push().await?)) });
     }
 
-    /// Whether a bot's answers are muted, as last read.
+    /// Whether a bot's answers are muted, as last read. A mute with an end is over once that passes, though the list
+    /// read before still holds it.
     pub(crate) fn is_muted(&self, bot: &str) -> bool {
-        self.settings.notices.push.as_ref().is_some_and(|p| p.mutes.iter().any(|m| m.bot == bot))
+        self.settings.notices.push.as_ref().is_some_and(|p| p.mutes.iter().any(|m| m.bot == bot && m.until.is_none_or(|until| until > self.now_ms)))
     }
 
     fn set_push_level(&self, device: String, level: PushLevel) {

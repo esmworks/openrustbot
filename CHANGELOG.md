@@ -32,6 +32,8 @@ start.
 - Settings › About shows the app's own icon, in the colour picked for it, and not a green bot's face.
 - In the desktop app the line of a message between two bots opens when pressed and shows what they wrote, and its count
   follows their messages. The line stayed as it was first drawn.
+- A muted bot carries a struck-out bell in the desktop app's list, beside the time, and on its face among the pinned bots
+  and in the folded list. A mute with an end set on the phone is over in the app too once that time passes.
 
 ## 0.71.0 — 2026-12-27
 

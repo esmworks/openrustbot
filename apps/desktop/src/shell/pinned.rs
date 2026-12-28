@@ -45,8 +45,8 @@ pub(super) fn pinned_area(s: &Host, p: &Pal) -> El {
     drop_on_section(area, Spot::Pinned)
 }
 
-/// A pinned bot: its face at 68 points with its name under it, a dot for an unread answer at the top left and one for
-/// a running turn at the bottom right.
+/// A pinned bot: its face at 68 points with its name under it, a dot for an unread answer at the top left, one for
+/// a running turn at the bottom right, and a bell struck out at the top right while it is muted.
 pub(super) fn pinned_tile(s: &Host, p: &Pal, bot: &Bot, next: Option<String>) -> El {
     let selected = match &s.screen {
         panels::Screen::Chat => s.open_bot_id() == Some(bot.id.as_str()),
@@ -82,6 +82,9 @@ pub(super) fn pinned_tile(s: &Host, p: &Pal, bot: &Bot, next: Option<String>) ->
     }
     if bot.paused == Some(true) {
         face = face.child(paused_badge(p, 20.0).pin(Some(-4.0), None, None, Some(-4.0)));
+    }
+    if s.is_muted(&bot.id) {
+        face = face.child(muted_badge(p, 20.0).pin(None, Some(-4.0), Some(-4.0), None));
     }
     let at = |before: Option<String>| s.drop_at.as_ref() == Some(&DropAt { spot: Spot::Pinned, before, whole: false });
     let line = if at(Some(bot.id.clone())) {

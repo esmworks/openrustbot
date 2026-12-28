@@ -383,6 +383,7 @@ pub(super) fn bot_row(s: &Host, p: &Pal, bot: &Bot, spot: Option<Spot>, next: Op
         .center_y()
         .child(text(bot.name.clone()).font(style(15.0, 600.0)).color(p.text).truncate().shrink().min_w(0.0))
         .child(spacer())
+        .children(s.is_muted(&bot.id).then(|| el().key("muted").label(t!("shell_muted")).child(icon(&BELL_OFF, 14.0).color(p.muted))))
         .children(time)
         .children((compact && unread).then(|| el().key("unread").w(10.0).h(10.0).radius(5.0).fill(hex("#0ea5e9"))));
     let second = match waiting {
@@ -553,15 +554,24 @@ pub(crate) fn paused_bar(s: &Host, p: &Pal) -> Option<El> {
 
 /// The mark of a paused bot, on the lower left of its face.
 pub(super) fn paused_badge(p: &Pal, side: f32) -> El {
-    el().key("paused")
-        .label(t!("shell_paused"))
+    face_badge(p, "paused", t!("shell_paused"), &PAUSE, side)
+}
+
+/// The mark of a muted bot, on the upper right of its face where no line of words beside it has room for one.
+pub(super) fn muted_badge(p: &Pal, side: f32) -> El {
+    face_badge(p, "muted", t!("shell_muted"), &BELL_OFF, side)
+}
+
+fn face_badge(p: &Pal, key: &str, label: &str, what: &'static Icon, side: f32) -> El {
+    el().key(key.to_owned())
+        .label(label.to_owned())
         .w(side)
         .h(side)
         .radius(side / 2.0)
         .fill(p.bg_base)
         .border(1.0, p.border)
         .center()
-        .child(icon(&PAUSE, side * 0.6).color(p.muted))
+        .child(icon(what, side * 0.6).color(p.muted))
 }
 
 /// Which side of a bot a dropped bot would land on.
