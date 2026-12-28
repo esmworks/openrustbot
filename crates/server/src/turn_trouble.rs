@@ -146,10 +146,25 @@ pub(crate) async fn account_now(app: &App, chat: &ChatRow) -> Option<String> {
 /// The account the chat's agent moves to before its next turn, when that is not `on`, the one it runs on. An agent whose
 /// work in the background still runs stays where it is while its account answers: only a return to an account before it
 /// in the list would end that work, and the next turn after the work makes it.
-pub(crate) async fn moves_to(app: &App, chat: &ChatRow, on: Option<&str>, works: bool) -> Option<String> {
-    let want = account_now(app, chat).await.filter(|want| on != Some(want.as_str()))?;
+///
+/// An agent is started again on the same account, or on none, when the computer's proxy changed since `network`: it was
+/// given the one before for as long as it runs.
+pub(crate) async fn moves_to(app: &App, chat: &ChatRow, on: &Option<String>, works: bool, network: &mut u64) -> Option<Option<String>> {
+    let now = system_proxy::changes();
+    let want = account_now(app, chat).await;
+    if want.is_none() || want == *on {
+        if works || *network == now {
+            return None;
+        }
+        *network = now;
+        return Some(on.clone());
+    }
     let model = crate::routine_model::for_limits(app, chat).await;
-    (!works || !answers(&app.runners.resting, &chat.engine, &chat.bot, on, model.as_deref(), crate::now_ms())).then_some(want)
+    if works && answers(&app.runners.resting, &chat.engine, &chat.bot, on.as_deref(), model.as_deref(), crate::now_ms()) {
+        return None;
+    }
+    *network = now;
+    Some(want)
 }
 
 /// Whether `account` is still one of the bot's and does not rest.

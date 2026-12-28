@@ -1300,6 +1300,7 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "system-proxy",
  "tempfile",
  "tokio",
  "tracing",
@@ -2683,6 +2684,7 @@ dependencies = [
  "runtimes",
  "serde_json",
  "server",
+ "system-proxy",
  "tempfile",
  "ticket",
  "tokio",
@@ -3361,6 +3363,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "system-proxy",
  "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite 0.28.0",
@@ -3777,6 +3780,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "system-proxy",
  "tar",
  "tempfile",
  "tokio",
@@ -4194,6 +4198,7 @@ dependencies = [
  "sha1 0.10.7",
  "sha2 0.10.9",
  "sqlx",
+ "system-proxy",
  "tar",
  "tempfile",
  "ticket",
@@ -4682,6 +4687,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "system-proxy"
+version = "0.74.0"
+dependencies = [
+ "reqwest",
+ "tokio",
 ]
 
 [[package]]

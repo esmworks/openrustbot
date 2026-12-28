@@ -3,8 +3,8 @@
 use std::ffi::OsString;
 
 /// The only variables an agent CLI gets from the server's environment. Everything else, the server's access
-/// key and secrets included, stays out. The network's proxy and the certificates it trusts go along: behind a
-/// company proxy an agent reaches its provider only through them.
+/// key and secrets included, stays out. The network's proxy, as it is now, and the certificates it trusts go along:
+/// behind a company proxy an agent reaches its provider only through them.
 /// On Windows a program also needs the system's folder, the user's profile folders and the extensions it may start.
 #[cfg(not(windows))]
 const PASSED_ENV: &[&str] = &[
@@ -32,7 +32,22 @@ const HERE: [&str; 3] = ["localhost", "127.0.0.1", "::1"];
 
 /// The variables an agent, or a command of one, is started with.
 pub(crate) fn passed_env() -> Vec<(&'static str, OsString)> {
-    passed(|name| std::env::var_os(name))
+    passed(system_proxy::var)
+}
+
+/// What an agent is given besides for a provider at `url` that the computer's settings keep off the proxy for its name
+/// alone, one without a dot: the rule cannot be written for a program, the name can. Nothing for any other address.
+pub(crate) fn off_the_proxy(url: &str) -> Vec<(&'static str, OsString)> {
+    system_proxy::plain_host(url).map(|host| naming(passed_env(), &host)).unwrap_or_default()
+}
+
+fn naming(env: Vec<(&'static str, OsString)>, host: &str) -> Vec<(&'static str, OsString)> {
+    let mut out: Vec<_> = env.into_iter().filter(|(name, value)| EXCEPT.contains(name) && value.to_string_lossy().trim() != "*").collect();
+    for (_, value) in &mut out {
+        value.push(",");
+        value.push(host);
+    }
+    out
 }
 
 fn passed(var: impl Fn(&str) -> Option<OsString>) -> Vec<(&'static str, OsString)> {
@@ -102,6 +117,13 @@ mod tests {
         }
         assert_eq!(env.iter().filter(|(k, _)| *k == "NO_PROXY").count(), 1);
         assert_eq!(of(&given(&[("HTTPS_PROXY", "http://proxy:3128"), ("NO_PROXY", "*")]), "NO_PROXY"), Some("*"));
+    }
+
+    #[test]
+    fn a_provider_named_without_a_dot_is_added_to_what_goes_past_the_proxy() {
+        let env = naming(passed(|name| (name == "HTTP_PROXY").then(|| "http://proxy:3128".into())), "gpu-box");
+        assert_eq!(env, EXCEPT.iter().map(|name| (*name, OsString::from("localhost,127.0.0.1,::1,gpu-box"))).collect::<Vec<_>>());
+        assert!(naming(vec![("NO_PROXY", "*".into())], "gpu-box").is_empty(), "every address is left out already");
     }
 
     #[test]
