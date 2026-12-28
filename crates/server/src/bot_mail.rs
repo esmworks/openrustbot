@@ -258,7 +258,7 @@ pub async fn receive(app: &App, to: &str, raw: &[u8]) -> anyhow::Result<Kept> {
     let Some(bot) = recipient(app, to).await? else { return Ok(Kept::Dropped) };
     let Some(mail) = MessageParser::default().parse(raw) else { return Ok(Kept::Dropped) };
     let from = mail.from().and_then(|a| a.first());
-    let text: String = words(&mail).chars().take(TEXT_MAX).collect();
+    let text: String = crate::mail_words::whole(&mail).chars().take(TEXT_MAX).collect();
     let id = crate::new_id();
     let at = to.trim().to_ascii_lowercase();
     let message_id = mail.message_id().map(|m| m.chars().take(500).collect::<String>());

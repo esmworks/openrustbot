@@ -98,6 +98,19 @@ async fn an_overloaded_provider_is_tried_again_once_after_a_few_minutes() {
     let tries: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM routine_run_turns WHERE run = ?").bind(&failed.id).fetch_one(&s.app.hub.read).await.unwrap();
     assert_eq!((again.status, tries), (RunStatus::Failed, 3), "the prompt once and the step twice: {again:?}");
 
+    // An agent that was too slow to start did nothing yet, so it is tried again too.
+    let slow = made(&s, &bot, "fail-saying: Fake did not get ready in time (it was starting up).", json!({})).await;
+    let failed = run_by_hand(&s, &slow).await;
+    let mut at = None;
+    for _ in 0..100 {
+        at = runs(&s, &slow.id).await.into_iter().find(|x| x.id == failed.id).and_then(|x| x.resume_at);
+        if at.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(at.is_some(), "a time to try the slow agent again");
+
     // A failure that does not pass on its own is not tried again.
     let r = made(&s, &bot, "fail", json!({})).await;
     assert_eq!(run_by_hand(&s, &r).await.resume_at, None);

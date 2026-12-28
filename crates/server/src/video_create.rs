@@ -78,19 +78,57 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
         .await?
         .context("No key for a provider that makes videos (xAI or Google Gemini) is saved, so no video can be made; the person adds one under Settings.")?;
     paid_media::count(app, caller, NAME, PER_TURN).await?;
-    let started = Instant::now();
-    let (data, made) = if key.provider == "gemini" {
-        let data = gemini_video(app, &key, &model, prompt, shape).await?;
-        let made = if shape == "square" { "the video (Gemini makes no square ones, so it is landscape)".to_owned() } else { "the video".to_owned() };
-        (data, made)
-    } else {
-        (xai_video(app, &key, &model, prompt, seconds, shape, started).await?, format!("the {seconds}-second video"))
-    };
-    if !is_mp4(&data) {
-        bail!("What {} sent is not a video.", key.provider);
+    let work = Work { caller: caller.clone(), key, model, prompt: prompt.to_owned(), seconds, shape: shape.to_owned() };
+    let app = app.runners.app().context("the server is not running yet")?;
+    let (tell, told) = tokio::sync::oneshot::channel();
+    // On a task of its own: the video is paid for once it is asked for, so a turn stopped meanwhile ends this wait and
+    // not the work, and the video still comes to the chat.
+    tokio::spawn(async move {
+        let mut stopping = app.stopping.subscribe();
+        let done = tokio::select! {
+            done = work.make(&app) => done,
+            () = crate::stopped(&mut stopping) => Err(anyhow::anyhow!("The server is stopping, so the video is not waited for.")),
+        };
+        if let Err(Err(e)) = tell.send(done) {
+            tracing::warn!(chat = work.caller.chat, "a video whose turn was over could not be handed over: {e:#}");
+        }
+    });
+    told.await.context("The video's work ended before it was done.")?
+}
+
+/// A video asked for, with all its making needs.
+struct Work {
+    caller: Caller,
+    key: Key,
+    model: String,
+    prompt: String,
+    seconds: u64,
+    shape: String,
+}
+
+impl Work {
+    /// Has the video made and shows it in the chat; what the bot is told of it.
+    async fn make(&self, app: &App) -> anyhow::Result<String> {
+        let (data, made) = self.video(app).await?;
+        if !is_mp4(&data) {
+            bail!("What {} sent is not a video.", self.key.provider);
+        }
+        // The chat may be gone by now, and its bot with it, whose folder would be made again.
+        app.hub.chat(&self.caller.chat).await?.context("this chat is gone")?;
+        let (shown, path) = made_files::hand_over(app, &self.caller, &format!("video-{}.mp4", made_files::stamp()), "video/mp4", data).await?;
+        Ok(made_files::handed(&format!("{made} with {}/{}", self.key.provider, self.model), shown, &path))
     }
-    let (shown, path) = made_files::hand_over(app, caller, &format!("video-{}.mp4", made_files::stamp()), "video/mp4", data).await?;
-    Ok(made_files::handed(&format!("{made} with {}/{model}", key.provider), shown, &path))
+
+    /// The video's bytes, and what it is in words.
+    async fn video(&self, app: &App) -> anyhow::Result<(axum::body::Bytes, String)> {
+        let Work { key, model, prompt, seconds, shape, .. } = self;
+        if key.provider != "gemini" {
+            return Ok((xai_video(app, key, model, prompt, *seconds, shape, Instant::now()).await?, format!("the {seconds}-second video")));
+        }
+        let data = gemini_video(app, key, model, prompt, shape).await?;
+        let made = if shape == "square" { "the video (Gemini makes no square ones, so it is landscape)".to_owned() } else { "the video".to_owned() };
+        Ok((data, made))
+    }
 }
 
 /// xAI's video: a job started, waited on and fetched.

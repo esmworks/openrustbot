@@ -349,6 +349,7 @@
   "file_day_full": "Hoy se han guardado para ti {gb} GB de archivos, el máximo de un día. Inténtalo mañana.",
   "not_date_time": "{at} no es una fecha y hora como 2027-01-31T09:00.",
   "once_passed": "{at} ya pasó; elige una hora futura.",
+  "once_after_end": "{at} es posterior al último día, {day}, así que nunca se ejecutaría; elige una hora anterior o un último día posterior.",
   "limit_bot_turn": "Este turno de {bot} alcanzó su límite de {limit} por turno ({spent} gastados), así que se detuvo. Continúalo para dejar que gaste otro tanto, o sube el límite en su página.",
   "instructions_doc_address": "Un documento de instrucciones se lee de una dirección https://.",
   "instructions_doc_changed": "El documento de instrucciones de {bot} cambió. Mira el cambio en su página, en Ajustes avanzados, y acéptalo o recházalo; hasta entonces el bot sigue sus instrucciones tal como están.",

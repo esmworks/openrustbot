@@ -349,6 +349,7 @@
   "file_day_full": "今天已为你保存 {gb} GB 文件，达到单日上限。请明天再试。",
   "not_date_time": "{at} 不是类似 2027-01-31T09:00 的日期和时间。",
   "once_passed": "{at} 已经过去；请选择一个未来的时间。",
+  "once_after_end": "{at} 晚于最后一天 {day}，因此永远不会运行；请选择更早的时间或更晚的最后一天。",
   "limit_bot_turn": "{bot} 的这一轮达到了每轮 {limit} 的上限（已花费 {spent}），因此被停止。点“继续”可让它再花同样多的费用，或在它的页面提高上限。",
   "instructions_doc_address": "说明文档需从 https:// 地址读取。",
   "instructions_doc_changed": "{bot} 的说明文档已更改。请在它的页面“高级设置”下查看更改并接受或拒绝；在此之前，机器人仍按现有说明工作。",

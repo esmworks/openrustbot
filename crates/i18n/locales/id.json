@@ -349,6 +349,7 @@
   "file_day_full": "Hari ini sudah {gb} GB file disimpan untuk Anda, batas maksimum sehari. Coba lagi besok.",
   "not_date_time": "{at} bukan tanggal dan waktu seperti 2027-01-31T09:00.",
   "once_passed": "{at} sudah lewat; pilih waktu yang akan datang.",
+  "once_after_end": "{at} jatuh setelah hari terakhir, {day}, jadi tidak akan pernah berjalan; pilih waktu yang lebih awal atau hari terakhir yang lebih lambat.",
   "limit_bot_turn": "Giliran {bot} ini mencapai batasnya sebesar {limit} per giliran ({spent} terpakai), jadi dihentikan. Lanjutkan agar ia bisa memakai sebanyak itu lagi, atau naikkan batasnya di halamannya.",
   "instructions_doc_address": "Dokumen instruksi dibaca dari alamat https://.",
   "instructions_doc_changed": "Dokumen instruksi {bot} berubah. Lihat perubahannya di halamannya, di Pengaturan lanjutan, lalu terima atau tolak; sampai saat itu bot mengikuti instruksinya yang sekarang.",
