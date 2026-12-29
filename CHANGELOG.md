@@ -68,6 +68,9 @@ start.
   have it made anew; the list then marks it, and its menu opens it there. Its settings are taken from one server to the
   other when you ask, after you have seen what changes. The servers never speak to each other, and chats, files,
   accounts and rights stay where they are. Needs this version on both servers and in the app.
+- Files and pictures can be sent in a group chat. The bots it goes to read them, a bot asked about one later finds it,
+  and everyone in the chat can open what people sent there. The server refused them until now. The phone attaches
+  them there too, and records voice notes.
 
 ### Changed
 

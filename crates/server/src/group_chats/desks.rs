@@ -160,7 +160,7 @@ pub(super) fn unasked(room: &ChatRow, bot: &str, message: &ChatMessage) -> Turn 
         bot: bot.to_owned(),
         chain: message.id.clone(),
         message: message.clone(),
-        depth: 0,
+        hops: super::go_on::Times::of(super::hand_over::UNASKED_HOPS),
         author: room.owner.clone(),
         ask: Ask::Named,
         renewed: false,
@@ -330,7 +330,7 @@ async fn ask(app: &App, room: &ChatRow, seat: &Seat, seats: &[Seat], turn: &Turn
     let text = crate::memory_recall::with(app, &desk, true, &words, text).await;
     // A line of the server's, not a message of the person's: those are answered again when a start finds them
     // unanswered, and here nobody would read the answer.
-    let line = app.hub.add_system_message(&desk.id, &format!("{}: {words}", label(&turn.message.author).unwrap_or_default())).await?;
+    let line = app.hub.add_system_message(&desk.id, &format!("{}: {}", label(&turn.message.author).unwrap_or_default(), super::files::shown(&turn.message))).await?;
     sqlx::query("UPDATE group_chat_bots SET desk_upto = ?, desk_working = 1 WHERE chat = ? AND bot = ?")
         .bind(i64::try_from(upto)?)
         .bind(&room.id)

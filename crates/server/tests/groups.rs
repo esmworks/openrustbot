@@ -260,27 +260,47 @@ async fn a_bot_that_cannot_answer_does_not_hold_up_the_next_one() {
 }
 
 #[tokio::test]
-async fn bots_hand_over_to_each_other_three_times_and_the_chat_is_told_once() {
+async fn bots_hand_over_until_the_limit_and_the_next_message_is_for_the_bot_asked_last() {
+    Box::pin(handed_over_until_the_limit(&["p-ada"])).await;
+}
+
+#[tokio::test]
+async fn bots_at_their_desks_hand_over_until_the_limit_too() {
+    Box::pin(handed_over_until_the_limit(&[])).await;
+}
+
+async fn handed_over_until_the_limit(others: &[&str]) {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
+    people(&s, dir.path()).await;
     let owner = owner_id(&s).await;
     let (ada, kodcu) = (bot(&s, &owner, "Ada").await, bot(&s, &owner, "Kodcu").await);
-    let chat = make(&s, "Ekip", &[&ada, &kodcu], &[]).await;
+    share(&s, &[&ada, &kodcu]).await;
+    let chat = make(&s, "Ekip", &[&ada, &kodcu], others).await;
     let mut feed = s.connect(None).await;
 
-    // The script writes back what it was told, which names the other bot again and again: the run only ends at the limit.
-    say(&s, None, &chat.id, "n1", "@Ada say \"(at)Kodcu bir bak\"").await;
+    // Each answer names the other bot again: the run only ends at the limit.
+    let most = server::group_chats::hand_over::MAX_HOPS as usize;
+    say(&s, None, &chat.id, "n1", "@Ada pass-on (at)Ada (at)Kodcu").await;
     let all = quiet(&mut feed, &chat.id).await;
     let bots: Vec<String> = all.iter().filter(|m| matches!(m.author, Author::Bot { .. })).map(bot_name).collect();
-    assert_eq!(bots, ["Ada", "Kodcu", "Ada", "Kodcu"], "the person's message and three hand-overs");
+    let turns: Vec<&str> = ["Ada", "Kodcu"].into_iter().cycle().take(most + 1).collect();
+    assert_eq!(bots, turns, "the person's message and every hand-over");
     let notices: Vec<_> = all.iter().filter(|m| matches!(m.author, Author::System)).collect();
     assert_eq!(notices.len(), 1, "said once");
-    assert!(text_of(notices[0]).contains("3 times in a row"));
+    assert!(text_of(notices[0]).contains(&format!("{most} times")), "{}", text_of(notices[0]));
+
+    // Ada asked Kodcu last, which was kept from answering: told only to go on, it is Kodcu's turn, though Ada comes first.
+    say(&s, None, &chat.id, "n2", "recall").await;
+    let on = quiet(&mut feed, &chat.id).await;
+    let told = |name: &str| on.iter().find(|m| matches!(m.author, Author::Bot { .. }) && bot_name(m) == name).map(text_of).unwrap_or_default();
+    assert!(told("Kodcu").contains("Owner writes to you: recall"), "{on:?}");
+    assert!(told("Ada").contains("naming no one"), "{on:?}");
 
     // A new message from a person starts the count again.
-    say(&s, None, &chat.id, "n2", "@Ada say \"tamam\"").await;
+    say(&s, None, &chat.id, "n3", "@Ada pass-on (at)Ada (at)Kodcu").await;
     let again = quiet(&mut feed, &chat.id).await;
-    assert_eq!(again.iter().filter(|m| matches!(m.author, Author::Bot { .. })).count(), 1);
+    assert_eq!(again.iter().filter(|m| matches!(m.author, Author::Bot { .. })).count(), most + 1);
     s.shutdown().await;
 }
 
@@ -411,6 +431,97 @@ async fn told_what_was_missed(others: &[&str]) {
     assert!(told.ends_with("Owner writes to you: (at)Ada recall"), "{told}");
     let kept = s.app.hub.group_messages_after(&chat.id, 0, 100).await.unwrap();
     assert!(kept.iter().any(|(_, m)| text_of(m) == "kodcu-dedi"), "the messages stay");
+    s.shutdown().await;
+}
+
+/// Uploads a picture as the person of `auth`.
+async fn upload(s: &Server, auth: &str, name: &str, bytes: &'static [u8]) -> protocol::FileInfo {
+    let url = format!("http://127.0.0.1:{}/api/files?name={name}", s.addr.port());
+    let res = reqwest::Client::new().post(url).header("Authorization", auth).header("Content-Type", "image/png").body(bytes).send().await.unwrap();
+    assert_eq!(res.status(), 200);
+    serde_json::from_str(&res.text().await.unwrap()).unwrap()
+}
+
+async fn send_files(s: &Server, auth: &str, chat: &str, nonce: &str, text: &str, files: &[&str]) -> (u16, String) {
+    let body = json!({ "clientNonce": nonce, "text": text, "files": files }).to_string();
+    s.http("POST", &format!("/api/chats/{chat}/messages"), Some(&body), &[("Authorization", auth)]).await
+}
+
+#[tokio::test]
+async fn files_sent_in_a_group_reach_its_bots_where_each_works() {
+    // At the bots' desks, with the owner alone in the chat, and in the chat itself with someone else in it.
+    tokio::join!(Box::pin(files_reach_the_bots(&[])), Box::pin(files_reach_the_bots(&["p-ada"])));
+}
+
+async fn files_reach_the_bots(others: &[&str]) {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    people(&s, dir.path()).await;
+    let owner = owner_id(&s).await;
+    let (ada, kodcu) = (bot(&s, &owner, "Ada").await, bot(&s, &owner, "Kodcu").await);
+    share(&s, &[&ada, &kodcu]).await;
+    let chat = make(&s, "Ekip", &[&ada, &kodcu], others).await;
+    let mut feed = s.connect(None).await;
+    let key = format!("Bearer {KEY}");
+    let file = upload(&s, &key, "plan.png", b"picture").await;
+    let rel = format!("attachments/{owner}/{}/plan.png", file.id);
+    let (home, shown) = if others.is_empty() {
+        let home = dir.path().join("desk-workspaces").join(&chat.id);
+        (home.clone(), home.join(&rel).display().to_string())
+    } else {
+        (dir.path().join("group-workspaces").join(&chat.id), rel.clone())
+    };
+
+    // The bot written to gets it under the header its pictures are read by.
+    let (status, body) = send_files(&s, &key, &chat.id, "n1", "@Ada bak", &[&file.id]).await;
+    assert_eq!(status, 200, "{body}");
+    let told = text_of(&answer(&mut feed, &chat.id).await);
+    assert!(told.lines().any(|l| l.starts_with("Files sent with this message") && l.ends_with(':')), "{told}");
+    assert!(told.lines().any(|l| l == format!("- {shown} (image/png, 7 bytes)")), "{told}");
+    assert_eq!(std::fs::read(home.join(&rel)).unwrap(), b"picture");
+
+    // Another bot asked later is told where it is, not given it as sent with that message.
+    say(&s, None, &chat.id, "n2", "@Kodcu recall").await;
+    let told = text_of(&answer(&mut feed, &chat.id).await);
+    assert!(told.contains(&format!("Owner: (at)Ada bak\n[file: {shown} (image/png, 7 bytes)]")), "{told}");
+
+    // A file alone is a message too.
+    let alone = upload(&s, &key, "tek.png", b"alone").await;
+    assert_eq!(send_files(&s, &key, &chat.id, "n3", "", &[&alone.id]).await.0, 200);
+    let told = text_of(&answer(&mut feed, &chat.id).await);
+    assert!(told.contains("tek.png (image/png, 5 bytes)"), "{told}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_file_sent_in_a_group_opens_for_the_people_in_it_and_no_one_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    people(&s, dir.path()).await;
+    let owner = owner_id(&s).await;
+    let ada = bot(&s, &owner, "Ada").await;
+    share(&s, &[&ada]).await;
+    let chat = make(&s, "Ekip", &[&ada], &["p-ada"]).await;
+    let key = format!("Bearer {KEY}");
+    let opens = async |auth: &str, id: &str| s.http("GET", &format!("/api/files/{id}"), None, &[("Authorization", auth)]).await.0;
+
+    let (owners, members) = (upload(&s, &key, "a.png", b"owner").await, upload(&s, ADA, "b.png", b"member").await);
+    assert_eq!(opens(ADA, &owners.id).await, 404, "not sent yet");
+    assert_eq!(send_files(&s, &key, &chat.id, "n1", "", &[&members.id]).await.0, 404, "only the sender's own files go");
+    assert_eq!(send_files(&s, &key, &chat.id, "n2", "", &[&owners.id]).await.0, 200);
+    assert_eq!(send_files(&s, ADA, &chat.id, "n3", "", &[&members.id]).await.0, 200);
+    for id in [&owners.id, &members.id] {
+        assert_eq!((opens(&key, id).await, opens(ADA, id).await, opens(BO, id).await), (200, 200, 404));
+    }
+    // A bot's file came from its desk, where it worked for the owner alone.
+    let made = upload(&s, &key, "c.png", b"desk").await;
+    let (_, by) = s.app.hub.bot(&ada).await.unwrap().unwrap();
+    s.app.hub.add_bot_file(&chat.id, &by, &made).await.unwrap();
+    assert_eq!((opens(&key, &made.id).await, opens(ADA, &made.id).await), (200, 404));
+    // Who leaves the chat opens only what is theirs.
+    let set = json!({ "bots": [ada], "people": [] }).to_string();
+    assert_eq!(s.http("PUT", &format!("/api/chats/{}/members", chat.id), Some(&set), &[]).await.0, 200);
+    assert_eq!((opens(ADA, &owners.id).await, opens(ADA, &members.id).await), (404, 200));
     s.shutdown().await;
 }
 

@@ -125,6 +125,12 @@ impl Hub {
         Ok(seats)
     }
 
+    /// The group chats `person` is in, as their owner or a member.
+    pub fn group_chats_of(&self, person: &str) -> Vec<String> {
+        let owners = self.owners.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        owners.members.keys().filter(|c| owners.sees(person, c)).cloned().collect()
+    }
+
     /// The names of the people in a group chat, the owner first.
     pub async fn group_people(&self, chat: &str) -> anyhow::Result<Vec<String>> {
         let mut conn = self.read.acquire().await?;

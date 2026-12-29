@@ -8,6 +8,7 @@
 //! `which model` in what is asked answers `model: <name>` of the model the chat's agent was started on, or `model: none`.
 //!
 //! In a group chat, `say "words"` in what is asked answers exactly those words, `(at)` read as `@` (so a test can make a bot name another), and `recall` answers everything the session was told.
+//! `pass-on (at)Ada (at)Bora` answers the same words, so the bots named ask each other on and on in answers that stay short.
 //!
 //! Text with the word `think` starts with a thought, `blank` with one without words, as Claude Code gives them; `tool` adds one tool call; `fail` ends the turn failed; `hush` answers only `NO_REPLY`, as a
 //! routine's bot with nothing to report; a request for a meeting's minutes (it asks for "only a JSON object") is answered with
@@ -111,6 +112,8 @@ impl Script {
         let answer = if let Some(said) = asked.split_once("say \"").and_then(|(_, rest)| rest.split_once('"')) {
             // `(at)` stands for `@`, so what asks for the answer does not name the bot the answer names.
             said.0.replace("(at)", "@")
+        } else if let Some((_, on)) = asked.split_once("pass-on ") {
+            format!("pass-on {}", on.replace("(at)", "@"))
         } else if asked.contains("recall") {
             // Everything the session was told, with the @ of a mention made harmless so it does not reach another bot.
             told.replace('@', "(at)")

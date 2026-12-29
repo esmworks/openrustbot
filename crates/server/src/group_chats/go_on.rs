@@ -22,24 +22,43 @@ pub(super) const MORE: &str = "MORE_TO_DO";
 /// on: each turn gone on with could hand over anew, and the limit on hand-overs in a row would not see it.
 pub const MOST: u32 = 30;
 
-/// How many of them a run of turns took, shared by its turns: a bot handed the work does not begin the count again.
-#[derive(Debug, Clone, Default)]
-pub(super) struct Times(Arc<AtomicU32>);
+/// How many times a run of turns did something it may do only so often, shared by its turns: a bot handed the work does
+/// not begin the count again.
+#[derive(Debug, Clone)]
+pub(super) struct Times {
+    taken: Arc<AtomicU32>,
+    most: u32,
+}
+
+/// The times the bots of a run go on by themselves.
+impl Default for Times {
+    fn default() -> Self {
+        Times::of(MOST)
+    }
+}
 
 impl Times {
+    pub(super) fn of(most: u32) -> Self {
+        Times { taken: Arc::default(), most }
+    }
+
+    pub(super) fn most(&self) -> u32 {
+        self.most
+    }
+
     /// The next time, when one is left.
-    fn next(&self) -> Option<u32> {
-        self.0.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < MOST).then_some(n + 1)).ok().map(|n| n + 1)
+    pub(super) fn next(&self) -> Option<u32> {
+        self.taken.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < self.most).then_some(n + 1)).ok().map(|n| n + 1)
     }
 
     /// Whether a bot may hand over: freely until one of the run went on by itself, then as one of the times.
     pub(super) fn hands_over(&self) -> bool {
-        self.0.load(Ordering::Relaxed) == 0 || self.next().is_some()
+        self.taken.load(Ordering::Relaxed) == 0 || self.next().is_some()
     }
 
     /// Whether none is left and the chat was not told so yet, which this counts as done.
-    fn to_tell(&self) -> bool {
-        self.0.compare_exchange(MOST, MOST + 1, Ordering::Relaxed, Ordering::Relaxed).is_ok()
+    pub(super) fn to_tell(&self) -> bool {
+        self.taken.compare_exchange(self.most, self.most + 1, Ordering::Relaxed, Ordering::Relaxed).is_ok()
     }
 }
 
@@ -134,7 +153,7 @@ pub(super) async fn after(app: &App, room: &ChatRow, done: &Turn, answer: &str, 
     queue.push_back(Turn {
         bot: done.bot.clone(),
         message: done.message.clone(),
-        depth: done.depth,
+        hops: done.hops.clone(),
         chain: done.chain.clone(),
         author: done.author.clone(),
         ask: Ask::Named,
@@ -154,10 +173,7 @@ pub(super) async fn tell_left(app: &App, room: &ChatRow, done: &Turn) {
 
 async fn tell(app: &App, room: &ChatRow, done: &Turn, what: i18n::Key) {
     let bot = app.hub.bot(&done.bot).await.ok().flatten().map(|(_, b)| b.name.trim().to_owned()).unwrap_or_default();
-    let note = i18n::Text::with(what, [("bot", bot), ("max", MOST.to_string())]);
-    if let Err(e) = app.hub.add_system_message(&room.id, &note.render(app.locale_of(&room.owner))).await {
-        tracing::error!(chat = room.id, "cannot say that a bot stopped with work left: {e:#}");
-    }
+    super::tell(app, room, i18n::Text::with(what, [("bot", bot), ("max", MOST.to_string())])).await;
 }
 
 #[cfg(test)]
