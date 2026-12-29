@@ -34,6 +34,20 @@ extension Api {
         return url
     }
 
+    /// Starts a sign-in with a code; the answer holds the code and where it is entered.
+    public func beginCodeSignIn(_ id: String) async throws -> CodeSignIn {
+        try await call("POST", "/api/connections/\(id)/signin/code", body: Optional<EditChat>.none)
+    }
+
+    /// How the connection's sign-in with a code stands.
+    public func codeSignIn(_ id: String) async throws -> CodeSignIn {
+        try await get("/api/connections/\(id)/signin/code")
+    }
+
+    public func endCodeSignIn(_ id: String) async throws {
+        _ = try await raw("DELETE", "/api/connections/\(id)/signin/code", body: nil)
+    }
+
     public func signOutConnection(_ id: String) async throws -> Connection {
         try await call("POST", "/api/connections/\(id)/signout", body: Optional<EditChat>.none)
     }

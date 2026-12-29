@@ -2682,6 +2682,7 @@ dependencies = [
  "relay",
  "reqwest",
  "runtimes",
+ "serde",
  "serde_json",
  "server",
  "system-proxy",

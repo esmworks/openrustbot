@@ -7193,12 +7193,14 @@ public struct Connection: Codable, Sendable, Equatable {
     /// The client id of that own OAuth app (never its secret), so accounts that sign in through the same app are
     /// known as such and a further account can pick one of them.
     public var clientId: String?
+    /// Whether it can be signed in with a code entered at the service instead of a page that comes back here.
+    public var byCode: ByCode?
     /// The connection trusts an authority certificate of its own.
     public var hasCa: Bool?
     /// Unix milliseconds.
     public var createdAt: Int64
 
-    public init(id: String, slug: String, name: String, catalog: String? = nil, url: String, auth: ConnectionAuth, status: ConnectionStatus, error: String? = nil, tools: [ConnectionTool], allBots: Bool, bots: [String]? = nil, hasToken: Bool? = nil, headerNames: [String]? = nil, ownClient: Bool? = nil, clientId: String? = nil, hasCa: Bool? = nil, createdAt: Int64) {
+    public init(id: String, slug: String, name: String, catalog: String? = nil, url: String, auth: ConnectionAuth, status: ConnectionStatus, error: String? = nil, tools: [ConnectionTool], allBots: Bool, bots: [String]? = nil, hasToken: Bool? = nil, headerNames: [String]? = nil, ownClient: Bool? = nil, clientId: String? = nil, byCode: ByCode? = nil, hasCa: Bool? = nil, createdAt: Int64) {
         self.id = id
         self.slug = slug
         self.name = name
@@ -7214,6 +7216,7 @@ public struct Connection: Codable, Sendable, Equatable {
         self.headerNames = headerNames
         self.ownClient = ownClient
         self.clientId = clientId
+        self.byCode = byCode
         self.hasCa = hasCa
         self.createdAt = createdAt
     }
@@ -7300,6 +7303,36 @@ public struct ConnectionTool: Codable, Sendable, Equatable {
     }
 }
 
+/// Whether a connection can be signed in with a code: the person enters it at the service, on any device, and nothing
+/// has to come back to the server's address.
+public enum ByCode: Codable, Sendable, Equatable {
+    case no
+    case offered
+    case only
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "no": self = .no
+        case "offered": self = .offered
+        case "only": self = .only
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .no: try c.encode("no")
+        case .offered: try c.encode("offered")
+        case .only: try c.encode("only")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
 public struct Connections: Codable, Sendable, Equatable {
     public var connections: [Connection]
     /// Where an OAuth sign-in comes back to, for registering an own app.
@@ -7340,12 +7373,14 @@ public struct CatalogConnection: Codable, Sendable, Equatable {
     public var family: String?
     /// The person's own app may have no secret.
     public var secretOptional: Bool?
+    /// It can be signed in with a code (`ByCode`), for which the person's own app needs no secret.
+    public var byCode: Bool?
     /// A few things to ask a bot once it is connected, in the app's language.
     public var asks: [String]?
     /// A routine offered once it is connected, to switch on with one press, in the app's language.
     public var starter: CatalogStarter?
 
-    public init(id: String, name: String, description: String? = nil, needsClient: Bool, clientHelp: String? = nil, redirectUrl: String? = nil, url: String? = nil, auth: ConnectionAuth? = nil, category: String? = nil, featured: Bool? = nil, tokenHelp: String? = nil, header: CatalogHeader? = nil, family: String? = nil, secretOptional: Bool? = nil, asks: [String]? = nil, starter: CatalogStarter? = nil) {
+    public init(id: String, name: String, description: String? = nil, needsClient: Bool, clientHelp: String? = nil, redirectUrl: String? = nil, url: String? = nil, auth: ConnectionAuth? = nil, category: String? = nil, featured: Bool? = nil, tokenHelp: String? = nil, header: CatalogHeader? = nil, family: String? = nil, secretOptional: Bool? = nil, byCode: Bool? = nil, asks: [String]? = nil, starter: CatalogStarter? = nil) {
         self.id = id
         self.name = name
         self.description = description
@@ -7360,6 +7395,7 @@ public struct CatalogConnection: Codable, Sendable, Equatable {
         self.header = header
         self.family = family
         self.secretOptional = secretOptional
+        self.byCode = byCode
         self.asks = asks
         self.starter = starter
     }
@@ -7479,6 +7515,59 @@ public struct SignInUrl: Codable, Sendable, Equatable {
 
     public init(url: String) {
         self.url = url
+    }
+}
+
+/// `POST`, `GET` and `DELETE /api/connections/{id}/signin/code`: a sign-in with a code, begun, as it stands, or given
+/// up. Only the connection's person gets it.
+public struct CodeSignIn: Codable, Sendable, Equatable {
+    public var state: CodeState
+    /// What the person enters at `url`, while it waits.
+    public var code: String?
+    public var url: String?
+    /// When the code stops working (Unix milliseconds).
+    public var expiresAt: Int64?
+    /// Why it failed, in the person's language.
+    public var error: String?
+
+    public init(state: CodeState, code: String? = nil, url: String? = nil, expiresAt: Int64? = nil, error: String? = nil) {
+        self.state = state
+        self.code = code
+        self.url = url
+        self.expiresAt = expiresAt
+        self.error = error
+    }
+}
+
+/// How a sign-in with a code stands.
+public enum CodeState: Codable, Sendable, Equatable {
+    case done
+    case failed
+    case none
+    case waiting
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "done": self = .done
+        case "failed": self = .failed
+        case "none": self = .none
+        case "waiting": self = .waiting
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .done: try c.encode("done")
+        case .failed: try c.encode("failed")
+        case .none: try c.encode("none")
+        case .waiting: try c.encode("waiting")
+        case .unknown(let s): try c.encode(s)
+        }
     }
 }
 

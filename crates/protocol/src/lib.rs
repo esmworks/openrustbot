@@ -412,6 +412,7 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<NewConnection>();
     generator.subschema_for::<EditConnection>();
     generator.subschema_for::<SignInUrl>();
+    generator.subschema_for::<CodeSignIn>();
     generator.subschema_for::<VaultKey>();
     generator.subschema_for::<VaultKeys>();
     generator.subschema_for::<PushRegister>();

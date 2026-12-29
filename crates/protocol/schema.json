@@ -11154,6 +11154,10 @@
           ],
           "description": "The client id of that own OAuth app (never its secret), so accounts that sign in through the same app are\nknown as such and a further account can pick one of them."
         },
+        "byCode": {
+          "$ref": "#/$defs/ByCode",
+          "description": "Whether it can be signed in with a code entered at the service instead of a page that comes back here."
+        },
         "hasCa": {
           "type": "boolean",
           "description": "The connection trusts an authority certificate of its own."
@@ -11258,6 +11262,27 @@
       ],
       "description": "A tool of a connection, as its server lists it."
     },
+    "ByCode": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "no"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "offered",
+          "description": "Beside the sign-in in the browser."
+        },
+        {
+          "type": "string",
+          "const": "only",
+          "description": "The only way: the person's app was given without the secret the other one needs."
+        }
+      ],
+      "description": "Whether a connection can be signed in with a code: the person enters it at the service, on any device, and nothing\nhas to come back to the server's address."
+    },
     "Connections": {
       "type": "object",
       "properties": {
@@ -11361,6 +11386,10 @@
         "secretOptional": {
           "type": "boolean",
           "description": "The person's own app may have no secret."
+        },
+        "byCode": {
+          "type": "boolean",
+          "description": "It can be signed in with a code (`ByCode`), for which the person's own app needs no secret."
         },
         "asks": {
           "type": "array",
@@ -11597,6 +11626,68 @@
         "url"
       ],
       "description": "`POST /api/connections/{id}/signin`: the address to open in the browser."
+    },
+    "CodeSignIn": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/CodeState"
+        },
+        "code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What the person enters at `url`, while it waits."
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expiresAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "When the code stops working (Unix milliseconds)."
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why it failed, in the person's language."
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "description": "`POST`, `GET` and `DELETE /api/connections/{id}/signin/code`: a sign-in with a code, begun, as it stands, or given\nup. Only the connection's person gets it."
+    },
+    "CodeState": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "done",
+            "failed"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "none",
+          "description": "None was started, or it was given up."
+        },
+        {
+          "type": "string",
+          "const": "waiting",
+          "description": "The person has not entered the code yet."
+        }
+      ],
+      "description": "How a sign-in with a code stands."
     },
     "VaultKey": {
       "type": "object",

@@ -118,6 +118,7 @@ struct SkillsPart: View {
                             }
                         }
                         .buttonStyle(.borderedProminent)
+                        .foregroundStyle(Palette.onPrimary)
                     }
                     .buttonStyle(.bordered)
                     .disabled(busy == s.id)

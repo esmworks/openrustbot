@@ -1,0 +1,18 @@
+{
+  "connect_code_again": "Yeniden dene",
+  "connect_code_done": "{{name}} bağlandı.",
+  "connect_code_gone": "Bu giriş artık sürmüyor.",
+  "connect_code_how": "{{name}} sayfasında herhangi bir cihazdan gireceğin kısa bir kod gösterilir; girince botların araçlarını hesabın adına kullanabilir.",
+  "connect_code_offer": "Kodla giriş yap",
+  "connect_code_open": "Kodu kopyala ve sayfayı aç",
+  "connect_code_repositories": "Botlara yalnızca bazı depoları vermek için OAuth uygulaması yerine bir GitHub App oluştur, onu o depolara kur ve istemci kimliğini buraya gir.",
+  "connect_code_secret": "İstemci sırrı olmadan, hizmetin sayfasında herhangi bir cihazdan gireceğin kısa bir kodla giriş yaparsın. Tarayıcı üzerinden giriş yapmak istersen istemci sırrını da ver.",
+  "connect_code_secret_local": "İstemci sırrı olmadan, hizmetin sayfasında herhangi bir cihazdan gireceğin kısa bir kodla giriş yaparsın. Bu sunucunun dışarıdan erişilen bir adresi yok; istemci sırrı isteyen tarayıcı girişi yalnızca sunucunun kendi bilgisayarında çalışır.",
+  "connect_code_step_app": "{{name}} hesabında bir uygulama oluştur. Botlar onun üzerinden senin adına giriş yapar.",
+  "connect_code_step_device": "“Enable Device Flow” seçeneğini işaretle, kaydet ve uygulamanın istemci kimliğini (Client ID) buraya kopyala:",
+  "connect_code_step_fields": "İstediğin adı ve ana sayfayı yaz, dönüş adresi (callback URL) olarak bunu ver:",
+  "connect_code_step_open": "{{name}} sayfasını aç",
+  "connect_code_title": "{{name}} girişi",
+  "connect_code_until": "Kodu girmen bekleniyor. Kod {{time}} saatine kadar geçerli.",
+  "connect_code_words": "Herhangi bir cihazda {{url}} adresini aç ve bu kodu gir."
+}

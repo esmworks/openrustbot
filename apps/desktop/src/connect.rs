@@ -287,7 +287,7 @@ impl Host {
         self.job(async move {
             let made = api.new_connection(&new).await?;
             // An OAuth connection goes straight on to its sign-in in the browser.
-            if made.auth == ConnectionAuth::Oauth {
+            if made.auth == ConnectionAuth::Oauth && made.by_code != protocol::ByCode::Only {
                 let url = api.connection_sign_in(&made.id).await?.url;
                 open_in_browser(&url)?;
             }
@@ -295,7 +295,10 @@ impl Host {
         });
     }
 
-    pub(crate) fn connection_sign_in(&self, id: String) {
+    pub(crate) fn connection_sign_in(&mut self, id: String) {
+        if let Some(name) = self.only_by_code(&id) {
+            return self.sign_in_by_code(id, name);
+        }
         let api = self.api.clone();
         self.job(async move {
             let url = api.connection_sign_in(&id).await?.url;

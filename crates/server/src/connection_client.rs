@@ -67,6 +67,7 @@ pub(crate) async fn change(app: &App, row: &Row, client_id: &str, client_secret:
     if let Some(state) = &secrets.oauth {
         oauth::revoke(&crate::connections::client_of(app, row), state).await;
     }
+    crate::connections::sign_in_code::give_up(app, &row.id);
     secrets.own_client = Some((id.to_owned(), secret));
     secrets.oauth = None;
     secrets.redirect = None;

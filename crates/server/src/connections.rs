@@ -15,7 +15,7 @@ use crate::App;
 use anyhow::Context;
 use axum::http::StatusCode;
 use i18n::{Key, Text};
-use protocol::{Connection, ConnectionAuth, ConnectionStatus, ConnectionTool, EditConnection, ErrorCode, NewConnection, Person};
+use protocol::{ByCode, Connection, ConnectionAuth, ConnectionStatus, ConnectionTool, EditConnection, ErrorCode, NewConnection, Person};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::Row as _;
@@ -39,6 +39,7 @@ pub struct Connections {
     pub outbound: Outbound,
     sessions: Mutex<HashMap<String, Session>>,
     sign_ins: Mutex<HashMap<String, Pending>>,
+    codes: sign_in::code::Codes,
     /// One change of a connection's secrets at a time: a refresh token that works once is spent once, and a sign-in
     /// or an edit writes over the tokens as they are then, not as its request first read them.
     refreshing: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
@@ -59,6 +60,7 @@ impl Connections {
             outbound: Outbound::new()?,
             sessions: Default::default(),
             sign_ins: Default::default(),
+            codes: Default::default(),
             refreshing: Default::default(),
             addresses: Default::default(),
             with_authority: Default::default(),
@@ -106,7 +108,7 @@ fn known(app: &App, catalog: Option<&str>) -> oauth::Known {
 pub use crate::connection_tools::{StoredTool, watchable};
 pub(crate) use crate::connection_edit::set_status;
 mod sign_in;
-pub use sign_in::{finish_sign_in, sign_in};
+pub use sign_in::{code as sign_in_code, finish_sign_in, sign_in};
 use sign_in::Pending;
 
 /// What is sealed for a connection.
@@ -266,8 +268,21 @@ impl Row {
             header_names: self.secrets.headers.iter().map(|(k, _)| k.clone()).collect(),
             own_client: self.secrets.own_client.is_some(),
             client_id: self.secrets.own_client.as_ref().map(|(id, _)| id.clone()),
+            by_code: self.by_code(),
             has_ca: self.secrets.ca.is_some(),
             created_at: self.created_at,
+        }
+    }
+
+    /// Whether it can be signed in with a code, and whether in no other way.
+    fn by_code(&self) -> ByCode {
+        let listed = self.catalog.as_deref().and_then(entry).and_then(|e| e.client.as_ref());
+        let offers = listed.is_some_and(|c| c.code) || self.secrets.oauth.as_ref().is_some_and(|o| o.code_endpoint.is_some());
+        let lacks_secret = matches!(&self.secrets.own_client, Some((_, None))) && listed.is_some_and(|c| !c.secret_optional);
+        match offers && self.auth == ConnectionAuth::Oauth {
+            true if lacks_secret => ByCode::Only,
+            true => ByCode::Offered,
+            false => ByCode::No,
         }
     }
 
@@ -358,6 +373,11 @@ pub(crate) fn refuse(key: Key) -> Failure {
     crate::api::bad(key)
 }
 
+/// A refusal that names the connection or its service.
+fn refuse_named(key: Key, name: &str) -> Failure {
+    crate::api::bad(Text::with(key, [("name", name.to_owned())]))
+}
+
 fn refuse_why(key: Key, why: &str) -> Failure {
     crate::api::bad(Text::with(key, [("why", why.to_owned())]))
 }
@@ -443,6 +463,10 @@ pub async fn create(app: &Arc<App>, me: &Person, new: NewConnection) -> Result<C
         // Gmail's address can be moved for tests, with the rest of Google's.
         Some(GMAIL) => ("Gmail".to_owned(), app.connections.gmail().mcp, ConnectionAuth::Oauth, Some(GMAIL.to_owned())),
         Some(id) => match entry(id) {
+            // A token the person made at the service, for one that otherwise needs an app of theirs.
+            Some(e) if new.auth == ConnectionAuth::Token && e.client.as_ref().is_some_and(|c| c.token) => {
+                (e.name.clone(), e.url.clone(), ConnectionAuth::Token, Some(e.id.clone()))
+            }
             Some(e) => (e.name.clone(), e.url.clone(), e.auth, Some(e.id.clone())),
             None => return Err(refuse(Key::ConnectionNoSuchCatalog)),
         },
@@ -476,8 +500,8 @@ pub async fn create(app: &Arc<App>, me: &Person, new: NewConnection) -> Result<C
     if let Some(label) = crate::connection_catalog::missing_header(catalog.as_deref(), &headers, app.locale_of(&me.id)) {
         return Err(crate::api::bad(Text::with(Key::ConnectionNeedsHeader, [("header", label)])));
     }
-    let own_client = crate::connection_client::for_new(app, me, catalog.as_deref(), &new).await?;
-    let needs_client = catalog.as_deref().and_then(entry).is_some_and(|e| e.client.is_some());
+    let own_client = if auth == ConnectionAuth::Token { None } else { crate::connection_client::for_new(app, me, catalog.as_deref(), &new).await? };
+    let needs_client = auth != ConnectionAuth::Token && catalog.as_deref().and_then(entry).is_some_and(|e| e.client.is_some());
     if needs_client && own_client.is_none() {
         return Err(refuse(Key::ConnectionNeedsClient));
     }
@@ -590,6 +614,7 @@ pub async fn edit(app: &Arc<App>, me: &Person, id: &str, change: EditConnection)
 
 pub async fn delete(app: &Arc<App>, me: &Person, id: &str) -> Result<(), Failure> {
     let row = mine(app, me, id).await?;
+    sign_in_code::give_up(app, id);
     if let Some(state) = &row.secrets.oauth {
         oauth::revoke(&client_of(app, &row), state).await;
     }
@@ -616,6 +641,7 @@ pub async fn refresh(app: &Arc<App>, me: &Person, id: &str) -> Result<Connection
 
 pub async fn sign_out(app: &Arc<App>, me: &Person, id: &str) -> Result<Connection, Failure> {
     mine(app, me, id).await?;
+    sign_in_code::give_up(app, id);
     {
         // The tokens as they are now: one renewed since this request began is the one given back and cleared.
         let lock = app.connections.secrets_lock(id);

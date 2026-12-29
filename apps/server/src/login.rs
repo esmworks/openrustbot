@@ -115,30 +115,30 @@ fn six_digits(typed: &str) -> Option<String> {
 }
 
 /// Reads one line from the terminal after showing `prompt`.
-async fn ask(prompt: &'static str) -> anyhow::Result<String> {
+pub(crate) async fn ask(prompt: &'static str) -> anyhow::Result<String> {
     tokio::task::spawn_blocking(move || -> anyhow::Result<String> {
         print!("{prompt}");
         std::io::stdout().flush()?;
         let mut line = String::new();
         if std::io::stdin().read_line(&mut line)? == 0 {
-            anyhow::bail!("no answer was typed; run it at a terminal (docker exec -it …), or give the email as an argument");
+            anyhow::bail!("no answer was typed; run it at a terminal (docker exec -it …), or give the answer as an argument");
         }
         Ok(line.trim().to_owned())
     })
     .await?
 }
 
-fn key(data_dir: &Path) -> anyhow::Result<String> {
+pub(crate) fn key(data_dir: &Path) -> anyhow::Result<String> {
     let path = data_dir.join("access-key");
     let key = std::fs::read_to_string(&path).map_err(|e| anyhow::anyhow!("{}: {e}; give the server's --data-dir", path.display()))?;
     Ok(key.trim().to_owned())
 }
 
-fn unreachable(server: &str, e: &reqwest::Error) -> anyhow::Error {
+pub(crate) fn unreachable(server: &str, e: &reqwest::Error) -> anyhow::Error {
     anyhow::anyhow!("the server at {server} did not answer ({e}); is it running? Give its address with --server")
 }
 
-async fn answer(response: reqwest::Response) -> anyhow::Result<protocol::LinkStatus> {
+pub(crate) async fn answer<T: serde::de::DeserializeOwned>(response: reqwest::Response) -> anyhow::Result<T> {
     if !response.status().is_success() {
         let why = response.json::<protocol::ApiError>().await.map(|e| e.message).unwrap_or_else(|_| "the server refused".into());
         anyhow::bail!("{why}");

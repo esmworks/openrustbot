@@ -56,6 +56,16 @@ pub(crate) fn apps(list: &Connections, e: &CatalogConnection) -> Vec<OwnApp> {
     out.into_iter().map(|(_, app)| app).collect()
 }
 
+/// Whether the app chosen for a further account signs in only with a code.
+pub(crate) fn chosen_by_code(s: &Host, list: &Connections, e: &CatalogConnection) -> bool {
+    let from = match &s.discover.apps.app {
+        AppChoice::New => return e.by_code,
+        AppChoice::Of(id) => Some(id.clone()),
+        AppChoice::First => apps(list, e).into_iter().next().map(|a| a.from),
+    };
+    list.connections.iter().any(|c| Some(&c.id) == from.as_ref() && c.by_code == protocol::ByCode::Only)
+}
+
 /// Whether the service's page asks for an app's client id and secret.
 pub(crate) fn asks_client(s: &Host, list: &Connections, e: &CatalogConnection) -> bool {
     e.needs_client && (!app_lent(list, e) || s.discover.apps.app == AppChoice::New)
@@ -75,6 +85,33 @@ pub(crate) fn redirect(p: &Pal, list: &Connections, entry: Option<&CatalogConnec
         text(t!("discover_redirect")).font(type_::LABEL).color(p.muted),
         el().key("redirect").w_full().px(10.0).py(8.0).radius(6.0).fill(p.layer2).border(1.0, p.border_muted).child(text(url.clone()).color(p.text).selectable(true).wrap()),
     ]
+}
+
+/// The way from nothing to a sign-in with a code: the app the person makes at the service, step by step, and the fields
+/// for what they copy from it. The secret is asked for last, as only the sign-in in the browser needs it.
+pub(crate) fn guide(s: &Host, p: &Pal, list: &Connections, e: &CatalogConnection) -> Vec<El> {
+    let a = &s.discover.apps;
+    let step = |n: usize, words: String| text(format!("{n}. {words}")).color(p.text).wrap();
+    let mut out = vec![step(1, t!("connect_code_step_app", name = e.name))];
+    if let Some(help) = e.client_help.clone() {
+        out.push(row().key("guide-open").child(button(p, "guide-open-page", &t!("connect_code_step_open", name = e.name), Variant::Neutral, None, true).on_press(move |s: &mut Host| {
+            if let Err(e) = crate::connect::open_in_browser(&help) {
+                s.say(format!("{e:#}"), None);
+            }
+        })));
+    }
+    out.push(step(2, t!("connect_code_step_fields").to_owned()));
+    out.extend(redirect(p, list, Some(e)));
+    out.push(step(3, t!("connect_code_step_device").to_owned()));
+    out.push(panels::field(p, "service-client-id", t!("discover_client_id"), &a.client_id, false, |s| &mut s.discover.apps.client_id));
+    out.push(panels::field(p, "service-client-secret", t!("discover_client_secret_optional"), &a.client_secret, false, |s| &mut s.discover.apps.client_secret));
+    let near = crate::routine_settings::local_only(e.redirect_url.as_deref().unwrap_or(&list.redirect_url));
+    let secret = if near { t!("connect_code_secret_local") } else { t!("connect_code_secret") };
+    out.push(text(secret).font(type_::LABEL).color(p.muted).wrap());
+    if e.id == "github" {
+        out.push(text(t!("connect_code_repositories")).font(type_::LABEL).color(p.muted).wrap());
+    }
+    out
 }
 
 /// The choice of app on a service's page, for a further account of a service whose provider has an app already.
@@ -150,7 +187,7 @@ pub(crate) fn manage(s: &Host, p: &Pal, list: &Connections, entry: Option<&Catal
 /// Whether the service refuses a sign-in through an app given without its secret; it would say so only after the
 /// person signed in.
 fn secret_needed(entry: Option<&CatalogConnection>) -> bool {
-    entry.is_some_and(|e| e.needs_client && !e.secret_optional)
+    entry.is_some_and(|e| e.needs_client && !e.secret_optional && !e.by_code)
 }
 
 impl Host {
@@ -188,23 +225,27 @@ impl Host {
         let api = self.api.clone();
         self.job(async move {
             let change = protocol::EditConnection { client_id: Some(client_id.clone()), client_secret: secret, ..Default::default() };
-            match api.edit_connection(&id, &change).await {
+            let only_code = match api.edit_connection(&id, &change).await {
                 // A server from before apps could be changed answers as if it took it; signing in would use the old app.
                 Ok(c) if c.client_id.as_deref() != Some(client_id.as_str()) => {
                     return Ok(Loaded::DiscoverFailed(t!("discover_connect_failed", error = "the server did not take the new app; it needs an update")));
                 }
-                Ok(_) => {}
+                Ok(c) => c.by_code == protocol::ByCode::Only,
                 Err(e) => return Ok(Loaded::DiscoverFailed(t!("discover_connect_failed", error = format!("{e:#}")))),
-            }
-            let words = match api.connection_sign_in(&id).await {
-                Ok(url) => match crate::connect::open_in_browser(&url.url) {
-                    Ok(()) => t!("discover_waiting_sign_in").to_owned(),
+            };
+            let words = if only_code {
+                None
+            } else {
+                Some(match api.connection_sign_in(&id).await {
+                    Ok(url) => match crate::connect::open_in_browser(&url.url) {
+                        Ok(()) => t!("discover_waiting_sign_in").to_owned(),
+                        Err(e) => t!("discover_connect_failed", error = format!("{e:#}")),
+                    },
                     Err(e) => t!("discover_connect_failed", error = format!("{e:#}")),
-                },
-                Err(e) => t!("discover_connect_failed", error = format!("{e:#}")),
+                })
             };
             match api.connections().await {
-                Ok(list) => Ok(Loaded::AppConnected(list, id, Some(words))),
+                Ok(list) => Ok(Loaded::AppConnected(list, id, words)),
                 Err(e) => Ok(Loaded::DiscoverFailed(t!("discover_connect_failed", error = format!("{e:#}")))),
             }
         });

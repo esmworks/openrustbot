@@ -2,6 +2,7 @@
 //!
 //! `backup`, `verify` and `restore` handle the server's own backup of the whole data folder.
 
+mod github;
 mod login;
 
 use clap::{Parser, Subcommand, ValueEnum};
@@ -32,6 +33,12 @@ struct Cli {
     command: Option<Command>,
     #[command(flatten)]
     serve: Args,
+}
+
+#[derive(Subcommand)]
+enum GithubCommand {
+    /// Sign the running server's owner in to GitHub.
+    Login(github::Login),
 }
 
 #[derive(Subcommand)]
@@ -91,6 +98,12 @@ enum Command {
         name: Option<String>,
         /// The account's email; asked when left out.
         email: Option<String>,
+    },
+    /// Connect the bots to GitHub from this machine's terminal, with no browser on it: the command shows a code to enter
+    /// at GitHub from any device.
+    Github {
+        #[command(subcommand)]
+        command: GithubCommand,
     },
     /// Restore an archive into an empty or missing data folder. Stop the server first.
     Restore {
@@ -334,6 +347,7 @@ async fn main() -> anyhow::Result<()> {
             Ok(())
         }
         Some(Command::Login { data_dir, server, account, name, email }) => login::login(&data_dir, &server, &account, email, name).await,
+        Some(Command::Github { command: GithubCommand::Login(login) }) => github::login(login).await,
         Some(Command::Restore { archive, data_dir, password }) => {
             // Held throughout, so a server started meanwhile does not open a database the restore then replaces.
             let _lock = server::lock_data_dir(&data_dir)?;

@@ -20,6 +20,7 @@ struct ConnectSheet: View {
     @State private var clientSecret = ""
     @State private var busy = false
     @State private var problem: String?
+    @State private var byCode: Connection?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
@@ -75,7 +76,9 @@ struct ConnectSheet: View {
                         }
                     }
                 }
-                if entry?.needsClient == true {
+                if let entry, entry.needsClient, entry.byCode == true {
+                    CodeAppSections(entry: entry, redirect: entry.redirectUrl ?? redirect, clientId: $clientId, clientSecret: $clientSecret)
+                } else if entry?.needsClient == true {
                     Section {
                         TextField(String(localized: "Client ID"), text: $clientId)
                             .textInputAutocapitalization(.never)
@@ -110,6 +113,11 @@ struct ConnectSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
+            // The connection is made either way; without the sign-in it waits in the list for one.
+            .sheet(item: $byCode, onDismiss: {
+                done()
+                dismiss()
+            }) { CodeSignInSheet(api: api, connection: $0) {} }
         }
     }
 
@@ -120,12 +128,15 @@ struct ConnectSheet: View {
         if entry?.header != nil, header.trimmingCharacters(in: .whitespaces).isEmpty { return false }
         if entry?.needsClient == true {
             if clientId.trimmingCharacters(in: .whitespaces).isEmpty { return false }
-            if entry?.secretOptional != true, clientSecret.isEmpty { return false }
+            if entry?.secretOptional != true, entry?.byCode != true, clientSecret.isEmpty { return false }
         }
         return true
     }
 
     func how(_ e: CatalogConnection) -> String {
+        if e.needsClient, e.byCode == true {
+            return String(localized: "Your bots sign in through an app you make at \(e.name) once. You then enter a short code there, from any device.")
+        }
         if e.needsClient {
             return String(localized: "\(e.name) signs in only apps registered with it beforehand. Make an app there, give it the return address below, and enter its credentials here; your browser then opens the sign-in.")
         }
@@ -149,6 +160,11 @@ struct ConnectSheet: View {
         Task {
             do {
                 let made = try await api.newConnection(new)
+                if made.byCode == .only {
+                    byCode = made
+                    busy = false
+                    return
+                }
                 if made.auth == .oauth, made.status != .connected {
                     openURL(try await api.signInConnection(made.id))
                 }
@@ -175,6 +191,7 @@ struct ManageConnection: View {
     @State private var busy: String?
     @State private var removing: Connection?
     @State private var adding = false
+    @State private var byCode: Connection?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
@@ -215,6 +232,14 @@ struct ManageConnection: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             .onAppear { if accounts.isEmpty { accounts = service.accounts } }
+            .sheet(item: $byCode) { account in
+                CodeSignInSheet(api: api, connection: account) {
+                    Task {
+                        if let now = try? await api.connections().connections.first(where: { $0.id == account.id }), let i = accounts.firstIndex(where: { $0.id == now.id }) { accounts[i] = now }
+                        changed()
+                    }
+                }
+            }
             .sheet(isPresented: $adding) {
                 if let entry = service.entry {
                     ConnectSheet(api: api, entry: entry, redirect: redirect) {
@@ -240,9 +265,16 @@ struct ManageConnection: View {
             if account.auth == .oauth {
                 // Offered when connected too: signing in again is how a permission a tool lacked is given.
                 Button(String(localized: "Sign in")) {
+                    if account.byCode == .only {
+                        byCode = account
+                        return
+                    }
                     Task {
                         do { openURL(try await api.signInConnection(account.id)) } catch { problem = error.localizedDescription }
                     }
+                }
+                if account.byCode == .offered {
+                    Button(String(localized: "Sign in with a code")) { byCode = account }
                 }
                 if account.status == .connected {
                     Button(String(localized: "Sign out")) { run(account) { try await api.signOutConnection(account.id) } }

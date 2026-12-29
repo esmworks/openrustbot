@@ -22,6 +22,7 @@ struct ConnectionsPart: View {
     @State private var managing: ConnectedService?
     @State private var connecting: CatalogConnection?
     @State private var busy: String?
+    @State private var byCode: Connection?
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
 
@@ -39,6 +40,7 @@ struct ConnectionsPart: View {
         .sheet(item: $managing) { service in
             ManageConnection(api: api, store: store, me: me, service: service, redirect: list?.redirectUrl ?? "") { Task { await load() } }
         }
+        .sheet(item: $byCode) { account in CodeSignInSheet(api: api, connection: account) { Task { await load() } } }
         .sheet(item: $connecting) { entry in
             ConnectSheet(api: api, entry: entry, redirect: list?.redirectUrl ?? "") { Task { await load() } }
         }
@@ -160,7 +162,9 @@ struct ConnectionsPart: View {
         Task {
             do {
                 let made = try await api.newConnection(NewConnection(catalog: entry.id))
-                if made.auth == .oauth, made.status != .connected {
+                if made.byCode == .only {
+                    byCode = made
+                } else if made.auth == .oauth, made.status != .connected {
                     openURL(try await api.signInConnection(made.id))
                 }
                 problem = nil
@@ -298,3 +302,4 @@ struct ServiceLogo: View {
 }
 
 extension CatalogConnection: @retroactive Identifiable {}
+extension Connection: @retroactive Identifiable {}

@@ -101,6 +101,7 @@ mod this_mac;
 #[cfg(target_os = "macos")]
 mod engine;
 mod connect;
+mod connect_code;
 mod vault_access;
 mod vault_import;
 mod vault_keys;

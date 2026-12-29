@@ -14,6 +14,8 @@ use serde_json::Value;
 use sha2::Digest;
 use std::time::{Duration, Instant};
 
+pub mod code;
+
 /// Where to sign in and how, as found for one MCP server, with the client and the tokens once there are some.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct State {
@@ -23,6 +25,9 @@ pub struct State {
     pub token_endpoint: String,
     #[serde(default)]
     pub revocation_endpoint: Option<String>,
+    /// Where a sign-in with a code is begun, for a server that has it.
+    #[serde(default)]
+    pub code_endpoint: Option<String>,
     /// The scopes asked for; none leaves them to the server.
     #[serde(default)]
     pub scope: Option<String>,
@@ -80,7 +85,8 @@ pub struct Asked<'a> {
     pub scope: Option<&'a str>,
 }
 
-/// Finds where to sign in for the MCP server at `mcp_url`, and the client to sign in as.
+/// Finds where to sign in for the MCP server at `mcp_url`, and the client to sign in as. Without a `redirect_uri` it is
+/// for a sign-in with a code, which comes back to no address.
 pub async fn prepare(
     client: &reqwest::Client,
     mcp_url: &reqwest::Url,
@@ -88,12 +94,13 @@ pub async fn prepare(
     asked: Asked<'_>,
     known: &Known,
     own: Option<&OwnClient>,
-    redirect_uri: &str,
+    redirect_uri: Option<&str>,
 ) -> anyhow::Result<State> {
     let resource = if known.no_resource { String::new() } else { canonical(mcp_url) };
     let (mut auth_ep, mut token_ep, mut revoke_ep) =
         (known.authorization_endpoint.clone(), known.token_endpoint.clone(), known.revocation_endpoint.clone());
     let mut registration = None;
+    let mut code_ep = None;
     let mut scope = asked.scope.map(str::to_owned).or(known.scope.clone());
     let mut secret_basic = false;
     if auth_ep.is_none() || token_ep.is_none() {
@@ -121,16 +128,24 @@ pub async fn prepare(
         auth_ep = meta.get("authorization_endpoint").and_then(Value::as_str).map(str::to_owned);
         token_ep = meta.get("token_endpoint").and_then(Value::as_str).map(str::to_owned);
         revoke_ep = revoke_ep.or(meta.get("revocation_endpoint").and_then(Value::as_str).map(str::to_owned));
+        code_ep = meta.get("device_authorization_endpoint").and_then(Value::as_str).map(str::to_owned);
         registration = meta.get("registration_endpoint").and_then(Value::as_str).map(str::to_owned);
         secret_basic = secret_in_header(&meta);
         let methods: Vec<String> = meta.get("code_challenge_methods_supported").and_then(Value::as_array).map(|m| m.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
-        if !methods.is_empty() && !methods.iter().any(|m| m == "S256") {
+        if redirect_uri.is_some() && !methods.is_empty() && !methods.iter().any(|m| m == "S256") {
             bail!("the authorization server does not support PKCE with S256, which signing in needs");
         }
     }
-    let auth_ep = auth_ep.context("the authorization server names no sign-in address")?;
+    let auth_ep = match redirect_uri {
+        Some(_) => auth_ep.context("the authorization server names no sign-in address")?,
+        None => auth_ep.unwrap_or_default(),
+    };
+    if redirect_uri.is_none() && code_ep.is_none() {
+        return Err(code::NotOffered.into());
+    }
     let token_ep = token_ep.context("the authorization server names no token address")?;
-    for ep in [Some(&auth_ep), Some(&token_ep), revoke_ep.as_ref(), registration.as_ref()].into_iter().flatten() {
+    let auth = Some(&auth_ep).filter(|ep| !ep.is_empty());
+    for ep in [auth, Some(&token_ep), revoke_ep.as_ref(), code_ep.as_ref(), registration.as_ref()].into_iter().flatten() {
         check_endpoint(ep, private_allowed)?;
     }
     let (client_id, client_secret) = match own {
@@ -145,6 +160,7 @@ pub async fn prepare(
         authorization_endpoint: auth_ep,
         token_endpoint: token_ep,
         revocation_endpoint: revoke_ep,
+        code_endpoint: code_ep,
         scope,
         wanted: None,
         granted: None,
@@ -273,10 +289,11 @@ async fn authorization_server(client: &reqwest::Client, issuer: &str, private_al
 /// Registers the app with the authorization server and gives its client id and secret. A server that gives no refresh
 /// tokens may refuse a client that names that grant rather than leave it out, so a refused registration is tried once
 /// more without it: signing in again when the access ends is better than not connecting at all.
-async fn register(client: &reqwest::Client, endpoint: &str, redirect_uri: &str) -> anyhow::Result<(String, Option<String>)> {
-    match register_for(client, endpoint, redirect_uri, &["authorization_code", "refresh_token"]).await? {
+async fn register(client: &reqwest::Client, endpoint: &str, redirect_uri: Option<&str>) -> anyhow::Result<(String, Option<String>)> {
+    let grant = if redirect_uri.is_some() { "authorization_code" } else { code::GRANT };
+    match register_for(client, endpoint, redirect_uri, &[grant, "refresh_token"]).await? {
         Ok(registered) => Ok(registered),
-        Err(first) => match register_for(client, endpoint, redirect_uri, &["authorization_code"]).await {
+        Err(first) => match register_for(client, endpoint, redirect_uri, &[grant]).await {
             Ok(Ok(registered)) => Ok(registered),
             // The refusal of the usual registration says more of what is wrong than the second's.
             _ => bail!("the authorization server refused to register the app: {first}"),
@@ -286,12 +303,12 @@ async fn register(client: &reqwest::Client, endpoint: &str, redirect_uri: &str) 
 
 /// One registration for the grants `grants`. The inner error is the server's refusal of what was asked, in its words;
 /// a server that cannot be reached or fails in itself is the outer one, which asking for less would not mend.
-async fn register_for(client: &reqwest::Client, endpoint: &str, redirect_uri: &str, grants: &[&str]) -> anyhow::Result<Result<(String, Option<String>), String>> {
+async fn register_for(client: &reqwest::Client, endpoint: &str, redirect_uri: Option<&str>, grants: &[&str]) -> anyhow::Result<Result<(String, Option<String>), String>> {
     let body = serde_json::json!({
         "client_name": "OpenRustBot",
-        "redirect_uris": [redirect_uri],
+        "redirect_uris": redirect_uri.into_iter().collect::<Vec<_>>(),
         "grant_types": grants,
-        "response_types": ["code"],
+        "response_types": redirect_uri.map(|_| "code").into_iter().collect::<Vec<_>>(),
         "token_endpoint_auth_method": "none",
     });
     let resp = client.post(endpoint).json(&body).send().await.map_err(|e| anyhow::anyhow!("registering with the authorization server: {}", outbound::why(e)))?;
@@ -394,7 +411,12 @@ impl std::error::Error for ClientGone {}
 
 /// Whether an OAuth error code refuses the client itself, and not the code, the token or the scopes.
 pub fn unknown_client(error: &str) -> bool {
-    matches!(error, "invalid_client" | "unauthorized_client" | "invalid_client_id")
+    matches!(error, "invalid_client" | "unauthorized_client" | "invalid_client_id" | "incorrect_client_credentials")
+}
+
+/// Whether an OAuth error code refuses the code or the token itself, which comes only after the client is taken.
+fn spent(error: Option<&str>) -> bool {
+    matches!(error, Some("invalid_grant" | "bad_verification_code" | "bad_refresh_token"))
 }
 
 fn refused(client_gone: bool, text: String) -> anyhow::Error {
@@ -431,12 +453,12 @@ async fn token_request(client: &reqwest::Client, state: &mut State, mut form: Ve
     if !state.resource.is_empty() {
         form.push(("resource", state.resource.clone()));
     }
-    let v = match token_call(client, state, &form, state.secret_basic).await? {
+    let v = match token_call(client, state, &state.token_endpoint, &form, state.secret_basic).await? {
         Ok(v) => v,
         // A refusal of the client rather than of the code may be the secret sent the way this server does not take:
         // a sign-in kept from before the server's methods were read, or a server whose metadata does not say. The
         // other way is tried once and kept when it works. A refused code or refresh token is not the client's fault.
-        Err(first) if state.client_secret.is_some() && first.error.as_deref() != Some("invalid_grant") => match token_call(client, state, &form, !state.secret_basic).await? {
+        Err(first) if state.client_secret.is_some() && !spent(first.error.as_deref()) => match token_call(client, state, &state.token_endpoint, &form, !state.secret_basic).await? {
             Ok(v) => {
                 state.secret_basic = !state.secret_basic;
                 v
@@ -444,12 +466,17 @@ async fn token_request(client: &reqwest::Client, state: &mut State, mut form: Ve
             Err(second) => {
                 let text = format!("the authorization server refused: {} (with the client secret sent the other way: {})", first.text, second.text);
                 // A refusal of the code or token comes only after the client is taken: one of the two ways was the wrong one.
-                let known = second.error.as_deref() == Some("invalid_grant");
+                let known = spent(second.error.as_deref());
                 return Err(refused(!known && [first.error, second.error].iter().flatten().any(|e| unknown_client(e)), text));
             }
         },
         Err(first) => return Err(refused(first.error.as_deref().is_some_and(unknown_client), format!("the authorization server refused: {}", first.text))),
     };
+    take(state, &v)
+}
+
+/// Keeps the tokens the token endpoint gave.
+fn take(state: &mut State, v: &Value) -> anyhow::Result<()> {
     let access = v.get("access_token").and_then(Value::as_str).context("the authorization server gave no access token")?;
     state.access_token = Some(access.to_owned());
     if let Some(s) = v.get("scope").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
@@ -469,11 +496,11 @@ struct Refusal {
     text: String,
 }
 
-/// One token request, with the client's secret in a Basic header or in the form. The outer error is an
+/// One token request to `endpoint`, with the client's secret in a Basic header or in the form. The outer error is an
 /// [`Unreachable`] server; the inner one its refusal.
-async fn token_call(client: &reqwest::Client, state: &State, form: &[(&'static str, String)], basic: bool) -> anyhow::Result<Result<Value, Refusal>> {
+async fn token_call(client: &reqwest::Client, state: &State, endpoint: &str, form: &[(&'static str, String)], basic: bool) -> anyhow::Result<Result<Value, Refusal>> {
     let mut form = form.to_vec();
-    let mut req = client.post(&state.token_endpoint).header("Accept", "application/json");
+    let mut req = client.post(endpoint).header("Accept", "application/json");
     match &state.client_secret {
         Some(secret) if basic => req = with_basic(req, &state.client_id, secret),
         Some(secret) => {
@@ -492,8 +519,9 @@ async fn token_call(client: &reqwest::Client, state: &State, form: &[(&'static s
     // An answer that broke off says nothing of the sign-in, which the server may well have renewed.
     let body = read.map_err(|e| Unreachable::new(format!("reading the answer to a token request: {}", outbound::why(e))))?;
     let v: Value = serde_json::from_slice(&body).unwrap_or_default();
-    if !status.is_success() {
-        let error = v.get("error").and_then(Value::as_str).map(str::to_owned);
+    let error = v.get("error").and_then(Value::as_str).map(str::to_owned);
+    // GitHub answers a refusal with 200 and says it only in the body.
+    if !status.is_success() || error.is_some() {
         let text = v.get("error_description").and_then(Value::as_str).map(str::to_owned).or(error.clone()).unwrap_or_else(|| status.as_str().to_owned());
         return Ok(Err(Refusal { error, text }));
     }
@@ -679,17 +707,17 @@ mod tests {
     async fn a_server_that_refuses_the_refresh_grant_still_registers_the_app() {
         let client = reqwest::Client::new();
         let (strict, asked) = registration_endpoint(&["authorization_code"]).await;
-        assert_eq!(register(&client, &strict, "https://example.com/cb").await.unwrap(), ("cid".to_owned(), None));
+        assert_eq!(register(&client, &strict, Some("https://example.com/cb")).await.unwrap(), ("cid".to_owned(), None));
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2);
         let (usual, asked) = registration_endpoint(&["authorization_code", "refresh_token"]).await;
-        register(&client, &usual, "https://example.com/cb").await.unwrap();
+        register(&client, &usual, Some("https://example.com/cb")).await.unwrap();
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1, "a server that takes the grant is asked once");
     }
 
     #[tokio::test]
     async fn a_registration_refused_for_another_reason_says_the_first_refusal() {
         let (closed, _) = registration_endpoint(&[]).await;
-        let e = register(&reqwest::Client::new(), &closed, "https://example.com/cb").await.unwrap_err();
+        let e = register(&reqwest::Client::new(), &closed, Some("https://example.com/cb")).await.unwrap_err();
         assert_eq!(e.to_string(), "the authorization server refused to register the app: grant authorization_code is not taken");
     }
 

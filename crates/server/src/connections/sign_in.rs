@@ -1,7 +1,9 @@
 //! Signing a connection in through the service's own page, and what is done when the service says that a sign-in it
 //! takes lacks a permission.
 
-use super::{Row, client_of, known, load, mine, private_allowed, read_tools, redirect_url, refuse, refuse_why, save_secrets};
+pub mod code;
+
+use super::{Row, client_of, known, load, mine, private_allowed, read_tools, redirect_url, refuse, refuse_named, refuse_why, save_secrets};
 use crate::App;
 use crate::api::Failure;
 use crate::connection_catalog::entry;
@@ -10,7 +12,7 @@ use crate::mcp_client::{self, Remote};
 use crate::oauth;
 use anyhow::Context;
 use i18n::Key;
-use protocol::{ConnectionAuth, ConnectionStatus, Person};
+use protocol::{ByCode, ConnectionAuth, ConnectionStatus, Person};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -38,15 +40,42 @@ pub(super) struct Pending {
     created_at: i64,
 }
 
+/// Finds where the connection's service signs in and the client to sign in as, for a sign-in that comes back to
+/// `redirect`, or for one with a code.
+async fn find(app: &App, row: &Row, redirect: Option<&str>) -> anyhow::Result<oauth::State> {
+    let client = &client_of(app, row);
+    let private_allowed = private_allowed(app, &row.owner);
+    let secrets = &row.secrets;
+    let url: reqwest::Url = row.url.parse().context("the server's address is invalid")?;
+    // The server's 401 names its metadata and the scopes it wants.
+    let (metadata, scope) = if crate::here_tools::all_here(row.catalog.as_deref()) {
+        (None, None)
+    } else {
+        match mcp_client::initialize(client, &Remote { url: url.clone(), authorization: None, headers: secrets.headers.clone(), private_allowed }).await {
+            Err(mcp_client::Failure::Unauthorized { resource_metadata, scope, .. }) => (resource_metadata, scope),
+            _ => (None, None),
+        }
+    };
+    // A catalog service's app is made at its provider, whose site is the one its help points to.
+    let provider = row.catalog.as_deref().and_then(entry).and_then(|e| e.client.as_ref()).and_then(|c| c.help.parse::<reqwest::Url>().ok()).and_then(|u| u.host_str().map(str::to_owned));
+    let own = secrets.own_client.as_ref().map(|(id, secret)| oauth::OwnClient { id: id.clone(), secret: secret.clone(), provider });
+    let known = known(app, row.catalog.as_deref());
+    let asked = oauth::Asked { resource_metadata: metadata.as_deref(), scope: scope.as_deref() };
+    oauth::prepare(client, &url, private_allowed, asked, &known, own.as_ref(), redirect).await
+}
+
 /// Starts a sign-in: the address the person opens in the browser.
 pub async fn sign_in(app: &Arc<App>, me: &Person, id: &str) -> Result<protocol::SignInUrl, Failure> {
     let row = mine(app, me, id).await?;
     if row.auth != ConnectionAuth::Oauth {
         return Err(refuse(Key::ConnectionNotOauth));
     }
+    // The service would refuse it only after the person signed in there, as the app was given without its secret.
+    if row.by_code() == ByCode::Only {
+        return Err(refuse_named(Key::ConnectionNeedsCode, &row.name));
+    }
+    code::give_up(app, &row.id);
     let redirect = redirect_url(app, row.catalog.as_deref());
-    let private = private_allowed(app, &row.owner);
-    let client = &client_of(app, &row);
     let secrets = &row.secrets;
     // What the service refused for wanting more is asked for with this sign-in, and not with every one after: a provider
     // that blocks the whole sign-in for it would otherwise never let the person back in.
@@ -62,21 +91,7 @@ pub async fn sign_in(app: &Arc<App>, me: &Person, id: &str) -> Result<protocol::
     let state = match reuse {
         Some(s) => s.clone(),
         None => {
-            let url: reqwest::Url = row.url.parse().map_err(|_| refuse(Key::ConnectionUrl))?;
-            // The server's 401 names its metadata and the scopes it wants.
-            let (metadata, scope) = if crate::here_tools::all_here(row.catalog.as_deref()) {
-                (None, None)
-            } else {
-                match mcp_client::initialize(client, &Remote { url: url.clone(), authorization: None, headers: secrets.headers.clone(), private_allowed: private }).await {
-                    Err(mcp_client::Failure::Unauthorized { resource_metadata, scope, .. }) => (resource_metadata, scope),
-                    _ => (None, None),
-                }
-            };
-            // A catalog service's app is made at its provider, whose site is the one its help points to.
-            let provider = row.catalog.as_deref().and_then(entry).and_then(|e| e.client.as_ref()).and_then(|c| c.help.parse::<reqwest::Url>().ok()).and_then(|u| u.host_str().map(str::to_owned));
-            let own = secrets.own_client.as_ref().map(|(id, secret)| oauth::OwnClient { id: id.clone(), secret: secret.clone(), provider: provider.clone() });
-            let known = known(app, row.catalog.as_deref());
-            match (oauth::prepare(client, &url, private, oauth::Asked { resource_metadata: metadata.as_deref(), scope: scope.as_deref() }, &known, own.as_ref(), &redirect).await, kept) {
+            match (find(app, &row, Some(&redirect)).await, kept) {
                 (Ok(found), _) => found,
                 // Not registered anew: the client it has may still be good, and the person only closed the page.
                 (Err(_), Some(kept)) => {
@@ -151,7 +166,13 @@ pub async fn finish_sign_in(app: &Arc<App>, query: &HashMap<String, String>) -> 
     if p.scope.is_some() {
         state.scope = p.scope;
     }
-    save_secrets(app, &row, &secrets).await.map_err(|e| format!("{e:#}"))?;
+    signed_in(app, &row, &secrets, held).await
+}
+
+/// Keeps a sign-in just made and reads the connection's tools with it. Returns the connection's name, or what went
+/// wrong. `held` is the connection's lock, under which `secrets` were read.
+async fn signed_in(app: &Arc<App>, row: &Row, secrets: &super::Secrets, held: tokio::sync::MutexGuard<'_, ()>) -> Result<String, String> {
+    save_secrets(app, row, secrets).await.map_err(|e| format!("{e:#}"))?;
     crate::connection_edit::opened(app, &row.id).await.map_err(|e| format!("{e:#}"))?;
     drop(held);
     app.connections.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&row.id);
@@ -169,7 +190,7 @@ pub async fn finish_sign_in(app: &Arc<App>, query: &HashMap<String, String>) -> 
         Err(e) => return Err(format!("{e:#}")),
     }
     crate::connection_requests::changed(app, &row.owner).await;
-    Ok(row.name)
+    Ok(row.name.clone())
 }
 
 /// The service sent the browser back saying it does not know the client the sign-in `p` went out with. Whether the next

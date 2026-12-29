@@ -113,6 +113,29 @@ pub(super) async fn connection_sign_in(State(app): State<AppState>, axum::Extens
     Ok(Json(crate::connections::sign_in(&app, &me, &id).await?))
 }
 
+pub(super) async fn connection_code_begin(
+    State(app): State<AppState>,
+    axum::Extension(me): axum::Extension<Person>,
+    Path(id): Path<String>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<protocol::CodeSignIn>, Failure> {
+    Ok(Json(crate::connections::sign_in_code::begin(&app, &me, &id, locale_of(&headers)).await?))
+}
+
+pub(super) async fn connection_code(
+    State(app): State<AppState>,
+    axum::Extension(me): axum::Extension<Person>,
+    Path(id): Path<String>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<protocol::CodeSignIn>, Failure> {
+    Ok(Json(crate::connections::sign_in_code::state(&app, &me, &id, locale_of(&headers)).await?))
+}
+
+pub(super) async fn connection_code_end(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(id): Path<String>) -> Result<StatusCode, Failure> {
+    crate::connections::sign_in_code::end(&app, &me, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub(super) async fn connection_sign_out(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(id): Path<String>) -> Result<Json<protocol::Connection>, Failure> {
     Ok(Json(crate::connections::sign_out(&app, &me, &id).await?))
 }

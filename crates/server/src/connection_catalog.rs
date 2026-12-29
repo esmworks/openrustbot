@@ -65,6 +65,12 @@ pub(crate) struct EntryClient {
     pub(crate) family: Option<String>,
     #[serde(default)]
     pub(crate) secret_optional: bool,
+    /// The service signs in with a code too, for which the app needs no secret.
+    #[serde(default)]
+    pub(crate) code: bool,
+    /// It also takes a token the person made there, in place of an app.
+    #[serde(default)]
+    pub(crate) token: bool,
 }
 
 #[derive(Deserialize)]
@@ -123,6 +129,7 @@ pub fn catalog(locale: i18n::Locale) -> Vec<CatalogConnection> {
             header: e.header.as_ref().map(|h| protocol::CatalogHeader { name: h.name.clone(), label: h.label(locale) }),
             family: e.client.as_ref().and_then(|c| c.family.clone()),
             secret_optional: e.client.as_ref().is_some_and(|c| c.secret_optional),
+            by_code: e.client.as_ref().is_some_and(|c| c.code),
             starter: e.starter.as_ref().map(|s| protocol::CatalogStarter {
                 name: if tr { s.name.tr.clone() } else { s.name.en.clone() },
                 prompt: if tr { s.prompt.tr.clone() } else { s.prompt.en.clone() },

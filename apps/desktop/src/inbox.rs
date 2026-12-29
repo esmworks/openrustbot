@@ -195,6 +195,8 @@ impl Host {
                 Incoming::Exit => {}
                 Incoming::NewBotSkills(list, said) => self.new_bot_skills_loaded(list, said),
                 Incoming::VaultAccess(read) => self.vault_access_read(read),
+                Incoming::CodeBegun(id, name, now) => self.code_begun(id, name, now),
+                Incoming::CodeSignIn(id, read) => self.code_read(id, read),
                 Incoming::BotWebhooks(bot, read) => self.webhooks_read(&bot, read),
                 Incoming::SharedSkills(list, said) => self.shared_skills_loaded(list, said),
                 // What came with it in this batch is the last server's and goes with it.
@@ -401,6 +403,10 @@ pub(crate) enum Incoming {
     SharedSkills(Vec<protocol::SharedSkill>, Option<String>),
     /// What bots may use of the vault, as the server has it now.
     VaultAccess(crate::vault_access::Read),
+    /// A connection's sign-in with a code, just begun: its id, its name and the code.
+    CodeBegun(String, String, protocol::CodeSignIn),
+    /// How that sign-in stands; none when the server did not answer.
+    CodeSignIn(String, Option<protocol::CodeSignIn>),
     /// A bot's web addresses, by the bot's id.
     BotWebhooks(String, crate::bot_webhooks::Read),
     State(protocol::ServerState),

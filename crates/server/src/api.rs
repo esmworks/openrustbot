@@ -189,6 +189,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/connections/{connection}", axum::routing::patch(edit_connection).delete(delete_connection))
         .route("/api/connections/{connection}/refresh", post(refresh_connection))
         .route("/api/connections/{connection}/signin", post(connection_sign_in))
+        .route("/api/connections/{connection}/signin/code", post(connection_code_begin).get(connection_code).delete(connection_code_end))
         .route("/api/connections/{connection}/signout", post(connection_sign_out))
         .route("/api/vault/keys", get(vault_keys).post(new_vault_key))
         .route("/api/vault/keys/{key}", axum::routing::delete(delete_vault_key))

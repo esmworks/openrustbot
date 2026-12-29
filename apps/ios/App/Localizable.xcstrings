@@ -113600,6 +113600,160 @@
           }
         }
       }
+    },
+    "Sign in to %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ girişi"
+          }
+        }
+      }
+    },
+    "Open %@ on any device and enter this code there." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herhangi bir cihazda %@ adresini aç ve bu kodu gir."
+          }
+        }
+      }
+    },
+    "Copy code and open page" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodu kopyala ve sayfayı aç"
+          }
+        }
+      }
+    },
+    "This sign-in is not under way any more." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu giriş artık sürmüyor."
+          }
+        }
+      }
+    },
+    "Try again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeniden dene"
+          }
+        }
+      }
+    },
+    "Waiting for you to enter it. The code works until %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodu girmen bekleniyor. Kod %@ saatine kadar geçerli."
+          }
+        }
+      }
+    },
+    "Sign in with a code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodla giriş yap"
+          }
+        }
+      }
+    },
+    "Make an app at %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ üzerinde uygulama oluştur"
+          }
+        }
+      }
+    },
+    "1. Your app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. Uygulaman"
+          }
+        }
+      }
+    },
+    "Give it any name and homepage, and this callback address. Tick “Enable Device Flow” and save." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İstediğin adı ve ana sayfayı yaz, dönüş adresi olarak bunu ver. “Enable Device Flow” seçeneğini işaretleyip kaydet."
+          }
+        }
+      }
+    },
+    "2. Its client ID" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. İstemci kimliği"
+          }
+        }
+      }
+    },
+    "The secret is needed only to sign in through the browser instead of with a code." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İstemci sırrı yalnızca kod yerine tarayıcı üzerinden giriş yapmak için gerekir."
+          }
+        }
+      }
+    },
+    "To give the bots only some repositories, make a GitHub App instead of an OAuth app, install it on those, and enter its client ID here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botlara yalnızca bazı depoları vermek için OAuth uygulaması yerine bir GitHub App oluştur, onu o depolara kur ve istemci kimliğini buraya gir."
+          }
+        }
+      }
+    },
+    "Your bots sign in through an app you make at %@ once. You then enter a short code there, from any device." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botların, %@ üzerinde bir kez oluşturduğun uygulama üzerinden giriş yapar. Ardından orada herhangi bir cihazdan kısa bir kod girersin."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

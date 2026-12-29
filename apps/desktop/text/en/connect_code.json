@@ -1,0 +1,18 @@
+{
+  "connect_code_again": "Try again",
+  "connect_code_done": "{{name}} is connected.",
+  "connect_code_gone": "This sign-in is not under way any more.",
+  "connect_code_how": "You get a short code to enter at {{name}}, from any device. The bots can then use its tools as you.",
+  "connect_code_offer": "Sign in with a code",
+  "connect_code_open": "Copy code and open page",
+  "connect_code_repositories": "To give the bots only some repositories, make a GitHub App instead of an OAuth app, install it on those, and enter its client ID here.",
+  "connect_code_secret": "Without the secret you sign in with a short code you enter at the service, from any device. Give the secret too if you want to sign in through the browser instead.",
+  "connect_code_secret_local": "Without the secret you sign in with a short code you enter at the service, from any device. This server has no public address, so signing in through the browser, which needs the secret, works only on the server's own computer.",
+  "connect_code_step_app": "Make an app in your {{name}} account. Bots sign in through it as you.",
+  "connect_code_step_device": "Tick “Enable Device Flow”, save, and copy the app's client ID here:",
+  "connect_code_step_fields": "Give it any name and homepage, and this callback address:",
+  "connect_code_step_open": "Open {{name}}",
+  "connect_code_title": "Sign in to {{name}}",
+  "connect_code_until": "Waiting for you to enter it. The code works until {{time}}.",
+  "connect_code_words": "Open {{url}} on any device and enter this code there."
+}

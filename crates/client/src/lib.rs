@@ -11,6 +11,7 @@ mod library;
 mod message_actions;
 mod learned;
 mod bot_webhooks;
+mod connection_sign_in;
 mod vault;
 mod link;
 pub mod local;
@@ -1193,15 +1194,6 @@ impl Api {
 
     pub async fn refresh_connection(&self, id: &str) -> anyhow::Result<protocol::Connection> {
         self.call(self.http.post(self.url(&format!("/api/connections/{id}/refresh")))).await
-    }
-
-    /// The address to open in the browser to sign the connection in.
-    pub async fn connection_sign_in(&self, id: &str) -> anyhow::Result<protocol::SignInUrl> {
-        self.call(self.http.post(self.url(&format!("/api/connections/{id}/signin")))).await
-    }
-
-    pub async fn connection_sign_out(&self, id: &str) -> anyhow::Result<protocol::Connection> {
-        self.call(self.http.post(self.url(&format!("/api/connections/{id}/signout")))).await
     }
 
     /// The API keys in the person's vault (never their values).

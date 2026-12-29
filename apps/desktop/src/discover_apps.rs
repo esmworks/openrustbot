@@ -506,6 +506,10 @@ fn manage(s: &Host, p: &Pal, list: &Connections, c: &Connection) -> Vec<El> {
                 s.connection_sign_in(id.clone());
             }),
         );
+        if c.by_code == protocol::ByCode::Offered {
+            let (id, name) = (c.id.clone(), c.name.clone());
+            actions = actions.child(button(p, "manage-sign-in-code", t!("connect_code_offer"), Variant::Neutral, None, true).on_press(move |s: &mut Host| s.sign_in_by_code(id.clone(), name.clone())));
+        }
     }
     let (id, name) = (c.id.clone(), c.name.clone());
     actions = actions.child(button(p, "manage-rename", t!("ui_rename"), Variant::Neutral, None, true).on_press(move |s: &mut Host, tx: &mut Tx| s.ask_rename_connection(id.clone(), &name, tx)));
@@ -783,7 +787,8 @@ impl Host {
                 Err(e) => return Ok(Loaded::DiscoverFailed(t!("discover_connect_failed", error = format!("{e:#}")))),
             };
             let mut words = None;
-            if made.auth == ConnectionAuth::Oauth {
+            // One that signs in with a code shows it once its page opens.
+            if made.auth == ConnectionAuth::Oauth && made.by_code != protocol::ByCode::Only {
                 match api.connection_sign_in(&made.id).await {
                     // Every way out ends in AppConnected or DiscoverFailed, which free the page's buttons again.
                     Ok(url) => match crate::connect::open_in_browser(&url.url) {
@@ -804,7 +809,10 @@ impl Host {
         self.discover.busy = None;
         self.settings.connect.list = Some(list);
         self.clear_app_form();
-        self.discover.apps.view = View::Manage(id);
+        self.discover.apps.view = View::Manage(id.clone());
+        if let Some(name) = self.only_by_code(&id) {
+            self.sign_in_by_code(id, name);
+        }
         if let Some(w) = words {
             self.say(w, None);
         }

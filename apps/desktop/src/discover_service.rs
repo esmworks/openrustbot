@@ -107,7 +107,9 @@ fn form(s: &Host, p: &Pal, list: &Connections, e: &CatalogConnection, further: b
         }
     }
     body.extend(crate::discover_client::pick(s, p, list, e));
-    if asks_client {
+    if asks_client && e.by_code {
+        body.extend(crate::discover_client::guide(s, p, list, e));
+    } else if asks_client {
         body.extend(crate::discover_client::redirect(p, list, Some(e)));
         body.push(panels::field(p, "service-client-id", t!("discover_client_id"), &a.client_id, false, |s| &mut s.discover.apps.client_id));
         body.push(panels::field(
@@ -125,6 +127,8 @@ fn form(s: &Host, p: &Pal, list: &Connections, e: &CatalogConnection, further: b
     let how = match e.auth {
         ConnectionAuth::None => t!("discover_how_none").to_owned(),
         ConnectionAuth::Token => t!("discover_how_token", name = e.name),
+        _ if asks_client && e.by_code => return body,
+        _ if !asks_client && crate::discover_client::chosen_by_code(s, list, e) => t!("connect_code_how", name = e.name),
         _ if asks_client => t!("discover_how_client", name = e.name),
         _ => t!("discover_how_oauth", name = e.name),
     };
@@ -245,7 +249,7 @@ impl Host {
             return;
         }
         // Without the secret the service would refuse only after the person signed in.
-        if asks_client && !e.secret_optional && new.client_secret.is_none() {
+        if asks_client && !e.secret_optional && !e.by_code && new.client_secret.is_none() {
             self.say(t!("discover_needs_secret", name = e.name), None);
             return;
         }

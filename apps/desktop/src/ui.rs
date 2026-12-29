@@ -203,6 +203,8 @@ pub(crate) enum Ask {
     Yes { title: String, words: String, yes: &'static str, then: YesFor },
     /// What changed since the version the person last opened.
     WhatsNew(crate::whats_new::Notes),
+    /// The code a connection is signed in with, while the person enters it at the service.
+    Code(crate::connect_code::CodeBox),
     /// The report of a problem or a failed answer, before it goes.
     Report(protocol::TurnReport),
 }
@@ -788,6 +790,7 @@ fn asking(s: &Host, p: &Pal) {
                 .child(col().key("name-dialog-body").w_full().px(20.0).pb(20.0).gap(16.0).child(field).child(footer))
         }
         Ask::WhatsNew(notes) => crate::whats_new::dialog(p, notes),
+        Ask::Code(code) => crate::connect_code::dialog(p, code),
         Ask::Report(report) => crate::problem_report::dialog(p, report),
         Ask::Yes { title, words, yes, .. } => {
             let footer = row()

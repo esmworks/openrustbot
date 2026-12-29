@@ -35,6 +35,10 @@ start.
   signing secret, filter and list of its last calls, and runs one of the bot's routines or work written there. The
   address and the secret are shown once and can be renewed at any time; the bot asks before it changes anything because
   of a call. Needs this version on the server and in each app.
+- GitHub can be connected with a short code entered at GitHub from any device, so the server needs no public address and
+  the app at GitHub no secret. Other services that offer it can be signed in to that way too. On the server,
+  `openrustbot-server github login` does the same from a terminal; see [GitHub](docs/github.md). Needs this version on
+  the server and in each app.
 
 ### Changed
 
@@ -43,6 +47,8 @@ start.
 
 ### Fixed
 
+- A service that refuses a sign-in while answering as if it went well, as GitHub does, is now shown with its reason. It
+  was reported as having sent no access token.
 - A bot kept from the person's other bots because its chat is shared tries again when the person asks again. It took the
   refusal for a lasting rule, noted it down, and went on refusing after the sharing had ended.
 - The box of the chat beside grows with its text, up to eight lines. It kept to one line, and a longer message pushed

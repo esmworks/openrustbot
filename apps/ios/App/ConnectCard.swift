@@ -10,6 +10,7 @@ struct ConnectCard: View {
     @State private var list: Connections?
     @State private var connecting: CatalogConnection?
     @State private var problem: String?
+    @State private var byCode: Connection?
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
 
@@ -35,6 +36,9 @@ struct ConnectCard: View {
         .sheet(item: $connecting) { entry in
             ConnectSheet(api: api, entry: entry, redirect: list?.redirectUrl ?? "") { Task { await load() } }
         }
+        .sheet(item: $byCode) { account in
+            CodeSignInSheet(api: api, connection: account) { Task { await load() } }
+        }
     }
 
     // A connected account the bot may not use has no button here: it is given to the bot under Keşfet › Bağlantılar.
@@ -43,6 +47,10 @@ struct ConnectCard: View {
             Label(String(localized: "Connected"), glyph: .circleCheck).font(.system(size: 15)).foregroundStyle(Palette.success)
         } else if let account = accounts.first(where: { $0.status != .connected && $0.auth == .oauth }) {
             Button(String(localized: "Sign in")) {
+                if account.byCode == .only {
+                    byCode = account
+                    return
+                }
                 Task {
                     do { openURL(try await api.signInConnection(account.id)) } catch { problem = error.localizedDescription }
                 }

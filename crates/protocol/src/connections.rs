@@ -88,6 +88,9 @@ pub struct Connection {
     /// known as such and a further account can pick one of them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_id: Option<String>,
+    /// Whether it can be signed in with a code entered at the service instead of a page that comes back here.
+    #[serde(default, skip_serializing_if = "ByCode::is_no")]
+    pub by_code: ByCode,
     /// The connection trusts an authority certificate of its own.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_ca: bool,
@@ -143,7 +146,11 @@ pub struct CatalogConnection {
     pub family: Option<String>,
     /// The person's own app may have no secret.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub secret_optional: bool,    /// A few things to ask a bot once it is connected, in the app's language.
+    pub secret_optional: bool,
+    /// It can be signed in with a code (`ByCode`), for which the person's own app needs no secret.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_code: bool,
+    /// A few things to ask a bot once it is connected, in the app's language.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub asks: Vec<String>,
     /// A routine offered once it is connected, to switch on with one press, in the app's language.
@@ -250,6 +257,63 @@ debug_without_secrets!(EditConnection { name, all_bots, bots, tools, ca_certific
 pub struct ToolSwitch {
     pub name: String,
     pub enabled: bool,
+}
+
+/// Whether a connection can be signed in with a code: the person enters it at the service, on any device, and nothing
+/// has to come back to the server's address.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ByCode {
+    #[default]
+    No,
+    /// Beside the sign-in in the browser.
+    Offered,
+    /// The only way: the person's app was given without the secret the other one needs.
+    Only,
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
+}
+
+impl ByCode {
+    fn is_no(&self) -> bool {
+        *self == ByCode::No
+    }
+}
+
+/// How a sign-in with a code stands.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum CodeState {
+    /// None was started, or it was given up.
+    #[default]
+    None,
+    /// The person has not entered the code yet.
+    Waiting,
+    Done,
+    Failed,
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
+}
+
+/// `POST`, `GET` and `DELETE /api/connections/{id}/signin/code`: a sign-in with a code, begun, as it stands, or given
+/// up. Only the connection's person gets it.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CodeSignIn {
+    pub state: CodeState,
+    /// What the person enters at `url`, while it waits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// When the code stops working (Unix milliseconds).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<i64>,
+    /// Why it failed, in the person's language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// `POST /api/connections/{id}/signin`: the address to open in the browser.
