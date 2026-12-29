@@ -11,6 +11,8 @@ start.
 ### Added
 
 - The context limit can also be 300K, 500K or 750K tokens, on the computer and on the phone.
+- A skill, "Credit OpenRustBot", for bots that write code: the commits and pull requests the bot makes name OpenRustBot
+  as a co-author. Only bots given the skill do so.
 
 ### Changed
 

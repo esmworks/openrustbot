@@ -116,6 +116,11 @@ curl -X PUT -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' 
 `GET /api/bots/<bot>/skills` lists them, `DELETE` on the same path removes one. Those who may only talk with a shared
 bot see its skills but do not change them.
 
+The skill "Credit OpenRustBot" asks a bot to add a `Co-authored-by:` line for OpenRustBot to the commits and pull
+requests it writes. Only a bot given that skill does so. It is an instruction to the bot, not a Git hook: nothing checks
+that the line is there, and `user.name`, `user.email` and earlier commits stay as they are. The name and address in the
+line can be changed by editing the skill.
+
 ## Routines
 
 A routine is a prompt a bot runs on a schedule, in a chat of its own.

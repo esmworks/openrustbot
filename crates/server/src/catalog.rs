@@ -176,4 +176,15 @@ mod tests {
             assert!(c.featured.iter().all(|id| c.starters.iter().any(|s| &s.id == id)));
         }
     }
+    /// Crediting the app in someone's commits is theirs to choose: the skill is offered in both languages with the same
+    /// line, and no ready-made bot brings it along.
+    #[test]
+    fn no_ready_made_bot_credits_the_app_in_commits_unasked() {
+        let name = "credit-openrustbot";
+        for locale in [Locale::Tr, Locale::En] {
+            let s = skill(name, locale).unwrap();
+            assert!(s.body.contains("\n    Co-authored-by: OpenRustBot <noreply@openrustbot.com>\n"), "{}", s.body);
+        }
+        assert!(file().starters.iter().all(|s| !s.skills.iter().any(|k| k == name)));
+    }
 }
