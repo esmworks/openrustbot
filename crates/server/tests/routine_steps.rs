@@ -216,6 +216,28 @@ async fn stopping_the_chat_stops_a_running_command() {
     s.shutdown().await;
 }
 
+/// The step shows as running a moment before its command starts, and a stop pressed in that moment was lost.
+#[tokio::test]
+async fn a_command_stopped_before_it_started_never_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let (s, bot, _) = start_server(dir.path()).await;
+    let ran = dir.path().join("ran");
+    let step: protocol::RoutineStep = serde_json::from_value(json!({ "id": "one", "kind": "command", "command": format!("touch '{}'", ran.display()) })).unwrap();
+
+    let listed = server::routine_command::list("a-run");
+    assert!(server::routine_command::stop_run("a-run"), "a stop finds the command before it starts");
+    let ended = server::routine_command::run(&s.app, listed, &bot, &step, "", &[]).await;
+    assert!(matches!(ended, server::routine_command::Outcome::Stopped));
+    assert!(!ran.exists(), "the command ran after it was stopped");
+    assert!(!server::routine_command::stop_run("a-run"), "a command that ended is no longer listed");
+
+    // The next command of the same run is not stopped by the stop before it.
+    let ended = server::routine_command::run(&s.app, server::routine_command::list("a-run"), &bot, &step, "", &[]).await;
+    assert!(matches!(ended, server::routine_command::Outcome::Done(_)));
+    assert!(ran.exists());
+    s.shutdown().await;
+}
+
 #[tokio::test]
 async fn a_bots_command_waits_for_the_persons_yes_on_a_card_and_theirs_is_checked() {
     let dir = tempfile::tempdir().unwrap();

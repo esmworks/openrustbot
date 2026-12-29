@@ -53,17 +53,19 @@ impl Computers {
             run
         });
         tokio::select! {
+            // The stop is looked at first, so a command stopped before it started never starts.
+            biased;
+            // Dropping the call ends docker's client; what it started in the computer is found by its mark.
+            () = cancel.notified() => {
+                self.kill_marked(bot, &marker).await;
+                Ok(StepRun { stdout: String::new(), stderr: String::new(), code: None, timed_out: false, cancelled: true })
+            }
             out = running => {
                 let out = out?;
                 if out.timed_out {
                     self.kill_marked(bot, &marker).await;
                 }
                 Ok(StepRun { stdout: out.stdout.text(), stderr: out.stderr.text(), code: out.code, timed_out: out.timed_out, cancelled: false })
-            }
-            // Dropping the call ends docker's client; what it started in the computer is found by its mark.
-            () = cancel.notified() => {
-                self.kill_marked(bot, &marker).await;
-                Ok(StepRun { stdout: String::new(), stderr: String::new(), code: None, timed_out: false, cancelled: true })
             }
         }
     }

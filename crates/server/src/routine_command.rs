@@ -58,12 +58,23 @@ pub fn stop_run(run: &str) -> bool {
     running.get(run).inspect(|stop| stop.notify_one()).is_some()
 }
 
-/// Takes the run's command out of the list of those running when it ends, however it ends.
-struct Listed(String);
+/// A run's command that a stop can reach, from before its step shows as running until it ends, however it ends.
+pub struct Listed {
+    run: String,
+    stop: Arc<tokio::sync::Notify>,
+}
+
+/// Lists the command `run` is about to run. Done before the step shows as running: a stop pressed as soon as the
+/// person sees it finds the command, and one that comes before the command started keeps it from starting.
+pub fn list(run: &str) -> Listed {
+    let stop = Arc::new(tokio::sync::Notify::new());
+    RUNNING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(run.to_owned(), stop.clone());
+    Listed { run: run.to_owned(), stop }
+}
 
 impl Drop for Listed {
     fn drop(&mut self) {
-        RUNNING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&self.0);
+        RUNNING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&self.run);
     }
 }
 
@@ -177,8 +188,8 @@ pub async fn check(app: &App, bot: &str, command: &str) -> Result<(bool, String)
     }
 }
 
-/// Runs a command step of `run` in `bot`'s computer with `input` on its standard input.
-pub async fn run(app: &App, run: &str, bot: &str, step: &RoutineStep, input: &str, inputs: &[RoutineInput]) -> Outcome {
+/// Runs the command step `listed` stands for in `bot`'s computer with `input` on its standard input.
+pub async fn run(app: &App, listed: Listed, bot: &str, step: &RoutineStep, input: &str, inputs: &[RoutineInput]) -> Outcome {
     let seconds = u64::from(step.timeout_seconds.unwrap_or(TIMEOUT_DEFAULT).clamp(1, TIMEOUT_MAX));
     let command = match rewrite(&step.command, inputs) {
         Ok(command) => command,
@@ -187,12 +198,9 @@ pub async fn run(app: &App, run: &str, bot: &str, step: &RoutineStep, input: &st
     if command.contains('\0') {
         return Outcome::Failed("A command cannot hold a NUL character.".into());
     }
-    let stop = Arc::new(tokio::sync::Notify::new());
-    RUNNING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(run.to_owned(), stop.clone());
-    let _listed = Listed(run.to_owned());
     let env = environment(inputs);
     let what = crate::computer::step_command::StepCommand { command: &command, stdin: input.as_bytes(), env: &env, seconds };
-    let done = app.computers.run_for_step(app, bot, &what, &stop).await;
+    let done = app.computers.run_for_step(app, bot, &what, &listed.stop).await;
     match done {
         Err(e) => Outcome::Failed(format!("The bot's computer is not available, so the command did not run: {e:#}")),
         Ok(r) if r.cancelled => Outcome::Stopped,

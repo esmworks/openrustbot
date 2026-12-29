@@ -405,13 +405,14 @@ pub(crate) async fn go_on(app: &App, w: &Walk, mut from: u32, mut target: Option
                     }
                 }
                 StepKind::Command => {
+                    let listed = crate::routine_command::list(&w.run);
                     step_started(app, &w.run, at, Some(&step.id)).await?;
                     announce(app, &w.routine).await;
                     let Some(app) = app.runners.app() else { return Ok(()) };
                     let (run, bot, step, input, inputs) = (w.run.clone(), w.bot.clone(), step.clone(), input.clone(), inputs.clone());
                     // Run apart from the caller, which may be the chat's runner ending a turn.
                     tokio::spawn(async move {
-                        let ended = match crate::routine_command::run(&app, &run, &bot, &step, &input, &inputs).await {
+                        let ended = match crate::routine_command::run(&app, listed, &bot, &step, &input, &inputs).await {
                             crate::routine_command::Outcome::Done(text) => Ended::Done(text, None),
                             crate::routine_command::Outcome::Failed(why) => Ended::Failed(why),
                             crate::routine_command::Outcome::Stopped => Ended::Stopped,
