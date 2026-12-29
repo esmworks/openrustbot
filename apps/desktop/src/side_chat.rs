@@ -11,10 +11,11 @@
 use crate::chat_menu::away;
 use crate::panels::Loaded;
 use crate::shell::{ARROW_UP, X};
+use crate::slash::{Enter, enter_does};
 use crate::text::t;
 use crate::Host;
 use rune::tok::type_;
-use rune::{El, TextEdit, TextStyle, Tx, col, el, icon, row, spacer, text, text_input};
+use rune::{El, KeyEvent, TextEdit, TextStyle, Tx, auto_grow, col, el, icon, row, spacer, text, text_input};
 use opencode_kit::model::Transcript;
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
@@ -25,6 +26,8 @@ pub(crate) const SIDE_W: f32 = 440.0;
 pub(crate) const CHAT_MIN: f32 = 480.0;
 /// The text box of the side chat.
 pub(crate) const PROMPT: &str = "side-prompt";
+/// The most lines the text box shows before it scrolls.
+const LINES: usize = 8;
 
 pub(crate) struct Side {
     pub(crate) chat: String,
@@ -109,15 +112,19 @@ pub(crate) fn pane(s: &Host, p: &Pal) -> Option<El> {
     let input = text_input(&side.edit, type_::BODY)
         .key(PROMPT)
         .label(t!("side_chat_prompt"))
-        .single_line()
+        .wrap_anywhere()
         .color(p.text)
         .placeholder(t!("main_message_placeholder", bot = bot_name), p.faint)
         .on_edit(|s: &mut Host| match &mut s.side {
             Some(side) => &mut side.edit,
             None => &mut s.stray_edit,
         })
-        .on_submit(|s: &mut Host, _| s.side_send())
-        .grow(1.0);
+        .on_input_key(|s: &mut Host, ev: &KeyEvent, tx: &mut Tx| s.side_key(ev, tx))
+        .on_submit(|s: &mut Host, tx: &mut Tx| {
+            if !tx.key_repeat() {
+                s.side_send();
+            }
+        });
     let send = el()
         .key("side-send")
         .role("button")
@@ -132,27 +139,6 @@ pub(crate) fn pane(s: &Host, p: &Pal) -> Option<El> {
             s.side_send();
             tx.focus(PROMPT, false);
         });
-    let composer = row()
-        .key("side-composer")
-        .w_full()
-        .gap(8.0)
-        .padding(12.0)
-        .center_y()
-        .child(
-            row()
-                .key("side-box")
-                .grow(1.0)
-                .min_w(0.0)
-                .px(12.0)
-                .py(8.0)
-                .gap(8.0)
-                .center_y()
-                .radius(14.0)
-                .fill(p.layer1)
-                .border(1.0, p.border)
-                .child(input)
-                .child(send),
-        );
     let column = col()
         .key("side-column")
         .grow(1.0)
@@ -161,8 +147,29 @@ pub(crate) fn pane(s: &Host, p: &Pal) -> Option<El> {
         .child(bar)
         .child(col().key("side-body").w_full().grow(1.0).min_h(0.0).child(body))
         .children(crate::actions::reply_bar(s, p, &side.chat))
-        .child(composer);
+        .child(write_box(p, input, send));
     Some(row().key("side").w(SIDE_W).h_full().fill(p.bg_base).child(el().key("side-rule").w(1.0).h_full().fill(p.border)).child(column))
+}
+
+/// The pane's foot: the field, as tall as its text up to [`LINES`] and scrolling past that, and the send button on its
+/// last line. The field gives way to the button, so no text, however long, pushes it out of the pane.
+fn write_box(p: &Pal, input: El, send: El) -> El {
+    let field = row().key("side-field").grow(1.0).min_w(0.0).min_h(32.0).center_y().child(auto_grow(input, 1, LINES).min_w(0.0));
+    row().key("side-composer").w_full().padding(12.0).child(
+        row()
+            .key("side-box")
+            .grow(1.0)
+            .min_w(0.0)
+            .px(12.0)
+            .py(8.0)
+            .gap(8.0)
+            .items_end()
+            .radius(14.0)
+            .fill(p.layer1)
+            .border(1.0, p.border)
+            .child(field)
+            .child(send),
+    )
 }
 
 impl Host {
@@ -235,6 +242,21 @@ impl Host {
         self.focus_soon = Some("prompt".into());
     }
 
+    /// Enter in the side chat's box does what it does in the main one (`send_key`).
+    fn side_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
+        let Some(side) = &mut self.side else { return false };
+        match enter_does(ev, side.edit.is_secure(), self.prefs.send) {
+            Some(Enter::Sends) if !tx.key_repeat() => self.side_send(),
+            Some(Enter::Sends) => {}
+            Some(Enter::Breaks) => {
+                side.edit.insert("\n");
+                tx.instant();
+            }
+            None => return false,
+        }
+        true
+    }
+
     /// Sends what is written in the side chat's box.
     pub(crate) fn side_send(&mut self) {
         let Some(side) = &mut self.side else { return };
@@ -267,6 +289,34 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rune::{Cx, Env, Runtime};
+
+    /// Where the box and its send button are with `words` written, as x, y, width and height.
+    fn laid_out(words: &str) -> [[f32; 4]; 2] {
+        fn view(edit: &TextEdit, _: &mut Cx<TextEdit>) -> El {
+            let input = text_input(edit, type_::BODY).key(PROMPT).wrap_anywhere().on_edit(|e: &mut TextEdit| e);
+            let send = el().key("side-send").w(32.0).h(32.0);
+            col().w(SIDE_W).h(600.0).child(spacer()).child(write_box(&session_view::palette::pal(true), input, send))
+        }
+        let mut rt = Runtime::new(TextEdit::new(words), view, (SIDE_W, 600.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        let all = rt.elements();
+        ["side-box", "side-send"].map(|key| all.iter().find(|e| e.key.as_deref() == Some(key)).unwrap().target)
+    }
+
+    #[test]
+    fn the_box_grows_with_long_words_and_keeps_its_send_button_in_the_pane() {
+        let [one, _] = laid_out("Selam");
+        let sentence = "Bir soru daha var, bunu da yanda sorayım. ".repeat(5);
+        for words in [sentence.clone(), "a".repeat(200), sentence.repeat(20)] {
+            let [boxed, send] = laid_out(&words);
+            assert!(boxed[3] > one[3], "it grows: {boxed:?}");
+            assert!(boxed[3] < 250.0, "it stops growing: {boxed:?}");
+            assert_eq!((boxed[0], boxed[2]), (one[0], one[2]), "it keeps its width");
+            assert_eq!(send[2], 32.0);
+            assert!(send[0] + send[2] <= boxed[0] + boxed[2] - 12.0, "{send:?} in {boxed:?}");
+        }
+    }
 
     #[test]
     fn the_pane_opens_only_beside_a_chat_that_keeps_its_room() {

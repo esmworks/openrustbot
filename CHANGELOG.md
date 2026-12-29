@@ -21,6 +21,8 @@ start.
 
 - A bot kept from the person's other bots because its chat is shared tries again when the person asks again. It took the
   refusal for a lasting rule, noted it down, and went on refusing after the sharing had ended.
+- The box of the chat beside grows with its text, up to eight lines. It kept to one line, and a longer message pushed
+  the send button out of the window. Enter there also follows the choice of key that sends.
 
 ## 0.79.0 — 2026-12-29
 

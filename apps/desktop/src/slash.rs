@@ -424,24 +424,36 @@ impl Host {
     /// With ⌘ Enter chosen to send, a plain Enter breaks the line and ⌘ (or Ctrl) Enter sends. The other
     /// choice is the box's own: Enter sends, Shift Enter breaks the line. A secret is sent with Enter either way.
     pub(crate) fn send_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
-        if ev.key != Key::Enter || ev.mods.shift || ev.mods.alt {
-            return false;
-        }
-        // A secret is one line: the masked box would take Enter as an unseen line break, so Enter sends it.
-        let secret = self.edit.is_secure();
-        if !secret && self.prefs.send != crate::prefs::SendKey::Mod {
-            return false;
-        }
-        if secret || ev.mods.cmd || ev.mods.ctrl {
-            if !tx.key_repeat() {
-                self.composer_send(tx);
+        match enter_does(ev, self.edit.is_secure(), self.prefs.send) {
+            Some(Enter::Sends) if !tx.key_repeat() => self.composer_send(tx),
+            Some(Enter::Sends) => {}
+            Some(Enter::Breaks) => {
+                self.edit.insert("\n");
+                tx.instant();
             }
-        } else {
-            self.edit.insert("\n");
-            tx.instant();
+            None => return false,
         }
         true
     }
+}
+
+/// What Enter does in a box to write a message in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Enter {
+    Sends,
+    Breaks,
+}
+
+/// What `ev` does in a box that sends as `send` says, or none when the box's own handling is right.
+pub(crate) fn enter_does(ev: &KeyEvent, secret: bool, send: crate::prefs::SendKey) -> Option<Enter> {
+    if ev.key != Key::Enter || ev.mods.shift || ev.mods.alt {
+        return None;
+    }
+    // A secret is one line: the masked box would take Enter as an unseen line break, so Enter sends it.
+    if secret {
+        return Some(Enter::Sends);
+    }
+    (send == crate::prefs::SendKey::Mod).then_some(if ev.mods.cmd || ev.mods.ctrl { Enter::Sends } else { Enter::Breaks })
 }
 
 /// A date and time for the file: `4 Aralık 2026 13:01`.
@@ -603,6 +615,21 @@ mod tests {
         assert_eq!(mention_query("bak @Ayşe H", "bak @Ayşe H".len()), Some((4, "Ayşe H".into())));
         assert_eq!(mention_query("ada@example", 11), None);
         assert_eq!(mention_query("@Ayşe, bak", 10), None);
+    }
+
+    #[test]
+    fn enter_sends_as_the_person_chose_and_always_sends_a_secret() {
+        use crate::prefs::SendKey;
+        use rune::Mods;
+        let enter = |mods| KeyEvent { key: Key::Enter, mods };
+        let (plain, cmd, shift) = (Mods::default(), Mods { cmd: true, ..Mods::default() }, Mods { shift: true, ..Mods::default() });
+        assert_eq!(enter_does(&enter(plain), false, SendKey::Enter), None, "the box sends by itself");
+        assert_eq!(enter_does(&enter(plain), false, SendKey::Mod), Some(Enter::Breaks));
+        assert_eq!(enter_does(&enter(cmd), false, SendKey::Mod), Some(Enter::Sends));
+        assert_eq!(enter_does(&enter(shift), false, SendKey::Mod), None);
+        for send in [SendKey::Enter, SendKey::Mod] {
+            assert_eq!(enter_does(&enter(plain), true, send), Some(Enter::Sends));
+        }
     }
 
     #[test]
