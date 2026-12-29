@@ -841,5 +841,10 @@
   "access_key_given": "The access key was given to this server when it was started, so it is changed there.",
   "delegation_ask": "{bot} wants to give work to {to}.",
   "delegation_labels": "A bot has at most {count} labels of {max} characters.",
-  "delegation_unknown_bot": "Choose one of your other bots."
+  "delegation_unknown_bot": "Choose one of your other bots.",
+  "fallback_skipped": "{model} was skipped: {why}",
+  "fallback_signed_out": "it is not signed in on the server.",
+  "fallback_account_gone": "the account was removed.",
+  "fallback_target_model": "Choose an engine this server knows and a model that engine runs; Codezal's are written provider/model.",
+  "fallback_targets_max": "A bot has at most {max} fallbacks."
 }

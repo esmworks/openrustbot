@@ -28,6 +28,7 @@ pub(crate) enum Part {
     Delegation,
     Sharing,
     Vault,
+    Fallbacks,
     Advanced,
     Limits,
     SecondYes,
@@ -54,6 +55,7 @@ impl Part {
             Part::ChatApps => t!("chatapps_title"),
             Part::Webhooks => t!("webhooks_title"),
             Part::Delegation => t!("delegation_title"),
+            Part::Fallbacks => t!("fallbacks_title"),
             Part::Sharing => t!("botpage_sharing"),
             Part::Vault => t!("settings_section_vault"),
             Part::Advanced => t!("botpage_advanced"),
@@ -73,6 +75,7 @@ impl Part {
             Part::ChatApps => Some(t!("chatapps_hint")),
             Part::Webhooks => Some(t!("webhooks_hint")),
             Part::Delegation => Some(t!("delegation_hint")),
+            Part::Fallbacks => Some(t!("fallbacks_hint")),
             Part::Vault => Some(t!("access_hint")),
             Part::Limits => Some(t!("botpage_limits_hint")),
             Part::SecondYes => Some(t!("second_hint")),
@@ -89,6 +92,7 @@ impl Host {
         self.load_vault_access(id);
         self.load_webhooks(id);
         self.load_delegation(id);
+        self.load_fallbacks(id);
         self.bot_part = None;
     }
 
@@ -152,7 +156,7 @@ pub(super) fn view(
         sections.extend(new_bot_form(s, p, f, mine));
     } else {
         sections.push(identity(s, p, f, mine));
-        sections.extend(groups(p, f, mine, bot.is_some_and(|b| b.assistant), crate::vault_access::of_bot(s, &f.bot), crate::bot_webhooks::count(s, &f.bot), crate::delegation::of_bot(s, &f.bot)));
+        sections.extend(groups(p, f, mine, bot.is_some_and(|b| b.assistant), crate::vault_access::of_bot(s, &f.bot), crate::bot_webhooks::count(s, &f.bot), crate::delegation::of_bot(s, &f.bot), crate::fallbacks::of_bot(s, &f.bot)));
     }
     page(s, p, super::header(p, heading, archive, save()), sections)
 }
@@ -253,6 +257,7 @@ fn part_body(s: &Host, p: &Pal, bot: Option<&Bot>, mine: bool, part: Part) -> Op
         Part::Sharing => (mine && !bot.is_some_and(|b| b.assistant)).then(|| parts::shares(s, p)),
         Part::Webhooks => crate::bot_webhooks::page(s, p, &f.bot),
         Part::Delegation => crate::delegation::page(s, p, &f.bot),
+        Part::Fallbacks => crate::fallbacks::page(s, p, &f.bot),
         Part::Vault => crate::vault_access::bot_page(s, p, &f.bot),
         Part::Advanced => bot.filter(|_| mine).map(|b| advanced(s, p, f, b)),
         Part::Limits => f.limits.as_ref().map(|l| parts::limits(p, f, l)),
@@ -278,9 +283,9 @@ fn part_header(p: &Pal, heading: String, save: Option<El>) -> El {
 }
 
 /// The settings in groups: how it works, what it keeps, who and where it talks, and the rules it runs under.
-fn groups(p: &Pal, f: &BotPanel, mine: bool, assistant: bool, vault: Option<String>, webhooks: Option<usize>, delegation: Option<String>) -> Vec<El> {
+fn groups(p: &Pal, f: &BotPanel, mine: bool, assistant: bool, vault: Option<String>, webhooks: Option<usize>, delegation: Option<String>, fallbacks: Option<String>) -> Vec<El> {
     // The assistant is the person's alone, so there is nobody to share it with.
-    let has = |part: Part| part_available(p, f, mine, part) && !(assistant && part == Part::Sharing) && !(vault.is_none() && part == Part::Vault) && !(webhooks.is_none() && part == Part::Webhooks) && !(delegation.is_none() && part == Part::Delegation);
+    let has = |part: Part| part_available(p, f, mine, part) && !(assistant && part == Part::Sharing) && !(vault.is_none() && part == Part::Vault) && !(webhooks.is_none() && part == Part::Webhooks) && !(delegation.is_none() && part == Part::Delegation) && !(fallbacks.is_none() && part == Part::Fallbacks);
     let count = |n: Option<usize>| n.map(|n| n.to_string());
     let model = format!(
         "{} · {}",
@@ -290,6 +295,7 @@ fn groups(p: &Pal, f: &BotPanel, mine: bool, assistant: bool, vault: Option<Stri
     let work = [
         (Part::Instructions, Part::Instructions.title(), &shell::SCROLL_TEXT, None),
         (Part::Model, Part::Model.title(), &shell::CPU, Some(model)),
+        (Part::Fallbacks, Part::Fallbacks.title(), &shell::HISTORY, fallbacks.clone()),
         (Part::Voice, Part::Voice.title(), &shell::VOLUME, None),
     ];
     let keeps = [
@@ -329,7 +335,7 @@ fn groups(p: &Pal, f: &BotPanel, mine: bool, assistant: bool, vault: Option<Stri
 /// Whether the bot has this part to open: some are only its owner's, some only on a server that has them.
 fn part_available(p: &Pal, f: &BotPanel, mine: bool, part: Part) -> bool {
     match part {
-        Part::Look | Part::Instructions | Part::Model | Part::Vault | Part::Webhooks | Part::Delegation => true,
+        Part::Look | Part::Instructions | Part::Model | Part::Vault | Part::Webhooks | Part::Delegation | Part::Fallbacks => true,
         Part::Voice => crate::bot_form::voice(p, f).is_some(),
         Part::Notes => f.notes.is_some(),
         Part::Tables => f.tables.is_some(),

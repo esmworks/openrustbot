@@ -13,6 +13,9 @@ use crate::turn_trouble::{Resting, chain, rest_key, start_account};
 use i18n::{Key, Text};
 use protocol::plan::PlanUsage;
 
+/// The percent left at which an account of several is taken last.
+const NEARLY: u8 = 5;
+
 /// The account a turn of `bot` on `model` starts on.
 pub(crate) fn account(app: &App, engine: &str, bot: &protocol::Bot, model: Option<&str>, now: i64) -> String {
     pick(&app.runners.resting, engine, bot, model, now, |a| plan_of(app, engine, a, model))
@@ -23,6 +26,11 @@ fn pick(resting: &Resting, engine: &str, bot: &protocol::Bot, model: Option<&str
     let Some(left) = bot.backup_at_left.filter(|_| !bot.backup_accounts.is_empty()) else { return start };
     let free = |a: &String| !resting.is_resting(&rest_key(engine, a, model), now) && !plan(a).is_some_and(|p| spent(&p, model, left, now));
     chain(engine, bot).into_iter().find(free).unwrap_or(start)
+}
+
+/// Whether the plan of `account` is not known to be nearly used up for `model`.
+pub(crate) fn has_room(app: &App, engine: &str, account: &str, model: Option<&str>, now: i64) -> bool {
+    !plan_of(app, engine, account, model).is_some_and(|p| spent(&p, model, NEARLY, now))
 }
 
 /// Whether a window of the plan that holds `model` has `left` percent or less left: one every model shares, or the

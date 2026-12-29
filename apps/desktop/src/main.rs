@@ -50,6 +50,7 @@ mod typing_line;
 mod bot_mail;
 mod bot_webhooks;
 mod delegation;
+mod fallbacks;
 mod bot_models;
 mod second_yes;
 mod conversation_reviews;
@@ -517,6 +518,7 @@ struct Host {
     /// The open bot's web addresses.
     webhooks: bot_webhooks::Page,
     delegation: delegation::Page,
+    fallbacks: fallbacks::Page,
 }
 
 impl Host {
@@ -726,6 +728,7 @@ impl Host {
             actions: actions::Actions::default(),
             webhooks: bot_webhooks::Page::default(),
             delegation: delegation::Page::default(),
+            fallbacks: fallbacks::Page::default(),
         }
     }
 

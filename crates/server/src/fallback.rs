@@ -28,10 +28,14 @@ pub async fn prepare(app: &App, chat: &ChatRow, model: &str, plain: &str, person
     }
     let row = row_for(chat, model);
     crate::runner::codezal_provider(app, &row, model).await?;
+    Ok((row, told(app, chat, plain, person).await))
+}
+
+/// The prompt a run beside the chat's own session is given: the recent exchange, then `plain`.
+pub(crate) async fn told(app: &App, chat: &ChatRow, plain: &str, person: bool) -> String {
     let text = crate::runner_recap::with_handoff(app, &chat.id, person, plain).await;
     // A new session: it is told the person's profile and notes, which its prompt leaves to the turns.
-    let text = crate::turn_context::before(crate::turn_context::block(app, chat).await.as_deref(), &text);
-    Ok((row, text))
+    crate::turn_context::before(crate::turn_context::block(app, chat).await.as_deref(), &text)
 }
 
 /// Checks a model written in the server settings.

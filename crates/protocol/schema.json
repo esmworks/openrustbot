@@ -12646,6 +12646,46 @@
         "labels"
       ]
     },
+    "Fallbacks": {
+      "type": "object",
+      "properties": {
+        "targets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FallbackTarget"
+          }
+        }
+      },
+      "required": [
+        "targets"
+      ],
+      "description": "`GET` and `PUT /api/bots/{bot}/fallbacks`, for the bot's owner; an empty list leaves the server's fallback alone."
+    },
+    "FallbackTarget": {
+      "type": "object",
+      "properties": {
+        "engine": {
+          "type": "string"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The engine's own choice when none; Codezal needs one, written `provider/model`."
+        },
+        "account": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "An added account, or `default` for the server's own sign-in; none for the first of the engine's that is free."
+        }
+      },
+      "required": [
+        "engine"
+      ]
+    },
     "BotWebhooks": {
       "type": "object",
       "properties": {

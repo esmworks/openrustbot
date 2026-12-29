@@ -203,6 +203,11 @@ impl Host {
                     self.delegation_refused(&bot, sent, before);
                     self.apply_loaded(why);
                 }
+                Incoming::Fallbacks(bot, sent, list) => self.fallbacks_read(&bot, sent, list),
+                Incoming::FallbacksRefused(bot, sent, before, why) => {
+                    self.fallbacks_read(&bot, sent, before);
+                    self.apply_loaded(why);
+                }
                 Incoming::SharedSkills(list, said) => self.shared_skills_loaded(list, said),
                 // What came with it in this batch is the last server's and goes with it.
                 Incoming::Switch { endpoint, open, local_data, state } => {
@@ -417,6 +422,8 @@ pub(crate) enum Incoming {
     /// Whom a bot gives work to, and which change it answers.
     Delegation(String, u32, protocol::DelegationPage),
     DelegationRefused(String, u32, protocol::Delegation, crate::panels::Loaded),
+    Fallbacks(String, u32, protocol::Fallbacks),
+    FallbacksRefused(String, u32, protocol::Fallbacks, crate::panels::Loaded),
     State(protocol::ServerState),
     /// The lists read again after the feed caught up, for the changes it passed over meanwhile.
     Catalog(protocol::ServerState),

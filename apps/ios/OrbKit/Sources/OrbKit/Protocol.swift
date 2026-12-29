@@ -8197,6 +8197,29 @@ public struct LabelledBot: Codable, Sendable, Equatable {
     }
 }
 
+/// `GET` and `PUT /api/bots/{bot}/fallbacks`, for the bot's owner; an empty list leaves the server's fallback alone.
+public struct Fallbacks: Codable, Sendable, Equatable {
+    public var targets: [FallbackTarget]
+
+    public init(targets: [FallbackTarget]) {
+        self.targets = targets
+    }
+}
+
+public struct FallbackTarget: Codable, Sendable, Equatable {
+    public var engine: String
+    /// The engine's own choice when none; Codezal needs one, written `provider/model`.
+    public var model: String?
+    /// An added account, or `default` for the server's own sign-in; none for the first of the engine's that is free.
+    public var account: String?
+
+    public init(engine: String, model: String? = nil, account: String? = nil) {
+        self.engine = engine
+        self.model = model
+        self.account = account
+    }
+}
+
 /// `GET /api/bots/{bot}/webhooks`.
 public struct BotWebhooks: Codable, Sendable, Equatable {
     public var webhooks: [BotWebhook]

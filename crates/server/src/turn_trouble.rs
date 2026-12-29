@@ -4,6 +4,7 @@
 //! as its steps would happen twice. Nothing here changes how any other failure ends.
 
 use crate::App;
+use crate::fallback_chain::Next;
 use crate::hub::ChatRow;
 use engine::trouble::{Kind, Trouble, classify};
 use engine::Event;
@@ -139,6 +140,12 @@ pub(crate) async fn hold_for(app: &App, chat: &ChatRow, run: Option<&str>) -> Op
     if !fallback.trim().is_empty() {
         return None;
     }
+    if let Some(at) = crate::fallback_chain::free_at(app, chat, now).await {
+        first = first.min(at);
+    }
+    if first <= now {
+        return None;
+    }
     Some(std::time::Duration::from_millis(u64::try_from(first - now).unwrap_or(0)))
 }
 
@@ -230,8 +237,9 @@ pub struct Attempt {
     pub tried: Vec<String>,
     /// The account it runs on now; none for an engine without accounts.
     pub current: Option<String>,
-    /// The turn runs on the fallback model; its failure is the last.
+    /// The turn runs on a fallback, and how far it is along them.
     pub fell_back: bool,
+    pub walk: crate::fallback_chain::Walk,
     /// The turn runs again in a new session, its own one lost or full; that is done once.
     pub renewed: bool,
     /// The turn went on, or ran again, after a dropped connection; that is done once.
@@ -330,7 +338,7 @@ pub struct Options<'a> {
     pub chain: Option<&'a [String]>,
     pub resting: &'a Resting,
     pub now_ms: i64,
-    /// The server's fallback model.
+    /// Where the turn goes when no account answers: the first of the bot's own fallbacks, or the server's model.
     pub fallback: Option<&'a str>,
     /// The model that just failed.
     pub failed_model: &'a str,
@@ -385,7 +393,7 @@ pub enum Recovery {
     Fallback { row: Box<ChatRow>, text: String, line: String },
 }
 
-fn reason(kind: Kind, locale: i18n::Locale) -> String {
+pub(crate) fn reason(kind: Kind, locale: i18n::Locale) -> String {
     let key = match kind {
         Kind::Limit | Kind::Other => Key::TroubleLimit,
         Kind::Auth => Key::TroubleAuth,
@@ -402,9 +410,18 @@ fn reason(kind: Kind, locale: i18n::Locale) -> String {
 /// is the model the failed run used; `cut` says the bot's spending limit stopped the turn.
 pub async fn recover(app: &App, chat: &ChatRow, a: &mut Attempt, why: &str, cut: bool, model: &str) -> Recovery {
     if a.fell_back {
-        let fallback = crate::usage::setting(app, "fallback_model").await.ok().flatten().unwrap_or_default();
+        let seen = a.trouble.take().unwrap_or_else(|| classify(why));
+        if let Some(t) = a.walk.on.as_ref().filter(|_| !cut && seen.kind.is_about_account())
+            && let Some(account) = &t.account
+        {
+            rest(app, chat, &t.engine, account, t.model.as_deref(), &seen);
+        }
+        if !cut && crate::fallback_chain::goes_on(a, seen.kind) && let Next::Run(run) = crate::fallback_chain::next(app, chat, a, seen.kind, "").await {
+            drop_partial(app, chat).await;
+            return run;
+        }
         let first = a.first_failure.take().unwrap_or_default();
-        return Recovery::Failed(Text::with(Key::FallbackAlsoFailed, [("why", first), ("model", fallback), ("fallback", why.to_owned())]).render(i18n::Locale::En));
+        return Recovery::Failed(Text::with(Key::FallbackAlsoFailed, [("why", first), ("model", a.walk.name.clone()), ("fallback", why.to_owned())]).render(i18n::Locale::En));
     }
     let seen = a.trouble.take().unwrap_or_else(|| classify(why));
     // No other account or model gets past a certificate this computer does not trust: the person is told what to set.
@@ -420,23 +437,7 @@ pub async fn recover(app: &App, chat: &ChatRow, a: &mut Attempt, why: &str, cut:
     let now = crate::now_ms();
     let has_accounts = own_account(&chat.engine).is_some();
     if has_accounts && seen.kind.is_about_account() && let Some(current) = &a.current {
-        // OpenCode and Antigravity do not say when a limit lifts, but the account's plan may tell.
-        let told = seen.resets_at.filter(|t| t.saturating_mul(1000) > now);
-        let known = told.or_else(|| {
-            let full = (seen.kind == Kind::Limit).then(|| crate::plan_gate::full_until(app, &chat.engine, current, model, now)).flatten();
-            full.map(|ms| ms / 1000)
-        });
-        let (key, until) = (rest_key(&chat.engine, current, Some(model)), rest_until(now, known));
-        if known.is_some() {
-            app.runners.resting.rest(&key, until);
-            // The turn often tells its plan's full window before it fails on it.
-            if let Some(plan) = app.plan.of(current) {
-                app.runners.resting.heard(current, &plan, false, now);
-            }
-        } else {
-            app.runners.resting.rest_guessed(&key, until);
-        }
-        tracing::info!(chat = chat.id, account = current, kind = ?seen.kind, "an AI account rests");
+        rest(app, chat, &chat.engine, current, Some(model), &seen);
     }
     if runs_again(a, why)
         && let Some(current) = a.current.clone()
@@ -446,9 +447,20 @@ pub async fn recover(app: &App, chat: &ChatRow, a: &mut Attempt, why: &str, cut:
         return Recovery::Account(current);
     }
     let accounts = has_accounts.then(|| chain(&chat.engine, &chat.bot));
-    let fallback = crate::usage::setting(app, "fallback_model").await.ok().flatten().map(|f| f.trim().to_owned());
-    let step = decide(a, seen.kind, &Options { engine: &chat.engine, chain: accounts.as_deref(), resting: &app.runners.resting, now_ms: now, fallback: fallback.as_deref(), failed_model: model, cut });
+    let fallback = crate::fallback_chain::first(app, chat, model).await;
+    let mut step = decide(a, seen.kind, &Options { engine: &chat.engine, chain: accounts.as_deref(), resting: &app.runners.resting, now_ms: now, fallback: fallback.as_deref(), failed_model: model, cut });
     let locale = app.locale_of(&chat.owner);
+    if step == Step::Fallback {
+        match crate::fallback_chain::next(app, chat, a, seen.kind, model).await {
+            Next::Run(run) => {
+                a.first_failure = Some(why.to_owned());
+                drop_partial(app, chat).await;
+                return run;
+            }
+            Next::Unavailable(text) => return Recovery::Failed(format!("{why}\n\n{text}")),
+            Next::Nothing => step = Step::Fail,
+        }
+    }
     if step == Step::Fail && let Some(minutes) = crate::outage_retry::schedule(app, chat, a, seen.kind).await {
         let when = crate::plan_gate::span_words(minutes, locale);
         // A provider out of reach still says what to check, before when it is tried again.
@@ -458,7 +470,8 @@ pub async fn recover(app: &App, chat: &ChatRow, a: &mut Attempt, why: &str, cut:
     match step {
         // A provider out of reach is said in plain words under what the agent said.
         Step::Fail if seen.kind == Kind::Network => Recovery::Failed(format!("{why}\n\n{}", Text::from(Key::NetworkUnreachable).render(i18n::Locale::En))),
-        Step::Fail => Recovery::Pass,
+        // Where a fallback ran, that was returned above.
+        Step::Fail | Step::Fallback => Recovery::Pass,
         Step::Account(next) => {
             let label = crate::ai_accounts::label_of(app, &next, locale).await;
             let bot = chat.bot.name.trim().to_owned();
@@ -486,25 +499,32 @@ pub async fn recover(app: &App, chat: &ChatRow, a: &mut Attempt, why: &str, cut:
             crate::runner::apply(app, chat, Event::Text("\n\n".into())).await;
             Recovery::GoOn(GO_ON)
         }
-        Step::Fallback => {
-            let Some(fallback) = fallback else { return Recovery::Pass };
-            match crate::fallback::prepare(app, chat, &fallback, &a.plain, a.person).await {
-                Ok((row, text)) => {
-                    a.fell_back = true;
-                    a.first_failure = Some(why.to_owned());
-                    // The chat is told once the fallback has started, so a line never says an answer came from a model
-                    // that did not run.
-                    let line = Text::with(Key::FallbackUsed, [("model", fallback), ("reason", reason(seen.kind, locale))]).render(locale);
-                    drop_partial(app, chat).await;
-                    Recovery::Fallback { row: Box::new(row), text, line }
-                }
-                Err(unavailable) => {
-                    let text = Text::with(Key::FallbackUnavailable, [("model", fallback), ("why", unavailable)]).render(i18n::Locale::En);
-                    Recovery::Failed(format!("{why}\n\n{text}"))
-                }
-            }
-        }
     }
+}
+
+/// `account` of `engine` rests until its limit lifts, as far as that is known.
+fn rest(app: &App, chat: &ChatRow, engine: &str, account: &str, model: Option<&str>, seen: &Trouble) {
+    let now = crate::now_ms();
+    // OpenCode and Antigravity do not say when a limit lifts, but the account's plan may tell.
+    let told = seen.resets_at.filter(|t| t.saturating_mul(1000) > now);
+    let known = told.or_else(|| (seen.kind == Kind::Limit).then(|| full_until(app, engine, account, model, now)).flatten().map(|ms| ms / 1000));
+    let (key, until) = (rest_key(engine, account, model), rest_until(now, known));
+    if known.is_some() {
+        app.runners.resting.rest(&key, until);
+        // The turn often tells its plan's full window before it fails on it.
+        if let Some(plan) = app.plan.of(account) {
+            app.runners.resting.heard(account, &plan, false, now);
+        }
+    } else {
+        app.runners.resting.rest_guessed(&key, until);
+    }
+    app.runners.resting.rest_guessed(&crate::fallback_chain::model_key(account, model), until);
+    tracing::info!(chat = chat.id, account, kind = ?seen.kind, "an AI account rests");
+}
+
+/// When the used up plan of `account` starts over, for the windows that hold every model.
+pub(crate) fn full_until(app: &App, engine: &str, account: &str, model: Option<&str>, now: i64) -> Option<i64> {
+    crate::plan_gate::full_until(app, engine, account, model.unwrap_or_default(), now)
 }
 
 /// A turn that took steps in a session that fills again right after each summing up is not run again, and the next one

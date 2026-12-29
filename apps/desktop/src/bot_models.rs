@@ -20,8 +20,8 @@ use session_view::palette::Pal;
 use std::collections::HashMap;
 
 /// The widths of a row's three lists, and what its name keeps before they go to a line of their own.
-const SOURCE_W: f32 = 140.0;
-const MODEL_W: f32 = 190.0;
+pub(crate) const SOURCE_W: f32 = 140.0;
+pub(crate) const MODEL_W: f32 = 190.0;
 const EFFORT_W: f32 = 120.0;
 const NAME_W: f32 = 150.0;
 
@@ -92,7 +92,7 @@ pub(crate) fn cards(s: &Host, p: &Pal) -> Vec<El> {
     vec![card(p, "bot-models", Some(t!("bot_models_title")), Some(t!("bot_models_hint").into()), rows)]
 }
 
-fn row_of(key: String, lead: Option<El>, words: El, lists: Vec<El>) -> El {
+pub(crate) fn row_of(key: String, lead: Option<El>, words: El, lists: Vec<El>) -> El {
     let head = row().key("head").grow(1.0).flex_basis(NAME_W).min_w(0.0).gap(12.0).center_y().children(lead).child(words);
     row().key(key).w_full().min_h(56.0).px(16.0).py(8.0).gap(8.0).center_y().flex_wrap().child(head).children(lists)
 }
@@ -178,7 +178,7 @@ fn together_row(s: &Host, p: &Pal) -> El {
 }
 
 /// The models of `source`, `now` the one shown; `pick` is given the source and the model picked.
-fn model_list(s: &Host, p: &Pal, key: String, label: &str, source: &str, now: Option<String>, pick: impl Fn(&mut Host, &str, &str) + Clone + 'static) -> El {
+pub(crate) fn model_list(s: &Host, p: &Pal, key: String, label: &str, source: &str, now: Option<String>, pick: impl Fn(&mut Host, &str, &str) + Clone + 'static) -> El {
     let models = models_of(s, source);
     let waiting = if models.is_none() { t!("defaults_loading") } else { t!("defaults_pick_model") };
     let names: Vec<String> = models.into_iter().flatten().map(|(_, n)| n).collect();
@@ -192,7 +192,7 @@ fn model_list(s: &Host, p: &Pal, key: String, label: &str, source: &str, now: Op
 /// A list of a row. `read` names the connection whose models it shows, asked for when it opens and they are not known,
 /// as for a bot moved to another connection elsewhere.
 #[allow(clippy::too_many_arguments)]
-fn list(
+pub(crate) fn list(
     s: &Host,
     p: &Pal,
     key: String,

@@ -54,6 +54,22 @@ whose account hits a limit moves to the next one in the middle of its answer:
   and what it had done of the work under way.
 - OpenCode Go's limit holds only for its own models; the account's free ones go on.
 
+### Fallback models
+
+When none of a bot's accounts can answer, its turn can go on somewhere else. **Fallback models** on the bot's page is a
+list tried from the top: another model on the same account, another account, or another service, such as Antigravity and
+then OpenCode. A line without an account takes the first one that is free, one with room left before one that is nearly
+used up. After the list comes the server's own fallback model from Settings, as before; a bot without a list has that
+alone.
+
+- The chat says which model answered and why, and names a line that was skipped because its account was signed out or
+  removed. The next message starts on the bot's own model again.
+- Each line runs in a session of its own that is told the recent conversation, with its service's own login. What holds
+  the bot, its approvals and its steps that need two people's yes, holds it there too, and a service that cannot ask is
+  not used for a bot that has to.
+- A turn that already did something is never started over on another model, and nothing is tried twice in one turn.
+- When the service cannot be reached at all, the list is not used; the message is tried again later by itself.
+
 A bot of another service cannot be given the account. A bot made on or moved to an agent starts on that agent's own
 sign-in; while the server is not signed in there, on the first added account that is, which its page then shows. Removing an
 account deletes its folder.

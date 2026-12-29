@@ -804,29 +804,8 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                             crate::turn_trouble::not_started(driver.start_turn(&text).await)
                         }
                         Recovery::GoOn(text) => crate::turn_trouble::not_started(driver.start_turn(text).await),
-                        Recovery::Fallback { row, text, line } => {
-                            let plan = Plan { model: row.bot.model.clone(), private_sub: Some(crate::fallback::PRIVATE_SUB), ..Plan::default() };
-                            let (own, key) = make_driver_with(&app, &row, &plan).await;
-                            if parked.is_some() {
-                                // A run's session gives way; the chat's own agent stays parked.
-                                let mut gone = std::mem::replace(&mut driver, own);
-                                gone.close().await;
-                            } else {
-                                parked = Some(std::mem::replace(&mut driver, own));
-                            }
-                            _fallback_key = key;
-                            fallback_row = Some(*row);
-                            driver.set_person(attempt.person);
-                            match driver.start_turn(&text).await {
-                                Ok(()) => {
-                                    crate::turn_trouble::say(&app, &chat, &line).await;
-                                    None
-                                }
-                                Err(e) => match crate::turn_trouble::recover(&app, &chat, &mut attempt, &format!("{e:#}"), false, "").await {
-                                    Recovery::Failed(text) => Some(Event::Ended(End::Failed(text))),
-                                    _ => Some(Event::Ended(End::Failed(format!("{e:#}")))),
-                                },
-                            }
+                        run @ Recovery::Fallback { .. } => {
+                            crate::fallback_chain::start(&app, &chat, &mut attempt, run, &mut driver, &mut parked, &mut _fallback_key, &mut fallback_row).await
                         }
                     };
                 }

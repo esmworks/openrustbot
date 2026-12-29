@@ -1,0 +1,17 @@
+{
+  "fallbacks_title": "Yedek modeller",
+  "fallbacks_hint": "Hesaplarının hiçbiri cevap veremediğinde bu botun nerede devam edeceği: yukarıdan aşağıya denenir, sonra varsa sunucunun kendi yedek modeli gelir. Yarısı yapılmış bir iş başka modelde baştan başlatılmaz.",
+  "fallbacks_none_row": "Yok",
+  "fallbacks_some.one": "{{count}} model",
+  "fallbacks_some.other": "{{count}} model",
+  "fallbacks_empty": "Henüz yedek yok. Yedeksiz bot limitinin açılmasını bekler ya da sunucunun yedek modelini kullanır.",
+  "fallbacks_any_account": "Boştaki ilk hesap",
+  "fallbacks_account": "Hesap",
+  "fallbacks_account_gone": "Kaldırılmış hesap",
+  "fallbacks_up": "Yukarı al",
+  "fallbacks_remove": "Kaldır",
+  "fallbacks_add": "Yedek ekle",
+  "fallbacks_from": "Seç",
+  "fallbacks_full": "Bir botun en çok bu kadar yedeği olur.",
+  "settings_access_bot_fallbacks": "Bir botun yedek modelleri değişti"
+}

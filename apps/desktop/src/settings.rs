@@ -695,6 +695,7 @@ fn access_words(action: &str) -> &'static str {
         "connection.deleted" => t!("settings_access_connection_deleted"),
         "mail.recipients" => t!("settings_access_mail"),
         "bot.delegation" => t!("settings_access_bot_delegation"),
+        "bot.fallbacks" => t!("settings_access_bot_fallbacks"),
         "webhook.created" => t!("settings_access_webhook_created"),
         "webhook.changed" => t!("settings_access_webhook_changed"),
         "webhook.deleted" => t!("settings_access_webhook_deleted"),

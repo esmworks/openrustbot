@@ -1,0 +1,17 @@
+{
+  "fallbacks_title": "Fallback models",
+  "fallbacks_hint": "Where this bot goes on when none of its accounts can answer: they are tried from the top, and after them the server's own fallback model if it has one. Work already half done is never started over on another model.",
+  "fallbacks_none_row": "None",
+  "fallbacks_some.one": "{{count}} model",
+  "fallbacks_some.other": "{{count}} models",
+  "fallbacks_empty": "No fallback yet. Without one, the bot waits for its limit to lift or uses the server's fallback model.",
+  "fallbacks_any_account": "First free account",
+  "fallbacks_account": "Account",
+  "fallbacks_account_gone": "Removed account",
+  "fallbacks_up": "Move up",
+  "fallbacks_remove": "Remove",
+  "fallbacks_add": "Add a fallback",
+  "fallbacks_from": "Choose",
+  "fallbacks_full": "That is as many as a bot can have.",
+  "settings_access_bot_fallbacks": "A bot's fallback models changed"
+}

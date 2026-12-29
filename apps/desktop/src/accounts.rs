@@ -202,7 +202,7 @@ fn choices<'a>(list: impl Iterator<Item = &'a AiAccount>) -> Vec<(String, String
 
 /// The accounts a bot on `engine` can run on: the server's own sign-in, which stands for each service's, and those added
 /// for its service. Empty while it has only the one.
-fn accounts_for(list: &[AiAccount], engine: Option<&str>) -> Vec<(String, String)> {
+pub(crate) fn accounts_for(list: &[AiAccount], engine: Option<&str>) -> Vec<(String, String)> {
     let kind = engine.unwrap_or(CLAUDE);
     let all = choices(list.iter().filter(|a| a.id == DEFAULT_ACCOUNT || a.kind == kind));
     if all.len() < 2 || protocol::plan::own_account(kind).is_none() { vec![] } else { all }

@@ -47,6 +47,9 @@ start.
 - A bot's page says whom it may give work to: labels for what a bot is for, the bots and labels it may ask, give work or
   give tasks, a card before it does, and the bot that takes over when it can't go on. Without a rule every bot may
   write to every other, as before. Needs this version on the server and in each app.
+- A bot can have fallback models of its own: when none of its accounts can answer, its message goes down a list of other
+  models, accounts and services, and after them to the server's fallback model. Work that already did something is not
+  started over. Needs this version on the server and in each app.
 
 ### Changed
 

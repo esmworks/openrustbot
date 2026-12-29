@@ -114403,6 +114403,61 @@
           }
         }
       }
+    },
+    "Fallback models" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yedek modeller"
+          }
+        }
+      }
+    },
+    "First free account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boştaki ilk hesap"
+          }
+        }
+      }
+    },
+    "Removed account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaldırılmış hesap"
+          }
+        }
+      }
+    },
+    "Add a fallback" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yedek ekle"
+          }
+        }
+      }
+    },
+    "Where this bot goes on when none of its accounts can answer. They are tried from the top, and after them the server's own fallback model if it has one. Work already half done is never started over on another model." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hesaplarının hiçbiri cevap veremediğinde bu botun nerede devam edeceği. Yukarıdan aşağıya denenir, sonra varsa sunucunun kendi yedek modeli gelir. Yarısı yapılmış bir iş başka modelde baştan başlatılmaz."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

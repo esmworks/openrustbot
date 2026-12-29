@@ -55,6 +55,16 @@ impl crate::Api {
         self.call_empty(self.http.delete(self.url(&format!("/api/bots/{bot}")))).await
     }
 
+    /// Where the bot's turn goes on when none of its accounts can answer.
+    pub async fn fallbacks(&self, bot: &str) -> anyhow::Result<protocol::Fallbacks> {
+        self.call(self.http.get(self.url(&format!("/api/bots/{bot}/fallbacks")))).await
+    }
+
+    /// Keeps the whole list, in place of the one before.
+    pub async fn set_fallbacks(&self, bot: &str, list: &protocol::Fallbacks) -> anyhow::Result<protocol::Fallbacks> {
+        self.call(self.http.put(self.url(&format!("/api/bots/{bot}/fallbacks"))).json(list)).await
+    }
+
     /// Whom the bot may give work to.
     pub async fn delegation(&self, bot: &str) -> anyhow::Result<protocol::DelegationPage> {
         self.call(self.http.get(self.url(&format!("/api/bots/{bot}/delegation")))).await
