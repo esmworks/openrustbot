@@ -1,6 +1,7 @@
 //! The computer's own notifications: a bot's answer or a question waiting for the person, while the window is in the
-//! background or shows another chat. Pressing one brings the window up on that chat. Which ones come follows the
-//! Mac's level in Settings › Bildirimler and the bots muted there.
+//! background. The window in front marks what is new and what waits itself, whatever chat it shows. Pressing one brings
+//! the window up on that chat. Which ones come follows the Mac's level in Settings › Bildirimler and the bots muted
+//! there.
 //!
 //! macOS keeps notifications by the app's bundle, so a program run bare (a debug build, a headless run) shows none.
 
@@ -86,6 +87,12 @@ fn between_bots(asker: Option<&str>, message: &protocol::ChatMessage, before: &[
     author == asker || !asked.is_some_and(|m| matches!(m.author, Author::Person { .. }))
 }
 
+/// Whether the person sees news of `chat` without a notification: in the window in front, which marks it beside whatever
+/// chat it shows, or in the chat open on the `dock`, which is over whatever app is in front.
+fn in_sight(window_in_front: bool, dock: Option<&str>, chat: &str) -> bool {
+    window_in_front || dock == Some(chat)
+}
+
 #[cfg(target_os = "macos")]
 mod imp {
     use objc2::rc::Retained;
@@ -110,7 +117,8 @@ mod imp {
         unsafe impl NSObjectProtocol for Delegate {}
 
         unsafe impl UNUserNotificationCenterDelegate for Delegate {
-            // Shown while the app is in front too: the window may show another chat than the one it is about.
+            // Shown while the app is in front too: what to tell is decided before posting, and the app may be
+            // in front with its window closed.
             #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
             fn will_present(&self, _center: &UNUserNotificationCenter, _n: &UNNotification, handler: &block2::DynBlock<dyn Fn(UNNotificationPresentationOptions)>) {
                 handler.call((UNNotificationPresentationOptions::Banner | UNNotificationPresentationOptions::Sound | UNNotificationPresentationOptions::List,));
@@ -247,7 +255,7 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
-    use super::{answer_words, between_bots};
+    use super::{answer_words, between_bots, in_sight};
     use protocol::{Author, ChatMessage, MessageStatus, Part};
 
     fn say(words: &str) -> Part {
@@ -308,6 +316,15 @@ mod tests {
     }
 
     #[test]
+    fn the_window_in_front_shows_the_news_of_every_chat_itself() {
+        assert!(in_sight(true, None, "c"));
+        assert!(in_sight(true, Some("other"), "c"));
+        assert!(!in_sight(false, None, "c"), "in the background the person sees nothing of it");
+        assert!(in_sight(false, Some("c"), "c"), "the chat on the dock is over the other app");
+        assert!(!in_sight(false, Some("other"), "c"));
+    }
+
+    #[test]
     fn a_long_answer_is_cut_to_one_banner_line() {
         assert_eq!(super::body("Tamam,\n\nhallettim."), "Tamam, hallettim.");
         let long = "kelime ".repeat(60);
@@ -335,15 +352,7 @@ impl crate::Host {
         if self.prefs.notify == Notify::Off || !available() {
             return None;
         }
-        let in_sight = |chat: &str| {
-            // A chat open on the dock is over whatever app is in front.
-            if crate::bot_dock::shown().as_deref() == Some(chat) {
-                return true;
-            }
-            self.window_focused
-                && ((self.chat.as_deref() == Some(chat) && self.screen == crate::panels::Screen::Chat)
-                    || crate::side_chat::shown(self).is_some_and(|x| x.chat == chat))
-        };
+        let in_sight = |chat: &str| in_sight(self.window_focused, crate::bot_dock::shown().as_deref(), chat);
         // Work a bot does in a thread of its own is not the person's to be called to.
         let aside = |chat: &str| self.store.chats().iter().find(|c| c.id == chat).is_none_or(|c| c.thread_of.is_some());
         match event {

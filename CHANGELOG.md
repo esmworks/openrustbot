@@ -6,6 +6,13 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Changed
+
+- The computer shows no notification while the app's window is in front, whatever chat it shows: the window marks the
+  chats with something new itself. In the background they come as before.
+
 ## 0.79.0 — 2026-12-29
 
 ### Fixed
