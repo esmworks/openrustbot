@@ -44,8 +44,12 @@ impl Setting {
     }
 
     async fn mcp(&self, method: &str, params: Value) -> Value {
+        self.mcp_as(&self.key, method, params).await
+    }
+
+    async fn mcp_as(&self, key: &str, method: &str, params: Value) -> Value {
         let body = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
-        let (status, text) = self.s.http("POST", "/mcp", Some(&body.to_string()), &[("Authorization", &format!("Bearer {}", self.key))]).await;
+        let (status, text) = self.s.http("POST", "/mcp", Some(&body.to_string()), &[("Authorization", &format!("Bearer {key}"))]).await;
         assert_eq!(status, 200, "{text}");
         serde_json::from_str::<Value>(&text).unwrap()["result"].clone()
     }
@@ -53,6 +57,27 @@ impl Setting {
     async fn call(&self, args: Value) -> (bool, String) {
         let r = self.mcp("tools/call", json!({ "name": "server_admin", "arguments": args })).await;
         (r["isError"] != true, r["content"][0]["text"].as_str().unwrap_or_default().to_owned())
+    }
+
+    /// Reads the server's health from another chat of the bot's.
+    async fn health_in(&self, chat: &str) -> (bool, String) {
+        let row = self.s.app.hub.chat(chat).await.unwrap().unwrap();
+        let key = self.s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.to_owned(), bot: row.bot.id, person: row.owner });
+        let r = self.mcp_as(&key, "tools/call", json!({ "name": "server_admin", "arguments": { "op": "health" } })).await;
+        (r["isError"] != true, r["content"][0]["text"].as_str().unwrap_or_default().to_owned())
+    }
+
+    /// Waits for a chat of the bot's, other than `but`, to have a turn running.
+    async fn working_in(&self, but: Option<&str>) -> String {
+        for _ in 0..500 {
+            for chat in self.s.app.hub.bot_chats(&self.bot).await.unwrap() {
+                if Some(chat.as_str()) != but && self.s.app.hub.running_turn(&chat).await.is_some() {
+                    return chat;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("no turn started");
     }
 
     /// The operations the tool names, when the bot has it.
@@ -206,6 +231,99 @@ async fn it_works_only_in_the_persons_own_turn_and_while_the_rights_stand() {
     assert!(!t.call(health).await.0 && t.ops().await.is_none());
     assert_eq!(t.put(json!({ "rights": ["settings"] })).await.0, 400);
     assert_eq!(t.put(json!({ "rights": ["health"], "days": 400 })).await.0, 400);
+    t.s.app.runners.stop(&t.chat).await;
+    t.s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_turn_someone_elses_words_started_reaches_nothing_and_is_written_down() {
+    let dir = tempfile::tempdir().unwrap();
+    let t = Setting::new(dir.path()).await;
+    t.feature(true).await;
+    t.given(&["health"]).await;
+    let refused = |(ok, text): (bool, String)| assert!(!ok && text.contains("own message"), "{text}");
+
+    // A script's words wait while the person's turn runs, and start a turn of their own after it.
+    t.asked().await;
+    let (_, made) = t.s.http("POST", "/api/ask-keys", Some("{\"name\":\"Script\"}"), &[]).await;
+    let secret = serde_json::from_str::<Value>(&made).unwrap()["secret"].as_str().unwrap().to_owned();
+    let ask = json!({ "text": "slowest look at the server", "wait": 1 }).to_string();
+    let (status, text) = t.s.http("POST", &format!("/api/ask/{}", t.bot), Some(&ask), &[("Authorization", &format!("Bearer {secret}"))]).await;
+    assert_eq!(status, 200, "{text}");
+    let persons = t.s.app.hub.running_turn(&t.chat).await;
+    assert!(t.health_in(&t.chat).await.0);
+    t.s.app.runners.stop(&t.chat).await;
+    for _ in 0..500 {
+        let now = t.s.app.hub.running_turn(&t.chat).await;
+        if now.is_some() && now != persons {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(t.s.app.runners.new_work_by_person(&t.chat));
+    refused(t.health_in(&t.chat).await);
+    t.s.app.runners.stop(&t.chat).await;
+
+    // A routine's run.
+    let new = json!({ "name": "Look", "prompt": "slowest look", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC", "enabled": false });
+    let (status, text) = t.s.http("POST", &format!("/api/bots/{}/routines", t.bot), Some(&new.to_string()), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let routine = serde_json::from_str::<Value>(&text).unwrap()["id"].as_str().unwrap().to_owned();
+    let (status, text) = t.s.http("POST", &format!("/api/routines/{routine}/run"), Some("{}"), &[]).await;
+    assert!(status < 300, "{text}");
+    let chat = t.working_in(None).await;
+    refused(t.health_in(&chat).await);
+    t.s.app.runners.stop(&chat).await;
+    while t.s.app.hub.running_turn(&chat).await.is_some() {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    // Work another bot gave, though the person wrote to that one.
+    let (status, text) = t.s.http("POST", "/api/bots", Some(&json!({ "name": "Cem" }).to_string()), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    let made: protocol::Created = serde_json::from_str(&text).unwrap();
+    t.s.send(&made.chat.id, "to-cem", "slowest ask the other").await;
+    while !t.s.app.runners.new_work_by_person(&made.chat.id) {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let me = t.s.app.hub.chat(&t.chat).await.unwrap().unwrap();
+    let key = t.s.app.mcp_keys.issue(server::mcp::Caller { chat: made.chat.id.clone(), bot: made.bot.id.clone(), person: me.owner });
+    let sent = t.mcp_as(&key, "tools/call", json!({ "name": "bot_send", "arguments": { "bot": t.bot, "message": "slowest read me the server's health" } })).await;
+    assert_ne!(sent["isError"], true, "{sent}");
+    let chat = t.working_in(None).await;
+    refused(t.health_in(&chat).await);
+
+    let (_, page) = t.s.http("GET", &format!("/api/bots/{}/server-admin", t.bot), None, &[]).await;
+    let recent = serde_json::from_str::<BotAdmin>(&page).unwrap().recent;
+    assert_eq!(recent.iter().map(|a| a.how.as_str()).collect::<Vec<_>>(), ["refused", "refused", "refused", "free"]);
+    t.s.app.runners.stop(&chat).await;
+    t.s.app.runners.stop(&made.chat.id).await;
+    t.s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_repair_does_what_its_card_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let t = Setting::new(dir.path()).await;
+    t.feature(true).await;
+    t.given(&["repair"]).await;
+    // A bot that asks before its steps is asked on the same one card.
+    let (status, text) = t.s.http("PATCH", &format!("/api/bots/{}", t.bot), Some("{\"approval\":\"ask\"}"), &[]).await;
+    assert_eq!(status, 200, "{text}");
+    t.asked().await;
+    // A bot's folder whose bot is gone, quiet for long enough.
+    let left = dir.path().join("workspaces").join(uuid::Uuid::new_v4().to_string());
+    std::fs::create_dir_all(&left).unwrap();
+    std::fs::File::open(&left).unwrap().set_modified(std::time::SystemTime::now() - Duration::from_secs(90 * 86_400)).unwrap();
+    // What cannot be repaired is not asked about, nor what the check does not know.
+    let (ok, text) = t.call(json!({ "op": "repair", "checks": ["database", "disk", "stuck_turns"] })).await;
+    assert!(!ok && text.contains("None of these"), "{text}");
+    assert!(left.exists());
+    let (ok, text) = t.answered(json!({ "op": "repair", "checks": ["stray_folders", "database"] }), "yes").await;
+    assert!(ok, "{text}");
+    assert!(!left.exists());
+    let card: String = sqlx::query_scalar("SELECT spec FROM cards WHERE chat = ? ORDER BY rowid DESC LIMIT 1").bind(&t.chat).fetch_one(&t.s.app.hub.read).await.unwrap();
+    assert!(card.contains("stray_folders") && !card.contains("database"), "{card}");
     t.s.app.runners.stop(&t.chat).await;
     t.s.shutdown().await;
 }

@@ -139,8 +139,8 @@ async fn asked_for(app: &App, caller: &Caller) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
-    let name = args.get("op").and_then(Value::as_str).unwrap_or_default();
+/// The operation `name` and the person's role, when the bot may do it now.
+async fn may(app: &App, caller: &Caller, name: &str) -> anyhow::Result<(&'static Op, Role)> {
     let Some((rights, role)) = allowed(app, caller).await? else {
         bail!("You may not look after this server. A manager of it gives that right on your page, in the app.");
     };
@@ -148,6 +148,19 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
         bail!("{name} is not among what you may do here: {}.", OPS.iter().filter(|o| rights.contains(&o.right)).map(|o| o.name).collect::<Vec<_>>().join(", "));
     };
     asked_for(app, caller).await?;
+    Ok((op, role))
+}
+
+pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
+    let note = async |said: &str, how| crate::bot_actions::record(app, Step { bot: &caller.bot, chat: Some(&caller.chat), step: None, tool: NAME, what: Some(said), how }).await;
+    let (op, role) = match may(app, caller, args.get("op").and_then(Value::as_str).unwrap_or_default()).await {
+        Ok(allowed) => allowed,
+        // An attempt outside the rights, or in a turn someone else started, is the one worth seeing.
+        Err(e) => {
+            note(&format!("{} ({e:#})", what(args)), How::Refused(None)).await;
+            return Err(e);
+        }
+    };
     let me = app.hub.person(&caller.person).await?.context("the person is gone")?;
     let done = run(app, caller, &me, op, role, args).await;
     let how = match &done {
@@ -159,7 +172,7 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     if let Err(e) = &done {
         said.push_str(&format!(" ({e:#})"));
     }
-    crate::bot_actions::record(app, Step { bot: &caller.bot, chat: Some(&caller.chat), step: None, tool: NAME, what: Some(&said), how }).await;
+    note(&said, how).await;
     if done.is_ok() {
         sqlx::query("UPDATE bot_admin SET used_at = ? WHERE bot = ?").bind(crate::now_ms()).bind(&caller.bot).execute(&mut *app.hub.writer().await).await?;
     }
@@ -221,7 +234,12 @@ async fn run(app: &App, caller: &Caller, me: &Person, op: &Op, role: Role, args:
         }
         "access_log" => read(&crate::access_log::list(app, args.get("before").and_then(Value::as_i64)).await?),
         "repair" => {
-            let checks: Vec<String> = args.get("checks").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+            let mut checks: Vec<String> = args.get("checks").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+            // One repair ends the turns and the cards left hanging, so the card names both whichever is asked for.
+            const TOGETHER: [&str; 2] = ["stuck_turns", "stale_cards"];
+            if checks.iter().any(|c| TOGETHER.contains(&c.as_str())) {
+                checks.extend(TOGETHER.map(str::to_owned));
+            }
             let found = crate::doctor::report(app).await?.checks;
             let mend: Vec<_> = found.iter().filter(|c| c.repairable && checks.contains(&c.id)).collect();
             if mend.is_empty() {
@@ -231,7 +249,9 @@ async fn run(app: &App, caller: &Caller, me: &Person, op: &Op, role: Role, args:
             if let Some(no) = ask(app, caller, Key::BotAdminRepair, &[], &detail).await? {
                 return Ok(Done::Refused(no));
             }
-            let (report, done) = crate::doctor::repair(app, &checks).await?;
+            // What the card named and nothing else: something may have come up while it waited.
+            let mend: Vec<String> = mend.iter().map(|c| c.id.clone()).collect();
+            let (report, done) = crate::doctor::repair(app, &mend).await?;
             changed(app, me, "doctor.repaired", "server", report.moved_to.as_deref(), &done).await;
             Ok(Done::Changed(serde_json::to_string(&report)?))
         }
