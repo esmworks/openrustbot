@@ -294,7 +294,6 @@
   "group_chat_people": "Czat grupowy może mieć najwyżej {max} innych osób.",
   "group_chat_bot_not_theirs": "{person} nie może korzystać z bota {bot}, więc nie może być z nim na czacie: najpierw udostępnij mu tego bota.",
   "group_chat_name_clash": "Dwa boty czatu grupowego nie mogą mieć tej samej nazwy ({name}), bo @Nazwa wskazuje jednego.",
-  "group_chat_no_files": "Na czacie grupowym nie można jeszcze wysyłać plików.",
   "group_chat_not_for_group": "Czatu grupowego nie można wycofać ani skopiować.",
   "group_bot_cut_off": "{bot} przerwał, zanim dokończył odpowiedź. Napisz jeszcze raz, aby kontynuował.",
   "group_bot_work_left": "{bot} kontynuował samodzielnie {max} razy i nadal ma coś do zrobienia. Napisz, aby kontynuował.",

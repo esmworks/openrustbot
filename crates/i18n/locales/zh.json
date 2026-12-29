@@ -294,7 +294,6 @@
   "group_chat_people": "群聊最多容纳 {max} 位其他人。",
   "group_chat_bot_not_theirs": "{person} 无法使用机器人 {bot}，因此不能加入与它的对话：请先把该机器人共享给他们。",
   "group_chat_name_clash": "群聊中的两个机器人不能同名（{name}），因为 @名称 只会选中一个。",
-  "group_chat_no_files": "群聊中暂时不能发送文件。",
   "group_chat_not_for_group": "群聊不能撤回或复制。",
   "group_bot_cut_off": "{bot} 还没答完就被中断了。再写一条消息即可让它继续。",
   "group_bot_work_left": "{bot} 已自行继续 {max} 次，仍有工作未完成。写一条消息即可让它继续。",

@@ -172,6 +172,16 @@ pub fn with_lines(text: &str, lines: &[String]) -> String {
     if head.is_empty() { lines.join("\n") } else { format!("{head}\n{}", lines.join("\n")) }
 }
 
+/// `text` with the words said in the voice notes among `files`, which `person` sends to `chat`: saved with the message,
+/// so the person sees them too. A message seen before (a retry) is not transcribed again, and a note that cannot be
+/// transcribed changes nothing.
+pub async fn with_voice_notes(app: &App, person: &str, chat: &str, nonce: &str, text: &str, files: &[(FileInfo, PathBuf)]) -> anyhow::Result<String> {
+    if !files.iter().any(|(info, _)| is_voice_note(&info.name)) || crate::chatapp_in::seen(app, chat, nonce).await? {
+        return Ok(text.to_owned());
+    }
+    Ok(with_lines(text, &voice_note_lines(app, person, files).await))
+}
+
 /// `GET /api/transcribe`.
 pub async fn available(State(app): State<Arc<App>>, axum::Extension(me): axum::Extension<Person>) -> Result<Json<TranscribeAvailable>, Failure> {
     Ok(Json(TranscribeAvailable { available: !crate::voice_settings::read(&app, &me.id).await?.transcription.is_empty() }))

@@ -246,20 +246,23 @@ pub(crate) async fn get_sent(app: &App, id: &str) -> anyhow::Result<Option<(File
 }
 
 /// File `id` as `person` may read it: their own, or one in a message of a shared chat they read (`hub::together`), which
-/// is its sender's.
+/// is its sender's, or one a person sent in a group chat they are in. Not one a bot sent there: it comes from a desk
+/// where the bot worked for the chat's owner alone, who has it as their own.
 pub async fn readable(app: &App, person: &str, id: &str) -> anyhow::Result<Option<(FileInfo, PathBuf)>> {
     if let Some(own) = get(app, person, id).await? {
         return Ok(Some(own));
     }
-    let chats: Vec<String> = app.hub.shared_chats_of(person);
-    if chats.is_empty() {
+    let (chats, groups) = (app.hub.shared_chats_of(person), app.hub.group_chats_of(person));
+    if chats.is_empty() && groups.is_empty() {
         return Ok(None);
     }
     let there: Option<i64> = sqlx::query_scalar(
-        "SELECT 1 FROM messages m, json_each(m.parts) p WHERE m.chat IN (SELECT value FROM json_each(?)) AND m.parts LIKE '%\"file\"%'
+        "SELECT 1 FROM messages m, json_each(m.parts) p
+           WHERE (m.chat IN (SELECT value FROM json_each(?)) OR m.author_kind = 'person' AND m.chat IN (SELECT value FROM json_each(?))) AND m.parts LIKE '%\"file\"%'
            AND json_extract(p.value, '$.kind') = 'file' AND json_extract(p.value, '$.id') = ? LIMIT 1",
     )
     .bind(serde_json::to_string(&chats)?)
+    .bind(serde_json::to_string(&groups)?)
     .bind(id)
     .fetch_optional(&app.hub.read)
     .await?;

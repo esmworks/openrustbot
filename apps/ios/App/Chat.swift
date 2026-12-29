@@ -746,20 +746,17 @@ struct ChatView: View {
 
     var field: some View {
         HStack(alignment: .bottom, spacing: 0) {
-            // The server takes no files in a group chat.
-            if store.openGroup == nil {
-                Menu {
-                    Button("File", glyph: .file) { importing = true }
-                    // A picker inside a menu does not open; the menu's button opens it from the composer.
-                    Button("Photo", glyph: .image) { choosingPhotos = true }
-                } label: {
-                    Glyph.plus.image(24)
-                        .foregroundStyle(Palette.mutedText)
-                        .frame(width: 36, height: 36)
-                }
-                .accessibilityLabel(Text("Attach"))
-                .disabled(secretQuestion != nil)
+            Menu {
+                Button("File", glyph: .file) { importing = true }
+                // A picker inside a menu does not open; the menu's button opens it from the composer.
+                Button("Photo", glyph: .image) { choosingPhotos = true }
+            } label: {
+                Glyph.plus.image(24)
+                    .foregroundStyle(Palette.mutedText)
+                    .frame(width: 36, height: 36)
             }
+            .accessibilityLabel(Text("Attach"))
+            .disabled(secretQuestion != nil)
             Group {
                 if voice.recording, let started = voice.started {
                     RecordingStrip(started: started, stopped: voice.stopped, muted: voice.muted) { voice.cancel() }
@@ -775,7 +772,7 @@ struct ChatView: View {
             .focused($writing)
             .font(.system(size: 17))
             .foregroundStyle(Palette.foreground)
-            .padding(.horizontal, store.openGroup == nil ? 8 : 12)
+            .padding(.horizontal, 8)
             .padding(.vertical, 7)
             if voice.recording {
                 Button { sendVoice() } label: {
@@ -794,7 +791,7 @@ struct ChatView: View {
                         .background(Palette.muted, in: Circle())
                 }
                 .accessibilityLabel(Text("Stop"))
-            } else if !canSend && secretQuestion == nil && store.openGroup == nil {
+            } else if !canSend && secretQuestion == nil {
                 // Nothing written: the button records a voice note, which the bot reads as the words said.
                 Button {
                     Task { if let why = await voice.start(wanted: { !canSend }) { error = why } }

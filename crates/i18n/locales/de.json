@@ -294,7 +294,6 @@
   "group_chat_people": "Ein Gruppenchat fasst höchstens {max} andere Personen.",
   "group_chat_bot_not_theirs": "{person} kann den Bot {bot} nicht nutzen und deshalb nicht mit ihm im Chat sein: Teile den Bot zuerst mit der Person.",
   "group_chat_name_clash": "Zwei Bots eines Gruppenchats dürfen nicht denselben Namen haben ({name}), da @Name einen auswählt.",
-  "group_chat_no_files": "In einem Gruppenchat können noch keine Dateien gesendet werden.",
   "group_chat_not_for_group": "Ein Gruppenchat kann nicht zurückgenommen oder kopiert werden.",
   "group_bot_cut_off": "{bot} wurde unterbrochen, bevor die Antwort fertig war. Schreib noch einmal, damit es weitergeht.",
   "group_bot_work_left": "{bot} hat {max}-mal von selbst weitergemacht und noch Arbeit übrig. Schreib, damit es weitergeht.",

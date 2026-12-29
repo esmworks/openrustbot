@@ -414,6 +414,97 @@ async fn told_what_was_missed(others: &[&str]) {
     s.shutdown().await;
 }
 
+/// Uploads a picture as the person of `auth`.
+async fn upload(s: &Server, auth: &str, name: &str, bytes: &'static [u8]) -> protocol::FileInfo {
+    let url = format!("http://127.0.0.1:{}/api/files?name={name}", s.addr.port());
+    let res = reqwest::Client::new().post(url).header("Authorization", auth).header("Content-Type", "image/png").body(bytes).send().await.unwrap();
+    assert_eq!(res.status(), 200);
+    serde_json::from_str(&res.text().await.unwrap()).unwrap()
+}
+
+async fn send_files(s: &Server, auth: &str, chat: &str, nonce: &str, text: &str, files: &[&str]) -> (u16, String) {
+    let body = json!({ "clientNonce": nonce, "text": text, "files": files }).to_string();
+    s.http("POST", &format!("/api/chats/{chat}/messages"), Some(&body), &[("Authorization", auth)]).await
+}
+
+#[tokio::test]
+async fn files_sent_in_a_group_reach_its_bots_where_each_works() {
+    // At the bots' desks, with the owner alone in the chat, and in the chat itself with someone else in it.
+    tokio::join!(Box::pin(files_reach_the_bots(&[])), Box::pin(files_reach_the_bots(&["p-ada"])));
+}
+
+async fn files_reach_the_bots(others: &[&str]) {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    people(&s, dir.path()).await;
+    let owner = owner_id(&s).await;
+    let (ada, kodcu) = (bot(&s, &owner, "Ada").await, bot(&s, &owner, "Kodcu").await);
+    share(&s, &[&ada, &kodcu]).await;
+    let chat = make(&s, "Ekip", &[&ada, &kodcu], others).await;
+    let mut feed = s.connect(None).await;
+    let key = format!("Bearer {KEY}");
+    let file = upload(&s, &key, "plan.png", b"picture").await;
+    let rel = format!("attachments/{owner}/{}/plan.png", file.id);
+    let (home, shown) = if others.is_empty() {
+        let home = dir.path().join("desk-workspaces").join(&chat.id);
+        (home.clone(), home.join(&rel).display().to_string())
+    } else {
+        (dir.path().join("group-workspaces").join(&chat.id), rel.clone())
+    };
+
+    // The bot written to gets it under the header its pictures are read by.
+    let (status, body) = send_files(&s, &key, &chat.id, "n1", "@Ada bak", &[&file.id]).await;
+    assert_eq!(status, 200, "{body}");
+    let told = text_of(&answer(&mut feed, &chat.id).await);
+    assert!(told.lines().any(|l| l.starts_with("Files sent with this message") && l.ends_with(':')), "{told}");
+    assert!(told.lines().any(|l| l == format!("- {shown} (image/png, 7 bytes)")), "{told}");
+    assert_eq!(std::fs::read(home.join(&rel)).unwrap(), b"picture");
+
+    // Another bot asked later is told where it is, not given it as sent with that message.
+    say(&s, None, &chat.id, "n2", "@Kodcu recall").await;
+    let told = text_of(&answer(&mut feed, &chat.id).await);
+    assert!(told.contains(&format!("Owner: (at)Ada bak\n[file: {shown} (image/png, 7 bytes)]")), "{told}");
+
+    // A file alone is a message too.
+    let alone = upload(&s, &key, "tek.png", b"alone").await;
+    assert_eq!(send_files(&s, &key, &chat.id, "n3", "", &[&alone.id]).await.0, 200);
+    let told = text_of(&answer(&mut feed, &chat.id).await);
+    assert!(told.contains("tek.png (image/png, 5 bytes)"), "{told}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_file_sent_in_a_group_opens_for_the_people_in_it_and_no_one_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    people(&s, dir.path()).await;
+    let owner = owner_id(&s).await;
+    let ada = bot(&s, &owner, "Ada").await;
+    share(&s, &[&ada]).await;
+    let chat = make(&s, "Ekip", &[&ada], &["p-ada"]).await;
+    let key = format!("Bearer {KEY}");
+    let opens = async |auth: &str, id: &str| s.http("GET", &format!("/api/files/{id}"), None, &[("Authorization", auth)]).await.0;
+
+    let (owners, members) = (upload(&s, &key, "a.png", b"owner").await, upload(&s, ADA, "b.png", b"member").await);
+    assert_eq!(opens(ADA, &owners.id).await, 404, "not sent yet");
+    assert_eq!(send_files(&s, &key, &chat.id, "n1", "", &[&members.id]).await.0, 404, "only the sender's own files go");
+    assert_eq!(send_files(&s, &key, &chat.id, "n2", "", &[&owners.id]).await.0, 200);
+    assert_eq!(send_files(&s, ADA, &chat.id, "n3", "", &[&members.id]).await.0, 200);
+    for id in [&owners.id, &members.id] {
+        assert_eq!((opens(&key, id).await, opens(ADA, id).await, opens(BO, id).await), (200, 200, 404));
+    }
+    // A bot's file came from its desk, where it worked for the owner alone.
+    let made = upload(&s, &key, "c.png", b"desk").await;
+    let (_, by) = s.app.hub.bot(&ada).await.unwrap().unwrap();
+    s.app.hub.add_bot_file(&chat.id, &by, &made).await.unwrap();
+    assert_eq!((opens(&key, &made.id).await, opens(ADA, &made.id).await), (200, 404));
+    // Who leaves the chat opens only what is theirs.
+    let set = json!({ "bots": [ada], "people": [] }).to_string();
+    assert_eq!(s.http("PUT", &format!("/api/chats/{}/members", chat.id), Some(&set), &[]).await.0, 200);
+    assert_eq!((opens(ADA, &owners.id).await, opens(ADA, &members.id).await), (404, 200));
+    s.shutdown().await;
+}
+
 #[tokio::test]
 async fn a_persons_name_does_not_start_the_list_of_files_a_bot_reads_pictures_from() {
     let dir = tempfile::tempdir().unwrap();

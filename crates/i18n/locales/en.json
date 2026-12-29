@@ -420,7 +420,6 @@
   "group_chat_people": "A group chat holds at most {max} other people.",
   "group_chat_bot_not_theirs": "{person} cannot use the bot {bot}, so they cannot be in a chat with it: share the bot with them first.",
   "group_chat_name_clash": "Two bots of a group chat cannot share a name ({name}), since @Name picks one.",
-  "group_chat_no_files": "Files cannot be sent in a group chat yet.",
   "group_chat_not_for_group": "A group chat cannot be taken back or copied.",
   "group_bot_cut_off": "{bot} was cut off before it finished its answer. Write again to have it go on.",
   "group_bot_work_left": "{bot} went on by itself {max} times and still has work left. Write to have it go on.",

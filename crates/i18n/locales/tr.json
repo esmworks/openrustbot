@@ -420,7 +420,6 @@
   "group_chat_people": "Grup sohbetinde en çok {max} başka kişi olur.",
   "group_chat_bot_not_theirs": "{person} {bot} botunu kullanamıyor, bu yüzden onunla aynı sohbette olamaz: önce botu bu kişiyle paylaş.",
   "group_chat_name_clash": "Bir grup sohbetindeki iki botun adı aynı olamaz ({name}); @Ad ile bot seçilir.",
-  "group_chat_no_files": "Grup sohbetinde henüz dosya gönderilemez.",
   "group_chat_not_for_group": "Grup sohbeti geri alınamaz ya da kopyalanamaz.",
   "group_bot_cut_off": "{bot} cevabını bitiremeden kesildi. Devam etmesi için yeniden yaz.",
   "group_bot_work_left": "{bot} kendi başına {max} kez devam etti, hâlâ yapacağı iş var. Devam etmesi için yaz.",

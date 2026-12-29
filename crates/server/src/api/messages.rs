@@ -17,15 +17,15 @@ pub(super) async fn send_message(
         return Err(bad(Text::with(Key::TooManyFiles, [("max", crate::files::MAX_PER_MESSAGE.to_string())])));
     }
     let chat = member_chat(&app, &me, &chat).await?;
-    if chat.group {
-        return crate::group_chats::deliver(&app, &me, &chat, &body.client_nonce, text, !body.files.is_empty(), body.reply_to.as_deref()).await.map(Json);
-    }
-    let chat = writable_chat(&app, &me, &chat.id).await?;
+    let chat = if chat.group { chat } else { writable_chat(&app, &me, &chat.id).await? };
     // Only the sender's own files go with a message.
     let mut files = vec![];
     for id in &body.files {
         let found = crate::files::get(&app, &me.id, id).await?;
         files.push(found.ok_or_else(|| Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchFile.into()))?);
+    }
+    if chat.group {
+        return crate::group_chats::deliver(&app, &me, &chat, &body.client_nonce, text, &files, body.reply_to.as_deref()).await.map(Json);
     }
     // Written beside another chat on screen: the turn it starts is shown that chat's latest messages (`beside_chat`).
     crate::beside_chat::note(&chat.id, body.beside.as_deref().filter(|_| chat.owner == me.id));
@@ -92,15 +92,8 @@ async fn hand_over(
         return Err(bad(Key::BotArchived));
     }
     let infos: Vec<protocol::FileInfo> = files.iter().map(|f| f.0.clone()).collect();
-    // A voice note is also given as the words said, saved with the message so the person sees them too. A message
-    // seen before (a retry) is not transcribed again, and a note that cannot be transcribed changes nothing.
-    let words;
-    let text = if files.iter().any(|f| crate::transcribe::is_voice_note(&f.0.name)) && !crate::chatapp_in::seen(app, &chat.id, nonce).await? {
-        words = crate::transcribe::with_lines(text, &crate::transcribe::voice_note_lines(app, &me.id, &files).await);
-        words.as_str()
-    } else {
-        text
-    };
+    let text = crate::transcribe::with_voice_notes(app, &me.id, &chat.id, nonce, text, &files).await?;
+    let text = text.as_str();
     // The copies are made before the message is saved: once it is, a retry with the same nonce starts no turn.
     let handed = crate::files::hand_to_agent(app, chat, &me.id, &files).await?;
     // While a card waits, the turn waits on it: words written without files answer the card, not a new turn.

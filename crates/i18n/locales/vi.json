@@ -294,7 +294,6 @@
   "group_chat_people": "Cuộc trò chuyện nhóm có tối đa {max} người khác.",
   "group_chat_bot_not_theirs": "{person} không dùng được bot {bot} nên không thể ở trong cuộc trò chuyện với nó: hãy chia sẻ bot với họ trước.",
   "group_chat_name_clash": "Hai bot trong một cuộc trò chuyện nhóm không được trùng tên ({name}), vì @Tên chọn một bot.",
-  "group_chat_no_files": "Chưa gửi được tệp trong cuộc trò chuyện nhóm.",
   "group_chat_not_for_group": "Không thể thu hồi hoặc sao chép cuộc trò chuyện nhóm.",
   "group_bot_cut_off": "{bot} bị ngắt trước khi trả lời xong. Hãy viết lại để tiếp tục.",
   "group_bot_work_left": "{bot} đã tự làm tiếp {max} lần và vẫn còn việc. Hãy viết để tiếp tục.",

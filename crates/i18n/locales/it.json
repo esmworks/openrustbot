@@ -294,7 +294,6 @@
   "group_chat_people": "Una chat di gruppo contiene al massimo {max} altre persone.",
   "group_chat_bot_not_theirs": "{person} non può usare il bot {bot}, quindi non può stare in una chat con lui: condividi prima il bot con questa persona.",
   "group_chat_name_clash": "Due bot di una chat di gruppo non possono avere lo stesso nome ({name}), perché @Nome ne sceglie uno.",
-  "group_chat_no_files": "Per ora in una chat di gruppo non si possono inviare file.",
   "group_chat_not_for_group": "Una chat di gruppo non può essere ritirata né copiata.",
   "group_bot_cut_off": "{bot} è stato interrotto prima di finire la risposta. Scrivi di nuovo per farlo continuare.",
   "group_bot_work_left": "{bot} ha continuato da solo {max} volte e ha ancora del lavoro da fare. Scrivi per farlo continuare.",

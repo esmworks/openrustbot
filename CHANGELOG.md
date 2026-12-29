@@ -11,6 +11,9 @@ start.
 ### Added
 
 - The context limit can also be 300K, 500K or 750K tokens, on the computer and on the phone.
+- Files and pictures can be sent in a group chat. The bots it goes to read them, a bot asked about one later finds it,
+  and everyone in the chat can open what people sent there. The server refused them until now. The phone attaches
+  them there too, and records voice notes.
 
 ### Changed
 

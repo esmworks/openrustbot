@@ -294,7 +294,6 @@
   "group_chat_people": "Obrolan grup memuat paling banyak {max} orang lain.",
   "group_chat_bot_not_theirs": "{person} tidak bisa memakai bot {bot}, jadi tidak bisa berada dalam obrolan dengannya: bagikan bot itu kepadanya dulu.",
   "group_chat_name_clash": "Dua bot dalam obrolan grup tidak boleh memakai nama yang sama ({name}), karena @Nama memilih satu bot.",
-  "group_chat_no_files": "File belum bisa dikirim di obrolan grup.",
   "group_chat_not_for_group": "Obrolan grup tidak bisa ditarik kembali atau disalin.",
   "group_bot_cut_off": "{bot} terputus sebelum menyelesaikan jawabannya. Tulis lagi agar dilanjutkan.",
   "group_bot_work_left": "{bot} sudah melanjutkan sendiri {max} kali dan masih ada pekerjaan tersisa. Tulis agar dilanjutkan.",
