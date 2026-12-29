@@ -20,7 +20,7 @@ use std::collections::HashMap;
 const CLAUDE_ADVISORS: [(&str, &str); 3] = [("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet")];
 const PICK_W: f32 = 240.0;
 /// The context limits offered, in tokens; the first is the server's default.
-const LIMITS: [u64; 4] = [200_000, 100_000, 400_000, 1_000_000];
+const LIMITS: [u64; 7] = [200_000, 100_000, 300_000, 400_000, 500_000, 750_000, 1_000_000];
 
 /// The rows, by the key their choices are kept under.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

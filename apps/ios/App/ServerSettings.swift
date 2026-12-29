@@ -245,7 +245,8 @@ struct ModelDefaultsCard: View {
 
     /// The context limits offered, in tokens; "0" is the server's default, 200K.
     static let limitChoices: [(value: String, title: String)] = [
-        ("0", "200K"), ("100000", "100K"), ("400000", "400K"), ("1000000", "1M"),
+        ("0", "200K"), ("100000", "100K"), ("300000", "300K"), ("400000", "400K"), ("500000", "500K"),
+        ("750000", "750K"), ("1000000", "1M"),
     ]
 
     var body: some View {

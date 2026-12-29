@@ -8,6 +8,10 @@ start.
 
 ## Unreleased
 
+### Added
+
+- The context limit can also be 300K, 500K or 750K tokens, on the computer and on the phone.
+
 ### Changed
 
 - The computer shows no notification while the app's window is in front, whatever chat it shows: the window marks the
