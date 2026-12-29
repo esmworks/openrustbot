@@ -217,7 +217,7 @@ impl Host {
         let Side { chat, edit, .. } = self.side.take()?;
         let secret = edit.is_secure() || self.store.waiting_card(&chat).is_some_and(crate::session_host::is_secret);
         if !secret && !edit.text.trim().is_empty() {
-            crate::add_to_draft(&mut self.drafts, &chat, &edit.text, "\n\n");
+            crate::drafts::add_to_draft(&mut self.drafts, &chat, &edit.text, "\n\n");
         }
         Some(chat)
     }

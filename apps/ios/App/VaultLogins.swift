@@ -98,9 +98,11 @@ private enum LoginForm: Identifiable {
 
 /// The form for a sign-in. Changing one keeps its site and username; a password or authenticator secret left empty
 /// goes on as it was.
-private struct VaultLoginSheet: View {
+struct VaultLoginSheet: View {
     let api: Api
     let editing: VaultLogin?
+    /// The sign-in is for the server's vault, not the person's.
+    let forServer: Bool
     let saved: () async -> Void
     @State private var site = ""
     @State private var username = ""
@@ -112,9 +114,10 @@ private struct VaultLoginSheet: View {
     @State private var problem: String?
     @Environment(\.dismiss) private var dismiss
 
-    init(api: Api, editing: VaultLogin?, saved: @escaping () async -> Void) {
+    init(api: Api, editing: VaultLogin?, forServer: Bool = false, saved: @escaping () async -> Void) {
         self.api = api
         self.editing = editing
+        self.forServer = forServer
         self.saved = saved
         _note = State(initialValue: editing?.note ?? "")
     }
@@ -187,7 +190,7 @@ private struct VaultLoginSheet: View {
         busy = true
         defer { busy = false }
         do {
-            _ = try await api.newVaultLogin(new)
+            _ = try await forServer ? api.newServerLogin(new) : api.newVaultLogin(new)
             await saved()
             dismiss()
         } catch {

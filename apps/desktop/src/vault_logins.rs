@@ -41,7 +41,7 @@ pub fn view(s: &Host, p: &Pal) -> Vec<El> {
     let find = f.query.text.trim().to_lowercase();
     let shown: Vec<&protocol::VaultLogin> =
         list.logins.iter().filter(|l| find.is_empty() || l.site.to_lowercase().contains(&find) || l.username.to_lowercase().contains(&find)).collect();
-    let adding = f.form && f.editing.is_none();
+    let adding = f.form && f.editing.is_none() && !s.settings.connect.access.for_server;
     let mut rows: Vec<El> = shown
         .iter()
         .map(|l| match &f.editing {
@@ -119,7 +119,7 @@ fn row_of(s: &Host, p: &Pal, l: &protocol::VaultLogin) -> El {
 }
 
 /// The form for a new sign-in, or for the one being changed, in place of its row.
-fn form(s: &Host, p: &Pal) -> El {
+pub(crate) fn form(s: &Host, p: &Pal) -> El {
     let f = &s.settings.connect.logins;
     let mut form = col().key("login-form").w_full().px(16.0).py(16.0).gap(8.0);
     match &f.editing {
@@ -168,6 +168,7 @@ pub(crate) fn open_form(s: &mut Host, editing: Option<protocol::VaultLogin>) {
     f.password = TextEdit::new("").secure();
     f.totp = TextEdit::new("").secure();
     f.editing = editing;
+    s.settings.connect.access.for_server = false;
 }
 
 impl Host {
@@ -190,6 +191,9 @@ impl Host {
             remove_totp: f.remove_totp,
             note: opt(&f.note),
         };
+        if self.settings.connect.access.for_server {
+            return self.save_server_login(new);
+        }
         let api = self.api.clone();
         self.job(async move {
             api.new_vault_login(&new).await?;

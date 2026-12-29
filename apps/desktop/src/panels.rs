@@ -802,7 +802,7 @@ impl Host {
     }
 
     pub(crate) fn open_bot(&mut self, id: &str) {
-        self.opening_bot_page();
+        self.opening_bot_page(id);
         let Some(bot) = self.store.bots().iter().find(|b| b.id == id) else { return };
         // The page opens on the tab where the bot's face is picked.
         let opened = crate::botpage::picture::opened(bot.avatar.as_deref());

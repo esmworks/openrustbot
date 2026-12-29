@@ -210,7 +210,8 @@ async fn shown(app: &App, me: &Person, bot: &str) -> anyhow::Result<VaultAccess>
     };
     let mut items = vec![];
     for (owner, server) in [(me.id.as_str(), false), (SERVER, true)] {
-        items.extend(crate::vault::keys(app, owner).await?.into_iter().map(|k| item(VaultKind::Key, k.id, k.name, Some(k.origin), server)));
+        // A trap is there for every bot, given or not.
+        items.extend(crate::vault::keys(app, owner).await?.into_iter().filter(|k| !k.trap).map(|k| item(VaultKind::Key, k.id, k.name, Some(k.origin), server)));
         items.extend(crate::vault_logins::of(app, owner).await?.into_iter().map(|l| item(VaultKind::Login, l.id, l.username, Some(l.site), server)));
         if server {
             continue;

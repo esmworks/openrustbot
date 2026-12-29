@@ -184,7 +184,7 @@ fn page(s: &Host, p: &Pal, leading: f32) -> El {
         Tab::Services => crate::ai_services::view(s, p),
         Tab::Memory => memory_page::view(s, p),
         Tab::Connections => crate::connect::connections(s, p),
-        Tab::Vault => crate::vault_logins::view(s, p).into_iter().chain(crate::vault_managers::view(s, p)).chain(crate::vault_contacts::view(s, p)).chain(crate::vault_payment::view(s, p)).chain(crate::vault_keys::view(s, p)).chain(crate::vault_apis::view(s, p)).chain(crate::vault_seal::view(s, p)).collect(),
+        Tab::Vault => crate::vault_access::bots(s, p).into_iter().chain(crate::vault_logins::view(s, p)).chain(crate::vault_managers::view(s, p)).chain(crate::vault_contacts::view(s, p)).chain(crate::vault_payment::view(s, p)).chain(crate::vault_keys::view(s, p)).chain(crate::vault_apis::view(s, p)).chain(crate::vault_access::server(s, p)).chain(crate::vault_access::uses(s, p)).chain(crate::vault_seal::view(s, p)).collect(),
         Tab::Notices => crate::notices::section(s, p),
         Tab::WhatsApp => crate::whatsapp::section(s, p),
         Tab::Routines => routines(s, p),

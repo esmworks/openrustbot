@@ -112852,6 +112852,281 @@
           }
         }
       }
+    },
+    "What bots may use" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botların neyi kullanabileceği"
+          }
+        }
+      }
+    },
+    "A bot uses your whole vault when it works for you, until you limit it to what you give it. This is about your chats only: someone else's chats with the same bot use their own vault." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir bot senin için çalışırken kasanın tümünü kullanır; istersen onu yalnızca verdiklerinle sınırlarsın. Bu yalnızca senin sohbetlerin için geçerli: aynı botla başkasının sohbeti kendi kasasını kullanır."
+          }
+        }
+      }
+    },
+    "Uses your whole vault" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kasanın tümünü kullanır"
+          }
+        }
+      }
+    },
+    "Nothing given" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiçbir şey verilmedi"
+          }
+        }
+      }
+    },
+    "Only what I give it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yalnızca verdiklerim"
+          }
+        }
+      }
+    },
+    "It also has what it asks you for and you keep. The rest of your vault is out of its reach." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kendisinin isteyip senin kaydettiklerini de kullanır. Kasanın geri kalanına erişemez."
+          }
+        }
+      }
+    },
+    "Your vault is empty." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kasan boş."
+          }
+        }
+      }
+    },
+    "Payment card" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ödeme kartı"
+          }
+        }
+      }
+    },
+    "Contact details" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İletişim bilgisi"
+          }
+        }
+      }
+    },
+    "Password manager" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parola yöneticisi"
+          }
+        }
+      }
+    },
+    "The server's vault" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunucunun kasası"
+          }
+        }
+      }
+    },
+    "Keys and sign-ins kept once for the bots that need them. A bot uses one only after you give it, and then everyone who talks to that bot does so through it. No one sees the values, you included." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Birden çok botun ihtiyaç duyduğu anahtarlar ve girişler burada bir kez saklanır. Bir bot bunlardan birini ancak sen verince kullanır; o botla konuşan herkes de onun üzerinden kullanmış olur. Değerleri sen dahil kimse göremez."
+          }
+        }
+      }
+    },
+    "Bots that may use it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kullanabilen botlar"
+          }
+        }
+      }
+    },
+    "given to no bot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hiçbir bota verilmedi"
+          }
+        }
+      }
+    },
+    "Remove from the server's vault" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunucunun kasasından kaldır"
+          }
+        }
+      }
+    },
+    "Used lately" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son kullanılanlar"
+          }
+        }
+      }
+    },
+    "What bots used from the vault and where it went, kept for 90 days." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botların kasadan neyi kullandığı ve nereye gittiği; 90 gün saklanır."
+          }
+        }
+      }
+    },
+    "Uses what you gave it: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verdiklerini kullanır: %lld"
+          }
+        }
+      }
+    },
+    "From the server's vault" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunucunun kasasından"
+          }
+        }
+      }
+    },
+    "Your vault" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senin kasan"
+          }
+        }
+      }
+    },
+    "No matching entries." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eşleşen kayıt yok."
+          }
+        }
+      }
+    },
+    "until %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ tarihine kadar"
+          }
+        }
+      }
+    },
+    "given to %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "verilen botlar: %@"
+          }
+        }
+      }
+    },
+    "Delete %@ from the server's vault? The bots it was given to can no longer use it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sunucunun kasasından silinsin mi? Verildiği botlar artık kullanamaz."
+          }
+        }
+      }
+    },
+    "Show all uses (%lld)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bütün kullanımları göster (%lld)"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

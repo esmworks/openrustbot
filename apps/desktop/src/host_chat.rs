@@ -12,7 +12,7 @@ fn mask<A>(edit: &mut TextEdit, drafts: &mut std::collections::HashMap<String, (
     let focused = edit.focused;
     let words = if asked {
         if !edit.text.trim().is_empty() {
-            add_to_draft(drafts, chat, &edit.text, "\n\n");
+            crate::drafts::add_to_draft(drafts, chat, &edit.text, "\n\n");
         }
         String::new()
     } else {
@@ -139,7 +139,7 @@ impl Host {
             self.edit.focused = false;
         } else if !words.is_empty() {
             // The person moved to another chat while the message was taken back: the words wait in its draft.
-            add_to_draft(&mut self.drafts, chat, &words, "\n\n");
+            crate::drafts::add_to_draft(&mut self.drafts, chat, &words, "\n\n");
         }
         self.rebuild();
     }
@@ -181,7 +181,7 @@ impl Host {
             };
             let files = std::mem::take(&mut self.files);
             let left = self.chat.replace(chat.to_owned());
-            let (words, files) = swap_draft(&mut self.drafts, left, chat, written, files);
+            let (words, files) = crate::drafts::swap_draft(&mut self.drafts, left, chat, written, files);
             self.edit = TextEdit::new(&words);
             // A chat opened is one to write in.
             self.edit.focused = true;

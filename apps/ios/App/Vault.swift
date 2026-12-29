@@ -9,8 +9,11 @@ struct VaultView: View {
 
     var body: some View {
         Page(title: String(localized: "Vault")) {
+            VaultBotsSection(api: api)
             VaultKeysSection(api: api)
             VaultLoginsSection(api: api)
+            ServerVaultSection(api: api)
+            VaultUsesSection(api: api)
         }
     }
 }
@@ -195,8 +198,10 @@ struct VaultKeysSection: View {
 }
 
 /// The form for a new key. The server keeps a key of the same name in place of the one before.
-private struct VaultKeySheet: View {
+struct VaultKeySheet: View {
     let api: Api
+    /// The key is for the server's vault, not the person's.
+    var forServer = false
     let saved: () async -> Void
     @State private var name = ""
     @State private var origin = ""
@@ -265,7 +270,7 @@ private struct VaultKeySheet: View {
         busy = true
         defer { busy = false }
         do {
-            _ = try await api.newVaultKey(new)
+            _ = try await forServer ? api.newServerKey(new) : api.newVaultKey(new)
             await saved()
             dismiss()
         } catch {

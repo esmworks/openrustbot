@@ -194,6 +194,7 @@ impl Host {
                 Incoming::Engine(event) => self.engine_event(event),
                 Incoming::Exit => {}
                 Incoming::NewBotSkills(list, said) => self.new_bot_skills_loaded(list, said),
+                Incoming::VaultAccess(read) => self.vault_access_read(read),
                 Incoming::SharedSkills(list, said) => self.shared_skills_loaded(list, said),
                 // What came with it in this batch is the last server's and goes with it.
                 Incoming::Switch { endpoint, open, local_data, state } => {
@@ -397,6 +398,8 @@ pub(crate) enum Incoming {
     NewBotSkills(Vec<protocol::NewBotSkill>, Option<String>),
     /// The skills every bot is given, and what to say of the change that was made.
     SharedSkills(Vec<protocol::SharedSkill>, Option<String>),
+    /// What bots may use of the vault, as the server has it now.
+    VaultAccess(crate::vault_access::Read),
     State(protocol::ServerState),
     /// The lists read again after the feed caught up, for the changes it passed over meanwhile.
     Catalog(protocol::ServerState),

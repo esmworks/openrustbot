@@ -25,6 +25,12 @@ start.
 - Settings › Features, for those who look after the server: what the server can do beyond its usual work, each off until
   turned on. The first is "Propose skills for repeated work": once a week each bot looks over what its owner asked it and
   proposes a skill for work that keeps coming back. Nothing is added until the owner accepts.
+- You choose what each bot may use of your vault. A bot uses all of it as before until you turn on "Only what I give it"
+  under Settings > Vault or on the bot's page; then it has what you give it and what it asked you for. What you take back
+  is out of reach at once.
+- The server has a vault of its own: those who look after the server keep a key or a sign-in there once and give it to
+  the bots that need it. A bot has none of it ungiven.
+- Settings > Vault shows what bots used lately from the vault and where it went, for 90 days.
 
 ### Changed
 

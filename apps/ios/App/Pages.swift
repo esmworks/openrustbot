@@ -115,6 +115,7 @@ struct BotPanel: View {
                         .padding(16)
                 }
             }
+            BotVaultRow(api: api, bot: bot)
             if let shares = bot.shares, !shares.isEmpty {
                 PageSection(title: String(localized: "Shared with")) {
                     ForEach(Array(shares.enumerated()), id: \.offset) { i, share in

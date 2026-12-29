@@ -302,7 +302,7 @@ impl Host {
             Ok(words) if words.is_empty() => self.voice_say(t!("voice_nothing_heard").into()),
             Ok(words) if chat.is_some() && chat != self.chat => {
                 if let Some(chat) = chat {
-                    crate::add_to_draft(&mut self.drafts, &chat, &words, " ");
+                    crate::drafts::add_to_draft(&mut self.drafts, &chat, &words, " ");
                 }
                 self.rebuild();
             }

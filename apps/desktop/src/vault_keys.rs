@@ -18,7 +18,7 @@ use session_view::palette::Pal;
 pub fn view(s: &Host, p: &Pal) -> Vec<El> {
     let f = &s.settings.connect;
     let Some(keys) = &f.keys else { return vec![panels::faint(p, t!("connect_loading"))] };
-    let adding = f.key_form && f.key_editing.is_none();
+    let adding = f.key_form && f.key_editing.is_none() && !f.access.for_server;
     let mut rows: Vec<El> = keys
         .keys
         .iter()
@@ -83,7 +83,7 @@ fn row_of(s: &Host, p: &Pal, k: &protocol::VaultKey) -> El {
 }
 
 /// The form for a new key, or for the one being changed, in place of its row.
-fn form(s: &Host, p: &Pal) -> El {
+pub(crate) fn form(s: &Host, p: &Pal) -> El {
     let f = &s.settings.connect;
     let choice = |key: &str, label: &str, place: KeyPlacement| {
         let on = f.key_placement == place;
@@ -149,6 +149,7 @@ pub(crate) fn open_form(s: &mut Host, editing: Option<protocol::VaultKey>) {
     f.key_secret = TextEdit::new("").secure();
     f.key_trap = editing.as_ref().is_some_and(|k| k.trap);
     f.key_editing = editing;
+    f.access.for_server = false;
 }
 
 impl Host {
@@ -167,6 +168,9 @@ impl Host {
             note: opt(&f.key_note),
             trap: f.key_trap,
         };
+        if self.settings.connect.access.for_server {
+            return self.save_server_key(new);
+        }
         let api = self.api.clone();
         self.job(async move {
             api.new_vault_key(&new).await?;

@@ -25,6 +25,7 @@ pub(crate) enum Part {
     Mail,
     ChatApps,
     Sharing,
+    Vault,
     Advanced,
     Limits,
     SecondYes,
@@ -50,6 +51,7 @@ impl Part {
             Part::Mail => t!("bot_mail_title"),
             Part::ChatApps => t!("chatapps_title"),
             Part::Sharing => t!("botpage_sharing"),
+            Part::Vault => t!("settings_section_vault"),
             Part::Advanced => t!("botpage_advanced"),
             Part::Limits => t!("botpage_limits"),
             Part::SecondYes => t!("second_title"),
@@ -65,6 +67,7 @@ impl Part {
             Part::FollowUps => Some(t!("botpage_follow_ups_hint")),
             Part::Mail => Some(t!("bot_mail_hint")),
             Part::ChatApps => Some(t!("chatapps_hint")),
+            Part::Vault => Some(t!("access_hint")),
             Part::Limits => Some(t!("botpage_limits_hint")),
             Part::SecondYes => Some(t!("second_hint")),
             Part::Reviews => Some(t!("reviews_hint")),
@@ -75,8 +78,9 @@ impl Part {
 
 impl Host {
     /// A bot's page opens on its settings, not on the part it showed last, with its chat counted as seen.
-    pub(crate) fn opening_bot_page(&mut self) {
+    pub(crate) fn opening_bot_page(&mut self, id: &str) {
         self.mark_seen();
+        self.load_vault_access(id);
         self.bot_part = None;
     }
 
@@ -140,7 +144,7 @@ pub(super) fn view(
         sections.extend(new_bot_form(s, p, f, mine));
     } else {
         sections.push(identity(s, p, f, mine));
-        sections.extend(groups(p, f, mine, bot.is_some_and(|b| b.assistant)));
+        sections.extend(groups(p, f, mine, bot.is_some_and(|b| b.assistant), crate::vault_access::of_bot(s, &f.bot)));
     }
     page(s, p, super::header(p, heading, archive, save()), sections)
 }
@@ -239,6 +243,7 @@ fn part_body(s: &Host, p: &Pal, bot: Option<&Bot>, mine: bool, part: Part) -> Op
         Part::Mail => crate::bot_mail::section(p, f).and_then(one),
         Part::ChatApps => crate::chatapps::list(p, f).and_then(one),
         Part::Sharing => (mine && !bot.is_some_and(|b| b.assistant)).then(|| parts::shares(s, p)),
+        Part::Vault => crate::vault_access::bot_page(s, p, &f.bot),
         Part::Advanced => bot.filter(|_| mine).map(|b| advanced(s, p, f, b)),
         Part::Limits => f.limits.as_ref().map(|l| parts::limits(p, f, l)),
         Part::SecondYes => crate::second_yes::section(p, f).and_then(one),
@@ -263,9 +268,9 @@ fn part_header(p: &Pal, heading: String, save: Option<El>) -> El {
 }
 
 /// The settings in groups: how it works, what it keeps, who and where it talks, and the rules it runs under.
-fn groups(p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<El> {
+fn groups(p: &Pal, f: &BotPanel, mine: bool, assistant: bool, vault: Option<String>) -> Vec<El> {
     // The assistant is the person's alone, so there is nobody to share it with.
-    let has = |part: Part| part_available(p, f, mine, part) && !(assistant && part == Part::Sharing);
+    let has = |part: Part| part_available(p, f, mine, part) && !(assistant && part == Part::Sharing) && !(vault.is_none() && part == Part::Vault);
     let count = |n: Option<usize>| n.map(|n| n.to_string());
     let model = format!(
         "{} · {}",
@@ -287,6 +292,7 @@ fn groups(p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<El> {
         (Part::Sharing, Part::Sharing.title(), &shell::USERS, None),
     ];
     let rules = [
+        (Part::Vault, Part::Vault.title(), &shell::KEY_ROUND, vault.clone()),
         (Part::Advanced, Part::Advanced.title(), &shell::SLIDERS, None),
         (Part::Limits, Part::Limits.title(), &shell::CREDIT_CARD, None),
         (Part::SecondYes, Part::SecondYes.title(), &shell::SHIELD_CHECK, None),
@@ -311,7 +317,7 @@ fn groups(p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<El> {
 /// Whether the bot has this part to open: some are only its owner's, some only on a server that has them.
 fn part_available(p: &Pal, f: &BotPanel, mine: bool, part: Part) -> bool {
     match part {
-        Part::Look | Part::Instructions | Part::Model => true,
+        Part::Look | Part::Instructions | Part::Model | Part::Vault => true,
         Part::Voice => crate::bot_form::voice(p, f).is_some(),
         Part::Notes => f.notes.is_some(),
         Part::Tables => f.tables.is_some(),
