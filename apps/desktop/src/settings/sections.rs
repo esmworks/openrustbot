@@ -27,6 +27,7 @@ pub enum Tab {
     Problems,
     Connection,
     Import,
+    Features,
     About,
     ThisMac,
 }
@@ -73,6 +74,7 @@ impl Sections {
             Section { tab: Tab::Problems, name: t!("problems_section"), group: server, icon: &shell::TRIANGLE_ALERT, words: t!("problems_words") },
             Section { tab: Tab::Connection, name: t!("settings_section_connection"), group: server, icon: &shell::LINK, words: t!("settings_words_connection") },
             Section { tab: Tab::Import, name: t!("settings_section_import"), group: server, icon: &shell::FOLDER, words: t!("settings_words_import") },
+            Section { tab: Tab::Features, name: t!("features_section"), group: server, icon: &shell::SPARKLES, words: t!("features_words") },
             Section { tab: Tab::About, name: t!("settings_section_about"), group: server, icon: &shell::INFO, words: t!("settings_words_about") },
         ]
         .into_iter()

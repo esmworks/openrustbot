@@ -308,7 +308,7 @@ pub(crate) fn dialog(s: &Host, p: &Pal) {
             .wrap(),
     );
     for found in s.suggestions.iter().filter(|x| x.bot == bot.id) {
-        body = body.child(suggestion(s, p, found));
+        body = body.child(suggestion(s, p, found, None));
     }
     body = match &s.skill_form {
         Some(f) => body.child(form(p, f)),
@@ -328,8 +328,11 @@ pub(crate) fn dialog(s: &Host, p: &Pal) {
 }
 
 /// A skill the bot proposed: all of its text, and the answers. Nothing is in the bot's folder until it is accepted.
-fn suggestion(s: &Host, p: &Pal, found: &SkillSuggestion) -> El {
+/// `bot` names who proposed it where that is not told by the place it shows in.
+pub(crate) fn suggestion(s: &Host, p: &Pal, found: &SkillSuggestion, bot: Option<String>) -> El {
     let key = |what: &str| format!("proposal-{what}-{}", found.id);
+    let said = if found.updates { t!("skills_proposed_update") } else { t!("skills_proposed_by_bot") };
+    let said = bot.map_or_else(|| said.to_owned(), |bot| format!("{bot} · {said}"));
     let mut c = col()
         .key(key("card"))
         .w_full()
@@ -338,7 +341,7 @@ fn suggestion(s: &Host, p: &Pal, found: &SkillSuggestion) -> El {
         .gap(10.0)
         .radius(16.0)
         .border(1.0, p.border_muted)
-        .child(text(if found.updates { t!("skills_proposed_update") } else { t!("skills_proposed_by_bot") }).font(type_::LABEL).color(p.muted));
+        .child(text(said).font(type_::LABEL).color(p.muted));
     match s.suggestion_form.as_ref().filter(|f| f.id == found.id) {
         Some(edit) => c = c.child(proposal_form(p, found, edit)),
         None => {

@@ -1,0 +1,22 @@
+{
+  "features_hint": "Bu sunucunun her zamanki işinin ötesinde yapabildikleri. Her biri sen açana kadar kapalıdır ve sunucudaki herkes için geçerlidir. Kapatınca hemen durur, yaptıkları silinmez.",
+  "features_learning": "Öğrenme",
+  "features_section": "Ek özellikler",
+  "features_skill_proposals": "Tekrarlanan işler için beceri öner",
+  "features_skill_proposals_hint": "Haftada bir, her botun küçük modeli sahibinin son haftalarda istediklerine bakar ve tekrar tekrar gelen iş için bir beceri önerir. Sahibi kabul etmeden hiçbir şey eklenmez. Her bakış botun kullanımından biraz harcar; konuşmalardan not güncellemeyi kapatan kişilere bakılmaz.",
+  "features_words": "yetenek deneysel anahtar öneri özellik",
+  "learned_after": "Sonra:",
+  "learned_all_changes": "{{count}} değişikliğin hepsini göster",
+  "learned_before": "Önce:",
+  "learned_by_outside": "botun klasöründe değişti",
+  "learned_by_shared": "bütün botlara verildi",
+  "learned_notes.one": "{{count}} not",
+  "learned_notes.other": "{{count}} not",
+  "learned_proposals": "Botlarının önerdiği beceriler",
+  "learned_proposals_hint": "Beceri, ancak sen kabul edince bota eklenir.",
+  "learned_skill_added": "Beceri eklendi",
+  "learned_skill_changed": "Beceri değişti",
+  "learned_skill_gone": "Beceri kaldırıldı",
+  "learned_skills.one": "{{count}} beceri",
+  "learned_skills.other": "{{count}} beceri"
+}

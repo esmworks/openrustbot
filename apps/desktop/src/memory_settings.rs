@@ -86,7 +86,7 @@ impl Host {
         (page.advanced, page.history_all, page.reading) = (false, false, Default::default());
         let api = self.api.clone();
         self.job(async move { Ok(Loaded::Memory(api.memory_settings().await?)) });
-        crate::note_history::load(self);
+        crate::learned::load(self);
         crate::memory_flags::load(self);
     }
 

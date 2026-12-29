@@ -127,3 +127,62 @@ pub struct AcceptSkillSuggestion {
     #[serde(default)]
     pub body: Option<String>,
 }
+
+/// A change to one of a bot's skills, newest first in [`SkillHistory`]. The texts are cut when long.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillChange {
+    pub id: String,
+    pub bot: String,
+    pub name: String,
+    /// What the skill said before; none when it was added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+    /// What it said after; none when it was taken away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+    /// `person`, `bot`, `shared` (a skill given to every bot) or `outside` (its file was found changed).
+    pub by: String,
+    /// The person who made it, when it was someone else than the one asking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub who: Option<String>,
+    pub at: i64,
+    /// Whether it can be taken back now: nothing changed the skill since.
+    pub restorable: bool,
+}
+
+/// `GET /api/bots/{bot}/skill-history`.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillHistory {
+    pub changes: Vec<SkillChange>,
+}
+
+/// `POST /api/bots/{bot}/skills/{name}/restore`: the change to take back.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreSkill {
+    pub change: String,
+}
+
+/// `GET /api/learned`: what the person's bots learned, and what of it waits for the person.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Learned {
+    pub bots: Vec<LearnedBot>,
+    /// What the bots found missing or wrong in their notes.
+    pub flags: Vec<crate::MemoryFlag>,
+    /// The skills they propose.
+    pub suggestions: Vec<SkillSuggestion>,
+    pub skill_changes: Vec<SkillChange>,
+    pub note_changes: Vec<crate::NoteChange>,
+}
+
+/// How much one bot keeps.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct LearnedBot {
+    pub bot: String,
+    pub notes: u32,
+    pub skills: u32,
+}

@@ -20,6 +20,7 @@
 use crate::App;
 use crate::cards::{self, Confirmed};
 use crate::mcp::{Caller, Tool};
+use crate::skill_history::{self, By};
 use crate::turn_info::others_read;
 use anyhow::{Context, bail};
 use i18n::{Key, Text};
@@ -357,7 +358,7 @@ async fn skill(app: &App, caller: &Caller, me: &protocol::Bot, s: Skill) -> anyh
         if let Some(why) = answer {
             return Ok(format!("{} keeps the skill. {why}", bot.name));
         }
-        crate::skill_layers::take(app, &bot.id, &wanted).await?;
+        crate::skill_layers::take(app, &bot.id, &wanted, By::Bot).await?;
         return Ok(format!("The {wanted} skill is off for {}.", bot.name));
     }
     // The giving bot's own skill first, as that is the one it knows; then the catalog's.
@@ -384,8 +385,7 @@ async fn skill(app: &App, caller: &Caller, me: &protocol::Bot, s: Skill) -> anyh
     // away; a card for it asks the person about a step of the work they gave, so none is shown where nobody
     // else writes.
     if itself && !shared {
-        let (id, n) = (me.id.clone(), name.clone());
-        tokio::task::spawn_blocking(move || crate::skills::put(&data, &id, &n, &description, &body)).await??;
+        skill_history::put(app, &me.id, &name, &description, &body, By::Bot).await?;
         return Ok(format!("The {name} skill is on for you."));
     }
     // A skill of the same name may be one the person wrote or changed; the card says it goes. The card shows the
@@ -406,8 +406,7 @@ async fn skill(app: &App, caller: &Caller, me: &protocol::Bot, s: Skill) -> anyh
     if asks && let Some(why) = ask_with(app, caller, &question, &detail, Key::BotSkillAllow, Key::BotSkillDeny, true).await? {
         return Ok(format!("{} did not get the skill. {why}", bot.name));
     }
-    let (id, n) = (bot.id.clone(), name.clone());
-    tokio::task::spawn_blocking(move || crate::skills::put(&data, &id, &n, &description, &body)).await??;
+    skill_history::put(app, &bot.id, &name, &description, &body, By::Bot).await?;
     Ok(format!("The {name} skill is on for {}.", bot.name))
 }
 

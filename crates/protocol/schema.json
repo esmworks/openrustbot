@@ -5080,6 +5080,333 @@
       ],
       "description": "Which bots a shared skill is given to."
     },
+    "SkillHistory": {
+      "type": "object",
+      "properties": {
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SkillChange"
+          }
+        }
+      },
+      "required": [
+        "changes"
+      ],
+      "description": "`GET /api/bots/{bot}/skill-history`."
+    },
+    "SkillChange": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "bot": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "before": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What the skill said before; none when it was added."
+        },
+        "after": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What it said after; none when it was taken away."
+        },
+        "by": {
+          "type": "string",
+          "description": "`person`, `bot`, `shared` (a skill given to every bot) or `outside` (its file was found changed)."
+        },
+        "who": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The person who made it, when it was someone else than the one asking."
+        },
+        "at": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "restorable": {
+          "type": "boolean",
+          "description": "Whether it can be taken back now: nothing changed the skill since."
+        }
+      },
+      "required": [
+        "id",
+        "bot",
+        "name",
+        "by",
+        "at",
+        "restorable"
+      ],
+      "description": "A change to one of a bot's skills, newest first in [`SkillHistory`]. The texts are cut when long."
+    },
+    "RestoreSkill": {
+      "type": "object",
+      "properties": {
+        "change": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "change"
+      ],
+      "description": "`POST /api/bots/{bot}/skills/{name}/restore`: the change to take back."
+    },
+    "Learned": {
+      "type": "object",
+      "properties": {
+        "bots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LearnedBot"
+          }
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MemoryFlag"
+          },
+          "description": "What the bots found missing or wrong in their notes."
+        },
+        "suggestions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SkillSuggestion"
+          },
+          "description": "The skills they propose."
+        },
+        "skillChanges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SkillChange"
+          }
+        },
+        "noteChanges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NoteChange"
+          }
+        }
+      },
+      "required": [
+        "bots",
+        "flags",
+        "suggestions",
+        "skillChanges",
+        "noteChanges"
+      ],
+      "description": "`GET /api/learned`: what the person's bots learned, and what of it waits for the person."
+    },
+    "LearnedBot": {
+      "type": "object",
+      "properties": {
+        "bot": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "skills": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "bot",
+        "notes",
+        "skills"
+      ],
+      "description": "How much one bot keeps."
+    },
+    "MemoryFlag": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "bot": {
+          "type": "string"
+        },
+        "botName": {
+          "type": "string"
+        },
+        "chat": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The chat it came up in."
+        },
+        "kind": {
+          "type": "string",
+          "description": "`missing` or `wrong`."
+        },
+        "about": {
+          "type": "string"
+        },
+        "seen": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The note that may be wrong, and its words now."
+        },
+        "noteText": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A page where the answer may be found."
+        },
+        "times": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "How many times it came up."
+        },
+        "lastAt": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "id",
+        "bot",
+        "botName",
+        "kind",
+        "about",
+        "times",
+        "lastAt"
+      ],
+      "description": "A gap a bot left in its notes (`GET /api/memory-flags`): something it needed during a task and could not find, or\na note it saw contradicted."
+    },
+    "SkillSuggestion": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "bot": {
+          "type": "string"
+        },
+        "chat": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The chat the bot proposed it in, if that chat still exists.",
+          "default": null
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Unix milliseconds."
+        },
+        "updates": {
+          "type": "boolean",
+          "description": "It replaces the bot's skill of this name, rather than adding a new one."
+        }
+      },
+      "required": [
+        "id",
+        "bot",
+        "name",
+        "description",
+        "body",
+        "createdAt"
+      ],
+      "description": "A skill a bot proposed (`GET /api/skill-suggestions`). Nothing is in the bot's folder until the person accepts."
+    },
+    "NoteChange": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "bot": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The bot whose notes it is in; none for the person's own."
+        },
+        "action": {
+          "type": "string",
+          "description": "`write`, `update` or `forget`."
+        },
+        "before": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "after": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "by": {
+          "type": "string",
+          "description": "`person`, `bot`, `review` (a bot going over a chat) or `tidy` (the weekly tidy-up)."
+        },
+        "at": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "restorable": {
+          "type": "boolean",
+          "description": "Whether `POST /api/notes/history/{id}/restore` can take it back now: nothing changed the note since."
+        }
+      },
+      "required": [
+        "id",
+        "note",
+        "action",
+        "by",
+        "at",
+        "restorable"
+      ],
+      "description": "`GET /api/notes/history`: a change to one of the person's notes, newest first."
+    },
     "SkillText": {
       "type": "object",
       "properties": {
@@ -5199,52 +5526,6 @@
         }
       },
       "description": "`PUT /api/shared-skills/{layer}/{name}`: gives the skill to every bot of the layer as `bot` has it, or in the words\nsent; with neither, only `locked` changes."
-    },
-    "SkillSuggestion": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "bot": {
-          "type": "string"
-        },
-        "chat": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The chat the bot proposed it in, if that chat still exists.",
-          "default": null
-        },
-        "name": {
-          "type": "string"
-        },
-        "description": {
-          "type": "string"
-        },
-        "body": {
-          "type": "string"
-        },
-        "createdAt": {
-          "type": "integer",
-          "format": "int64",
-          "description": "Unix milliseconds."
-        },
-        "updates": {
-          "type": "boolean",
-          "description": "It replaces the bot's skill of this name, rather than adding a new one."
-        }
-      },
-      "required": [
-        "id",
-        "bot",
-        "name",
-        "description",
-        "body",
-        "createdAt"
-      ],
-      "description": "A skill a bot proposed (`GET /api/skill-suggestions`). Nothing is in the bot's folder until the person accepts."
     },
     "AcceptSkillSuggestion": {
       "type": "object",
@@ -6437,61 +6718,6 @@
         "changes"
       ]
     },
-    "NoteChange": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "note": {
-          "type": "string"
-        },
-        "bot": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The bot whose notes it is in; none for the person's own."
-        },
-        "action": {
-          "type": "string",
-          "description": "`write`, `update` or `forget`."
-        },
-        "before": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "after": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "by": {
-          "type": "string",
-          "description": "`person`, `bot`, `review` (a bot going over a chat) or `tidy` (the weekly tidy-up)."
-        },
-        "at": {
-          "type": "integer",
-          "format": "int64"
-        },
-        "restorable": {
-          "type": "boolean",
-          "description": "Whether `POST /api/notes/history/{id}/restore` can take it back now: nothing changed the note since."
-        }
-      },
-      "required": [
-        "id",
-        "note",
-        "action",
-        "by",
-        "at",
-        "restorable"
-      ],
-      "description": "`GET /api/notes/history`: a change to one of the person's notes, newest first."
-    },
     "LinkPreview": {
       "type": "object",
       "properties": {
@@ -7010,80 +7236,6 @@
       "required": [
         "flags"
       ]
-    },
-    "MemoryFlag": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "bot": {
-          "type": "string"
-        },
-        "botName": {
-          "type": "string"
-        },
-        "chat": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The chat it came up in."
-        },
-        "kind": {
-          "type": "string",
-          "description": "`missing` or `wrong`."
-        },
-        "about": {
-          "type": "string"
-        },
-        "seen": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "note": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The note that may be wrong, and its words now."
-        },
-        "noteText": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "source": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "A page where the answer may be found."
-        },
-        "times": {
-          "type": "integer",
-          "format": "uint32",
-          "minimum": 0,
-          "description": "How many times it came up."
-        },
-        "lastAt": {
-          "type": "integer",
-          "format": "int64"
-        }
-      },
-      "required": [
-        "id",
-        "bot",
-        "botName",
-        "kind",
-        "about",
-        "times",
-        "lastAt"
-      ],
-      "description": "A gap a bot left in its notes (`GET /api/memory-flags`): something it needed during a task and could not find, or\na note it saw contradicted."
     },
     "AnswerMemoryFlag": {
       "type": "object",
@@ -10571,12 +10723,30 @@
           "format": "double",
           "description": "What the AI plans the server's bots run on cost a month together, in US dollars; compared with what the work done\non them would have cost at API prices.",
           "default": null
+        },
+        "features": {
+          "$ref": "#/$defs/Features",
+          "description": "What this server does beyond its usual work, each off until it is turned on.",
+          "default": {
+            "proactiveSkillProposals": false
+          }
         }
       },
       "required": [
         "timezone"
       ],
       "description": "`GET /api/settings`: the server's own settings. Changed by the owner and the admins."
+    },
+    "Features": {
+      "type": "object",
+      "properties": {
+        "proactiveSkillProposals": {
+          "type": "boolean",
+          "description": "Bots look over the week's chats for work asked for again and again, and propose a skill for it.",
+          "default": false
+        }
+      },
+      "description": "The features a server may have on. The list is closed: each is named here, and off when a server says nothing of it."
     },
     "EditServerSettings": {
       "type": "object",
@@ -10668,9 +10838,34 @@
           "format": "double",
           "description": "0 removes it.",
           "default": null
+        },
+        "features": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EditFeatures"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "description": "`PATCH /api/settings`: only what is given changes. A limit of 0 removes it; an empty time zone goes back to the\nserver's clock's."
+    },
+    "EditFeatures": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "proactiveSkillProposals": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "description": "Which features to turn on or off; one left out stays as it is, and an unknown one is refused."
     },
     "Limits": {
       "type": "object",

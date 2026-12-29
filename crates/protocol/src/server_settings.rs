@@ -44,6 +44,26 @@ pub struct ServerSettings {
     /// on them would have cost at API prices.
     #[serde(default)]
     pub plans_monthly_usd: Option<f64>,
+    /// What this server does beyond its usual work, each off until it is turned on.
+    #[serde(default)]
+    pub features: Features,
+}
+
+/// The features a server may have on. The list is closed: each is named here, and off when a server says nothing of it.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Features {
+    /// Bots look over the week's chats for work asked for again and again, and propose a skill for it.
+    #[serde(default)]
+    pub proactive_skill_proposals: bool,
+}
+
+/// Which features to turn on or off; one left out stays as it is, and an unknown one is refused.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EditFeatures {
+    #[serde(default)]
+    pub proactive_skill_proposals: Option<bool>,
 }
 
 /// `PATCH /api/settings`: only what is given changes. A limit of 0 removes it; an empty time zone goes back to the
@@ -79,4 +99,6 @@ pub struct EditServerSettings {
     /// 0 removes it.
     #[serde(default)]
     pub plans_monthly_usd: Option<f64>,
+    #[serde(default)]
+    pub features: Option<EditFeatures>,
 }

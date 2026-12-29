@@ -9,6 +9,7 @@ mod background;
 mod bots;
 mod library;
 mod message_actions;
+mod learned;
 mod link;
 pub mod local;
 mod login_path;
@@ -403,10 +404,6 @@ impl Api {
 
     pub async fn note_history(&self) -> anyhow::Result<protocol::NoteHistory> {
         self.call(self.http.get(self.url("/api/notes/history"))).await
-    }
-
-    pub async fn restore_note_change(&self, change: &str) -> anyhow::Result<()> {
-        self.call_empty(self.http.post(self.url(&format!("/api/notes/history/{change}/restore")))).await
     }
 
     pub async fn forget_note(&self, note: &str) -> anyhow::Result<()> {

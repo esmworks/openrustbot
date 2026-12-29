@@ -272,7 +272,7 @@ pub enum Loaded {
     /// The named browser profiles, with the one just made, for the page to pick.
     BrowserProfiles(Vec<protocol::BrowserProfile>, Option<String>),
     Memory(protocol::MemorySettings),
-    NoteHistory(protocol::NoteHistory),
+    Learned(protocol::Learned),
     Upcoming(protocol::UpcomingRuns),
     /// The person's routines that need a look.
     RoutinesHealth(protocol::RoutinesHealth),
@@ -559,7 +559,7 @@ impl Host {
                 self.settings.memory = Some(m);
             }
             Loaded::Mail(m) => self.settings.mail = Some(m),
-            Loaded::NoteHistory(h) => self.settings.memory_page.history = Some(h),
+            Loaded::Learned(l) => self.settings.memory_page.learned = Some(l),
             Loaded::Upcoming(u) => self.settings.upcoming = Some(u),
             Loaded::RoutinesHealth(list) => self.routines_health_loaded(list),
             Loaded::RoutineCopied(r) => self.routine_copied(r),

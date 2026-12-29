@@ -203,13 +203,12 @@ fn write(data_dir: &Path, bot: &str, name: &str, description: &str, body: &str) 
     put_raw(data_dir, bot, name, &text(name, description, body))
 }
 
-/// Removes the skill's folder from both places; whether there was one.
-pub fn remove(data_dir: &Path, bot: &str, name: &str) -> anyhow::Result<bool> {
-    let Some(folder) = folder_name(name).filter(|f| f == name) else { return Ok(false) };
-    let _one = writes();
+/// Removes the skill's folder from both places; whether there was one. The caller is inside [`alone`] and has seen that
+/// `name` is a folder name.
+pub fn remove_folder(data_dir: &Path, bot: &str, name: &str) -> anyhow::Result<bool> {
     let mut found = false;
     for place in PLACES {
-        let dir = data_dir.join("workspaces").join(bot).join(place).join("skills").join(&folder);
+        let dir = data_dir.join("workspaces").join(bot).join(place).join("skills").join(name);
         if dir.is_dir() {
             std::fs::remove_dir_all(&dir)?;
             found = true;

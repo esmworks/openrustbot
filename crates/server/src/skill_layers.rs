@@ -13,6 +13,7 @@
 use crate::App;
 use crate::access::Caller;
 use crate::api::{Body, Failure, body, is_admin, own_bot, who_is};
+use crate::skill_history::{By, Change};
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -77,8 +78,8 @@ async fn owner_of(app: &App, bot: &str) -> anyhow::Result<Option<String>> {
 }
 
 async fn records(app: &App, bot: &str) -> anyhow::Result<BTreeMap<String, Put>> {
-    let rows: Vec<(String, Option<String>, bool, Option<String>, bool, bool)> =
-        sqlx::query_as("SELECT name, written, locked, kept, stays, off FROM bot_shared_skills WHERE bot = ?").bind(bot).fetch_all(&app.hub.read).await?;
+    type Row = (String, Option<String>, bool, Option<String>, bool, bool);
+    let rows: Vec<Row> = sqlx::query_as("SELECT name, written, locked, kept, stays, off FROM bot_shared_skills WHERE bot = ?").bind(bot).fetch_all(&app.hub.read).await?;
     Ok(rows.into_iter().map(|(name, written, locked, kept, stays, off)| (name, Put { written, locked, kept, stays, off })).collect())
 }
 
@@ -129,6 +130,11 @@ fn settle_one(data: &FsPath, bot: &str, name: &str, want: Option<&Shared>, had: 
 
 /// Brings the shared skills in the bot's folder in line with what is shared now; whether a file changed.
 pub async fn settle(app: &App, bot: &str) -> anyhow::Result<bool> {
+    settle_by(app, bot, By::Shared).await
+}
+
+/// [`settle`], with who the changes are written down as made by.
+async fn settle_by(app: &App, bot: &str, by: By<'_>) -> anyhow::Result<bool> {
     // One at a time: the record is read, the files are written and the record is kept, in that order.
     static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _one = ONE.lock().await;
@@ -139,14 +145,18 @@ pub async fn settle(app: &App, bot: &str) -> anyhow::Result<bool> {
     }
     let (data, id) = (app.config.data_dir.clone(), bot.to_owned());
     let before = had.clone();
-    let (after, changed) = tokio::task::spawn_blocking(move || {
+    let (after, changes) = tokio::task::spawn_blocking(move || {
         let names: std::collections::BTreeSet<String> = want.keys().chain(had.keys()).cloned().collect();
-        let (mut after, mut changed) = (vec![], false);
+        let (mut after, mut changes) = (vec![], vec![]);
         crate::skills::alone(|| {
             for name in names {
+                let read = || crate::skills::raw(&data, &id, &name).ok().and_then(|[now, _]| now);
+                let before = read();
                 match settle_one(&data, &id, &name, want.get(&name), had.get(&name).cloned()) {
                     Ok((put, moved)) => {
-                        changed |= moved;
+                        if moved {
+                            changes.push(Change { name: name.clone(), before, after: read() });
+                        }
                         after.push((name, put));
                     }
                     // The others are still brought in line; this one is tried again the next time.
@@ -154,7 +164,7 @@ pub async fn settle(app: &App, bot: &str) -> anyhow::Result<bool> {
                 }
             }
         });
-        (after, changed)
+        (after, changes)
     })
     .await?;
     let mut w = app.hub.writer().await;
@@ -177,7 +187,9 @@ pub async fn settle(app: &App, bot: &str) -> anyhow::Result<bool> {
             }
         }
     }
-    Ok(changed)
+    drop(w);
+    crate::skill_history::record_or_log(app, bot, &changes, by).await;
+    Ok(!changes.is_empty())
 }
 
 /// [`settle`] where the work goes on either way.
@@ -238,18 +250,25 @@ pub async fn locked(app: &App, bot: &str, name: &str) -> anyhow::Result<bool> {
 
 /// Takes a skill from the bot: a shared one is turned off for it alone, and its own is deleted, after which a shared one
 /// of the name takes its place. Whether there was one. The caller has seen that it is not [`locked`].
-pub async fn take(app: &App, bot: &str, name: &str) -> anyhow::Result<bool> {
+pub async fn take(app: &App, bot: &str, name: &str, by: By<'_>) -> anyhow::Result<bool> {
     settle(app, bot).await?;
-    let shared = applying(app, owner_of(app, bot).await?.as_deref()).await?.contains_key(name);
-    if shared && records(app, bot).await?.get(name).is_some_and(|p| p.written.is_some()) {
-        sqlx::query("UPDATE bot_shared_skills SET off = 1 WHERE bot = ? AND name = ?").bind(bot).bind(name).execute(&mut *app.hub.writer().await).await?;
-        settle(app, bot).await?;
+    if turn_off(app, bot, name).await? {
+        settle_by(app, bot, by).await?;
         return Ok(true);
     }
-    let (data, id, n) = (app.config.data_dir.clone(), bot.to_owned(), name.to_owned());
-    let found = tokio::task::spawn_blocking(move || crate::skills::remove(&data, &id, &n)).await??;
+    let found = crate::skill_history::remove(app, bot, name, by).await?;
     settle(app, bot).await?;
     Ok(found)
+}
+
+/// Marks a shared skill the bot has as off for it alone, for the next [`settle`]; whether it has one of the name.
+pub async fn turn_off(app: &App, bot: &str, name: &str) -> anyhow::Result<bool> {
+    let shared = applying(app, owner_of(app, bot).await?.as_deref()).await?.contains_key(name);
+    if !shared || records(app, bot).await?.get(name).is_none_or(|p| p.written.is_none()) {
+        return Ok(false);
+    }
+    sqlx::query("UPDATE bot_shared_skills SET off = 1 WHERE bot = ? AND name = ?").bind(bot).bind(name).execute(&mut *app.hub.writer().await).await?;
+    Ok(true)
 }
 
 pub(crate) fn is_locked() -> Failure {
@@ -263,7 +282,7 @@ pub async fn on_route(State(app): State<Arc<App>>, axum::Extension(caller): axum
     if done.rows_affected() == 0 {
         return Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchSkill.into()));
     }
-    settle(&app, &bot.id).await?;
+    settle_by(&app, &bot.id, By::Person(&caller.person.id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

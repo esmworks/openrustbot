@@ -211,7 +211,11 @@ pub(super) async fn edit_server_settings(
     if !is_admin(&caller) {
         return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::SettingsManagersOnly.into()));
     }
-    let fields = crate::access_log::fields_of(&edit);
+    let mut fields = crate::access_log::fields_of(&edit);
+    if let Some(change) = &edit.features {
+        fields.retain(|f| f != "features");
+        fields.extend(crate::features::fields_of(change));
+    }
     let saved = crate::usage::edit_settings(&app, edit).await?;
     crate::access_log::record(&app, Some(&who_is(&caller.person)), "settings.changed", "settings", None, &fields).await;
     Ok(Json(saved))

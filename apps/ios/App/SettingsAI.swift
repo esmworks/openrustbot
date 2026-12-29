@@ -123,6 +123,7 @@ private struct ProviderKeySheet: View {
 /// What the person's bots know of them: the notes about them every bot reads, and how notes are kept.
 struct MemoryNotesSettings: View {
     let api: Api
+    let open: (MainView.Route) -> Void
     @State private var notes: [Note] = []
     @State private var loaded = false
     @State private var problem: String?
@@ -149,6 +150,7 @@ struct MemoryNotesSettings: View {
             }
             loaded = true
         }
+        LearnedCards(api: api, open: open)
         MemorySettingsSection(api: api)
     }
 

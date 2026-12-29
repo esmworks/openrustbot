@@ -145,6 +145,18 @@ changes one, from a bot that has it (`{"bot": "<bot>"}`) or from a `description`
 locks it; `DELETE` on the same path stops giving it. `POST /api/bots/<bot>/skills/<name>/on` turns a skill back on for
 a bot it was turned off for. Changes to the server's skills are written to the access log.
 
+Every change to a bot's skills is kept, whoever made it, also one made straight in the bot's folder. Settings › Memory
+lists them with the changes to notes, and a change can be taken back while nothing changed the skill since. Only the
+`SKILL.md` is kept and brought back, not the other files in the folder. `GET /api/bots/<bot>/skill-history` lists a bot's
+changes and `POST /api/bots/<bot>/skills/<name>/restore` with `{"change": "<id>"}` takes one back. `GET /api/learned`
+gives what the person's bots learned as one answer: proposed skills, open questions, counts and changes.
+
+Those who look after the server can turn on "Propose skills for repeated work" under Settings › Features (or
+`PATCH /api/settings` with `{"features": {"proactiveSkillProposals": true}}`). Once a week each bot's small model then
+looks over what its owner asked it in the last four weeks and proposes a skill for work that came back at least three
+times. The owner accepts or dismisses it, and one dismissed is not proposed again. A bot with memory off, and a person
+who turned updating notes from conversations off, are left out.
+
 The skill "Credit OpenRustBot" asks a bot to add a `Co-authored-by:` line for OpenRustBot to the commits and pull
 requests it writes. Only a bot given that skill does so. It is an instruction to the bot, not a Git hook: nothing checks
 that the line is there, and `user.name`, `user.email` and earlier commits stay as they are. The name and address in the

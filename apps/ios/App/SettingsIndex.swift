@@ -9,7 +9,7 @@ enum SettingsSection: String, CaseIterable, Hashable {
     case providers, services, memory, connections, vault
     case routines
     case people, notices
-    case usage, connection, about
+    case usage, connection, features, about
 
     var name: String {
         switch self {
@@ -25,6 +25,7 @@ enum SettingsSection: String, CaseIterable, Hashable {
         case .notices: String(localized: "Notifications")
         case .usage: String(localized: "Usage")
         case .connection: String(localized: "Connection")
+        case .features: String(localized: "Features")
         case .about: String(localized: "About")
         }
     }
@@ -36,7 +37,7 @@ enum SettingsSection: String, CaseIterable, Hashable {
         case .providers, .services, .memory, .connections, .vault: String(localized: "AI")
         case .routines: String(localized: "Bots")
         case .people, .notices: String(localized: "People and access")
-        case .usage, .connection, .about: String(localized: "Server")
+        case .usage, .connection, .features, .about: String(localized: "Server")
         }
     }
 
@@ -54,6 +55,7 @@ enum SettingsSection: String, CaseIterable, Hashable {
         case .notices: .bell
         case .usage: .chartColumn
         case .connection: .link2
+        case .features: .sparkles
         case .about: .info
         }
     }
@@ -73,6 +75,7 @@ enum SettingsSection: String, CaseIterable, Hashable {
         case .notices: String(localized: "notification phone iphone mute live activity push")
         case .usage: String(localized: "spending cost price dollar limit token model bill")
         case .connection: String(localized: "phone qr pair device session address servers remote server add this computer")
+        case .features: String(localized: "extra capability experimental switch proposal")
         case .about: String(localized: "version license")
         }
     }
@@ -88,9 +91,11 @@ enum SettingsSection: String, CaseIterable, Hashable {
 struct SettingsView: View {
     /// Opens a section's page, or a page of the app that is the section, such as the vault.
     let open: (MainView.Route) -> Void
+    /// Whether the person looks after the server: only they are shown what it can do beyond its usual work.
+    let manages: Bool
     @State private var find = ""
 
-    var shown: [SettingsSection] { SettingsSection.allCases.filter { find.isEmpty || $0.matches(find) } }
+    var shown: [SettingsSection] { SettingsSection.allCases.filter { ($0 != .features || manages) && (find.isEmpty || $0.matches(find)) } }
 
     var body: some View {
         Page(title: String(localized: "Settings")) {
@@ -151,12 +156,13 @@ struct SettingsSectionPage: View {
             case .general: GeneralSettings(api: api, manages: manages)
             case .providers: ProviderSettings(api: api, manages: manages)
             case .services: VoiceSettingsSection(api: api)
-            case .memory: MemoryNotesSettings(api: api)
+            case .memory: MemoryNotesSettings(api: api, open: open)
             case .routines: RoutineListSettings(store: store, open: open)
             case .people: PeopleSettings(me: me, people: people)
             case .notices: NoticeSettings(store: store, api: api)
             case .usage: UsageSettings(store: store, api: api, manages: manages)
             case .connection: ConnectionSettings(server: server, api: api, me: me, open: open, signOut: signOut)
+            case .features: FeatureSettings(api: api)
             case .about: AboutSettings()
             case .vault, .connections: EmptyView()
             }

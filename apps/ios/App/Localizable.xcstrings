@@ -112500,6 +112500,358 @@
           }
         }
       }
+    },
+    "The right answer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doğru cevap"
+          }
+        }
+      }
+    },
+    "Not needed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gerekmiyor"
+          }
+        }
+      }
+    },
+    "The answer becomes a note the bot reads from now on." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cevap, botun bundan sonra okuyacağı bir not olur."
+          }
+        }
+      }
+    },
+    "What your bots learned" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botlarının öğrendikleri"
+          }
+        }
+      }
+    },
+    "A bot's own notes are on its page." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botun kendi notları kendi sayfasında."
+          }
+        }
+      }
+    },
+    "Proposed skills" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önerilen beceriler"
+          }
+        }
+      }
+    },
+    "%lld notes, %lld skills" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld not, %lld beceri"
+          }
+        }
+      }
+    },
+    "What happened lately to your notes and your bots' skills. A change can be taken back while nothing changed it since." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notlarına ve botlarının becerilerine son zamanlarda ne oldu. Üstüne başka bir değişiklik gelmediyse geri alınabilir."
+          }
+        }
+      }
+    },
+    "Nothing has changed yet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henüz bir şey değişmedi."
+          }
+        }
+      }
+    },
+    "Show fewer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daha az göster"
+          }
+        }
+      }
+    },
+    "Show all %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld değişikliğin hepsini göster"
+          }
+        }
+      }
+    },
+    "Take back" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geri al"
+          }
+        }
+      }
+    },
+    "Note written" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not yazıldı"
+          }
+        }
+      }
+    },
+    "Note changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not değişti"
+          }
+        }
+      }
+    },
+    "Note forgotten" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not unutuldu"
+          }
+        }
+      }
+    },
+    "Skill added" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beceri eklendi"
+          }
+        }
+      }
+    },
+    "Skill taken away" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beceri kaldırıldı"
+          }
+        }
+      }
+    },
+    "Skill changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beceri değişti"
+          }
+        }
+      }
+    },
+    "Before:" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önce:"
+          }
+        }
+      }
+    },
+    "After:" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sonra:"
+          }
+        }
+      }
+    },
+    "a chat review" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sohbet incelemesi"
+          }
+        }
+      }
+    },
+    "the weekly tidy-up" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "haftalık toparlama"
+          }
+        }
+      }
+    },
+    "given to every bot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bütün botlara verildi"
+          }
+        }
+      }
+    },
+    "changed in the bot's folder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "botun klasöründe değişti"
+          }
+        }
+      }
+    },
+    "Learning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öğrenme"
+          }
+        }
+      }
+    },
+    "Features" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ek özellikler"
+          }
+        }
+      }
+    },
+    "extra capability experimental switch proposal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yetenek deneysel anahtar öneri özellik"
+          }
+        }
+      }
+    },
+    "Once a week each bot's small model looks over what its owner asked it in the last weeks and proposes a skill for work that keeps coming back. Nothing is added until the owner accepts. A look costs a little of the bot's usage; a person who turned updating notes from conversations off is left out." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haftada bir, her botun küçük modeli sahibinin son haftalarda istediklerine bakar ve tekrar tekrar gelen iş için bir beceri önerir. Sahibi kabul etmeden hiçbir şey eklenmez. Her bakış botun kullanımından biraz harcar; konuşmalardan not güncellemeyi kapatan kişilere bakılmaz."
+          }
+        }
+      }
+    },
+    "Propose skills for repeated work" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tekrarlanan işler için beceri öner"
+          }
+        }
+      }
+    },
+    "What this server can do beyond its usual work, for everyone on it. Turning one off stops it at once and keeps what it made." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sunucunun her zamanki işinin ötesinde yapabildikleri; sunucudaki herkes için geçerlidir. Kapatınca hemen durur, yaptıkları silinmez."
+          }
+        }
+      }
+    },
+    "Missing knowledge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eksik bilgi"
+          }
+        }
+      }
+    },
+    "What your bots needed during a task but could not find in their notes, or saw contradicted. Your answer becomes a note they read from then on." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botlarının bir iş sırasında notlarında bulamadığı ya da çelişkili gördüğü bilgiler. Cevabın, bundan sonra okudukları bir not olur."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

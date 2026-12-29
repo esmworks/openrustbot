@@ -764,6 +764,7 @@
   "canary_moved_cannot_ask": "{bot} was set to ask first before each step, which its engine cannot do, so it does not run until you give it back full access or move it to an engine that asks.",
   "canary_not_moved": "{bot} could not be set to ask first before each step, so it still has full access. Set it to ask first yourself before it takes another step.",
   "canary_key_tripped": "{bot} reached for {key}, a trap key that guards nothing; nothing you ask for needs it. Text it read may be steering it, so it was stopped. {then} Look at what it read in this chat before letting it go on.",
+  "skill_changed_since": "That skill changed since; this change cannot be taken back.",
   "note_changed_since": "That note changed since; this change cannot be taken back.",
   "weeks_range": "Every few weeks is {min} to {max} weeks.",
   "weeks_from": "Give the week it starts from as a date, like 2027-01-04.",

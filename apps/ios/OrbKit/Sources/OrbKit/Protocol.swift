@@ -3538,6 +3538,178 @@ public enum SkillLayer: Codable, Sendable, Equatable {
     }
 }
 
+/// `GET /api/bots/{bot}/skill-history`.
+public struct SkillHistory: Codable, Sendable, Equatable {
+    public var changes: [SkillChange]
+
+    public init(changes: [SkillChange]) {
+        self.changes = changes
+    }
+}
+
+/// A change to one of a bot's skills, newest first in [`SkillHistory`]. The texts are cut when long.
+public struct SkillChange: Codable, Sendable, Equatable {
+    public var id: String
+    public var bot: String
+    public var name: String
+    /// What the skill said before; none when it was added.
+    public var before: String?
+    /// What it said after; none when it was taken away.
+    public var after: String?
+    /// `person`, `bot`, `shared` (a skill given to every bot) or `outside` (its file was found changed).
+    public var by: String
+    /// The person who made it, when it was someone else than the one asking.
+    public var who: String?
+    public var at: Int64
+    /// Whether it can be taken back now: nothing changed the skill since.
+    public var restorable: Bool
+
+    public init(id: String, bot: String, name: String, before: String? = nil, after: String? = nil, by: String, who: String? = nil, at: Int64, restorable: Bool) {
+        self.id = id
+        self.bot = bot
+        self.name = name
+        self.before = before
+        self.after = after
+        self.by = by
+        self.who = who
+        self.at = at
+        self.restorable = restorable
+    }
+}
+
+/// `POST /api/bots/{bot}/skills/{name}/restore`: the change to take back.
+public struct RestoreSkill: Codable, Sendable, Equatable {
+    public var change: String
+
+    public init(change: String) {
+        self.change = change
+    }
+}
+
+/// `GET /api/learned`: what the person's bots learned, and what of it waits for the person.
+public struct Learned: Codable, Sendable, Equatable {
+    public var bots: [LearnedBot]
+    /// What the bots found missing or wrong in their notes.
+    public var flags: [MemoryFlag]
+    /// The skills they propose.
+    public var suggestions: [SkillSuggestion]
+    public var skillChanges: [SkillChange]
+    public var noteChanges: [NoteChange]
+
+    public init(bots: [LearnedBot], flags: [MemoryFlag], suggestions: [SkillSuggestion], skillChanges: [SkillChange], noteChanges: [NoteChange]) {
+        self.bots = bots
+        self.flags = flags
+        self.suggestions = suggestions
+        self.skillChanges = skillChanges
+        self.noteChanges = noteChanges
+    }
+}
+
+/// How much one bot keeps.
+public struct LearnedBot: Codable, Sendable, Equatable {
+    public var bot: String
+    public var notes: UInt32
+    public var skills: UInt32
+
+    public init(bot: String, notes: UInt32, skills: UInt32) {
+        self.bot = bot
+        self.notes = notes
+        self.skills = skills
+    }
+}
+
+/// A gap a bot left in its notes (`GET /api/memory-flags`): something it needed during a task and could not find, or
+/// a note it saw contradicted.
+public struct MemoryFlag: Codable, Sendable, Equatable {
+    public var id: String
+    public var bot: String
+    public var botName: String
+    /// The chat it came up in.
+    public var chat: String?
+    /// `missing` or `wrong`.
+    public var kind: String
+    public var about: String
+    public var seen: String?
+    /// The note that may be wrong, and its words now.
+    public var note: String?
+    public var noteText: String?
+    /// A page where the answer may be found.
+    public var source: String?
+    /// How many times it came up.
+    public var times: UInt32
+    public var lastAt: Int64
+
+    public init(id: String, bot: String, botName: String, chat: String? = nil, kind: String, about: String, seen: String? = nil, note: String? = nil, noteText: String? = nil, source: String? = nil, times: UInt32, lastAt: Int64) {
+        self.id = id
+        self.bot = bot
+        self.botName = botName
+        self.chat = chat
+        self.kind = kind
+        self.about = about
+        self.seen = seen
+        self.note = note
+        self.noteText = noteText
+        self.source = source
+        self.times = times
+        self.lastAt = lastAt
+    }
+}
+
+/// A skill a bot proposed (`GET /api/skill-suggestions`). Nothing is in the bot's folder until the person accepts.
+public struct SkillSuggestion: Codable, Sendable, Equatable {
+    public var id: String
+    public var bot: String
+    /// The chat the bot proposed it in, if that chat still exists.
+    public var chat: String?
+    public var name: String
+    public var description: String
+    public var body: String
+    /// Unix milliseconds.
+    public var createdAt: Int64
+    /// It replaces the bot's skill of this name, rather than adding a new one.
+    public var updates: Bool?
+
+    public init(id: String, bot: String, chat: String? = nil, name: String, description: String, body: String, createdAt: Int64, updates: Bool? = nil) {
+        self.id = id
+        self.bot = bot
+        self.chat = chat
+        self.name = name
+        self.description = description
+        self.body = body
+        self.createdAt = createdAt
+        self.updates = updates
+    }
+}
+
+/// `GET /api/notes/history`: a change to one of the person's notes, newest first.
+public struct NoteChange: Codable, Sendable, Equatable {
+    public var id: String
+    public var note: String
+    /// The bot whose notes it is in; none for the person's own.
+    public var bot: String?
+    /// `write`, `update` or `forget`.
+    public var action: String
+    public var before: String?
+    public var after: String?
+    /// `person`, `bot`, `review` (a bot going over a chat) or `tidy` (the weekly tidy-up).
+    public var by: String
+    public var at: Int64
+    /// Whether `POST /api/notes/history/{id}/restore` can take it back now: nothing changed the note since.
+    public var restorable: Bool
+
+    public init(id: String, note: String, bot: String? = nil, action: String, before: String? = nil, after: String? = nil, by: String, at: Int64, restorable: Bool) {
+        self.id = id
+        self.note = note
+        self.bot = bot
+        self.action = action
+        self.before = before
+        self.after = after
+        self.by = by
+        self.at = at
+        self.restorable = restorable
+    }
+}
+
 /// A skill with its instructions (`GET /api/bots/{bot}/skills/{name}`).
 public struct SkillText: Codable, Sendable, Equatable {
     public var name: String
@@ -3612,32 +3784,6 @@ public struct PutSharedSkill: Codable, Sendable, Equatable {
         self.description = description
         self.body = body
         self.locked = locked
-    }
-}
-
-/// A skill a bot proposed (`GET /api/skill-suggestions`). Nothing is in the bot's folder until the person accepts.
-public struct SkillSuggestion: Codable, Sendable, Equatable {
-    public var id: String
-    public var bot: String
-    /// The chat the bot proposed it in, if that chat still exists.
-    public var chat: String?
-    public var name: String
-    public var description: String
-    public var body: String
-    /// Unix milliseconds.
-    public var createdAt: Int64
-    /// It replaces the bot's skill of this name, rather than adding a new one.
-    public var updates: Bool?
-
-    public init(id: String, bot: String, chat: String? = nil, name: String, description: String, body: String, createdAt: Int64, updates: Bool? = nil) {
-        self.id = id
-        self.bot = bot
-        self.chat = chat
-        self.name = name
-        self.description = description
-        self.body = body
-        self.createdAt = createdAt
-        self.updates = updates
     }
 }
 
@@ -4346,35 +4492,6 @@ public struct NoteHistory: Codable, Sendable, Equatable {
     }
 }
 
-/// `GET /api/notes/history`: a change to one of the person's notes, newest first.
-public struct NoteChange: Codable, Sendable, Equatable {
-    public var id: String
-    public var note: String
-    /// The bot whose notes it is in; none for the person's own.
-    public var bot: String?
-    /// `write`, `update` or `forget`.
-    public var action: String
-    public var before: String?
-    public var after: String?
-    /// `person`, `bot`, `review` (a bot going over a chat) or `tidy` (the weekly tidy-up).
-    public var by: String
-    public var at: Int64
-    /// Whether `POST /api/notes/history/{id}/restore` can take it back now: nothing changed the note since.
-    public var restorable: Bool
-
-    public init(id: String, note: String, bot: String? = nil, action: String, before: String? = nil, after: String? = nil, by: String, at: Int64, restorable: Bool) {
-        self.id = id
-        self.note = note
-        self.bot = bot
-        self.action = action
-        self.before = before
-        self.after = after
-        self.by = by
-        self.at = at
-        self.restorable = restorable
-    }
-}
-
 /// What a link leads to, read by the server from the page's head when the person asks (`GET /api/link-preview?url=`):
 /// the page's own words about itself, plain text. Any part may be missing.
 public struct LinkPreview: Codable, Sendable, Equatable {
@@ -4741,43 +4858,6 @@ public struct MemoryFlags: Codable, Sendable, Equatable {
 
     public init(flags: [MemoryFlag]) {
         self.flags = flags
-    }
-}
-
-/// A gap a bot left in its notes (`GET /api/memory-flags`): something it needed during a task and could not find, or
-/// a note it saw contradicted.
-public struct MemoryFlag: Codable, Sendable, Equatable {
-    public var id: String
-    public var bot: String
-    public var botName: String
-    /// The chat it came up in.
-    public var chat: String?
-    /// `missing` or `wrong`.
-    public var kind: String
-    public var about: String
-    public var seen: String?
-    /// The note that may be wrong, and its words now.
-    public var note: String?
-    public var noteText: String?
-    /// A page where the answer may be found.
-    public var source: String?
-    /// How many times it came up.
-    public var times: UInt32
-    public var lastAt: Int64
-
-    public init(id: String, bot: String, botName: String, chat: String? = nil, kind: String, about: String, seen: String? = nil, note: String? = nil, noteText: String? = nil, source: String? = nil, times: UInt32, lastAt: Int64) {
-        self.id = id
-        self.bot = bot
-        self.botName = botName
-        self.chat = chat
-        self.kind = kind
-        self.about = about
-        self.seen = seen
-        self.note = note
-        self.noteText = noteText
-        self.source = source
-        self.times = times
-        self.lastAt = lastAt
     }
 }
 
@@ -6894,8 +6974,10 @@ public struct ServerSettings: Codable, Sendable, Equatable {
     /// What the AI plans the server's bots run on cost a month together, in US dollars; compared with what the work done
     /// on them would have cost at API prices.
     public var plansMonthlyUsd: Double?
+    /// What this server does beyond its usual work, each off until it is turned on.
+    public var features: Features?
 
-    public init(timezone: String, dailyLimitUsd: Double? = nil, monthlyLimitUsd: Double? = nil, fallbackModel: String? = nil, claudeAdvisorModel: String? = nil, codezalAdvisorModel: String? = nil, newBotEngine: String? = nil, newBotModel: String? = nil, promptCacheHour: Bool? = nil, contextLimitTokens: UInt64? = nil, plansMonthlyUsd: Double? = nil) {
+    public init(timezone: String, dailyLimitUsd: Double? = nil, monthlyLimitUsd: Double? = nil, fallbackModel: String? = nil, claudeAdvisorModel: String? = nil, codezalAdvisorModel: String? = nil, newBotEngine: String? = nil, newBotModel: String? = nil, promptCacheHour: Bool? = nil, contextLimitTokens: UInt64? = nil, plansMonthlyUsd: Double? = nil, features: Features? = nil) {
         self.timezone = timezone
         self.dailyLimitUsd = dailyLimitUsd
         self.monthlyLimitUsd = monthlyLimitUsd
@@ -6907,6 +6989,17 @@ public struct ServerSettings: Codable, Sendable, Equatable {
         self.promptCacheHour = promptCacheHour
         self.contextLimitTokens = contextLimitTokens
         self.plansMonthlyUsd = plansMonthlyUsd
+        self.features = features
+    }
+}
+
+/// The features a server may have on. The list is closed: each is named here, and off when a server says nothing of it.
+public struct Features: Codable, Sendable, Equatable {
+    /// Bots look over the week's chats for work asked for again and again, and propose a skill for it.
+    public var proactiveSkillProposals: Bool?
+
+    public init(proactiveSkillProposals: Bool? = nil) {
+        self.proactiveSkillProposals = proactiveSkillProposals
     }
 }
 
@@ -6930,8 +7023,9 @@ public struct EditServerSettings: Codable, Sendable, Equatable {
     public var contextLimitTokens: UInt64?
     /// 0 removes it.
     public var plansMonthlyUsd: Double?
+    public var features: EditFeatures?
 
-    public init(timezone: String? = nil, dailyLimitUsd: Double? = nil, monthlyLimitUsd: Double? = nil, fallbackModel: String? = nil, claudeAdvisorModel: String? = nil, codezalAdvisorModel: String? = nil, newBotEngine: String? = nil, newBotModel: String? = nil, promptCacheHour: Bool? = nil, contextLimitTokens: UInt64? = nil, plansMonthlyUsd: Double? = nil) {
+    public init(timezone: String? = nil, dailyLimitUsd: Double? = nil, monthlyLimitUsd: Double? = nil, fallbackModel: String? = nil, claudeAdvisorModel: String? = nil, codezalAdvisorModel: String? = nil, newBotEngine: String? = nil, newBotModel: String? = nil, promptCacheHour: Bool? = nil, contextLimitTokens: UInt64? = nil, plansMonthlyUsd: Double? = nil, features: EditFeatures? = nil) {
         self.timezone = timezone
         self.dailyLimitUsd = dailyLimitUsd
         self.monthlyLimitUsd = monthlyLimitUsd
@@ -6943,6 +7037,16 @@ public struct EditServerSettings: Codable, Sendable, Equatable {
         self.promptCacheHour = promptCacheHour
         self.contextLimitTokens = contextLimitTokens
         self.plansMonthlyUsd = plansMonthlyUsd
+        self.features = features
+    }
+}
+
+/// Which features to turn on or off; one left out stays as it is, and an unknown one is refused.
+public struct EditFeatures: Codable, Sendable, Equatable {
+    public var proactiveSkillProposals: Bool?
+
+    public init(proactiveSkillProposals: Bool? = nil) {
+        self.proactiveSkillProposals = proactiveSkillProposals
     }
 }
 

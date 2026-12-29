@@ -33,9 +33,7 @@ pub(super) async fn put_skill(
     if crate::skill_layers::locked(&app, &bot.id, &name).await? {
         return Err(crate::skill_layers::is_locked());
     }
-    let data = app.config.data_dir.clone();
-    let (id, n, d, b) = (bot.id.clone(), name.clone(), description.clone(), skill.body.clone());
-    tokio::task::spawn_blocking(move || crate::skills::put(&data, &id, &n, &d, &b)).await.map_err(anyhow::Error::from)??;
+    crate::skill_history::put(&app, &bot.id, &name, &description, &skill.body, crate::skill_history::By::Person(&me.id)).await?;
     Ok(Json(protocol::SkillText { name, description, body: skill.body.trim_end().to_owned() }))
 }
 
@@ -76,7 +74,7 @@ pub(super) async fn delete_skill(
     if crate::skill_layers::locked(&app, &bot.id, &name).await? {
         return Err(crate::skill_layers::is_locked());
     }
-    if crate::skill_layers::take(&app, &bot.id, &name).await? {
+    if crate::skill_layers::take(&app, &bot.id, &name, crate::skill_history::By::Person(&me.id)).await? {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchSkill.into()))

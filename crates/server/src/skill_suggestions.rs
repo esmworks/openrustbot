@@ -6,6 +6,7 @@
 
 use crate::hub::Use;
 use crate::mcp::Caller;
+use crate::skill_history::{By, Change};
 use crate::{App, new_id, now_ms};
 use anyhow::bail;
 use i18n::{Key, Text};
@@ -189,8 +190,10 @@ pub async fn accept(app: &App, person: &str, found: &SkillSuggestion, edit: Acce
     let base: Option<String> = sqlx::query_scalar("SELECT base FROM skill_suggestions WHERE id = ?").bind(&found.id).fetch_optional(&app.hub.read).await?.flatten();
     // Checked and written with no other skill write in between, so two answers at once cannot both pass the check
     // and overwrite each other.
-    let written = tokio::task::spawn_blocking(move || {
+    let (written, before) = tokio::task::spawn_blocking(move || {
+        let mut before = None;
         crate::skills::put_unless(&data, &bot, &n, &d, &b, || {
+            [before, _] = crate::skills::raw(&data, &bot, &n)?;
             if replaces {
                 let now = crate::skills::get(&data, &bot, &n)?.map(|s| crate::skills::text(&s.name, &s.description, &s.body));
                 // A proposal from before the text was kept has none to compare, and is taken as it was before.
@@ -202,18 +205,31 @@ pub async fn accept(app: &App, person: &str, found: &SkillSuggestion, edit: Acce
             }
             Ok(None)
         })
+        .map(|refused| (refused, before))
     })
     .await
     .map_err(anyhow::Error::from)??;
     if let Some(refused) = written {
         return Err(refused);
     }
+    let change = Change { before, after: Some(crate::skills::text(&name, &description, &body)), name: name.clone() };
+    crate::skill_history::record_or_log(app, &found.bot, &[change], By::Person(person)).await;
     close(app, person, &found.id).await?;
     Ok(SkillText { name, description, body: body.trim_end().to_owned() })
 }
 
 /// Dismisses a proposal.
 pub async fn dismiss(app: &App, person: &str, id: &str) -> Result<(), Refused> {
+    // Kept so a look for repeated work does not propose it again; a new text for a skill it has may be needed later.
+    sqlx::query(
+        "INSERT OR REPLACE INTO skill_refusals (person, bot, name, description, at)
+         SELECT person, bot, name, description, ? FROM skill_suggestions WHERE id = ? AND person = ? AND updates = 0",
+    )
+    .bind(now_ms())
+    .bind(id)
+    .bind(person)
+    .execute(&mut *app.hub.writer().await)
+    .await?;
     if close(app, person, id).await? { Ok(()) } else { Err(Refused::NotFound) }
 }
 

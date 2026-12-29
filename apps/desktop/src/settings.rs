@@ -7,7 +7,7 @@ use crate::panels::{self, Screen};
 use crate::ui::{Ask, YesFor};
 use crate::{Host, shell};
 use rune::tok::type_;
-use rune::{Color, El, Icon, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, spacer, text, text_input};
+use rune::{Color, El, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, spacer, text, text_input};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
@@ -84,7 +84,7 @@ fn nav(s: &Host, p: &Pal, leading: f32) -> El {
     let find = f.find.text.as_str();
     let mut list = col().key("settings-sections").w_full().px(12.0).pb(12.0).gap(4.0);
     let mut last_group = "";
-    for x in SECTIONS.iter().filter(|x| matches(x, find) && (x.tab != Tab::Problems || s.owns_server())) {
+    for x in SECTIONS.iter().filter(|x| matches(x, find) && (x.tab != Tab::Problems || s.owns_server()) && (x.tab != Tab::Features || s.manages())) {
         if !x.group.is_empty() && x.group != last_group {
             list = list.child(
                 el().key(format!("settings-group-{}", x.group))
@@ -194,6 +194,7 @@ fn page(s: &Host, p: &Pal, leading: f32) -> El {
         Tab::Problems => crate::problems::section(s, p),
         Tab::Connection => connection(s, p),
         Tab::Import => crate::leafbot_import::view(s, p).into_iter().chain(std::iter::once(crate::assistant_import::card_of(s, p))).collect(),
+        Tab::Features => crate::features::view(s, p),
         Tab::About => about(s, p),
         Tab::ThisMac => crate::this_mac::settings(s, p),
     };

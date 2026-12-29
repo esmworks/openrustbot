@@ -17,6 +17,7 @@ pub(crate) fn read(s: &Host, pairing: bool) -> bool {
         Tab::Services => f.memory.is_some() && s.voice.settings.is_some(),
         // The model choices and the subscriptions are shown to whoever manages the server.
         Tab::Providers => !s.manages() || (f.subs.list.is_some() && f.server.is_some()),
+        Tab::Features => f.server.is_some(),
         Tab::Connection => f.here_running.is_some(),
         _ => true,
     };

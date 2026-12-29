@@ -86,6 +86,11 @@ impl Hours {
         Some(jiff::Timestamp::from_millisecond(at).ok()?.to_zoned_datetime(self.tz.clone()))
     }
 
+    /// Whether `now` is within the hours the person hears from their bots in.
+    pub fn awake(&self, now: i64) -> bool {
+        self.local(now).is_none_or(|t| (self.from..self.until).contains(&t.hour()))
+    }
+
     /// The person's day at `now`, as a date.
     pub fn day(&self, now: i64) -> String {
         self.local(now).map(|t| t.date().to_string()).unwrap_or_default()

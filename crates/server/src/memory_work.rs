@@ -79,6 +79,15 @@ pub fn spawn(app: Arc<App>) -> tokio::task::JoinHandle<()> {
                     _ = crate::stopped(&mut stopping) => {}
                 }
             });
+            // Repeated work a skill could be proposed for is looked for a week after a bot's last look, where that is on.
+            let finder = app.clone();
+            tokio::spawn(async move {
+                let mut stopping = finder.stopping.subscribe();
+                tokio::select! {
+                    _ = crate::skill_finder::run_due(&finder) => {}
+                    _ = crate::stopped(&mut stopping) => {}
+                }
+            });
             // How each person writes to others is learned again a week after the last look at what they sent.
             let voice = app.clone();
             tokio::spawn(async move {

@@ -37,3 +37,27 @@ extension Api {
         try await get("/api/usage", query: [URLQueryItem(name: "days", value: String(days))])
     }
 }
+
+/// What the person's bots learned, and taking a change of it back.
+extension Api {
+    public func learned() async throws -> Learned {
+        try await get("/api/learned")
+    }
+
+    public func restoreNoteChange(_ change: String) async throws {
+        _ = try await raw("POST", "/api/notes/history/\(change)/restore", body: nil)
+    }
+
+    public func restoreSkillChange(bot: String, name: String, change: String) async throws {
+        _ = try await raw("POST", "/api/bots/\(bot)/skills/\(name)/restore", body: JSONEncoder().encode(RestoreSkill(change: change)))
+    }
+
+    /// The right answer to what a bot asked, which it reads as a note from then on.
+    public func answerMemoryFlag(_ flag: String, _ text: String) async throws {
+        _ = try await raw("POST", "/api/memory-flags/\(flag)/answer", body: JSONEncoder().encode(AnswerMemoryFlag(text: text)))
+    }
+
+    public func dismissMemoryFlag(_ flag: String) async throws {
+        _ = try await raw("POST", "/api/memory-flags/\(flag)/dismiss", body: nil)
+    }
+}

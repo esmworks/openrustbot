@@ -1,0 +1,22 @@
+{
+  "features_hint": "What this server can do beyond its usual work. Each is off until you turn it on, for everyone on the server. Turning one off stops it at once and keeps what it made.",
+  "features_learning": "Learning",
+  "features_section": "Features",
+  "features_skill_proposals": "Propose skills for repeated work",
+  "features_skill_proposals_hint": "Once a week each bot's small model looks over what its owner asked it in the last weeks and proposes a skill for work that keeps coming back. Nothing is added until the owner accepts. A look costs a little of the bot's usage; a person who turned updating notes from conversations off is left out.",
+  "features_words": "extra capability experimental switch proposal",
+  "learned_after": "After:",
+  "learned_all_changes": "Show all {{count}} changes",
+  "learned_before": "Before:",
+  "learned_by_outside": "changed in the bot's folder",
+  "learned_by_shared": "given to every bot",
+  "learned_notes.one": "{{count}} note",
+  "learned_notes.other": "{{count}} notes",
+  "learned_proposals": "Skills your bots propose",
+  "learned_proposals_hint": "A skill is added to the bot only when you accept it.",
+  "learned_skill_added": "Skill added",
+  "learned_skill_changed": "Skill changed",
+  "learned_skill_gone": "Skill taken away",
+  "learned_skills.one": "{{count}} skill",
+  "learned_skills.other": "{{count}} skills"
+}

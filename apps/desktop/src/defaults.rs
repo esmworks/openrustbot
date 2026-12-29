@@ -302,7 +302,7 @@ impl Host {
         self.save_server_settings(edit_for(choice, source, model));
     }
 
-    fn save_server_settings(&mut self, edit: EditServerSettings) {
+    pub(crate) fn save_server_settings(&mut self, edit: EditServerSettings) {
         self.settings.defaults.sent_engine.clone_from(&edit.new_bot_engine);
         let api = self.api.clone();
         self.job(async move { Ok(Loaded::ServerSettings(api.edit_server_settings(&edit).await?)) });

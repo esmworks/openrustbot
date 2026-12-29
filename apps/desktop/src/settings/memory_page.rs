@@ -13,8 +13,8 @@ use session_view::palette::Pal;
 /// What the page holds beside the notes themselves.
 #[derive(Default)]
 pub struct State {
-    /// The latest changes to the person's notes; None until read.
-    pub history: Option<protocol::NoteHistory>,
+    /// What the bots learned and its latest changes; None until read.
+    pub learned: Option<protocol::Learned>,
     /// Every change shows, not only the latest few.
     pub history_all: bool,
     /// The rarely needed cards are open.
@@ -26,12 +26,13 @@ pub(super) fn view(s: &Host, p: &Pal) -> Vec<El> {
     let mut out = vec![about_you(s, p)];
     // A gap waits on the person's answer, and Today sends them here for it, so it is never folded away.
     out.extend(crate::memory_flags::card(s, p));
+    out.extend(crate::learned::proposals(s, p));
     let open = s.settings.memory_page.advanced;
     out.push(advanced_toggle(p, open));
     if open {
         out.extend(bots(s, p));
         out.extend(crate::memory_settings::cards(s, p));
-        out.extend(crate::note_history::card(s, p));
+        out.extend(crate::learned::card(s, p));
     }
     out
 }
@@ -99,7 +100,7 @@ fn bots(s: &Host, p: &Pal) -> Option<El> {
                 &format!("bot-notes-{}", b.id),
                 Some(el().key("face").w(28.0).h(28.0).child(shell::avatar(b, 28.0))),
                 b.name.clone(),
-                None,
+                crate::learned::counts(s, &b.id),
                 vec![icon(&shell::CHEVRON_RIGHT, 16.0).mirror_in_rtl().color(p.muted)],
             )
             .role("button")

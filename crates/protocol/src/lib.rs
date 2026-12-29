@@ -290,6 +290,9 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<Sent>();
     generator.subschema_for::<FileInfo>();
     generator.subschema_for::<Skill>();
+    generator.subschema_for::<SkillHistory>();
+    generator.subschema_for::<RestoreSkill>();
+    generator.subschema_for::<Learned>();
     generator.subschema_for::<SkillText>();
     generator.subschema_for::<PutSkill>();
     generator.subschema_for::<NewBotSkill>();

@@ -47,6 +47,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
     app.wait_for_install(&chat.engine).await;
     // The agent reads its skills as it starts.
     crate::skill_layers::settle_or_log(app, &chat.bot.id).await;
+    crate::skill_history::look(app, &chat.bot.id).await;
     // Which agent runs the chat. The script engine answers for the claude engine only (it is for trying the server
     // out); an engine the server cannot run at all fails every turn with the reason, instead of being answered by
     // a script that would hide it.

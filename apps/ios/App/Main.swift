@@ -233,7 +233,7 @@ struct MainView: View {
                          })
             }
         case .settings:
-            SettingsView { path.append($0) }
+            SettingsView(open: { path.append($0) }, manages: manages)
         case .settingsSection(let section):
             SettingsSectionPage(section: section, server: server, store: store, api: api, me: me, people: people,
                                 open: { path.append($0) }) {

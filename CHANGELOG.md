@@ -19,6 +19,12 @@ start.
 - A skill can be given to all of a person's bots at once, and, by those who look after the server, to every bot on it.
   Changing it there changes it on each bot. A bot's own skill of the same name wins, and one bot can turn the shared one
   off, unless it is locked. Needs this version on the server and in each app.
+- Settings › Memory shows what the bots learned: the skills they propose, how many notes and skills each has, and what
+  changed in the notes and the skills lately. A change to a skill can be taken back, as one to a note could. Needs this
+  version on the server and in each app.
+- Settings › Features, for those who look after the server: what the server can do beyond its usual work, each off until
+  turned on. The first is "Propose skills for repeated work": once a week each bot looks over what its owner asked it and
+  proposes a skill for work that keeps coming back. Nothing is added until the owner accepts.
 
 ### Changed
 

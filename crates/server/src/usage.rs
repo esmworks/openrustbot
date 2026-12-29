@@ -73,6 +73,7 @@ pub async fn settings(app: &App) -> anyhow::Result<ServerSettings> {
         prompt_cache_hour: setting(app, "prompt_cache_hour").await?.as_deref() == Some("1"),
         context_limit_tokens: setting(app, "context_limit_tokens").await?.and_then(|v| v.parse().ok()).unwrap_or(0),
         plans_monthly_usd: limit_of(setting(app, "plans_monthly_usd").await?),
+        features: crate::features::all(app).await,
     })
 }
 
@@ -192,6 +193,9 @@ pub async fn edit_settings(app: &App, e: EditServerSettings) -> Result<ServerSet
         for engine in ["codezal", "claude"] {
             crate::advisor::reload_chats(app, engine).await?;
         }
+    }
+    if let Some(change) = &e.features {
+        crate::features::edit(app, change).await?;
     }
     if e.daily_limit_usd.is_some() {
         set_setting(app, "daily_limit_usd", daily.map(|v| v.to_string())).await?;
