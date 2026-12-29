@@ -77,6 +77,8 @@
   "task_title_length": "A task's title is 1 to {max} characters.",
   "task_text_length": "A task's description or comment is at most {max} characters.",
   "no_such_task": "No such task.",
+  "task_parent": "A task can only be part of another task on the same board, and not of itself or of one of its own parts.",
+  "task_needs": "A task can only wait for other tasks on the same board, and not for one that waits for it.",
   "task_bot": "This bot cannot be given tasks: it is archived or not one you can talk to.",
   "not_cron": "{expr} is not a five-field cron expression.",
   "not_invited": "You may not use this server; ask its owner for an invite.",

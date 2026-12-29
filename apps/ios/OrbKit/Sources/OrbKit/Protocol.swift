@@ -3052,11 +3052,15 @@ public struct BoardTask: Codable, Sendable, Equatable {
     public var labels: [String]?
     /// The bot that opened it; none when the person did.
     public var createdByBot: String?
+    /// The task it is part of.
+    public var parent: String?
+    /// The tasks it waits for: its bot starts on it by itself once all of them are done.
+    public var needs: [String]?
     public var comments: [TaskComment]?
     public var createdAt: Int64
     public var updatedAt: Int64
 
-    public init(id: String, number: UInt32, title: String, description: String? = nil, status: TaskStatus, priority: TaskPriority, bot: String? = nil, chat: String? = nil, position: Double, labels: [String]? = nil, createdByBot: String? = nil, comments: [TaskComment]? = nil, createdAt: Int64, updatedAt: Int64) {
+    public init(id: String, number: UInt32, title: String, description: String? = nil, status: TaskStatus, priority: TaskPriority, bot: String? = nil, chat: String? = nil, position: Double, labels: [String]? = nil, createdByBot: String? = nil, parent: String? = nil, needs: [String]? = nil, comments: [TaskComment]? = nil, createdAt: Int64, updatedAt: Int64) {
         self.id = id
         self.number = number
         self.title = title
@@ -3068,6 +3072,8 @@ public struct BoardTask: Codable, Sendable, Equatable {
         self.position = position
         self.labels = labels
         self.createdByBot = createdByBot
+        self.parent = parent
+        self.needs = needs
         self.comments = comments
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -8340,25 +8346,31 @@ public struct Tasks: Codable, Sendable, Equatable {
     }
 }
 
-/// `POST /api/tasks`. Given to a bot, the bot starts on it at once.
+/// `POST /api/tasks`. Given to a bot, the bot starts on it at once, or once the tasks it waits for are done.
 public struct NewTask: Codable, Sendable, Equatable {
     public var title: String
     public var description: String?
     public var priority: TaskPriority?
     public var bot: String?
     public var labels: [String]?
+    /// The id of the task it is part of, on the same board.
+    public var parent: String?
+    /// The ids of the tasks it waits for: given to a bot, it starts once they are done.
+    public var needs: [String]?
 
-    public init(title: String, description: String? = nil, priority: TaskPriority? = nil, bot: String? = nil, labels: [String]? = nil) {
+    public init(title: String, description: String? = nil, priority: TaskPriority? = nil, bot: String? = nil, labels: [String]? = nil, parent: String? = nil, needs: [String]? = nil) {
         self.title = title
         self.description = description
         self.priority = priority
         self.bot = bot
         self.labels = labels
+        self.parent = parent
+        self.needs = needs
     }
 }
 
 /// `PATCH /api/tasks/{task}`: the fields given change. `bot` empty takes the task from its bot. A bot newly
-/// given an open task, or an open task moved into progress, starts on it.
+/// given an open task starts on it, once the tasks it waits for are done; moved into progress, it starts at once.
 public struct EditTask: Codable, Sendable, Equatable {
     public var title: String?
     public var description: String?
@@ -8366,16 +8378,22 @@ public struct EditTask: Codable, Sendable, Equatable {
     public var priority: TaskPriority?
     public var bot: String?
     public var labels: [String]?
+    /// Empty takes it out of the task it is part of.
+    public var parent: String?
+    /// All it waits for, in place of what it waited for.
+    public var needs: [String]?
     /// Its place in its column; a task moved to another column without one goes to the column's top.
     public var position: Double?
 
-    public init(title: String? = nil, description: String? = nil, status: TaskStatus? = nil, priority: TaskPriority? = nil, bot: String? = nil, labels: [String]? = nil, position: Double? = nil) {
+    public init(title: String? = nil, description: String? = nil, status: TaskStatus? = nil, priority: TaskPriority? = nil, bot: String? = nil, labels: [String]? = nil, parent: String? = nil, needs: [String]? = nil, position: Double? = nil) {
         self.title = title
         self.description = description
         self.status = status
         self.priority = priority
         self.bot = bot
         self.labels = labels
+        self.parent = parent
+        self.needs = needs
         self.position = position
     }
 }

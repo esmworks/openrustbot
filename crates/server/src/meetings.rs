@@ -498,9 +498,8 @@ pub async fn make_tasks(app: &App, owner: &str, id: &str, which: &[u32]) -> Resu
         let new = protocol::NewTask {
             title: cut(&action.text, crate::tasks::TITLE_MAX),
             description,
-            priority: None,
-            bot: None,
             labels: vec!["meeting".into()],
+            ..Default::default()
         };
         let task = crate::tasks::create(app, owner, &new, None, false).await?;
         if let Some(made) = minutes.actions.get_mut(i) {

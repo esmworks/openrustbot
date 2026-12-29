@@ -4454,6 +4454,22 @@
           "description": "The bot that opened it; none when the person did.",
           "default": null
         },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The task it is part of.",
+          "default": null
+        },
+        "needs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The tasks it waits for: its bot starts on it by itself once all of them are done.",
+          "default": []
+        },
         "comments": {
           "type": "array",
           "items": {
@@ -12932,12 +12948,28 @@
             "type": "string"
           },
           "default": []
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The id of the task it is part of, on the same board.",
+          "default": null
+        },
+        "needs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The ids of the tasks it waits for: given to a bot, it starts once they are done.",
+          "default": []
         }
       },
       "required": [
         "title"
       ],
-      "description": "`POST /api/tasks`. Given to a bot, the bot starts on it at once."
+      "description": "`POST /api/tasks`. Given to a bot, the bot starts on it at once, or once the tasks it waits for are done."
     },
     "EditTask": {
       "type": "object",
@@ -12995,6 +13027,25 @@
           },
           "default": null
         },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Empty takes it out of the task it is part of.",
+          "default": null
+        },
+        "needs": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "All it waits for, in place of what it waited for.",
+          "default": null
+        },
         "position": {
           "type": [
             "number",
@@ -13005,7 +13056,7 @@
           "default": null
         }
       },
-      "description": "`PATCH /api/tasks/{task}`: the fields given change. `bot` empty takes the task from its bot. A bot newly\ngiven an open task, or an open task moved into progress, starts on it."
+      "description": "`PATCH /api/tasks/{task}`: the fields given change. `bot` empty takes the task from its bot. A bot newly\ngiven an open task starts on it, once the tasks it waits for are done; moved into progress, it starts at once."
     },
     "NewTaskComment": {
       "type": "object",

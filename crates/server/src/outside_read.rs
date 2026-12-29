@@ -73,9 +73,9 @@ const ACTS_LATER: &[&str] = &[
     crate::self_setup::NAME,
 ];
 
-/// The fields of `task_update` a later turn works from: what the task asks and who does it. Its status, priority and
-/// comments are the bot's own account of the work.
-const TASK_ASKS: &[&str] = &["title", "description", "bot"];
+/// The fields of `task_update` a later turn works from: what the task asks, who does it, and the tasks its bot reads with
+/// it or starts after. Its status, priority and comments are the bot's own account of the work.
+const TASK_ASKS: &[&str] = &["title", "description", "bot", "parent", "needs"];
 
 /// Whether a call of `name` is held as [`ACTS_LATER`]: new instructions go on the card `bot_managing` always shows, with
 /// the call's other changes, so they are not asked about twice; a task's update only when it changes what the task asks.
@@ -307,6 +307,7 @@ mod tests {
         assert!(lasting("routine_create", &json!({ "name": "x" })) && lasting("task_delete", &json!({})));
         assert!(lasting("await_event", &json!({ "note": "x" })) && lasting("set_up_self", &json!({})));
         assert!(lasting("task_update", &json!({ "task": "#1", "description": "x" })));
+        assert!(lasting("task_update", &json!({ "task": "#1", "needs": [] })) && lasting("task_update", &json!({ "task": "#1", "parent": "#2" })));
         assert!(!lasting("task_update", &json!({ "task": "#1", "status": "done", "comment": "x" })));
         assert!(lasting("bot_update", &json!({ "model": "haiku" })) && lasting("bot_update", &json!({ "instructions": null })));
         assert!(!lasting("bot_update", &json!({ "instructions": "Be short.", "model": "haiku" })));

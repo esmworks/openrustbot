@@ -105,6 +105,12 @@ pub struct Task {
     /// The bot that opened it; none when the person did.
     #[serde(default)]
     pub created_by_bot: Option<String>,
+    /// The task it is part of.
+    #[serde(default)]
+    pub parent: Option<String>,
+    /// The tasks it waits for: its bot starts on it by itself once all of them are done.
+    #[serde(default)]
+    pub needs: Vec<String>,
     #[serde(default)]
     pub comments: Vec<TaskComment>,
     pub created_at: i64,
@@ -128,7 +134,7 @@ pub struct Tasks {
     pub tasks: Vec<Task>,
 }
 
-/// `POST /api/tasks`. Given to a bot, the bot starts on it at once.
+/// `POST /api/tasks`. Given to a bot, the bot starts on it at once, or once the tasks it waits for are done.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct NewTask {
@@ -141,10 +147,16 @@ pub struct NewTask {
     pub bot: Option<String>,
     #[serde(default)]
     pub labels: Vec<String>,
+    /// The id of the task it is part of, on the same board.
+    #[serde(default)]
+    pub parent: Option<String>,
+    /// The ids of the tasks it waits for: given to a bot, it starts once they are done.
+    #[serde(default)]
+    pub needs: Vec<String>,
 }
 
 /// `PATCH /api/tasks/{task}`: the fields given change. `bot` empty takes the task from its bot. A bot newly
-/// given an open task, or an open task moved into progress, starts on it.
+/// given an open task starts on it, once the tasks it waits for are done; moved into progress, it starts at once.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct EditTask {
@@ -160,6 +172,12 @@ pub struct EditTask {
     pub bot: Option<String>,
     #[serde(default)]
     pub labels: Option<Vec<String>>,
+    /// Empty takes it out of the task it is part of.
+    #[serde(default)]
+    pub parent: Option<String>,
+    /// All it waits for, in place of what it waited for.
+    #[serde(default)]
+    pub needs: Option<Vec<String>>,
     /// Its place in its column; a task moved to another column without one goes to the column's top.
     #[serde(default)]
     pub position: Option<f64>,

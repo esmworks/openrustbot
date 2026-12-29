@@ -283,6 +283,8 @@ pub mod talk_style;
 pub mod skills;
 pub mod spaces;
 pub mod subscriptions;
+pub mod task_links;
+mod task_tools;
 pub mod tasks;
 pub mod today;
 pub mod today_ideas;

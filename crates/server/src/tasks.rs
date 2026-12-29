@@ -4,11 +4,11 @@
 //! turn did not finish. The person's comment on a task given to a bot sends the bot back to it.
 //!
 //! A task a bot opens while it works on a task waits for the person instead of starting its bot, so tasks cannot
-//! keep starting each other.
+//! keep starting each other. How tasks hang together is in [`crate::task_links`].
 
 use crate::hub::write_event;
 use crate::notes::Error;
-use crate::{App, new_id, now_ms};
+use crate::{App, new_id, now_ms, task_links};
 use i18n::{Key, Text};
 use protocol::{EditTask, NewTask, ServerMsg, Task, TaskComment, TaskPriority, TaskStatus};
 use sqlx::Row;
@@ -19,9 +19,9 @@ pub const TEXT_MAX: usize = 20_000;
 const REPORT_MAX: usize = 8_000;
 
 const COLUMNS: &str =
-    "id, number, title, description, status, priority, bot, chat, position, labels, created_by_bot, created_at, updated_at";
+    "id, number, title, description, status, priority, bot, chat, position, labels, created_by_bot, created_at, updated_at, parent";
 
-fn task_of(r: &sqlx::sqlite::SqliteRow, comments: Vec<TaskComment>) -> Task {
+fn task_of(r: &sqlx::sqlite::SqliteRow, comments: Vec<TaskComment>, needs: Vec<String>) -> Task {
     Task {
         id: r.get(0),
         number: r.get::<i64, _>(1) as u32,
@@ -37,6 +37,8 @@ fn task_of(r: &sqlx::sqlite::SqliteRow, comments: Vec<TaskComment>) -> Task {
         comments,
         created_at: r.get(11),
         updated_at: r.get(12),
+        parent: r.get(13),
+        needs,
     }
 }
 
@@ -65,12 +67,13 @@ pub async fn list(app: &App, owner: &str) -> anyhow::Result<Vec<Task>> {
         .await?;
     let ids: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
     let mut comments = comments_of(app, &ids).await?;
+    let mut needs = task_links::needs_of(app, owner).await?;
     Ok(rows
         .iter()
         .map(|r| {
             let id: String = r.get(0);
             let mine = comments.extract_if(.., |(t, _)| *t == id).map(|(_, c)| c).collect();
-            task_of(r, mine)
+            task_of(r, mine, needs.remove(&id).unwrap_or_default())
         })
         .collect())
 }
@@ -87,7 +90,8 @@ pub async fn get(app: &App, owner: &str, reference: &str) -> anyhow::Result<Opti
     let Some(r) = row else { return Ok(None) };
     let id: String = r.get(0);
     let comments = comments_of(app, std::slice::from_ref(&id)).await?.into_iter().map(|(_, c)| c).collect();
-    Ok(Some(task_of(&r, comments)))
+    let needs = task_links::needs_of(app, owner).await?.remove(&id).unwrap_or_default();
+    Ok(Some(task_of(&r, comments, needs)))
 }
 
 /// The task a chat is worked on in, with its owner.
@@ -169,10 +173,13 @@ pub async fn create(app: &App, owner: &str, new: &NewTask, by_bot: Option<&str>,
     let now = now_ms();
     {
         let mut conn = app.hub.writer().await;
-        let position = top(&mut conn, owner).await?;
+        let parent = new.parent.as_deref().filter(|p| !p.is_empty());
+        task_links::check(&mut conn, owner, None, parent, &new.needs).await?;
+        let mut tx = sqlx::Connection::begin(&mut *conn).await.map_err(anyhow::Error::from)?;
+        let position = top(&mut tx, owner).await?;
         sqlx::query(
-            "INSERT INTO tasks (id, owner, number, title, description, status, priority, bot, position, labels, created_by_bot, created_at, updated_at)
-             VALUES (?, ?, (SELECT COALESCE(MAX(number), 0) + 1 FROM tasks WHERE owner = ?), ?, ?, 'todo', ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO tasks (id, owner, number, title, description, status, priority, bot, position, labels, created_by_bot, created_at, updated_at, parent)
+             VALUES (?, ?, (SELECT COALESCE(MAX(number), 0) + 1 FROM tasks WHERE owner = ?), ?, ?, 'todo', ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&id)
         .bind(owner)
@@ -186,29 +193,34 @@ pub async fn create(app: &App, owner: &str, new: &NewTask, by_bot: Option<&str>,
         .bind(by_bot)
         .bind(now)
         .bind(now)
-        .execute(&mut *conn)
+        .bind(parent)
+        .execute(&mut *tx)
         .await
         .map_err(anyhow::Error::from)?;
+        task_links::set_needs(&mut tx, &id, &new.needs).await?;
+        tx.commit().await.map_err(anyhow::Error::from)?;
     }
     if bot.is_some() && start {
-        begin(app, owner, &id, None).await?;
+        begin_when_free(app, owner, &id).await?;
     }
     Ok(announce(app, owner, &id).await?)
 }
 
-/// Changes a task. A bot newly given an open task, an open task moved into progress, or a closed task opened
-/// again for its bot, starts the bot on it, unless `start` is false.
 /// Refuses `change` as [`edit`] would, before anything is written: a caller that writes something with the edit (a
 /// comment) checks first, so a refused edit leaves nothing behind for a retry to repeat.
-pub async fn check_edit(app: &App, owner: &str, change: &EditTask) -> Result<(), Error> {
+pub async fn check_edit(app: &App, owner: &str, id: &str, change: &EditTask) -> Result<(), Error> {
     change.title.as_deref().map(checked_title).transpose()?;
     change.description.as_deref().map(checked_text).transpose()?;
     if let Some(b) = change.bot.as_deref().filter(|b| !b.is_empty()) {
         checked_bot(app, owner, b).await?;
     }
-    Ok(())
+    let mut conn = app.hub.read.acquire().await.map_err(anyhow::Error::from)?;
+    task_links::check(&mut conn, owner, Some(id), change.parent.as_deref().filter(|p| !p.is_empty()), change.needs.as_deref().unwrap_or_default()).await
 }
 
+/// Changes a task. A bot newly given an open task, an open task moved into progress, or a closed task opened
+/// again for its bot, starts the bot on it, unless `start` is false. A task that waits for others starts when they are
+/// done; one moved into progress starts all the same, as that is somebody's word that it need not wait.
 pub async fn edit(app: &App, owner: &str, id: &str, change: &EditTask, start: bool) -> Result<Task, Error> {
     let before = get(app, owner, id).await?.ok_or_else(|| Error::Refused(Key::NoSuchTask.into()))?;
     let title = change.title.as_deref().map(checked_title).transpose()?;
@@ -219,15 +231,23 @@ pub async fn edit(app: &App, owner: &str, id: &str, change: &EditTask, start: bo
         Some(b) => Some(checked_bot(app, owner, b).await?.id),
     };
     let status = change.status.filter(|s| *s != TaskStatus::Unknown).unwrap_or(before.status);
+    let parent = match change.parent.as_deref() {
+        None => before.parent.as_deref(),
+        Some(p) => Some(p).filter(|p| !p.is_empty()),
+    };
     {
         let mut conn = app.hub.writer().await;
+        // Links kept from before were checked when they were made.
+        let new_parent = parent.filter(|_| change.parent.is_some());
+        task_links::check(&mut conn, owner, Some(&before.id), new_parent, change.needs.as_deref().unwrap_or_default()).await?;
+        let mut tx = sqlx::Connection::begin(&mut *conn).await.map_err(anyhow::Error::from)?;
         let position = match change.position {
             Some(p) if p.is_finite() => p,
-            _ if status != before.status => top(&mut conn, owner).await?,
+            _ if status != before.status => top(&mut tx, owner).await?,
             _ => before.position,
         };
         sqlx::query(
-            "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, bot = ?, labels = ?, position = ?, updated_at = ?
+            "UPDATE tasks SET title = ?, description = ?, status = ?, priority = ?, bot = ?, labels = ?, position = ?, updated_at = ?, parent = ?
              WHERE id = ? AND owner = ?",
         )
         .bind(title.unwrap_or(before.title.clone()))
@@ -238,17 +258,31 @@ pub async fn edit(app: &App, owner: &str, id: &str, change: &EditTask, start: bo
         .bind(serde_json::to_string(&change.labels.as_deref().map(clean_labels).unwrap_or(before.labels.clone())).map_err(anyhow::Error::from)?)
         .bind(position)
         .bind(now_ms())
+        .bind(parent)
         .bind(&before.id)
         .bind(owner)
-        .execute(&mut *conn)
+        .execute(&mut *tx)
         .await
         .map_err(anyhow::Error::from)?;
+        if let Some(needs) = &change.needs {
+            task_links::set_needs(&mut tx, &before.id, needs).await?;
+        }
+        tx.commit().await.map_err(anyhow::Error::from)?;
     }
     let given = bot.is_some() && bot != before.bot;
     let reopened = status.open() && !before.status.open();
     let moved_on = status == TaskStatus::InProgress && before.status != TaskStatus::InProgress;
     if start && bot.is_some() && status.open() && (given || reopened || moved_on) {
-        begin(app, owner, &before.id, None).await?;
+        if status == TaskStatus::InProgress {
+            begin(app, owner, &before.id, None).await?;
+        } else {
+            begin_when_free(app, owner, &before.id).await?;
+        }
+    } else if bot.is_none() || given {
+        // A start put off for the bot before does not hold for the one it went to unasked.
+        task_links::put_off(app, &before.id, false).await?;
+    } else if start && change.needs.is_some() {
+        begin_freed(app, owner, &before.id, true).await?;
     }
     // Taken from its bot, or closed, while the bot works on it: the work stops.
     let stopped = bot != before.bot || !status.open() && status != TaskStatus::InReview && status != TaskStatus::Blocked;
@@ -258,7 +292,29 @@ pub async fn edit(app: &App, owner: &str, id: &str, change: &EditTask, start: bo
     {
         app.runners.stop(&row.id).await;
     }
-    Ok(announce(app, owner, &before.id).await?)
+    let task = announce(app, owner, &before.id).await?;
+    // Whoever closes it, those it held were asked to start before; so this starts nothing nobody asked for.
+    if status == TaskStatus::Done && before.status != TaskStatus::Done {
+        begin_freed(app, owner, &before.id, false).await?;
+    }
+    Ok(task)
+}
+
+/// Starts the bot of `id` on it, or once the tasks it waits for are done.
+async fn begin_when_free(app: &App, owner: &str, id: &str) -> Result<(), Error> {
+    if task_links::waits(app, id).await? {
+        return Ok(task_links::put_off(app, id, true).await?);
+    }
+    begin(app, owner, id, None).await
+}
+
+/// Starts the bots of the tasks that waited for `id` and wait for nothing more, or of `id` when `itself`.
+async fn begin_freed(app: &App, owner: &str, id: &str, itself: bool) -> Result<(), Error> {
+    for task in task_links::freed(app, id, itself).await? {
+        begin(app, owner, &task, None).await?;
+        announce(app, owner, &task).await?;
+    }
+    Ok(())
 }
 
 /// Deletes a task with its comments and the chat its bot worked on it in.
@@ -267,6 +323,7 @@ pub async fn delete(app: &App, owner: &str, id: &str) -> Result<(), Error> {
     if let Some(chat) = &task.chat {
         app.runners.close(chat).await;
     }
+    let linked = task_links::linked(app, &task.id).await?;
     {
         let mut conn = app.hub.writer().await;
         let mut tx = sqlx::Connection::begin(&mut *conn).await.map_err(anyhow::Error::from)?;
@@ -275,6 +332,9 @@ pub async fn delete(app: &App, owner: &str, id: &str) -> Result<(), Error> {
         tx.commit().await.map_err(anyhow::Error::from)?;
         drop(conn);
         app.hub.publish(event);
+    }
+    for other in linked {
+        announce(app, owner, &other).await?;
     }
     if let Some(chat) = task.chat {
         crate::api::remove_chats(app, owner, &[chat]).await?;
@@ -291,7 +351,12 @@ pub async fn comment(app: &App, owner: &str, id: &str, text: &str, by_bot: Optio
     }
     add_comment(app, &task.id, by_bot, &text).await?;
     if by_bot.is_none() && task.bot.is_some() && !matches!(task.status, TaskStatus::Done | TaskStatus::WontDo) {
-        begin(app, owner, &task.id, Some(&text)).await?;
+        // One that has not started and waits for others takes the comment along when it does.
+        if task.status == TaskStatus::Todo && task_links::waits(app, &task.id).await? {
+            task_links::put_off(app, &task.id, true).await?;
+        } else {
+            begin(app, owner, &task.id, Some(&text)).await?;
+        }
     }
     Ok(announce(app, owner, &task.id).await?)
 }
@@ -338,7 +403,7 @@ async fn begin(app: &App, owner: &str, id: &str, comment: Option<&str>) -> Resul
     {
         let mut conn = app.hub.writer().await;
         let position = if task.status == TaskStatus::InProgress { task.position } else { top(&mut conn, owner).await? };
-        sqlx::query("UPDATE tasks SET chat = ?, status = 'in_progress', position = ?, updated_at = ? WHERE id = ?")
+        sqlx::query("UPDATE tasks SET chat = ?, status = 'in_progress', position = ?, updated_at = ?, put_off = 0 WHERE id = ?")
             .bind(&chat.id)
             .bind(position)
             .bind(now_ms())
@@ -366,8 +431,9 @@ async fn begin(app: &App, owner: &str, id: &str, comment: Option<&str>) -> Resul
                     .collect::<Vec<_>>()
                     .join("\n")
             };
+            let around = task_links::told(app, owner, &task).await?;
             format!(
-                "Task #{} was given to you.\nTitle: {}\nPriority: {}\n\nDescription:\n{}\n\nComments:\n{comments}\n\n\
+                "Task #{} was given to you.\nTitle: {}\nPriority: {}\n\nDescription:\n{}\n\nComments:\n{comments}{around}\n\n\
                  Do the work. When done, write briefly what you did and the result; what you write is added to the task \
                  as a comment and the task moves to review. Nobody reads this chat while you work, so ask nothing \
                  here: if you cannot go on or need something from the person, set the task to blocked with \

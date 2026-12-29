@@ -77,6 +77,8 @@
   "task_title_length": "Görevin başlığı 1 ile {max} karakter arasında olmalı.",
   "task_text_length": "Görevin açıklaması ya da yorumu en çok {max} karakter olabilir.",
   "no_such_task": "Böyle bir görev yok.",
+  "task_parent": "Bir görev yalnızca aynı panodaki başka bir görevin parçası olabilir; kendisinin ya da kendi parçalarından birinin olamaz.",
+  "task_needs": "Bir görev yalnızca aynı panodaki başka görevleri bekleyebilir; kendisini bekleyen bir görevi bekleyemez.",
   "task_bot": "Bu bota görev verilemez: arşivlenmiş ya da konuşabildiğin bir bot değil.",
   "not_cron": "{expr} beş alanlı bir cron ifadesi değil.",
   "not_invited": "Bu sunucuyu kullanamazsınız; sahibinden davet isteyin.",
