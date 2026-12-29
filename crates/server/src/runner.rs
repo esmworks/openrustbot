@@ -991,8 +991,8 @@ pub(crate) async fn start(app: &App, chat: &ChatRow, driver: &mut Driver, text: 
 async fn ended(app: &App, chat: &ChatRow, origin: Origin, message: Option<protocol::ChatMessage>) {
     // Where its cards showed is the turn's alone, whoever started it.
     app.hub.set_card_place(&chat.id, None);
-    let waited_for = matches!(&origin, Origin::Bot(from) if matches!(from.reply, Reply::Wait(_)));
-    crate::group_chats::desks::said(app, chat, waited_for, message.as_ref()).await;
+    crate::group_chats::desks::said(app, chat, matches!(&origin, Origin::Bot(from) if matches!(from.reply, Reply::Wait(_))), message.as_ref()).await;
+    crate::delegation::turn_ended(app, chat, &origin, message.as_ref()).await;
     match origin {
         Origin::Person => {
             // A turn that failed told the bot nothing worth keeping.

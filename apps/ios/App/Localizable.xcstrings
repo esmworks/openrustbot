@@ -114040,6 +114040,369 @@
           }
         }
       }
+    },
+    "Working with other bots" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diğer botlarla çalışma"
+          }
+        }
+      }
+    },
+    "Gives work to any bot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Her bota iş verir"
+          }
+        }
+      }
+    },
+    "Gives work to no bot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiçbir bota iş vermez"
+          }
+        }
+      }
+    },
+    "Gives work to those you chose: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seçtiklerine iş verir: %lld"
+          }
+        }
+      }
+    },
+    "Give work" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İş verme"
+          }
+        }
+      }
+    },
+    "Give tasks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Görev verme"
+          }
+        }
+      }
+    },
+    "Ask questions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soru sorma"
+          }
+        }
+      }
+    },
+    "May not" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Veremez"
+          }
+        }
+      }
+    },
+    "Every way" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Her şekilde"
+          }
+        }
+      }
+    },
+    "you are asked first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "önce sana sorulur"
+          }
+        }
+      }
+    },
+    "What this bot is for, separated by commas. Other bots see them when they look for someone to give work to, and a rule can name a label instead of a bot." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu botun ne işe yaradığı, virgülle ayrılmış. Diğer botlar iş verecek birini ararken görür; kurallarda bot yerine etiket de seçilebilir."
+          }
+        }
+      }
+    },
+    "review, books" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "inceleme, muhasebe"
+          }
+        }
+      }
+    },
+    "Gives work to" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kime iş verir"
+          }
+        }
+      }
+    },
+    "Another bot always works with its own accounts, connections and approvals." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İşi alan bot her zaman kendi hesapları, bağlantıları ve onaylarıyla çalışır."
+          }
+        }
+      }
+    },
+    "Only the bots I choose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yalnızca seçtiğim botlara"
+          }
+        }
+      }
+    },
+    "A card asks you each time before anything is given." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir şey vermeden önce her seferinde bir kart sana sorar."
+          }
+        }
+      }
+    },
+    "Ask me first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önce bana sor"
+          }
+        }
+      }
+    },
+    "Hands work over and goes on; the answer comes back later." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İşi bırakıp devam eder; yanıt sonra gelir."
+          }
+        }
+      }
+    },
+    "Puts a task on the board for it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panoya onun için görev ekler."
+          }
+        }
+      }
+    },
+    "Asks a question and waits for the answer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sorar ve yanıtı bekler."
+          }
+        }
+      }
+    },
+    "When it can't go on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Devam edemediğinde"
+          }
+        }
+      }
+    },
+    "The bot knows who takes over and hands over what it can't do itself." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot işi kimin alacağını bilir, kendi yapamadığını da ona verir."
+          }
+        }
+      }
+    },
+    "Who takes over" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İşi kim alsın"
+          }
+        }
+      }
+    },
+    "Nobody" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kimse"
+          }
+        }
+      }
+    },
+    "Nobody, I look myself" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kimse, kendim bakarım"
+          }
+        }
+      }
+    },
+    "When its accounts are used up" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hesapları dolunca"
+          }
+        }
+      }
+    },
+    "It may also go on by itself once its limit resets." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sınırı sıfırlanınca kendisi de devam edebilir."
+          }
+        }
+      }
+    },
+    "When its turn fails" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turu hata verince"
+          }
+        }
+      }
+    },
+    "An error it could not get past." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aşamadığı bir hata."
+          }
+        }
+      }
+    },
+    "When I don't answer a card" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kart yanıtsız kalınca"
+          }
+        }
+      }
+    },
+    "What needs your yes still waits for you." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onayını isteyen adımlar yine seni bekler."
+          }
+        }
+      }
+    },
+    "Every bot labelled %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ etiketli bütün botlar"
+          }
+        }
+      }
+    },
+    "By the label %@: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ etiketiyle: %2$@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

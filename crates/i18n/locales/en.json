@@ -838,5 +838,8 @@
   "device_added_body": "{device} got into your server as you. If it was not you, end it in Settings.",
   "pair_too_many": "Too many wrong codes from your network. Try again in 15 minutes.",
   "access_key_owner_only": "Only the server's owner changes its access key.",
-  "access_key_given": "The access key was given to this server when it was started, so it is changed there."
+  "access_key_given": "The access key was given to this server when it was started, so it is changed there.",
+  "delegation_ask": "{bot} wants to give work to {to}.",
+  "delegation_labels": "A bot has at most {count} labels of {max} characters.",
+  "delegation_unknown_bot": "Choose one of your other bots."
 }

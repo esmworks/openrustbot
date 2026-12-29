@@ -105,7 +105,7 @@ fn always() -> Vec<Tool> {
     Tool {
         name: "bots_list",
         description: "List the other bots of the person you work for, whom you can write to with bot_ask and bot_send: \
-                      each with what it does, its engine and model, and whom it reports to. bot_read gives a bot's \
+                      each with what it does, its engine and model, and whether you may give it work. bot_read gives a bot's \
                       whole setup.",
         input_schema: json!({ "type": "object", "properties": {} }),
     },
@@ -648,6 +648,8 @@ pub(crate) async fn hand_over<'a>(
     if to.paused == Some(true) {
         bail!("{} is paused and takes no work. Tell the person; they can resume it, or you give the work to another bot.", to.name);
     }
+    let way = if matches!(reply, crate::runner::Reply::Wait(_)) { protocol::DelegateWay::Ask } else { protocol::DelegateWay::Send };
+    crate::delegation::check(app, caller, &to, way).await?;
     let depth = app.runners.depth(&caller.chat) + 1;
     if depth > MAX_DEPTH {
         bail!("Bots have written to bots {MAX_DEPTH} times in a row for this; answer with what you have instead.");

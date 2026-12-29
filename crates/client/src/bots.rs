@@ -1,4 +1,4 @@
-//! Making a bot, changing it, and deleting an archived one for good.
+//! Making a bot, changing it, saying whom it works with, and deleting an archived one for good.
 
 impl crate::Api {
     /// Changes the fields given of a bot the person owns or may edit.
@@ -53,5 +53,15 @@ impl crate::Api {
     /// Deletes an archived bot of the person's with its chats, routines, notes and files. Nothing brings it back.
     pub async fn delete_bot(&self, bot: &str) -> anyhow::Result<()> {
         self.call_empty(self.http.delete(self.url(&format!("/api/bots/{bot}")))).await
+    }
+
+    /// Whom the bot may give work to.
+    pub async fn delegation(&self, bot: &str) -> anyhow::Result<protocol::DelegationPage> {
+        self.call(self.http.get(self.url(&format!("/api/bots/{bot}/delegation")))).await
+    }
+
+    /// Keeps the whole rule, in place of the one before.
+    pub async fn set_delegation(&self, bot: &str, rule: &protocol::Delegation) -> anyhow::Result<protocol::DelegationPage> {
+        self.call(self.http.put(self.url(&format!("/api/bots/{bot}/delegation"))).json(rule)).await
     }
 }

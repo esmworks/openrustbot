@@ -838,5 +838,8 @@
   "device_added_body": "{device} sunucuna senin adına bağlandı. Bunu sen yapmadıysan Ayarlar'dan oturumunu kapat.",
   "pair_too_many": "Bulunduğun ağdan çok fazla yanlış kod geldi. 15 dakika sonra yeniden dene.",
   "access_key_owner_only": "Erişim anahtarını yalnızca sunucunun sahibi değiştirebilir.",
-  "access_key_given": "Erişim anahtarı bu sunucuya başlatılırken verilmiş; orada değiştirilir."
+  "access_key_given": "Erişim anahtarı bu sunucuya başlatılırken verilmiş; orada değiştirilir.",
+  "delegation_ask": "{bot}, {to} botuna iş vermek istiyor.",
+  "delegation_labels": "Bir botun en çok {count} etiketi olur; her biri en çok {max} karakterdir.",
+  "delegation_unknown_bot": "Diğer botlarından birini seç."
 }

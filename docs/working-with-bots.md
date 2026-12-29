@@ -18,6 +18,22 @@ A bot can list its person's other bots and write to them:
   needs it or the person asks. Guests' chats on a chat app and group chats are left out; in a guest's or a group
   chat, and for a bot another person shared, a bot reads its own chats only.
 
+### Who may give work to whom
+
+A bot may give work to any of your other bots until you say otherwise. On its page, **Working with other bots** holds:
+
+- **Labels**: what the bot is for ("review", "books"). Other bots see them in the list they pick from, and a rule can
+  name a label instead of a bot, so a new bot with that label is covered too.
+- **Only the bots I choose**: for each bot or label, whether this one may ask it questions, give it work, or give it
+  tasks, and whether a card asks you first. Work it may not give is refused with the bots it may give it to; nothing
+  is sent.
+- **Who takes over**: the bot that gets its work when a turn fails, when none of its accounts can answer, or when a card
+  closes without an answer from you. It gets what was asked and what was done so far. Work is handed on once: not again
+  by the bot that took over, and not again for a routine that keeps failing.
+
+A rule only takes away. The other bot still works with its own accounts, connections and approvals, and no bot changes
+these rules; only the bot's owner does.
+
 ### Group chats
 
 Several bots in one conversation: `@Name` picks who answers, `@everyone` asks all, and a message naming no one is

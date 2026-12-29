@@ -8070,6 +8070,133 @@ public struct VaultUse: Codable, Sendable, Equatable {
     }
 }
 
+/// `GET /api/bots/{bot}/delegation`, for the bot's owner.
+public struct DelegationPage: Codable, Sendable, Equatable {
+    public var rule: Delegation
+    /// Every label the person's other bots have, to pick from.
+    public var knownLabels: [String]?
+    /// Which of those bots has which.
+    public var labelled: [LabelledBot]?
+
+    public init(rule: Delegation, knownLabels: [String]? = nil, labelled: [LabelledBot]? = nil) {
+        self.rule = rule
+        self.knownLabels = knownLabels
+        self.labelled = labelled
+    }
+}
+
+/// `PUT /api/bots/{bot}/delegation`: the whole rule, in place of the one before. An empty one takes it away.
+public struct Delegation: Codable, Sendable, Equatable {
+    /// What the bot is for in the person's words ("review", "accounting"); a rule may name bots by it.
+    public var labels: [String]?
+    /// Whether the bot gives work only to those in `to`; otherwise to any of the person's bots.
+    public var limited: Bool?
+    public var to: [DelegateTo]?
+    public var escalate: Escalation?
+
+    public init(labels: [String]? = nil, limited: Bool? = nil, to: [DelegateTo]? = nil, escalate: Escalation? = nil) {
+        self.labels = labels
+        self.limited = limited
+        self.to = to
+        self.escalate = escalate
+    }
+}
+
+/// One bot, or every bot with a label.
+public struct DelegateTo: Codable, Sendable, Equatable {
+    public var bot: String?
+    public var label: String?
+    /// How it may; empty for every way.
+    public var ways: [DelegateWay]?
+    /// The person is asked on a card each time.
+    public var askFirst: Bool?
+
+    public init(bot: String? = nil, label: String? = nil, ways: [DelegateWay]? = nil, askFirst: Bool? = nil) {
+        self.bot = bot
+        self.label = label
+        self.ways = ways
+        self.askFirst = askFirst
+    }
+}
+
+public enum DelegateWay: Codable, Sendable, Equatable {
+    case ask
+    case send
+    case task
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "ask": self = .ask
+        case "send": self = .send
+        case "task": self = .task
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .ask: try c.encode("ask")
+        case .send: try c.encode("send")
+        case .task: try c.encode("task")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// The bot that gets the work of one that cannot go on. The bot knows of it, and hands over itself what it cannot do.
+public struct Escalation: Codable, Sendable, Equatable {
+    public var bot: String
+    /// When the server hands it over by itself, as the bot's turn has ended.
+    public var on: [EscalateOn]?
+
+    public init(bot: String, on: [EscalateOn]? = nil) {
+        self.bot = bot
+        self.on = on
+    }
+}
+
+public enum EscalateOn: Codable, Sendable, Equatable {
+    case limit
+    case failed
+    case timeout
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "limit": self = .limit
+        case "failed": self = .failed
+        case "timeout": self = .timeout
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .limit: try c.encode("limit")
+        case .failed: try c.encode("failed")
+        case .timeout: try c.encode("timeout")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+public struct LabelledBot: Codable, Sendable, Equatable {
+    public var bot: String
+    public var labels: [String]
+
+    public init(bot: String, labels: [String]) {
+        self.bot = bot
+        self.labels = labels
+    }
+}
+
 /// `GET /api/bots/{bot}/webhooks`.
 public struct BotWebhooks: Codable, Sendable, Equatable {
     public var webhooks: [BotWebhook]

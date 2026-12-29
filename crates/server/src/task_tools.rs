@@ -93,7 +93,10 @@ async fn task_bot(app: &App, caller: &Caller, name: &str) -> anyhow::Result<prot
     };
     match found.as_slice() {
         [] => bail!("There is no bot {name} to give it to;{} bots_list shows them.", crate::near_names::did_you_mean(name, bots.iter().map(|b| b.name.as_str()))),
-        [b] => Ok((*b).clone()),
+        [b] => {
+            crate::delegation::check(app, caller, b, protocol::DelegateWay::Task).await?;
+            Ok((*b).clone())
+        }
         _ => bail!("Several bots are called {name}; give the id from bots_list."),
     }
 }

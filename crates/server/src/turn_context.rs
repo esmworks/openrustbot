@@ -39,7 +39,8 @@ async fn current(app: &App, chat: &ChatRow) -> anyhow::Result<Option<String>> {
     let about = crate::profile::for_bot(app, &chat.owner).await.context("reading the person's profile")?;
     let notes = crate::notes::context(&app.hub.read, &chat.owner, &chat.bot.id).await.context("reading the notes")?;
     let style = crate::talk_style::rule(app, &chat.owner).await;
-    let parts: Vec<String> = [about, notes, style].into_iter().flatten().collect();
+    let part = crate::delegation::told(app, &chat.owner, &chat.bot.id).await.context("reading whom the bot works with")?;
+    let parts: Vec<String> = [about, notes, style, part].into_iter().flatten().collect();
     Ok((!parts.is_empty()).then(|| parts.join("\n\n")))
 }
 

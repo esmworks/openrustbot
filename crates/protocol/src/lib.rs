@@ -439,6 +439,7 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<GrantVaultItem>();
     generator.subschema_for::<ServerVault>();
     generator.subschema_for::<VaultUses>();
+    generator.subschema_for::<DelegationPage>();
     generator.subschema_for::<BotWebhooks>();
     generator.subschema_for::<SecondFactor>();
     generator.subschema_for::<SecondFactorSetup>();
@@ -609,6 +610,7 @@ pub mod swift;
 mod bot_webhooks;
 pub mod caller_place;
 mod second_factor;
+mod delegation;
 mod vault_access;
 pub mod vault_import;
 pub mod voice;
@@ -636,6 +638,7 @@ pub use notes::{EditMemorySettings, EditNote, MemorySettings, NewNote, Note, Not
 pub use library::{LIBRARY_FOLDER_LEVELS, LIBRARY_FOLDER_NAME_MAX, LIBRARY_FOLDERS_MAX, Library, LibraryFolder, LibraryFolderChange, LibraryItem, LibraryKind};
 pub use second_factor::{AccessKey, ConfirmSecondFactor, KeyDevice, RecoveryCodes, SecondFactor, SecondFactorOn, SecondFactorSetup, WithCode};
 pub use bot_webhooks::{BotWebhook, BotWebhooks, EditBotWebhook, MadeBotWebhook, NewBotWebhook, RenewBotWebhook, WebhookCall, WebhookCalls, WebhookOutcome};
+pub use delegation::{DelegateTo, DelegateWay, Delegation, DelegationPage, EscalateOn, Escalation, LabelledBot};
 pub use vault_access::{GrantVaultItem, LimitVault, ServerVault, ServerVaultBot, VaultAccess, VaultAccessItem, VaultKind, VaultUse, VaultUses};
 pub use vault_import::{VaultImport, VaultImportAdd, VaultImportReason, VaultImportResult, VaultImportSkip};
 pub use whatsapp::{

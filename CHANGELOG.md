@@ -44,6 +44,9 @@ start.
   [Signing in as the owner](docs/people.md#signing-in-as-the-owner). Needs this version on the server and in each app.
 - The access key can be changed from the apps, or on the server with `openrustbot access-key --rotate`. The old one stops
   at once and paired devices stay signed in.
+- A bot's page says whom it may give work to: labels for what a bot is for, the bots and labels it may ask, give work or
+  give tasks, a card before it does, and the bot that takes over when it can't go on. Without a rule every bot may
+  write to every other, as before. Needs this version on the server and in each app.
 
 ### Changed
 

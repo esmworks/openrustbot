@@ -12472,6 +12472,180 @@
         "at"
       ]
     },
+    "DelegationPage": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "$ref": "#/$defs/Delegation"
+        },
+        "knownLabels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Every label the person's other bots have, to pick from.",
+          "default": []
+        },
+        "labelled": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LabelledBot"
+          },
+          "description": "Which of those bots has which.",
+          "default": []
+        }
+      },
+      "required": [
+        "rule"
+      ],
+      "description": "`GET /api/bots/{bot}/delegation`, for the bot's owner."
+    },
+    "Delegation": {
+      "type": "object",
+      "properties": {
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What the bot is for in the person's words (\"review\", \"accounting\"); a rule may name bots by it."
+        },
+        "limited": {
+          "type": "boolean",
+          "description": "Whether the bot gives work only to those in `to`; otherwise to any of the person's bots.",
+          "default": false
+        },
+        "to": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DelegateTo"
+          }
+        },
+        "escalate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Escalation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "description": "`PUT /api/bots/{bot}/delegation`: the whole rule, in place of the one before. An empty one takes it away."
+    },
+    "DelegateTo": {
+      "type": "object",
+      "properties": {
+        "bot": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ways": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DelegateWay"
+          },
+          "description": "How it may; empty for every way."
+        },
+        "askFirst": {
+          "type": "boolean",
+          "description": "The person is asked on a card each time."
+        }
+      },
+      "description": "One bot, or every bot with a label."
+    },
+    "DelegateWay": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "ask",
+          "description": "Asks and waits for the answer."
+        },
+        {
+          "type": "string",
+          "const": "send",
+          "description": "Gives work and goes on."
+        },
+        {
+          "type": "string",
+          "const": "task",
+          "description": "Gives it a task on the board."
+        }
+      ]
+    },
+    "Escalation": {
+      "type": "object",
+      "properties": {
+        "bot": {
+          "type": "string"
+        },
+        "on": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EscalateOn"
+          },
+          "description": "When the server hands it over by itself, as the bot's turn has ended."
+        }
+      },
+      "required": [
+        "bot"
+      ],
+      "description": "The bot that gets the work of one that cannot go on. The bot knows of it, and hands over itself what it cannot do."
+    },
+    "EscalateOn": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "limit",
+          "description": "None of its AI accounts or models could answer."
+        },
+        {
+          "type": "string",
+          "const": "failed",
+          "description": "The turn failed for another reason."
+        },
+        {
+          "type": "string",
+          "const": "timeout",
+          "description": "Nobody answered a card it waited on."
+        }
+      ]
+    },
+    "LabelledBot": {
+      "type": "object",
+      "properties": {
+        "bot": {
+          "type": "string"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "bot",
+        "labels"
+      ]
+    },
     "BotWebhooks": {
       "type": "object",
       "properties": {

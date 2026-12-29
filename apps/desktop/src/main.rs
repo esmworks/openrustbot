@@ -49,6 +49,7 @@ mod writing_bar;
 mod typing_line;
 mod bot_mail;
 mod bot_webhooks;
+mod delegation;
 mod bot_models;
 mod second_yes;
 mod conversation_reviews;
@@ -515,6 +516,7 @@ struct Host {
     actions: actions::Actions,
     /// The open bot's web addresses.
     webhooks: bot_webhooks::Page,
+    delegation: delegation::Page,
 }
 
 impl Host {
@@ -723,6 +725,7 @@ impl Host {
             place_open: false,
             actions: actions::Actions::default(),
             webhooks: bot_webhooks::Page::default(),
+            delegation: delegation::Page::default(),
         }
     }
 
