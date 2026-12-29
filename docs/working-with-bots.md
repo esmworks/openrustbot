@@ -34,6 +34,11 @@ A bot may give work to any of your other bots until you say otherwise. On its pa
 A rule only takes away. The other bot still works with its own accounts, connections and approvals, and no bot changes
 these rules; only the bot's owner does.
 
+### A team at once
+
+**Discover › Ready-made bots** has whole teams: bots that already give work to one another, with their first tasks and
+routines. See [Team files](team-files.md).
+
 ### Group chats
 
 Several bots in one conversation: `@Name` picks who answers, `@everyone` asks all, and a message naming no one is

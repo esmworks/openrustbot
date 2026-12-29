@@ -118,9 +118,9 @@ struct RoutineSchedule: View {
                 PageRow(label: String(localized: "A schedule this app cannot write"),
                         detail: String(localized: "This routine runs on a schedule this app cannot write; saving does not change it."))
             } else {
-                MenuRow(label: String(localized: "Repeats"), value: name(draft.kind)) {
+                MenuRow(label: String(localized: "Repeats"), value: Self.name(draft.kind)) {
                     ForEach(ScheduleDraft.Kind.allCases, id: \.self) { kind in
-                        MenuChoice(title: name(kind), picked: draft.kind == kind) { draft.kind = kind }
+                        MenuChoice(title: Self.name(kind), picked: draft.kind == kind) { draft.kind = kind }
                     }
                 }
                 switch draft.kind {
@@ -223,7 +223,7 @@ struct RoutineSchedule: View {
         }
     }
 
-    func name(_ kind: ScheduleDraft.Kind?) -> String {
+    static func name(_ kind: ScheduleDraft.Kind?) -> String {
         switch kind {
         case .hourly: String(localized: "Every hour")
         case .daily: String(localized: "Every day")

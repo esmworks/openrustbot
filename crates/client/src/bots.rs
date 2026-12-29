@@ -84,4 +84,28 @@ impl crate::Api {
     pub async fn set_delegation(&self, bot: &str, rule: &protocol::Delegation) -> anyhow::Result<protocol::DelegationPage> {
         self.call(self.http.put(self.url(&format!("/api/bots/{bot}/delegation"))).json(rule)).await
     }
+
+    /// The person's own team files and the ready-made ones, in the app's language.
+    pub async fn templates(&self) -> anyhow::Result<protocol::Templates> {
+        self.call(self.http.get(self.url("/api/templates"))).await
+    }
+
+    /// Keeps a team file, given as its text: the server says what in it cannot be.
+    pub async fn keep_template(&self, file: &serde_json::Value) -> anyhow::Result<protocol::TemplateEntry> {
+        self.call(self.http.post(self.url("/api/templates")).json(file)).await
+    }
+
+    pub async fn forget_template(&self, id: &str) -> anyhow::Result<()> {
+        self.call_empty(self.http.delete(self.url(&format!("/api/templates/{id}")))).await
+    }
+
+    /// Makes the team. Sent again with the same `run`, it goes on with the team that was begun.
+    pub async fn use_template(&self, id: &str, given: &protocol::UseTemplate) -> anyhow::Result<protocol::TemplateMade> {
+        self.call(self.http.post(self.url(&format!("/api/templates/{id}/instantiate"))).json(given)).await
+    }
+
+    /// Writes a team file from some of the person's bots.
+    pub async fn export_template(&self, given: &protocol::ExportTemplate) -> anyhow::Result<protocol::ExportedTemplate> {
+        self.call(self.http.post(self.url("/api/templates/export")).json(given)).await
+    }
 }

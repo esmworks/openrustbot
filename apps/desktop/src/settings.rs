@@ -698,6 +698,7 @@ fn access_words(action: &str) -> &'static str {
         "bot.fallbacks" => t!("settings_access_bot_fallbacks"),
         "bot.admin" => t!("settings_access_bot_admin"),
         "bot.admin_ended" => t!("settings_access_bot_admin_ended"),
+        "template.used" => t!("settings_access_team"),
         "doctor.repaired" => t!("settings_access_doctor"),
         "webhook.created" => t!("settings_access_webhook_created"),
         "webhook.changed" => t!("settings_access_webhook_changed"),

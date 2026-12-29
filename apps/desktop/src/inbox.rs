@@ -209,6 +209,7 @@ impl Host {
                         self.apply_loaded(why);
                     }
                 }
+                Incoming::Teams(got) => self.teams_got(*got),
                 Incoming::Fallbacks(bot, sent, list) => self.fallbacks_read(&bot, sent, list),
                 Incoming::FallbacksRefused(bot, sent, before, why) => {
                     self.fallbacks_read(&bot, sent, before);
@@ -430,6 +431,8 @@ pub(crate) enum Incoming {
     DelegationRefused(String, u32, protocol::Delegation, crate::panels::Loaded),
     /// What a bot may do on the server, and why the last change was not kept.
     BotAdmin(String, u32, protocol::BotAdmin, Option<crate::panels::Loaded>),
+    /// What the team pages of Keşfet asked for.
+    Teams(Box<crate::discover_teams::Got>),
     Fallbacks(String, u32, protocol::Fallbacks),
     FallbacksRefused(String, u32, protocol::Fallbacks, crate::panels::Loaded),
     State(protocol::ServerState),

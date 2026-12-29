@@ -115052,6 +115052,358 @@
           }
         }
       }
+    },
+    "Ready-made teams" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hazır ekipler"
+          }
+        }
+      }
+    },
+    "%lld bot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld bot"
+          }
+        }
+      }
+    },
+    "%lld bots" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld bot"
+          }
+        }
+      }
+    },
+    "%lld task" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld görev"
+          }
+        }
+      }
+    },
+    "%lld tasks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld görev"
+          }
+        }
+      }
+    },
+    "%lld routine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld rutin"
+          }
+        }
+      }
+    },
+    "%lld routines" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld rutin"
+          }
+        }
+      }
+    },
+    "Make the team" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ekibi kur"
+          }
+        }
+      }
+    },
+    "Before it is made" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kurmadan önce"
+          }
+        }
+      }
+    },
+    "Write here" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buraya yaz"
+          }
+        }
+      }
+    },
+    "Tap a bot to read all of its instructions." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir botun bütün talimatlarını görmek için üstüne dokun."
+          }
+        }
+      }
+    },
+    "None starts by itself. You start the first; the others begin in turn once the task they wait for is done." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiçbiri kendiliğinden başlamaz. İlkini sen başlatırsın; ötekiler, bekledikleri görev bitince sırayla başlar."
+          }
+        }
+      }
+    },
+    "They come switched off; turn on the ones you want on the bot's page." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kapalı gelirler; istediğini botun sayfasından açarsın."
+          }
+        }
+      }
+    },
+    "Only suggested; you connect each with your own account." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yalnız önerilir; her birini kendi hesabınla sen bağlarsın."
+          }
+        }
+      }
+    },
+    "The tasks are on the board and none has started. Move the first to “In progress” and its bot begins." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Görevler panoda, hiçbiri başlamadı. İlkini “Yapılıyor”a taşıyınca botu işe başlar."
+          }
+        }
+      }
+    },
+    "The routines came switched off. Turn on the ones you want on the bot's page." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rutinler kapalı geldi. İstediğini botun sayfasından aç."
+          }
+        }
+      }
+    },
+    "Different on this server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sunucuda farklı olanlar"
+          }
+        }
+      }
+    },
+    "Asks before its steps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adımlarından önce sorar"
+          }
+        }
+      }
+    },
+    "Asks about risky steps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riskli adımlarını sorar"
+          }
+        }
+      }
+    },
+    "Asks about its plan first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önce planını onaylatır"
+          }
+        }
+      }
+    },
+    "A second model also looks at the steps it asks about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sorduğu adımlara ikinci bir model de bakar"
+          }
+        }
+      }
+    },
+    "Always asks: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hep sorar: %@"
+          }
+        }
+      }
+    },
+    "Never does: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiç yapmaz: %@"
+          }
+        }
+      }
+    },
+    "Needs a second yes: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İkinci onay ister: %@"
+          }
+        }
+      }
+    },
+    "Gives work only to %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yalnız şunlara iş verir: %@"
+          }
+        }
+      }
+    },
+    "Gives work to %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İş verdikleri: %@"
+          }
+        }
+      }
+    },
+    "When it is stuck, %@ gets its work" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Takılırsa işi alan: %@"
+          }
+        }
+      }
+    },
+    "Has a browser of its own" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kendi tarayıcısı var"
+          }
+        }
+      }
+    },
+    "Runs on %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çalıştığı yer: %@"
+          }
+        }
+      }
+    },
+    "Skills: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Becerileri: %@"
+          }
+        }
+      }
+    },
+    "Given to nobody" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kimseye verilmedi"
+          }
+        }
+      }
+    },
+    "Once %@ is done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bitince"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

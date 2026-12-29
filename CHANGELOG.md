@@ -60,6 +60,10 @@ start.
   bot, for some days or until taken back. The bot gets no key to the server, and uses its rights only in answer to your
   own message. See [A bot that looks after the server](docs/people.md#a-bot-that-looks-after-the-server). Needs this
   version on the server and in each app.
+- A whole team of bots can be made at once, with its first tasks and routines: four come ready under Discover ›
+  Ready-made bots, a team can be opened from a file, and one can be written out from bots you have. The page shows all a
+  team would make before it is made; no task is begun and routines come switched off. Files are opened and written on the
+  computer; see [Team files](docs/team-files.md). Needs this version on the server and in each app.
 
 ### Changed
 

@@ -68,6 +68,7 @@ pub struct Discover {
     pub own: HashMap<String, Vec<Skill>>,
     pub apps: crate::discover_apps::Apps,
     pub bots: crate::discover_bots::Bots,
+    pub teams: crate::discover_teams::Teams,
     pub skills: crate::discover_skills::Skills,
     /// The skills the person's new bots are given; none until read, and from a server without them.
     pub for_new: Option<Vec<protocol::NewBotSkill>>,
@@ -93,6 +94,9 @@ impl Host {
         self.ask_catalog();
         // Every part names services: the list of them comes with the connections.
         self.load_connections();
+        if part == Part::Bots {
+            self.ask_teams();
+        }
         if part == Part::Skills {
             self.read_own_skills();
         }
@@ -268,7 +272,7 @@ pub fn view(s: &Host, p: &Pal, header: El) -> El {
         .child(header.child(tabs(s, p)))
         .child(
             col()
-                .key(format!("discover-scroll-{}", s.discover.part.key()))
+                .key(format!("discover-scroll-{}{}", s.discover.part.key(), crate::discover_teams::place(s)))
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
@@ -283,7 +287,7 @@ pub(crate) fn reading(p: &Pal) -> El {
 }
 
 /// For a headless check: `connections`, `bots` or `skills` opens that part; after it `:service:<id>`, `:add:<id>`, `:custom`,
-/// `:manage:<connection id>`, `:bot:<id>`, `:skill:<name>` or `:skill-new` opens that page of it.
+/// `:manage:<connection id>`, `:bot:<id>`, `:team:<id>`, `:team-new`, `:skill:<name>` or `:skill-new` opens that page of it.
 pub(crate) fn open_for_snapshot(s: &mut Host, what: &str) {
     let mut words = what.splitn(3, ':');
     let part = match words.next() {
@@ -299,6 +303,8 @@ pub(crate) fn open_for_snapshot(s: &mut Host, what: &str) {
         (Some("custom"), _) => s.open_custom(),
         (Some("manage"), Some(id)) => s.discover.apps.view = crate::discover_apps::View::Manage(id.to_owned()),
         (Some("bot"), Some(id)) => s.discover.bots.open = Some(id.to_owned()),
+        (Some("team"), Some(id)) => s.open_team(id),
+        (Some("team-new"), _) => s.new_team(),
         (Some("skill"), Some(name)) => s.open_skill(name),
         (Some("skill-new"), _) => s.write_skill(),
         _ => {}

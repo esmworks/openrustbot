@@ -155,6 +155,7 @@ mod discover_client;
 mod discover_service;
 mod discover_bots;
 mod discover_skills;
+mod discover_teams;
 mod logos;
 mod library;
 mod library_folders;

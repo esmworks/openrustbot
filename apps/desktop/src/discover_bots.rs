@@ -52,6 +52,9 @@ pub fn view(s: &Host, p: &Pal) -> Vec<El> {
     let Some(c) = &s.discover.catalog else {
         return vec![heading(p, t!("discover_bots_title"), t!("discover_bots_sub"), vec![]), reading(p)];
     };
+    if let Some(team) = crate::discover_teams::page(s, p, c) {
+        return team;
+    }
     if let Some(starter) = s.discover.bots.open.as_deref().and_then(|id| c.starters.iter().find(|x| x.id == id)) {
         return page(s, p, c, starter);
     }
@@ -73,6 +76,7 @@ pub fn view(s: &Host, p: &Pal) -> Vec<El> {
     if !featured.is_empty() {
         out.push(section(p, "bots-featured", t!("discover_featured"), None, grid("bots-featured-grid", 3, 16.0, featured)));
     }
+    out.extend(crate::discover_teams::list(s, p));
     for g in &c.starter_groups {
         let list: Vec<&Starter> = g.items.iter().filter_map(|id| c.starters.iter().find(|x| &x.id == id)).collect();
         if !list.is_empty() {
