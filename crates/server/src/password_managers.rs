@@ -78,7 +78,7 @@ fn kind_str(k: PasswordManagerKind) -> &'static str {
     }
 }
 
-fn kind_name(k: PasswordManagerKind) -> &'static str {
+pub(crate) fn kind_name(k: PasswordManagerKind) -> &'static str {
     match k {
         PasswordManagerKind::ProtonPass => "Proton Pass",
         _ => "Bitwarden",
@@ -233,8 +233,8 @@ fn fits(urls: &[(String, bool)], page: &str, private: bool) -> Option<String> {
 
 /// The logins the person's managers hold for a page on `host`, with their passwords, read from the managers now. A
 /// manager that cannot be read is left out and its problem kept on its row; one login that cannot be read does not
-/// keep the others back.
-pub async fn for_host(app: &App, owner: &str, host: &str) -> Vec<Opened> {
+/// keep the others back. Only the managers `may` lets through are read.
+pub async fn for_host(app: &App, owner: &str, host: &str, may: impl Fn(&str) -> bool) -> Vec<Opened> {
     let rows = match sqlx::query(&format!("SELECT {COLUMNS} FROM password_managers WHERE owner = ? ORDER BY created_at")).bind(owner).fetch_all(&app.hub.read).await {
         Ok(rows) => rows,
         Err(e) => {
@@ -246,6 +246,9 @@ pub async fn for_host(app: &App, owner: &str, host: &str) -> Vec<Opened> {
     let mut out = vec![];
     for r in &rows {
         let id: String = r.get("id");
+        if !may(&id) {
+            continue;
+        }
         let kept_for = app.managers.lists.lock().await.get(&id).map(|(at, _)| at.elapsed()).filter(|age| *age < LIST_FOR);
         let Ok(mut list) = entries(app, r, false).await else { continue };
         let fit = |list: &[Entry]| list.iter().any(|e| fits(&e.urls, host, private).is_some());
@@ -311,13 +314,13 @@ async fn resolves_public(url: &reqwest::Url) -> bool {
 }
 
 /// The person's password managers whose last read failed, by kind: their logins were not looked at.
-pub async fn unreadable(app: &App, owner: &str) -> Vec<&'static str> {
+pub async fn unreadable(app: &App, owner: &str, may: impl Fn(&str) -> bool) -> Vec<&'static str> {
     let rows = sqlx::query(&format!("SELECT {COLUMNS} FROM password_managers WHERE owner = ? AND problem IS NOT NULL ORDER BY created_at"))
         .bind(owner)
         .fetch_all(&app.hub.read)
         .await
         .unwrap_or_default();
-    rows.iter().map(|r| kind_name(view(r).kind)).collect()
+    rows.iter().map(view).filter(|m| may(&m.id)).map(|m| kind_name(m.kind)).collect()
 }
 
 // ---- The API --------------------------------------------------------------------------------------------------
@@ -344,7 +347,7 @@ fn not_found() -> Failure {
     Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::PasswordManagerNotFound.into())
 }
 
-async fn all(app: &App, owner: &str) -> anyhow::Result<Vec<PasswordManager>> {
+pub(crate) async fn all(app: &App, owner: &str) -> anyhow::Result<Vec<PasswordManager>> {
     let rows = sqlx::query(&format!("SELECT {COLUMNS} FROM password_managers WHERE owner = ? ORDER BY created_at")).bind(owner).fetch_all(&app.hub.read).await?;
     Ok(rows.iter().map(view).collect())
 }

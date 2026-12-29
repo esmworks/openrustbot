@@ -429,6 +429,11 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<VaultLogin>();
     generator.subschema_for::<VaultLogins>();
     generator.subschema_for::<NewVaultLogin>();
+    generator.subschema_for::<VaultAccess>();
+    generator.subschema_for::<LimitVault>();
+    generator.subschema_for::<GrantVaultItem>();
+    generator.subschema_for::<ServerVault>();
+    generator.subschema_for::<VaultUses>();
     generator.subschema_for::<VaultImport>();
     generator.subschema_for::<VaultImportResult>();
     generator.subschema_for::<ContactList>();
@@ -582,6 +587,7 @@ pub mod routine_parts;
 pub mod spaces;
 pub mod subscription;
 pub mod swift;
+mod vault_access;
 pub mod vault_import;
 pub mod voice;
 pub mod whatsapp;
@@ -606,6 +612,7 @@ pub use voice::{CALL_RATE, CallAsk, CallEnd, CallSays, EditVoiceSettings, LIVE_P
 pub use models::{EFFORTS, ModelChoice, ModelList};
 pub use notes::{EditMemorySettings, EditNote, MemorySettings, NewNote, Note, NoteChange, NoteHistory, NoteSource, Notes};
 pub use library::{LIBRARY_FOLDER_LEVELS, LIBRARY_FOLDER_NAME_MAX, LIBRARY_FOLDERS_MAX, Library, LibraryFolder, LibraryFolderChange, LibraryItem, LibraryKind};
+pub use vault_access::{GrantVaultItem, LimitVault, ServerVault, ServerVaultBot, VaultAccess, VaultAccessItem, VaultKind, VaultUse, VaultUses};
 pub use vault_import::{VaultImport, VaultImportAdd, VaultImportReason, VaultImportResult, VaultImportSkip};
 pub use whatsapp::{
     LinkWhatsApp, SetWhatsAppChat, UpdateWhatsApp, WHATSAPP_RECIPIENTS_MAX, WhatsAppChat, WhatsAppChats, WhatsAppDraft, WhatsAppDraftState, WhatsAppDrafts,

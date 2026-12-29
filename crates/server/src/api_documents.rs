@@ -508,7 +508,7 @@ async fn call_operation(app: &App, caller: &Caller, args: &Value) -> anyhow::Res
     let params = args.get("params").and_then(Value::as_object).cloned().unwrap_or_default();
     let out = build(&doc.base_url, op, &params, args.get("body"))?;
     let key = match &doc.key {
-        Some(k) => Some(vault::key_named(app, &caller.person, k).await?.with_context(|| format!("The key {k} this API uses is no longer in the vault; ask the person."))?),
+        Some(k) => Some(vault::key_for(app, caller, k).await?.with_context(|| format!("The key {k} this API uses is no longer in the vault; ask the person."))?),
         None => None,
     };
     let locale = app.locales.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&caller.person).copied().unwrap_or_default();

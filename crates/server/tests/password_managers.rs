@@ -39,12 +39,12 @@ async fn bitwarden_is_read_with_its_api_key_and_master_password_passed_only_as_v
     assert_ne!(s.http("POST", "/api/vault/managers", Some(&connect("ana-parola", "Botlar")), &[]).await.0, 200, "connected twice");
 
     // A login is read when a page of its site asks, and only for a page that site's.
-    let found = server::password_managers::for_host(&s.app, &s.app.owner.id, "www.ornek.com").await;
+    let found = server::password_managers::for_host(&s.app, &s.app.owner.id, "www.ornek.com", |_| true).await;
     assert_eq!(found.len(), 1);
     assert_eq!((found[0].view.username.as_str(), found[0].password.as_str(), found[0].view.has_totp), ("ayse@example.com", "bw-Sifresi-7", true));
     assert_eq!(found[0].view.site, "ornek.com");
-    assert!(server::password_managers::for_host(&s.app, &s.app.owner.id, "ornek.com.evil.test").await.is_empty());
-    let exact = server::password_managers::for_host(&s.app, &s.app.owner.id, "tek.ornek.com").await;
+    assert!(server::password_managers::for_host(&s.app, &s.app.owner.id, "ornek.com.evil.test", |_| true).await.is_empty());
+    let exact = server::password_managers::for_host(&s.app, &s.app.owner.id, "tek.ornek.com", |_| true).await;
     assert_eq!(exact[0].view.site, "ornek.com", "the wider address comes first");
 
     // A login saved in the manager after the list was read is found at once, not after the list goes stale.
@@ -52,19 +52,19 @@ async fn bitwarden_is_read_with_its_api_key_and_master_password_passed_only_as_v
     let reads = || managers::calls(progs.path()).iter().filter(|c| c.args.starts_with("list items")).count();
     let before = reads();
     assert!(before > 0);
-    assert!(server::password_managers::for_host(&s.app, &s.app.owner.id, "yeni.example").await.is_empty(), "a list just read is used");
+    assert!(server::password_managers::for_host(&s.app, &s.app.owner.id, "yeni.example", |_| true).await.is_empty(), "a list just read is used");
     assert_eq!(reads(), before, "a site with no login does not start the program at each sign-in");
     s.app.managers.reread_after(std::time::Duration::ZERO);
-    let added = server::password_managers::for_host(&s.app, &s.app.owner.id, "yeni.example").await;
+    let added = server::password_managers::for_host(&s.app, &s.app.owner.id, "yeni.example", |_| true).await;
     assert_eq!(added.len(), 1, "read again when nothing fitted");
     managers::bitwarden(progs.path(), "https://ornek.com");
 
     // A login the person moved out of the folder is not typed, though the kept list still names it; the list is read
     // anew, and the login found again once it is back.
     std::fs::write(managers::moved(progs.path()), b"").unwrap();
-    assert!(server::password_managers::for_host(&s.app, &s.app.owner.id, "www.ornek.com").await.is_empty(), "moved out of the folder");
+    assert!(server::password_managers::for_host(&s.app, &s.app.owner.id, "www.ornek.com", |_| true).await.is_empty(), "moved out of the folder");
     std::fs::remove_file(managers::moved(progs.path())).unwrap();
-    assert_eq!(server::password_managers::for_host(&s.app, &s.app.owner.id, "www.ornek.com").await.len(), 1);
+    assert_eq!(server::password_managers::for_host(&s.app, &s.app.owner.id, "www.ornek.com", |_| true).await.len(), 1);
 
     // No secret is ever an argument; each goes only to its own step; the state stays in the manager's folder.
     let all = managers::calls(progs.path());
@@ -97,7 +97,7 @@ async fn bitwarden_is_read_with_its_api_key_and_master_password_passed_only_as_v
     assert!(!text.contains("problem"), "{text}");
     assert_eq!(s.http("DELETE", &format!("/api/vault/managers/{id}"), None, &[]).await.0, 204);
     assert!(!dir.path().join("password-managers").join(id).exists());
-    assert!(server::password_managers::for_host(&s.app, &s.app.owner.id, "ornek.com").await.is_empty());
+    assert!(server::password_managers::for_host(&s.app, &s.app.owner.id, "ornek.com", |_| true).await.is_empty());
 
     // The secret is sealed in the database.
     let raw: Vec<Vec<u8>> = sqlx::query_scalar("SELECT secret FROM password_managers").fetch_all(&s.app.hub.read).await.unwrap();
@@ -128,7 +128,7 @@ async fn proton_pass_signs_in_with_its_token_as_a_variable_and_a_missing_program
     assert_eq!(status, 200, "{text}");
     assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["count"], 1, "an item with an id that is no id is left out");
 
-    let found = server::password_managers::for_host(&s.app, &s.app.owner.id, "ornek.com").await;
+    let found = server::password_managers::for_host(&s.app, &s.app.owner.id, "ornek.com", |_| true).await;
     assert_eq!((found[0].view.username.as_str(), found[0].password.as_str(), found[0].view.has_totp), ("ayse", "proton-sifresi", false));
     for c in managers::calls(progs.path()) {
         assert!(!c.args.contains(PROTON_TOKEN), "{}", c.args);

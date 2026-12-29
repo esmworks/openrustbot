@@ -262,6 +262,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/account/members/{person}", axum::routing::patch(set_member_role).delete(remove_member))
         .route(protocol::WS_PATH, get(ws))
         .merge(crate::password_managers::routes())
+        .merge(crate::vault_access::routes())
         .merge(crate::db_seal::routes())
         .merge(crate::problems::routes())
         .merge(crate::ask_api::routes())

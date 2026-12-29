@@ -14,9 +14,10 @@ use crate::browser_login::{bot_name, finish, here, numbered, secure, type_into_p
 use crate::cards::{self, Allowed};
 use crate::mcp::{Caller, Tool};
 use crate::payment_cards::{self, Open, expired, name_of};
+use crate::vault_access::{self, Used};
 use anyhow::{Context, bail};
 use i18n::{Key, Text};
-use protocol::CardProblemReason;
+use protocol::{CardProblemReason, VaultKind};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -307,6 +308,18 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
     }
 }
 
+/// The cards the bot may use of those the person keeps.
+async fn given_to(app: &App, caller: &Caller) -> anyhow::Result<Vec<Open>> {
+    let allowed = vault_access::of(app, caller).await?;
+    let mut all = payment_cards::of(app, &caller.person).await?;
+    let kept = !all.is_empty();
+    all.retain(|o| allowed.own(VaultKind::Card, &o.card.id));
+    if kept && all.is_empty() {
+        bail!(vault_access::held_back("payment cards"));
+    }
+    Ok(all)
+}
+
 async fn fill(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     // A message from another bot, a routine's turn or work going on after the turn could use the card unseen.
     if !cards::person_here(app, caller).await {
@@ -327,7 +340,7 @@ async fn fill(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String
         bail!("The page is not on https, so no card is filled into it.");
     }
     let site = crate::vault_logins::site_of(&host, crate::connections::private_allowed(app, &caller.person)).map_err(|e| anyhow::anyhow!("No card is filled on {host}: {e}"))?;
-    let all = payment_cards::of(app, &caller.person).await?;
+    let all = given_to(app, caller).await?;
     let o = pick(&all, args["card"].as_str().filter(|n| !n.trim().is_empty()), "browser_fill_card")?;
     let (c, secret) = (o.card.clone(), o.secret.clone());
     if secret.number.is_empty() {
@@ -363,6 +376,7 @@ async fn fill(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String
             Allowed::Expired => return Ok("Nobody answered; nothing was filled.".into()),
         }
     }
+    vault_access::still(app, caller, VaultKind::Card, &c.id).await?;
     let (mm, yyyy) = (format!("{:02}", c.exp_month), c.exp_year.to_string());
     let yy = yyyy[yyyy.len().saturating_sub(2)..].to_owned();
     let done = with_page(app, bot, async |s| {
@@ -406,6 +420,7 @@ async fn fill(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String
     })
     .await?;
     payment_cards::used(app, &c.id).await;
+    vault_access::used(app, caller, Used { kind: VaultKind::Card, item: &c.id, name: &name_of(&c), place: &site }).await;
     Ok(done)
 }
 
@@ -419,7 +434,7 @@ async fn declined(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     };
     let (_, host) = with_page(app, caller.bot.as_str(), async |s| here(s).await).await?;
     let site = crate::vault_logins::site_of(&host, true).unwrap_or(host);
-    let all = payment_cards::of(app, &caller.person).await?;
+    let all = given_to(app, caller).await?;
     let named = args["card"].as_str().filter(|n| !n.trim().is_empty());
     // Which card was refused is known only by name when there are several, the note or not.
     let o = match (named, all.as_slice()) {

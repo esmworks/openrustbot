@@ -332,6 +332,8 @@
   "vault_login_password": "Parolayı gir: en çok 500 karakterlik tek satır.",
   "vault_login_totp": "Doğrulayıcı anahtarı kullanılamaz: {why}",
   "vault_login_not_found": "Böyle bir giriş yok.",
+  "vault_item_not_found": "Kasada böyle bir şey yok.",
+  "vault_grant_past": "Henüz gelmemiş bir zaman seç.",
   "vault_import_unknown": "Bu dosyada adres ve parola sütunları bulunamadı; bir tarayıcının ya da parola yöneticisinin dışa aktardığı CSV dosyasını seç.",
   "vault_import_too_many": "Dosya çok büyük: en çok 5.000 satır ve 1 MB.",
   "contact_label": "Etiket en çok 100 karakterlik tek satır olabilir.",

@@ -83,9 +83,9 @@ pub fn site_has(site: &str, host: &str) -> bool {
     host == site || (!is_ip(site) && host.ends_with(&format!(".{site}")))
 }
 
-/// The sites the person keeps a login for: a copy of one of them is where a bot would be led to type it.
+/// The sites the person keeps a login for, and the server: a copy of one of them is where a bot would be led to type it.
 pub async fn sites(app: &App, owner: &str) -> anyhow::Result<Vec<String>> {
-    Ok(sqlx::query_scalar("SELECT DISTINCT site FROM vault_logins WHERE owner = ?").bind(owner).fetch_all(&app.hub.read).await?)
+    Ok(sqlx::query_scalar("SELECT DISTINCT site FROM vault_logins WHERE owner IN (?, 'server')").bind(owner).fetch_all(&app.hub.read).await?)
 }
 
 /// The person's logins for a page on `host`, the most particular site first.
@@ -122,17 +122,22 @@ pub async fn used(app: &App, id: &str) {
 /// Keeps a login, in place of the one for the same site and username: what is left out goes on as it was, and the
 /// note too unless `with_note` (the person's form gives it whole; a bot's tool never does).
 pub async fn put(app: &App, owner: &str, new: &NewVaultLogin, with_note: bool) -> Result<VaultLogin, Text> {
-    keep(app, owner, new, with_note, None).await
+    keep(app, owner, crate::connections::private_allowed(app, owner), new, with_note, None).await
 }
 
 /// `put` in place of the login `wrong` of the same site, whose username may be what was wrong: it takes the new name,
 /// unless another login of the site has that name already, which then takes the password.
 pub async fn correct(app: &App, owner: &str, new: &NewVaultLogin, wrong: &str) -> Result<VaultLogin, Text> {
-    keep(app, owner, new, false, Some(wrong)).await
+    keep(app, owner, crate::connections::private_allowed(app, owner), new, false, Some(wrong)).await
 }
 
-async fn keep(app: &App, owner: &str, new: &NewVaultLogin, with_note: bool, wrong: Option<&str>) -> Result<VaultLogin, Text> {
-    let site = site_of(&new.site, crate::connections::private_allowed(app, owner)).map_err(|why| Text::with(Key::VaultLoginSite, [("why", why.to_owned())]))?;
+/// `put` into the server's vault; `private` lets it be for a host of a private network.
+pub async fn put_for_server(app: &App, private: bool, new: &NewVaultLogin) -> Result<VaultLogin, Text> {
+    keep(app, crate::vault_access::SERVER, private, new, true, None).await
+}
+
+async fn keep(app: &App, owner: &str, private: bool, new: &NewVaultLogin, with_note: bool, wrong: Option<&str>) -> Result<VaultLogin, Text> {
+    let site = site_of(&new.site, private).map_err(|why| Text::with(Key::VaultLoginSite, [("why", why.to_owned())]))?;
     let username = new.username.trim();
     if username.is_empty() || username.chars().count() > USERNAME_MAX || username.chars().any(char::is_control) {
         return Err(Key::VaultLoginUsername.into());
@@ -210,8 +215,13 @@ fn internal(e: anyhow::Error) -> Text {
 // ---- The API --------------------------------------------------------------------------------------------------
 
 pub async fn list(app: &App, me: &Person) -> Result<protocol::VaultLogins, Failure> {
-    let rows = sqlx::query(&format!("SELECT {COLUMNS} FROM vault_logins WHERE owner = ? ORDER BY site, username")).bind(&me.id).fetch_all(&app.hub.read).await.map_err(anyhow::Error::from)?;
-    Ok(protocol::VaultLogins { logins: rows.iter().map(view).collect() })
+    Ok(protocol::VaultLogins { logins: of(app, &me.id).await? })
+}
+
+/// The logins in `owner`'s vault: a person's, or the server's.
+pub(crate) async fn of(app: &App, owner: &str) -> anyhow::Result<Vec<VaultLogin>> {
+    let rows = sqlx::query(&format!("SELECT {COLUMNS} FROM vault_logins WHERE owner = ? ORDER BY site, username")).bind(owner).fetch_all(&app.hub.read).await?;
+    Ok(rows.iter().map(view).collect())
 }
 
 pub async fn add(app: &App, me: &Person, new: NewVaultLogin) -> Result<VaultLogin, Failure> {

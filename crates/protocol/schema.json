@@ -12144,6 +12144,233 @@
       ],
       "description": "`POST /api/vault/logins`: keeps a sign-in, in place of the one for the same site and username."
     },
+    "VaultAccess": {
+      "type": "object",
+      "properties": {
+        "limited": {
+          "type": "boolean",
+          "description": "Whether the bot uses only what it was given; otherwise it uses all of the caller's vault."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/VaultAccessItem"
+          },
+          "description": "The caller's vault, then what the bot was given of the server's."
+        }
+      },
+      "required": [
+        "limited",
+        "items"
+      ],
+      "description": "`GET /api/vault/access/{bot}`: what the bot may use of the caller's vault, in the caller's chats."
+    },
+    "VaultAccessItem": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/VaultKind"
+        },
+        "item": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "description": "A key's name, a login's username, or what a card or record is called."
+        },
+        "place": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The origin or site it is for."
+        },
+        "server": {
+          "type": "boolean",
+          "description": "Whether it is of the server's vault, which only those who look after the server give."
+        },
+        "granted": {
+          "type": "boolean"
+        },
+        "expiresAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      },
+      "required": [
+        "kind",
+        "item",
+        "name",
+        "granted"
+      ]
+    },
+    "VaultKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "key",
+            "login",
+            "card",
+            "contact"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "manager",
+          "description": "A connected password manager, with all the logins it gives."
+        }
+      ],
+      "description": "What a thing kept in a vault is. A site's login goes into the browser only, and a key into requests only."
+    },
+    "LimitVault": {
+      "type": "object",
+      "properties": {
+        "limited": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "limited"
+      ],
+      "description": "`PUT /api/vault/access/{bot}`."
+    },
+    "GrantVaultItem": {
+      "type": "object",
+      "properties": {
+        "expiresAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "When it ends by itself; none for until it is taken back."
+        }
+      },
+      "description": "`PUT /api/vault/access/{bot}/{kind}/{item}`: gives it to the bot; `DELETE` on the same path takes it back. The same\nunder `/api/server-vault/access/…` for the server's."
+    },
+    "ServerVault": {
+      "type": "object",
+      "properties": {
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/VaultKey"
+          }
+        },
+        "logins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/VaultLogin"
+          }
+        },
+        "bots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ServerVaultBot"
+          },
+          "description": "Every bot on the server, each with what it was given."
+        }
+      },
+      "required": [
+        "keys",
+        "logins",
+        "bots"
+      ],
+      "description": "`GET /api/server-vault`: the keys and logins kept for the server, for those who look after it. Kept with\n`POST /api/server-vault/keys` and `/logins`, as a person's are."
+    },
+    "ServerVaultBot": {
+      "type": "object",
+      "properties": {
+        "bot": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "owner": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name of whose bot it is."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The ids of the keys and logins it was given."
+        }
+      },
+      "required": [
+        "bot",
+        "name",
+        "items"
+      ]
+    },
+    "VaultUses": {
+      "type": "object",
+      "properties": {
+        "uses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/VaultUse"
+          }
+        }
+      },
+      "required": [
+        "uses"
+      ],
+      "description": "`GET /api/vault/uses`: what bots used lately of the caller's vault, newest first; `GET /api/server-vault/uses` of\nthe server's."
+    },
+    "VaultUse": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/VaultKind"
+        },
+        "item": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "bot": {
+          "type": "string"
+        },
+        "botName": {
+          "type": "string"
+        },
+        "person": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Whose chat it was used in, for the server's vault."
+        },
+        "place": {
+          "type": "string",
+          "description": "The origin or site it went to."
+        },
+        "at": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "kind",
+        "item",
+        "name",
+        "bot",
+        "botName",
+        "place",
+        "at"
+      ]
+    },
     "VaultImport": {
       "type": "object",
       "properties": {

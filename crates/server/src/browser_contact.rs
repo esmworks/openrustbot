@@ -8,10 +8,11 @@ use crate::browser::{Session, with_page};
 use crate::browser_login::{bot_name, finish, frame_allows, here, numbered, secure, type_into};
 use crate::cards::{self, Allowed};
 use crate::contact_details::{self, name_of};
+use crate::vault_access::{self, Used};
 use crate::mcp::{Caller, Tool};
 use anyhow::{Context, bail};
 use i18n::{Key, Text};
-use protocol::ContactDetails;
+use protocol::{ContactDetails, VaultKind};
 use serde_json::{Value, json};
 
 pub fn is_tool(name: &str) -> bool {
@@ -199,7 +200,13 @@ pub async fn call(app: &App, caller: &Caller, _name: &str, args: &Value) -> anyh
         bail!("The page is not on https, so nothing is filled into it from the vault.");
     }
     let site = crate::vault_logins::site_of(&host, crate::connections::private_allowed(app, &caller.person)).map_err(|e| anyhow::anyhow!("Nothing is filled on {host}: {e}"))?;
-    let all = contact_details::of(app, &caller.person).await?;
+    let allowed = vault_access::of(app, caller).await?;
+    let mut all = contact_details::of(app, &caller.person).await?;
+    let kept = !all.is_empty();
+    all.retain(|c| allowed.own(VaultKind::Contact, &c.id));
+    if kept && all.is_empty() {
+        bail!(vault_access::held_back("contact details"));
+    }
     let c = pick(&all, args["contact"].as_str().filter(|n| !n.trim().is_empty()))?.clone();
     let (given, missing): (Vec<&Want>, Vec<&Want>) = wants.iter().partition(|w| !value(&c, &w.part, w.which).is_empty());
     let missing: Vec<String> = missing.iter().map(|w| w.part.replace('_', " ")).collect();
@@ -225,6 +232,7 @@ pub async fn call(app: &App, caller: &Caller, _name: &str, args: &Value) -> anyh
             Allowed::Expired => return Ok("Nobody answered; nothing was filled.".into()),
         }
     }
+    vault_access::still(app, caller, VaultKind::Contact, &c.id).await?;
     let done = with_page(app, bot, async |s| {
         let mut unmatched = vec![];
         let (url, host) = here(s).await?;
@@ -257,6 +265,7 @@ pub async fn call(app: &App, caller: &Caller, _name: &str, args: &Value) -> anyh
     })
     .await?;
     contact_details::used(app, &c.id).await;
+    vault_access::used(app, caller, Used { kind: VaultKind::Contact, item: &c.id, name: &name_of(&c), place: &site }).await;
     Ok(done)
 }
 

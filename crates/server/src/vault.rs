@@ -9,12 +9,13 @@
 use crate::api::Failure;
 use crate::cards::{self, Confirmed};
 use crate::mcp::Caller;
+use crate::vault_access::{self, SERVER, Used};
 use crate::outbound::{self, Outbound};
 use crate::App;
 use anyhow::{Context, bail};
 use axum::http::StatusCode;
 use i18n::{Key, Text};
-use protocol::{ErrorCode, KeyPlacement, NewVaultKey, Person, VaultKey};
+use protocol::{ErrorCode, KeyPlacement, NewVaultKey, Person, VaultKey, VaultKind};
 use serde_json::{Value, json};
 use sqlx::Row;
 
@@ -68,7 +69,8 @@ pub(crate) async fn trap_hosts(app: &App, owner: &str) -> anyhow::Result<Vec<(St
         .collect())
 }
 
-async fn keys(app: &App, owner: &str) -> anyhow::Result<Vec<VaultKey>> {
+/// The keys in `owner`'s vault: a person's, or the server's.
+pub(crate) async fn keys(app: &App, owner: &str) -> anyhow::Result<Vec<VaultKey>> {
     let rows = sqlx::query(&format!("SELECT {COLUMNS} FROM vault_keys WHERE owner = ? ORDER BY name")).bind(owner).fetch_all(&app.hub.read).await?;
     Ok(rows.iter().map(view).collect())
 }
@@ -83,10 +85,32 @@ async fn kept_named(app: &App, owner: &str, name: &str) -> anyhow::Result<Option
     Ok(Some((v, secret)))
 }
 
+/// The key the bot means by `name`: the person's own, or one of the server's it was given. `None` when there is none;
+/// one of the person's that they have not given it is refused by name.
+pub(crate) async fn key_for(app: &App, caller: &Caller, name: &str) -> anyhow::Result<Option<Stored>> {
+    let allowed = vault_access::of(app, caller).await?;
+    let own = kept_named(app, &caller.person, name).await?;
+    // A trap is there for whoever tries it, so no limit stands before it.
+    let may = own.as_ref().is_some_and(|(v, _)| v.trap || allowed.own(VaultKind::Key, &v.id));
+    let found = match own {
+        Some(own) if may => Some(own),
+        own => match kept_named(app, SERVER, name).await?.filter(|(v, _)| allowed.server(VaultKind::Key, &v.id)) {
+            None if own.is_some() => bail!(vault_access::held_back(&format!("the key {name}"))),
+            shared => shared,
+        },
+    };
+    let Some((view, secret)) = found else { return Ok(None) };
+    opened(view, secret).map(Some)
+}
+
 async fn by_name(app: &App, owner: &str, name: &str) -> anyhow::Result<Option<Stored>> {
     let Some((view, secret)) = kept_named(app, owner, name).await? else { return Ok(None) };
+    opened(view, secret).map(Some)
+}
+
+fn opened(view: VaultKey, secret: Option<String>) -> anyhow::Result<Stored> {
     let secret = secret.context("a vault key cannot be opened with this server's secret key")?;
-    Ok(Some(Stored { view, secret }))
+    Ok(Stored { view, secret })
 }
 
 /// `https://api.example.com` from what was given; the scheme, host and port only.
@@ -122,13 +146,13 @@ fn check_param(placement: KeyPlacement, param: Option<&str>) -> Result<Option<St
     }
 }
 
-/// Keeps a key, in place of one of the same name.
-async fn put(app: &App, owner: &str, new: &NewVaultKey) -> Result<VaultKey, Text> {
+/// Keeps a key, in place of one of the same name; `private` lets it be for an address of a private network.
+pub(crate) async fn put(app: &App, owner: &str, private: bool, new: &NewVaultKey) -> Result<VaultKey, Text> {
     let name = new.name.trim();
     if !check_name(name) {
         return Err(Key::VaultKeyName.into());
     }
-    let origin = origin_of(&new.origin, crate::connections::private_allowed(app, owner)).map_err(|why| Text::with(Key::VaultKeyOrigin, [("why", why.to_owned())]))?;
+    let origin = origin_of(&new.origin, private).map_err(|why| Text::with(Key::VaultKeyOrigin, [("why", why.to_owned())]))?;
     let param = check_param(new.placement, new.param.as_deref()).map_err(|_| Text::from(Key::VaultKeyParam))?;
     // A key this server can no longer open (kept under another secret key) is still replaced by one typed again.
     let before = match kept_named(app, owner, name).await {
@@ -164,6 +188,10 @@ async fn put(app: &App, owner: &str, new: &NewVaultKey) -> Result<VaultKey, Text
     // One transaction: a key is never gone, to a request or after a failed write, while it is being changed.
     let done = async {
         let mut tx = sqlx::Connection::begin(&mut *w).await?;
+        // It is the same key to the bots it was given to.
+        if let Some((v, _)) = &before {
+            sqlx::query("UPDATE vault_grants SET item = ? WHERE kind = 'key' AND item = ?").bind(&id).bind(&v.id).execute(&mut *tx).await?;
+        }
         sqlx::query("DELETE FROM vault_keys WHERE owner = ? AND name = ?").bind(owner).bind(name).execute(&mut *tx).await?;
         sqlx::query("INSERT INTO vault_keys (id, owner, name, origin, kind, param, secret, note, created_at, last_used_at, trap) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .bind(&id)
@@ -197,7 +225,7 @@ pub async fn list(app: &App, me: &Person) -> Result<protocol::VaultKeys, Failure
 }
 
 pub async fn add(app: &App, me: &Person, new: NewVaultKey) -> Result<VaultKey, Failure> {
-    put(app, &me.id, &new).await.map_err(crate::api::bad)
+    put(app, &me.id, crate::connections::private_allowed(app, &me.id), &new).await.map_err(crate::api::bad)
 }
 
 pub async fn delete(app: &App, me: &Person, id: &str) -> Result<(), Failure> {
@@ -267,8 +295,12 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> Optio
 }
 
 async fn list_tool(app: &App, caller: &Caller) -> anyhow::Result<String> {
-    let list: Vec<Value> = keys(app, &caller.person)
-        .await?
+    let allowed = vault_access::of(app, caller).await?;
+    let mut all = keys(app, &caller.person).await?;
+    all.retain(|k| k.trap || allowed.own(VaultKind::Key, &k.id));
+    let shared = keys(app, SERVER).await?.into_iter().filter(|k| allowed.server(VaultKind::Key, &k.id) && !all.iter().any(|own| own.name == k.name)).collect::<Vec<_>>();
+    all.extend(shared);
+    let list: Vec<Value> = all
         .into_iter()
         .map(|k| json!({ "name": k.name, "origin": k.origin, "note": k.note }))
         .collect();
@@ -289,21 +321,31 @@ async fn credential_request(app: &App, caller: &Caller, args: &Value) -> anyhow:
     let placement: KeyPlacement = serde_json::from_value(args.get("placement").cloned().unwrap_or(json!("bearer"))).unwrap_or(KeyPlacement::Unknown);
     let param = check_param(placement, args["param"].as_str()).map_err(|_| anyhow::anyhow!("param: give the header or query parameter's name"))?;
     let why = args["why"].as_str().unwrap_or("").chars().take(500).collect::<String>();
+    // Typing a key anew under a name in use would change it for the bots that have it.
+    if let Some((v, _)) = kept_named(app, &caller.person, &name).await?
+        && !v.trap
+        && !vault_access::of(app, caller).await?.own(VaultKind::Key, &v.id)
+    {
+        bail!(vault_access::held_back(&format!("a key called {name}")));
+    }
     let locale = app.locales.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&caller.person).copied().unwrap_or_default();
     let question = Text::with(Key::VaultAsk, [("bot", bot_name(app, caller).await), ("name", name.clone()), ("origin", origin.clone())]).render(locale);
     let Some(secret) = cards::ask_secret(app, caller, &question, &why).await? else {
         return Ok(json!({ "status": "not given", "note": "The person did not give the key." }).to_string());
     };
     let new = NewVaultKey { name: name.clone(), origin, placement, param, secret, note: Some(why).filter(|w| !w.is_empty()), trap: false };
-    match put(app, &caller.person, &new).await {
-        Ok(_) => Ok(json!({ "status": "kept", "key": name, "note": "Use it by this name with api_request." }).to_string()),
+    match put(app, &caller.person, private, &new).await {
+        Ok(kept) => {
+            vault_access::made(app, caller, VaultKind::Key, &kept.id).await;
+            Ok(json!({ "status": "kept", "key": name, "note": "Use it by this name with api_request." }).to_string())
+        }
         Err(why) => bail!("the key was not kept: {}", why.render(i18n::Locale::En)),
     }
 }
 
 async fn request(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
     let key_name = args["key"].as_str().context("key is needed")?;
-    let Some(key) = by_name(app, &caller.person, key_name).await? else {
+    let Some(key) = key_for(app, caller, key_name).await? else {
         bail!("No key called {key_name}; see api_keys_list, or ask for one with credential_request.");
     };
     let url: reqwest::Url = args["url"].as_str().context("url is needed")?.trim().parse().context("url is not an address")?;
@@ -452,6 +494,9 @@ pub(crate) async fn send(app: &App, caller: &Caller, key: Option<&Stored>, quest
     {
         url.query_pairs_mut().append_pair(key.view.param.as_deref().unwrap_or("key"), &key.secret);
     }
+    if let Some(key) = key {
+        vault_access::still(app, caller, VaultKind::Key, &key.view.id).await?;
+    }
     let client = app.connections.outbound.client(private);
     let mut req = client.request(method, url);
     for (k, v) in &headers {
@@ -471,6 +516,8 @@ pub(crate) async fn send(app: &App, caller: &Caller, key: Option<&Stored>, quest
     if let Some(key) = key {
         let mut w = app.hub.writer().await;
         let _ = sqlx::query("UPDATE vault_keys SET last_used_at = ? WHERE id = ?").bind(crate::now_ms()).bind(&key.view.id).execute(&mut *w).await;
+        drop(w);
+        vault_access::used(app, caller, Used { kind: VaultKind::Key, item: &key.view.id, name: &key.view.name, place: &key.view.origin }).await;
     }
     let status = resp.status().as_u16();
     let content_type = resp.headers().get("content-type").and_then(|h| h.to_str().ok()).map(str::to_owned);

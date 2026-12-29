@@ -297,6 +297,7 @@ pub mod workspace_upkeep;
 pub mod usage;
 pub mod usage_routines;
 pub mod vault;
+pub mod vault_access;
 pub mod vault_import;
 pub mod vault_logins;
 pub mod vault_notes;

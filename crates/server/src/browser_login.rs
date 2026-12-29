@@ -10,10 +10,11 @@ use crate::browser::{Session, page, script, with_page};
 use crate::browser_requests::REACT;
 use crate::cards::{self, Confirmed};
 use crate::mcp::{Caller, Tool};
+use crate::vault_access::{self, SERVER, Used};
 use crate::vault_logins::{self, Opened, is_loopback, site_has};
 use anyhow::{Context, bail};
 use i18n::{Key, Text};
-use protocol::{NewVaultLogin, VaultLogin};
+use protocol::{NewVaultLogin, VaultKind, VaultLogin};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -89,17 +90,30 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
     if !secure(&url) {
         bail!("The page is not on https, so nothing is typed into it from the vault.");
     }
-    let logins = vault_logins::for_host(app, &caller.person, &host).await?;
+    let allowed = vault_access::of(app, caller).await?;
+    let (logins, held_back): (Vec<VaultLogin>, Vec<VaultLogin>) = vault_logins::for_host(app, &caller.person, &host).await?.into_iter().partition(|l| allowed.own(VaultKind::Login, &l.id));
+    // One the person keeps but has not given this bot: it is told so, and the person is not asked to type it again.
+    let kept_back = |code: bool| held_back.iter().any(|l| (!code || l.has_totp) && account.as_deref().is_none_or(|a| l.username.eq_ignore_ascii_case(a)));
     // The logins the person's password managers hold for the page, read now; never kept, never copied into the vault.
     let managed = match name {
-        "browser_login" | "browser_code" => crate::password_managers::for_host(app, &caller.person, &host).await,
+        "browser_login" | "browser_code" => crate::password_managers::for_host(app, &caller.person, &host, |m| allowed.own(VaultKind::Manager, m)).await,
         _ => vec![],
     };
+    // The server's logins this bot was given, which come after the person's own of the same account.
+    let shared: Vec<VaultLogin> = vault_logins::for_host(app, SERVER, &host).await?.into_iter().filter(|l| allowed.server(VaultKind::Login, &l.id)).collect();
     let mut known = logins.clone();
     known.extend(managed.iter().filter(|m| !logins.iter().any(|l| l.username.eq_ignore_ascii_case(&m.view.username))).map(|m| m.view.clone()));
+    let more: Vec<VaultLogin> = shared.iter().filter(|s| !known.iter().any(|l| l.username.eq_ignore_ascii_case(&s.username))).cloned().collect();
+    known.extend(more);
     let open = async |login: &VaultLogin| match managed.iter().find(|m| m.view.id == login.id) {
         Some(m) => anyhow::Ok(vault_logins::Opened { view: m.view.clone(), password: m.password.clone(), totp: m.totp.clone() }),
+        None if shared.iter().any(|l| l.id == login.id) => vault_logins::open(app, SERVER, &login.id).await,
         None => vault_logins::open(app, &caller.person, &login.id).await,
+    };
+    let note_use = async |login: &VaultLogin| {
+        vault_logins::used(app, &login.id).await;
+        let (kind, item) = vault_access::manager_of(&login.id).map_or((VaultKind::Login, login.id.as_str()), |m| (VaultKind::Manager, m));
+        vault_access::used(app, caller, Used { kind, item, name: &login.username, place: &host }).await;
     };
     match name {
         "browser_login" => {
@@ -111,13 +125,19 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
                     l.username
                 ));
             }
+            if refused && let Some(l) = kept.as_ref().filter(|l| shared.iter().any(|s| s.id == l.id)) {
+                return Ok(format!("The password of {} is kept by those who look after the server, and only they change it; nothing was typed. Tell the person that {host} refused it.", l.username));
+            }
+            if kept.is_none() && kept_back(false) {
+                bail!(vault_access::held_back(&format!("a login for {host}")));
+            }
             let login = match kept.filter(|_| !refused) {
                 Some(l) => l,
                 None => match ask(app, caller, &host, account.as_deref(), choose(&known, account.as_deref(), "browser_login")?).await? {
                     Ok(l) => l,
                     Err(why) => {
                         // A manager that could not be read may hold the login: the bot says so rather than that there is none.
-                        let unread = crate::password_managers::unreadable(app, &caller.person).await;
+                        let unread = crate::password_managers::unreadable(app, &caller.person, |m| allowed.own(VaultKind::Manager, m)).await;
                         if unread.is_empty() {
                             return Ok(why);
                         }
@@ -132,7 +152,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
             let user_n = args["username_n"].as_u64();
             let pass_n = args["password_n"].as_u64();
             let done = with_page(app, bot, async |s| sign_in(s, &opened, user_n, pass_n, submit).await).await?;
-            vault_logins::used(app, &login.id).await;
+            note_use(&login).await;
             Ok(done)
         }
         "browser_code" => {
@@ -145,7 +165,12 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
                 .cloned()
                 .collect();
             with_code.extend(managed_codes);
+            let shared_codes: Vec<VaultLogin> = shared.iter().filter(|s| s.has_totp && !with_code.iter().any(|l| l.username.eq_ignore_ascii_case(&s.username))).cloned().collect();
+            with_code.extend(shared_codes);
             let Some(login) = choose(&with_code, account.as_deref(), "browser_code")? else {
+                if kept_back(true) {
+                    bail!(vault_access::held_back(&format!("an authenticator secret for {host}")));
+                }
                 bail!("No login for {host} in the person's vault keeps an authenticator secret; the person can add it to the login in the vault.");
             };
             let opened = open(login).await?;
@@ -168,7 +193,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
                 finish(s, submit, format!("The code for {} was typed.", opened.view.username)).await
             })
             .await?;
-            vault_logins::used(app, &login.id).await;
+            note_use(login).await;
             Ok(done)
         }
         "browser_save_password" => {
@@ -195,6 +220,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
             let (site, username) = match choose(&logins, account.as_deref(), "browser_save_password")? {
                 Some(l) => (l.site.clone(), l.username.clone()),
                 None => match account {
+                    Some(_) if kept_back(false) => bail!(vault_access::held_back(&format!("that login for {host}"))),
                     Some(a) => (site, a),
                     None => bail!("No login for {host} is kept yet; give account, the username or email it is for."),
                 },
@@ -208,7 +234,10 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
             }
             let new = NewVaultLogin { site, username: username.clone(), password: Some(value), ..Default::default() };
             match vault_logins::put(app, &caller.person, &new, false).await {
-                Ok(l) => Ok(format!("The new password of {username} on {} is kept in the person's vault.", l.site)),
+                Ok(l) => {
+                    vault_access::made(app, caller, VaultKind::Login, &l.id).await;
+                    Ok(format!("The new password of {username} on {} is kept in the person's vault.", l.site))
+                }
                 Err(why) => bail!("The password was not kept: {}", why.render(i18n::Locale::En)),
             }
         }
@@ -315,7 +344,10 @@ async fn ask(app: &App, caller: &Caller, host: &str, account: Option<&str>, refu
         None => vault_logins::put(app, &caller.person, &new, false).await,
     };
     match kept {
-        Ok(l) => Ok(Ok(l)),
+        Ok(l) => {
+            vault_access::made(app, caller, VaultKind::Login, &l.id).await;
+            Ok(Ok(l))
+        }
         Err(why) => bail!("The password was not kept: {}", why.render(i18n::Locale::En)),
     }
 }

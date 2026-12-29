@@ -332,6 +332,8 @@
   "vault_login_password": "Give the password: one line of at most 500 characters.",
   "vault_login_totp": "The authenticator secret cannot be used: {why}",
   "vault_login_not_found": "No such login.",
+  "vault_item_not_found": "No such thing in the vault.",
+  "vault_grant_past": "Choose a time that is still ahead.",
   "vault_import_unknown": "No address and password columns in this file; choose a CSV file exported by a browser or a password manager.",
   "vault_import_too_many": "The file is too large: 5,000 rows and 1 MB at most.",
   "contact_label": "The label can be at most 100 characters on one line.",

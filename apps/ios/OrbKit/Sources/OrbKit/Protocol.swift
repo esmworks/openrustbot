@@ -7819,6 +7819,162 @@ public struct NewVaultLogin: Codable, Sendable, Equatable {
     }
 }
 
+/// `GET /api/vault/access/{bot}`: what the bot may use of the caller's vault, in the caller's chats.
+public struct VaultAccess: Codable, Sendable, Equatable {
+    /// Whether the bot uses only what it was given; otherwise it uses all of the caller's vault.
+    public var limited: Bool
+    /// The caller's vault, then what the bot was given of the server's.
+    public var items: [VaultAccessItem]
+
+    public init(limited: Bool, items: [VaultAccessItem]) {
+        self.limited = limited
+        self.items = items
+    }
+}
+
+public struct VaultAccessItem: Codable, Sendable, Equatable {
+    public var kind: VaultKind
+    public var item: String
+    /// A key's name, a login's username, or what a card or record is called.
+    public var name: String
+    /// The origin or site it is for.
+    public var place: String?
+    /// Whether it is of the server's vault, which only those who look after the server give.
+    public var server: Bool?
+    public var granted: Bool
+    public var expiresAt: Int64?
+
+    public init(kind: VaultKind, item: String, name: String, place: String? = nil, server: Bool? = nil, granted: Bool, expiresAt: Int64? = nil) {
+        self.kind = kind
+        self.item = item
+        self.name = name
+        self.place = place
+        self.server = server
+        self.granted = granted
+        self.expiresAt = expiresAt
+    }
+}
+
+/// What a thing kept in a vault is. A site's login goes into the browser only, and a key into requests only.
+public enum VaultKind: Codable, Sendable, Equatable {
+    case key
+    case login
+    case card
+    case contact
+    case manager
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "key": self = .key
+        case "login": self = .login
+        case "card": self = .card
+        case "contact": self = .contact
+        case "manager": self = .manager
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .key: try c.encode("key")
+        case .login: try c.encode("login")
+        case .card: try c.encode("card")
+        case .contact: try c.encode("contact")
+        case .manager: try c.encode("manager")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// `PUT /api/vault/access/{bot}`.
+public struct LimitVault: Codable, Sendable, Equatable {
+    public var limited: Bool
+
+    public init(limited: Bool) {
+        self.limited = limited
+    }
+}
+
+/// `PUT /api/vault/access/{bot}/{kind}/{item}`: gives it to the bot; `DELETE` on the same path takes it back. The same
+/// under `/api/server-vault/access/…` for the server's.
+public struct GrantVaultItem: Codable, Sendable, Equatable {
+    /// When it ends by itself; none for until it is taken back.
+    public var expiresAt: Int64?
+
+    public init(expiresAt: Int64? = nil) {
+        self.expiresAt = expiresAt
+    }
+}
+
+/// `GET /api/server-vault`: the keys and logins kept for the server, for those who look after it. Kept with
+/// `POST /api/server-vault/keys` and `/logins`, as a person's are.
+public struct ServerVault: Codable, Sendable, Equatable {
+    public var keys: [VaultKey]
+    public var logins: [VaultLogin]
+    /// Every bot on the server, each with what it was given.
+    public var bots: [ServerVaultBot]
+
+    public init(keys: [VaultKey], logins: [VaultLogin], bots: [ServerVaultBot]) {
+        self.keys = keys
+        self.logins = logins
+        self.bots = bots
+    }
+}
+
+public struct ServerVaultBot: Codable, Sendable, Equatable {
+    public var bot: String
+    public var name: String
+    /// The name of whose bot it is.
+    public var owner: String?
+    /// The ids of the keys and logins it was given.
+    public var items: [String]
+
+    public init(bot: String, name: String, owner: String? = nil, items: [String]) {
+        self.bot = bot
+        self.name = name
+        self.owner = owner
+        self.items = items
+    }
+}
+
+/// `GET /api/vault/uses`: what bots used lately of the caller's vault, newest first; `GET /api/server-vault/uses` of
+/// the server's.
+public struct VaultUses: Codable, Sendable, Equatable {
+    public var uses: [VaultUse]
+
+    public init(uses: [VaultUse]) {
+        self.uses = uses
+    }
+}
+
+public struct VaultUse: Codable, Sendable, Equatable {
+    public var kind: VaultKind
+    public var item: String
+    public var name: String
+    public var bot: String
+    public var botName: String
+    /// Whose chat it was used in, for the server's vault.
+    public var person: String?
+    /// The origin or site it went to.
+    public var place: String
+    public var at: Int64
+
+    public init(kind: VaultKind, item: String, name: String, bot: String, botName: String, person: String? = nil, place: String, at: Int64) {
+        self.kind = kind
+        self.item = item
+        self.name = name
+        self.bot = bot
+        self.botName = botName
+        self.person = person
+        self.place = place
+        self.at = at
+    }
+}
+
 /// `POST /api/vault/logins/import`.
 public struct VaultImport: Codable, Sendable, Equatable {
     /// The file's text.
