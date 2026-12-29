@@ -12884,6 +12884,657 @@
       ],
       "description": "`PUT /api/bots/{bot}/server-admin`: the whole grant, in place of the one before. No rights takes it back."
     },
+    "Templates": {
+      "type": "object",
+      "properties": {
+        "templates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TemplateEntry"
+          }
+        }
+      },
+      "required": [
+        "templates"
+      ],
+      "description": "`GET /api/templates`: the ready-made teams and the person's own, theirs first."
+    },
+    "TemplateEntry": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "own": {
+          "type": "boolean",
+          "description": "The person's own, which `DELETE /api/templates/{id}` takes away.",
+          "default": false
+        },
+        "template": {
+          "$ref": "#/$defs/TeamTemplate"
+        }
+      },
+      "required": [
+        "id",
+        "template"
+      ],
+      "description": "One of them. `POST /api/templates` with a [`TeamTemplate`] keeps one and answers with it."
+    },
+    "TeamTemplate": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string",
+          "default": ""
+        },
+        "group": {
+          "type": "string",
+          "description": "The sidebar group its bots are put in; none leaves them outside one."
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TemplateParam"
+          },
+          "description": "What is asked before it is made; `<<key>>` in its texts stands for the answer."
+        },
+        "agents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TemplateAgent"
+          }
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TemplateTask"
+          }
+        },
+        "routines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TemplateRoutine"
+          }
+        },
+        "connections": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Services of the connection catalog the team works best with, by id. Only named: each asks for the person's own\naccount, so none is connected for them."
+        }
+      },
+      "required": [
+        "version",
+        "name",
+        "agents"
+      ]
+    },
+    "TemplateParam": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "Lowercase letters, digits and `_`."
+        },
+        "label": {
+          "type": "string",
+          "description": "What is asked, in words."
+        },
+        "default": {
+          "type": "string",
+          "description": "Used when the answer is left empty; with none, an answer is needed."
+        }
+      },
+      "required": [
+        "key",
+        "label"
+      ]
+    },
+    "TemplateAgent": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "avatar": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "browser": {
+          "type": "boolean",
+          "description": "Has a browser of its own."
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Skills of the catalog, by name."
+        },
+        "newSkills": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TemplateSkill"
+          },
+          "description": "Skills written out here."
+        },
+        "engine": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The agent it runs on; none, or one the server does not have, is the server's choice for new bots."
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gates": {
+          "$ref": "#/$defs/TemplateGates"
+        },
+        "handover": {
+          "$ref": "#/$defs/TemplateHandover"
+        }
+      },
+      "required": [
+        "key",
+        "name"
+      ],
+      "description": "One bot of the team."
+    },
+    "TemplateSkill": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Lowercase letters and digits joined by hyphens."
+        },
+        "description": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "body"
+      ]
+    },
+    "TemplateGates": {
+      "type": "object",
+      "properties": {
+        "approval": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`ask`, `auto` or `plan`; none is how the server makes any new bot."
+        },
+        "reviewer": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`claude` for a second model's look at each step it asks about."
+        },
+        "ask": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Steps always asked about."
+        },
+        "block": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Steps never taken."
+        },
+        "secondYes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Steps that need another manager's yes too. On a server with no other manager they are asked of the person."
+        }
+      },
+      "description": "What a bot asks before it does. Every field only holds it back: there is none that lets a step through unasked."
+    },
+    "TemplateHandover": {
+      "type": "object",
+      "properties": {
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "limited": {
+          "type": "boolean",
+          "description": "Gives work only to those in `to`."
+        },
+        "to": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TemplateDelegate"
+          }
+        },
+        "escalateTo": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The bot that gets its work when it cannot go on."
+        },
+        "escalateOn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EscalateOn"
+          }
+        }
+      },
+      "description": "Whom a bot gives work to, by the keys of the team's bots."
+    },
+    "TemplateDelegate": {
+      "type": "object",
+      "properties": {
+        "agent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ways": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DelegateWay"
+          }
+        },
+        "askFirst": {
+          "type": "boolean"
+        }
+      }
+    },
+    "DelegateWay": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "ask",
+          "description": "Asks and waits for the answer."
+        },
+        {
+          "type": "string",
+          "const": "send",
+          "description": "Gives work and goes on."
+        },
+        {
+          "type": "string",
+          "const": "task",
+          "description": "Gives it a task on the board."
+        }
+      ]
+    },
+    "EscalateOn": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "limit",
+          "description": "None of its AI accounts or models could answer."
+        },
+        {
+          "type": "string",
+          "const": "failed",
+          "description": "The turn failed for another reason."
+        },
+        {
+          "type": "string",
+          "const": "timeout",
+          "description": "Nobody answered a card it waited on."
+        }
+      ]
+    },
+    "TemplateTask": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "agent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The bot it is given to."
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskPriority"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The task it is part of."
+        },
+        "needs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The tasks it waits for."
+        }
+      },
+      "required": [
+        "key",
+        "title"
+      ],
+      "description": "A task the board starts with. None is begun: the person moves the first one, and one that waits for others begins\nonce they are done, as any task does."
+    },
+    "TemplateRoutine": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "agent": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "schedule": {
+          "$ref": "#/$defs/Schedule"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RoutineStep"
+          },
+          "description": "As a routine's steps, with a team bot's key in `bot`."
+        },
+        "settings": {
+          "$ref": "#/$defs/TemplateRoutineSettings"
+        }
+      },
+      "required": [
+        "key",
+        "agent",
+        "name",
+        "prompt",
+        "schedule"
+      ],
+      "description": "A routine of one of its bots, made switched off."
+    },
+    "TemplateRoutineSettings": {
+      "type": "object",
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RoutineInput"
+          }
+        },
+        "missed": {
+          "$ref": "#/$defs/Missed",
+          "default": "run"
+        },
+        "carryReport": {
+          "type": "boolean"
+        },
+        "reportOnly": {
+          "type": "boolean"
+        },
+        "skipAtLimit": {
+          "type": "boolean"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The model its runs use; none is the bot's."
+        },
+        "watchUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "checkUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "checkHolds": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "checkFile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hookFilter": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "otherwise": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gate": {
+          "type": "boolean"
+        }
+      },
+      "description": "Those of a routine's settings that name nothing of one server or person: no inbox, channel, table, calendar or\nsigning secret."
+    },
+    "UseTemplate": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "type": "string",
+          "description": "Made up by the app, once for each time the person asks. Sent again after a lost answer or a failure, it goes on\nwith what was begun instead of making a second team."
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TemplateAnswer"
+          },
+          "default": []
+        },
+        "timezone": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The IANA time zone its routines run in; `UTC` when none.",
+          "default": null
+        }
+      },
+      "required": [
+        "run"
+      ],
+      "description": "`POST /api/templates/{id}/instantiate`: makes the team."
+    },
+    "TemplateAnswer": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "value"
+      ]
+    },
+    "TemplateMade": {
+      "type": "object",
+      "properties": {
+        "bots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Bot"
+          }
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BoardTask"
+          },
+          "default": []
+        },
+        "routines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Routine"
+          },
+          "default": []
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What could not be as the template says on this server, in the person's language.",
+          "default": []
+        }
+      },
+      "required": [
+        "bots"
+      ],
+      "description": "What was made. Each is an ordinary bot, task or routine from then on."
+    },
+    "ExportTemplate": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string",
+          "default": ""
+        },
+        "bots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "routines": {
+          "type": "boolean",
+          "description": "With their routines.",
+          "default": false
+        },
+        "tasks": {
+          "type": "boolean",
+          "description": "With their tasks that are not closed.",
+          "default": false
+        }
+      },
+      "required": [
+        "name",
+        "bots"
+      ],
+      "description": "`POST /api/templates/export`: writes a template from some of the person's own bots. Nothing is kept by it."
+    },
+    "ExportedTemplate": {
+      "type": "object",
+      "properties": {
+        "template": {
+          "$ref": "#/$defs/TeamTemplate"
+        },
+        "left": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What was left out as it belongs to this server or person, in their language.",
+          "default": []
+        }
+      },
+      "required": [
+        "template"
+      ]
+    },
     "DelegationPage": {
       "type": "object",
       "properties": {
@@ -12975,29 +13626,6 @@
       },
       "description": "One bot, or every bot with a label."
     },
-    "DelegateWay": {
-      "oneOf": [
-        {
-          "type": "string",
-          "enum": []
-        },
-        {
-          "type": "string",
-          "const": "ask",
-          "description": "Asks and waits for the answer."
-        },
-        {
-          "type": "string",
-          "const": "send",
-          "description": "Gives work and goes on."
-        },
-        {
-          "type": "string",
-          "const": "task",
-          "description": "Gives it a task on the board."
-        }
-      ]
-    },
     "Escalation": {
       "type": "object",
       "properties": {
@@ -13016,29 +13644,6 @@
         "bot"
       ],
       "description": "The bot that gets the work of one that cannot go on. The bot knows of it, and hands over itself what it cannot do."
-    },
-    "EscalateOn": {
-      "oneOf": [
-        {
-          "type": "string",
-          "enum": []
-        },
-        {
-          "type": "string",
-          "const": "limit",
-          "description": "None of its AI accounts or models could answer."
-        },
-        {
-          "type": "string",
-          "const": "failed",
-          "description": "The turn failed for another reason."
-        },
-        {
-          "type": "string",
-          "const": "timeout",
-          "description": "Nobody answered a card it waited on."
-        }
-      ]
     },
     "LabelledBot": {
       "type": "object",

@@ -99,7 +99,7 @@ pub async fn of_chat(app: &App, chat: &str) -> anyhow::Result<Option<(String, St
     Ok(sqlx::query_as("SELECT owner, id FROM tasks WHERE chat = ?").bind(chat).fetch_optional(&app.hub.read).await?)
 }
 
-fn checked_title(title: &str) -> Result<String, Error> {
+pub(crate) fn checked_title(title: &str) -> Result<String, Error> {
     let title = title.trim();
     if title.is_empty() || title.chars().count() > TITLE_MAX {
         return Err(Error::Refused(Text::with(Key::TaskTitleLength, [("max", TITLE_MAX.to_string())])));
@@ -107,7 +107,7 @@ fn checked_title(title: &str) -> Result<String, Error> {
     Ok(title.into())
 }
 
-fn checked_text(text: &str) -> Result<String, Error> {
+pub(crate) fn checked_text(text: &str) -> Result<String, Error> {
     if text.chars().count() > TEXT_MAX {
         return Err(Error::Refused(Text::with(Key::TaskTextLength, [("max", TEXT_MAX.to_string())])));
     }

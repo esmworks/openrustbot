@@ -267,6 +267,7 @@ pub fn router(app: AppState) -> Router {
         .merge(crate::bot_webhooks::routes())
         .merge(crate::delegation::routes())
         .merge(crate::bot_admin::routes())
+        .merge(crate::templates::routes())
         .merge(crate::fallback_chain::routes())
         .merge(crate::second_factor::routes())
         .merge(crate::db_seal::routes())
@@ -381,7 +382,7 @@ pub(crate) fn body<T>(b: Body<T>) -> Result<T, Failure> {
     b.map(|Json(v)| v).map_err(|e| bad(Text::Raw(e.body_text())))
 }
 
-fn locale_of(headers: &HeaderMap) -> Locale {
+pub(crate) fn locale_of(headers: &HeaderMap) -> Locale {
     headers.get(header::ACCEPT_LANGUAGE).and_then(|h| h.to_str().ok()).map(Locale::from_accept_language).unwrap_or_default()
 }
 

@@ -57,8 +57,13 @@ async fn others(app: &App, but: &str) -> anyhow::Result<Vec<Person>> {
         .collect())
 }
 
+/// Whether someone besides `owner` could give a second yes here.
+pub(crate) async fn possible(app: &App, owner: &str) -> anyhow::Result<bool> {
+    Ok(!others(app, owner).await?.is_empty())
+}
+
 /// Sets the bot's list. A list is kept only while someone besides the bot's owner could give the second yes.
-async fn set_rules(app: &App, bot: &str, owner: &str, given: &[String]) -> Result<SecondRules, Failure> {
+pub(crate) async fn set_rules(app: &App, bot: &str, owner: &str, given: &[String]) -> Result<SecondRules, Failure> {
     let list = crate::approvals::clean_rules(given, false).map_err(|t| Failure(axum::http::StatusCode::BAD_REQUEST, protocol::ErrorCode::BadRequest, t))?;
     if list.len() > RULES_MAX {
         return Err(bad(Key::SecondTooMany));

@@ -240,10 +240,14 @@ async fn hand_on(app: &App, chat: &ChatRow, by_person: bool, message: &ChatMessa
 }
 
 /// The rule as it is kept: labels without blanks and repeats, and only bots the person has.
-async fn cleaned(app: &App, me: &Person, bot: &str, mut rule: Delegation) -> Result<Delegation, Failure> {
-    let label = |l: &str| l.split_whitespace().collect::<Vec<_>>().join(" ");
+fn label(l: &str) -> String {
+    l.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The labels as they are kept, each once.
+pub(crate) fn check_labels(given: &[String]) -> Result<Vec<String>, Failure> {
     let mut labels: Vec<String> = vec![];
-    for l in rule.labels.iter().map(|l| label(l)).filter(|l| !l.is_empty()) {
+    for l in given.iter().map(|l| label(l)).filter(|l| !l.is_empty()) {
         if !labels.iter().any(|have| same(have, &l)) {
             labels.push(l);
         }
@@ -251,7 +255,11 @@ async fn cleaned(app: &App, me: &Person, bot: &str, mut rule: Delegation) -> Res
     if labels.len() > LABELS || labels.iter().any(|l| l.chars().count() > LABEL_MAX) {
         return Err(bad(Text::with(Key::DelegationLabels, [("count", LABELS.to_string()), ("max", LABEL_MAX.to_string())])));
     }
-    rule.labels = labels;
+    Ok(labels)
+}
+
+async fn cleaned(app: &App, me: &Person, bot: &str, mut rule: Delegation) -> Result<Delegation, Failure> {
+    rule.labels = check_labels(&rule.labels)?;
     let known: Vec<String> = app.hub.bots(&me.id).await?.into_iter().map(|b| b.id).collect();
     let theirs = |id: &str| id != bot && known.iter().any(|k| k == id);
     for t in &mut rule.to {
@@ -302,8 +310,14 @@ async fn read(State(app): State<Arc<App>>, axum::Extension(me): axum::Extension<
 
 async fn write(State(app): State<Arc<App>>, axum::Extension(me): axum::Extension<Person>, Path(bot): Path<String>, b: Body<Delegation>) -> Result<Json<DelegationPage>, Failure> {
     let bot = own_bot(&app, &me, &bot).await?;
-    let rule = cleaned(&app, &me, &bot.id, body(b)?).await?;
-    let before = of(&app, &bot.id).await?;
+    save(&app, &me, &bot, body(b)?).await?;
+    Ok(Json(page(&app, &me, &bot.id).await?))
+}
+
+/// Checks the bot's whole rule and puts it in place of the one before.
+pub(crate) async fn save(app: &App, me: &Person, bot: &Bot, rule: Delegation) -> Result<(), Failure> {
+    let rule = cleaned(app, me, &bot.id, rule).await?;
+    let before = of(app, &bot.id).await?;
     if rule != before {
         let text = serde_json::to_string(&rule).map_err(anyhow::Error::from)?;
         sqlx::query("INSERT OR REPLACE INTO bot_delegation (bot, rule, updated_at) VALUES (?, ?, ?)")
@@ -313,9 +327,9 @@ async fn write(State(app): State<Arc<App>>, axum::Extension(me): axum::Extension
             .execute(&mut *app.hub.writer().await)
             .await
             .map_err(anyhow::Error::from)?;
-        crate::access_log::record(&app, Some(&who_is(&me)), "bot.delegation", &bot.id, Some(&bot.name), &[]).await;
+        crate::access_log::record(app, Some(&who_is(me)), "bot.delegation", &bot.id, Some(&bot.name), &[]).await;
     }
-    Ok(Json(page(&app, &me, &bot.id).await?))
+    Ok(())
 }
 
 pub fn routes() -> axum::Router<Arc<App>> {

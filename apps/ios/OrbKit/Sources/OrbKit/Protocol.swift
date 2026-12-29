@@ -8310,6 +8310,389 @@ public struct SetBotAdmin: Codable, Sendable, Equatable {
     }
 }
 
+/// `GET /api/templates`: the ready-made teams and the person's own, theirs first.
+public struct Templates: Codable, Sendable, Equatable {
+    public var templates: [TemplateEntry]
+
+    public init(templates: [TemplateEntry]) {
+        self.templates = templates
+    }
+}
+
+/// One of them. `POST /api/templates` with a [`TeamTemplate`] keeps one and answers with it.
+public struct TemplateEntry: Codable, Sendable, Equatable {
+    public var id: String
+    /// The person's own, which `DELETE /api/templates/{id}` takes away.
+    public var own: Bool?
+    public var template: TeamTemplate
+
+    public init(id: String, own: Bool? = nil, template: TeamTemplate) {
+        self.id = id
+        self.own = own
+        self.template = template
+    }
+}
+
+public struct TeamTemplate: Codable, Sendable, Equatable {
+    public var version: UInt32
+    public var name: String
+    public var description: String?
+    /// The sidebar group its bots are put in; none leaves them outside one.
+    public var group: String?
+    /// What is asked before it is made; `<<key>>` in its texts stands for the answer.
+    public var params: [TemplateParam]?
+    public var agents: [TemplateAgent]
+    public var tasks: [TemplateTask]?
+    public var routines: [TemplateRoutine]?
+    /// Services of the connection catalog the team works best with, by id. Only named: each asks for the person's own
+    /// account, so none is connected for them.
+    public var connections: [String]?
+
+    public init(version: UInt32, name: String, description: String? = nil, group: String? = nil, params: [TemplateParam]? = nil, agents: [TemplateAgent], tasks: [TemplateTask]? = nil, routines: [TemplateRoutine]? = nil, connections: [String]? = nil) {
+        self.version = version
+        self.name = name
+        self.description = description
+        self.group = group
+        self.params = params
+        self.agents = agents
+        self.tasks = tasks
+        self.routines = routines
+        self.connections = connections
+    }
+}
+
+public struct TemplateParam: Codable, Sendable, Equatable {
+    /// Lowercase letters, digits and `_`.
+    public var key: String
+    /// What is asked, in words.
+    public var label: String
+    /// Used when the answer is left empty; with none, an answer is needed.
+    public var `default`: String?
+
+    public init(key: String, label: String, `default`: String? = nil) {
+        self.key = key
+        self.label = label
+        self.`default` = `default`
+    }
+}
+
+/// One bot of the team.
+public struct TemplateAgent: Codable, Sendable, Equatable {
+    public var key: String
+    public var name: String
+    public var description: String?
+    public var instructions: String?
+    public var avatar: String?
+    public var color: String?
+    /// Has a browser of its own.
+    public var browser: Bool?
+    /// Skills of the catalog, by name.
+    public var skills: [String]?
+    /// Skills written out here.
+    public var newSkills: [TemplateSkill]?
+    /// The agent it runs on; none, or one the server does not have, is the server's choice for new bots.
+    public var engine: String?
+    public var model: String?
+    public var gates: TemplateGates?
+    public var handover: TemplateHandover?
+
+    public init(key: String, name: String, description: String? = nil, instructions: String? = nil, avatar: String? = nil, color: String? = nil, browser: Bool? = nil, skills: [String]? = nil, newSkills: [TemplateSkill]? = nil, engine: String? = nil, model: String? = nil, gates: TemplateGates? = nil, handover: TemplateHandover? = nil) {
+        self.key = key
+        self.name = name
+        self.description = description
+        self.instructions = instructions
+        self.avatar = avatar
+        self.color = color
+        self.browser = browser
+        self.skills = skills
+        self.newSkills = newSkills
+        self.engine = engine
+        self.model = model
+        self.gates = gates
+        self.handover = handover
+    }
+}
+
+public struct TemplateSkill: Codable, Sendable, Equatable {
+    /// Lowercase letters and digits joined by hyphens.
+    public var name: String
+    public var description: String
+    public var body: String
+
+    public init(name: String, description: String, body: String) {
+        self.name = name
+        self.description = description
+        self.body = body
+    }
+}
+
+/// What a bot asks before it does. Every field only holds it back: there is none that lets a step through unasked.
+public struct TemplateGates: Codable, Sendable, Equatable {
+    /// `ask`, `auto` or `plan`; none is how the server makes any new bot.
+    public var approval: String?
+    /// `claude` for a second model's look at each step it asks about.
+    public var reviewer: String?
+    /// Steps always asked about.
+    public var ask: [String]?
+    /// Steps never taken.
+    public var block: [String]?
+    /// Steps that need another manager's yes too. On a server with no other manager they are asked of the person.
+    public var secondYes: [String]?
+
+    public init(approval: String? = nil, reviewer: String? = nil, ask: [String]? = nil, block: [String]? = nil, secondYes: [String]? = nil) {
+        self.approval = approval
+        self.reviewer = reviewer
+        self.ask = ask
+        self.block = block
+        self.secondYes = secondYes
+    }
+}
+
+/// Whom a bot gives work to, by the keys of the team's bots.
+public struct TemplateHandover: Codable, Sendable, Equatable {
+    public var labels: [String]?
+    /// Gives work only to those in `to`.
+    public var limited: Bool?
+    public var to: [TemplateDelegate]?
+    /// The bot that gets its work when it cannot go on.
+    public var escalateTo: String?
+    public var escalateOn: [EscalateOn]?
+
+    public init(labels: [String]? = nil, limited: Bool? = nil, to: [TemplateDelegate]? = nil, escalateTo: String? = nil, escalateOn: [EscalateOn]? = nil) {
+        self.labels = labels
+        self.limited = limited
+        self.to = to
+        self.escalateTo = escalateTo
+        self.escalateOn = escalateOn
+    }
+}
+
+public struct TemplateDelegate: Codable, Sendable, Equatable {
+    public var agent: String?
+    public var label: String?
+    public var ways: [DelegateWay]?
+    public var askFirst: Bool?
+
+    public init(agent: String? = nil, label: String? = nil, ways: [DelegateWay]? = nil, askFirst: Bool? = nil) {
+        self.agent = agent
+        self.label = label
+        self.ways = ways
+        self.askFirst = askFirst
+    }
+}
+
+public enum DelegateWay: Codable, Sendable, Equatable {
+    case ask
+    case send
+    case task
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "ask": self = .ask
+        case "send": self = .send
+        case "task": self = .task
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .ask: try c.encode("ask")
+        case .send: try c.encode("send")
+        case .task: try c.encode("task")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+public enum EscalateOn: Codable, Sendable, Equatable {
+    case limit
+    case failed
+    case timeout
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "limit": self = .limit
+        case "failed": self = .failed
+        case "timeout": self = .timeout
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .limit: try c.encode("limit")
+        case .failed: try c.encode("failed")
+        case .timeout: try c.encode("timeout")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// A task the board starts with. None is begun: the person moves the first one, and one that waits for others begins
+/// once they are done, as any task does.
+public struct TemplateTask: Codable, Sendable, Equatable {
+    public var key: String
+    public var title: String
+    public var description: String?
+    /// The bot it is given to.
+    public var agent: String?
+    public var priority: TaskPriority?
+    public var labels: [String]?
+    /// The task it is part of.
+    public var parent: String?
+    /// The tasks it waits for.
+    public var needs: [String]?
+
+    public init(key: String, title: String, description: String? = nil, agent: String? = nil, priority: TaskPriority? = nil, labels: [String]? = nil, parent: String? = nil, needs: [String]? = nil) {
+        self.key = key
+        self.title = title
+        self.description = description
+        self.agent = agent
+        self.priority = priority
+        self.labels = labels
+        self.parent = parent
+        self.needs = needs
+    }
+}
+
+/// A routine of one of its bots, made switched off.
+public struct TemplateRoutine: Codable, Sendable, Equatable {
+    public var key: String
+    public var agent: String
+    public var name: String
+    public var prompt: String
+    public var schedule: Schedule
+    /// As a routine's steps, with a team bot's key in `bot`.
+    public var steps: [RoutineStep]?
+    public var settings: TemplateRoutineSettings?
+
+    public init(key: String, agent: String, name: String, prompt: String, schedule: Schedule, steps: [RoutineStep]? = nil, settings: TemplateRoutineSettings? = nil) {
+        self.key = key
+        self.agent = agent
+        self.name = name
+        self.prompt = prompt
+        self.schedule = schedule
+        self.steps = steps
+        self.settings = settings
+    }
+}
+
+/// Those of a routine's settings that name nothing of one server or person: no inbox, channel, table, calendar or
+/// signing secret.
+public struct TemplateRoutineSettings: Codable, Sendable, Equatable {
+    public var inputs: [RoutineInput]?
+    public var missed: Missed?
+    public var carryReport: Bool?
+    public var reportOnly: Bool?
+    public var skipAtLimit: Bool?
+    /// The model its runs use; none is the bot's.
+    public var model: String?
+    public var watchUrl: String?
+    public var checkUrl: String?
+    public var checkHolds: String?
+    public var checkFile: String?
+    public var hookFilter: String?
+    public var otherwise: String?
+    public var gate: Bool?
+
+    public init(inputs: [RoutineInput]? = nil, missed: Missed? = nil, carryReport: Bool? = nil, reportOnly: Bool? = nil, skipAtLimit: Bool? = nil, model: String? = nil, watchUrl: String? = nil, checkUrl: String? = nil, checkHolds: String? = nil, checkFile: String? = nil, hookFilter: String? = nil, otherwise: String? = nil, gate: Bool? = nil) {
+        self.inputs = inputs
+        self.missed = missed
+        self.carryReport = carryReport
+        self.reportOnly = reportOnly
+        self.skipAtLimit = skipAtLimit
+        self.model = model
+        self.watchUrl = watchUrl
+        self.checkUrl = checkUrl
+        self.checkHolds = checkHolds
+        self.checkFile = checkFile
+        self.hookFilter = hookFilter
+        self.otherwise = otherwise
+        self.gate = gate
+    }
+}
+
+/// `POST /api/templates/{id}/instantiate`: makes the team.
+public struct UseTemplate: Codable, Sendable, Equatable {
+    /// Made up by the app, once for each time the person asks. Sent again after a lost answer or a failure, it goes on
+    /// with what was begun instead of making a second team.
+    public var run: String
+    public var params: [TemplateAnswer]?
+    /// The IANA time zone its routines run in; `UTC` when none.
+    public var timezone: String?
+
+    public init(run: String, params: [TemplateAnswer]? = nil, timezone: String? = nil) {
+        self.run = run
+        self.params = params
+        self.timezone = timezone
+    }
+}
+
+public struct TemplateAnswer: Codable, Sendable, Equatable {
+    public var key: String
+    public var value: String
+
+    public init(key: String, value: String) {
+        self.key = key
+        self.value = value
+    }
+}
+
+/// What was made. Each is an ordinary bot, task or routine from then on.
+public struct TemplateMade: Codable, Sendable, Equatable {
+    public var bots: [Bot]
+    public var tasks: [BoardTask]?
+    public var routines: [Routine]?
+    /// What could not be as the template says on this server, in the person's language.
+    public var notes: [String]?
+
+    public init(bots: [Bot], tasks: [BoardTask]? = nil, routines: [Routine]? = nil, notes: [String]? = nil) {
+        self.bots = bots
+        self.tasks = tasks
+        self.routines = routines
+        self.notes = notes
+    }
+}
+
+/// `POST /api/templates/export`: writes a template from some of the person's own bots. Nothing is kept by it.
+public struct ExportTemplate: Codable, Sendable, Equatable {
+    public var name: String
+    public var description: String?
+    public var bots: [String]
+    /// With their routines.
+    public var routines: Bool?
+    /// With their tasks that are not closed.
+    public var tasks: Bool?
+
+    public init(name: String, description: String? = nil, bots: [String], routines: Bool? = nil, tasks: Bool? = nil) {
+        self.name = name
+        self.description = description
+        self.bots = bots
+        self.routines = routines
+        self.tasks = tasks
+    }
+}
+
+public struct ExportedTemplate: Codable, Sendable, Equatable {
+    public var template: TeamTemplate
+    /// What was left out as it belongs to this server or person, in their language.
+    public var left: [String]?
+
+    public init(template: TeamTemplate, left: [String]? = nil) {
+        self.template = template
+        self.left = left
+    }
+}
+
 /// `GET /api/bots/{bot}/delegation`, for the bot's owner.
 public struct DelegationPage: Codable, Sendable, Equatable {
     public var rule: Delegation
@@ -8359,34 +8742,6 @@ public struct DelegateTo: Codable, Sendable, Equatable {
     }
 }
 
-public enum DelegateWay: Codable, Sendable, Equatable {
-    case ask
-    case send
-    case task
-    /// A value this app does not know yet.
-    case unknown(String)
-
-    public init(from decoder: any Decoder) throws {
-        let s = try decoder.singleValueContainer().decode(String.self)
-        switch s {
-        case "ask": self = .ask
-        case "send": self = .send
-        case "task": self = .task
-        default: self = .unknown(s)
-        }
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var c = encoder.singleValueContainer()
-        switch self {
-        case .ask: try c.encode("ask")
-        case .send: try c.encode("send")
-        case .task: try c.encode("task")
-        case .unknown(let s): try c.encode(s)
-        }
-    }
-}
-
 /// The bot that gets the work of one that cannot go on. The bot knows of it, and hands over itself what it cannot do.
 public struct Escalation: Codable, Sendable, Equatable {
     public var bot: String
@@ -8396,34 +8751,6 @@ public struct Escalation: Codable, Sendable, Equatable {
     public init(bot: String, on: [EscalateOn]? = nil) {
         self.bot = bot
         self.on = on
-    }
-}
-
-public enum EscalateOn: Codable, Sendable, Equatable {
-    case limit
-    case failed
-    case timeout
-    /// A value this app does not know yet.
-    case unknown(String)
-
-    public init(from decoder: any Decoder) throws {
-        let s = try decoder.singleValueContainer().decode(String.self)
-        switch s {
-        case "limit": self = .limit
-        case "failed": self = .failed
-        case "timeout": self = .timeout
-        default: self = .unknown(s)
-        }
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var c = encoder.singleValueContainer()
-        switch self {
-        case .limit: try c.encode("limit")
-        case .failed: try c.encode("failed")
-        case .timeout: try c.encode("timeout")
-        case .unknown(let s): try c.encode(s)
-        }
     }
 }
 

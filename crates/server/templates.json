@@ -1,0 +1,140 @@
+[
+  {
+    "id": "software",
+    "name": { "tr": "Yazılım ekibi", "en": "Software team" },
+    "description": { "tr": "Bir işi planlayan, yazan, gözden geçiren ve deneyen dört bot. Birbirlerine iş verirler; depoya gönderilen her şey sana sorulur.", "en": "Four bots that plan, write, review and test a piece of work. They hand it to one another; whatever goes out to the repository is asked of you." },
+    "group": "<<project>>",
+    "params": [
+      { "key": "project", "label": { "tr": "Projenin adı", "en": "The project's name" } },
+      { "key": "goal", "label": { "tr": "İlk yapılacak iş, bir cümleyle", "en": "The first thing to build, in a sentence" } }
+    ],
+    "agents": [
+      {
+        "key": "lead", "starter": "chief",
+        "name": { "tr": "Ekip Şefi", "en": "Team Lead" },
+        "description": { "tr": "<<project>> için işi böler, dağıtır ve sonucu tek yerde toplar.", "en": "Splits the work on <<project>>, hands it out and brings the result together." },
+        "add": { "tr": "Bu ekip <<project>> projesi üzerinde çalışır. Kod işini Geliştirici'ye, gözden geçirmeyi Kod Denetçisi'ne, denemeyi Test Uzmanı'na ver. Bir iş, denetçi ve test uzmanı onaylamadan bitmiş sayılmaz.", "en": "This team works on the project <<project>>. Give code to the Developer, reviews to the Code Reviewer and trying things out to the Tester. No piece of work is done before the reviewer and the tester have passed it." },
+        "handover": { "labels": [{ "tr": "plan", "en": "plan" }], "to": [{ "agent": "developer" }, { "agent": "reviewer" }, { "agent": "tester" }] }
+      },
+      {
+        "key": "developer", "starter": "code",
+        "name": { "tr": "Geliştirici", "en": "Developer" },
+        "add": { "tr": "Bu ekip <<project>> projesi üzerinde çalışır. Bitirdiğin değişikliği, neyi neden değiştirdiğini ve nasıl denediğini yazarak Kod Denetçisi'ne ver.", "en": "This team works on the project <<project>>. When a change is ready, give it to the Code Reviewer with what you changed, why, and how you tried it." },
+        "gates": { "ask": ["Bash(git push *)", "Bash(gh *)"] },
+        "handover": { "labels": [{ "tr": "kod", "en": "code" }], "to": [{ "agent": "reviewer" }, { "agent": "tester" }], "escalateTo": "lead", "escalateOn": ["limit", "failed"] }
+      },
+      {
+        "key": "reviewer", "starter": "security",
+        "name": { "tr": "Kod Denetçisi", "en": "Code Reviewer" },
+        "description": { "tr": "Değişiklikleri birleştirilmeden önce hata, güvenlik ve sadelik açısından okur.", "en": "Reads changes for bugs, safety and simplicity before they are merged." },
+        "add": { "tr": "Bu ekip <<project>> projesi üzerinde çalışır. Kodu sen değiştirme: yalnız birleşmeyi durduracak sorunları dosyası, satırı ve nedeniyle yaz, işi Geliştirici'ye geri ver.", "en": "This team works on the project <<project>>. Do not change the code yourself: write only the problems that should stop a merge, each with its file, line and reason, and give the work back to the Developer." },
+        "moreSkills": ["change-review"],
+        "handover": { "labels": [{ "tr": "denetim", "en": "review" }], "limited": true, "to": [{ "agent": "developer" }, { "agent": "lead" }] }
+      },
+      {
+        "key": "tester", "starter": "qa",
+        "name": { "tr": "Test Uzmanı", "en": "Tester" },
+        "add": { "tr": "Bu ekip <<project>> projesi üzerinde çalışır. Ne denediğini, ne gördüğünü ve denemediğin şeyleri ayrı ayrı yaz.", "en": "This team works on the project <<project>>. Write separately what you tried, what you saw and what you did not try." },
+        "handover": { "labels": [{ "tr": "test", "en": "test" }], "limited": true, "to": [{ "agent": "developer" }, { "agent": "lead" }] }
+      }
+    ],
+    "tasks": [
+      { "key": "goal", "title": "<<goal>>", "description": { "tr": "<<project>> projesinin ilk işi. Alt işleri bitince tamamlanır.", "en": "The first piece of work on <<project>>. It is done when the tasks under it are." }, "needs": ["test"] },
+      { "key": "plan", "parent": "goal", "agent": "lead", "title": { "tr": "Planla: <<goal>>", "en": "Plan: <<goal>>" }, "description": { "tr": "Projeye bak, işi küçük adımlara böl ve neyin \"bitti\" sayılacağını yaz. Planı bu işe yorum olarak ekle.", "en": "Look at the project, split the work into small steps and write what counts as done. Add the plan to this task as a comment." } },
+      { "key": "build", "parent": "goal", "agent": "developer", "needs": ["plan"], "title": { "tr": "Yap: <<goal>>", "en": "Build: <<goal>>" }, "description": { "tr": "Plandaki adımları uygula, dokunduğun kodun testlerini yaz ve çalıştır.", "en": "Carry out the steps of the plan, and write and run the tests of the code you touch." } },
+      { "key": "review", "parent": "goal", "agent": "reviewer", "needs": ["build"], "title": { "tr": "Gözden geçir: <<goal>>", "en": "Review: <<goal>>" }, "description": { "tr": "Değişikliği baştan sona oku. Birleşmeyi durduracak bir sorun yoksa bunu açıkça yaz.", "en": "Read the change from start to end. If nothing should stop the merge, say so plainly." } },
+      { "key": "test", "parent": "goal", "agent": "tester", "needs": ["review"], "title": { "tr": "Dene: <<goal>>", "en": "Try: <<goal>>" }, "description": { "tr": "Planda \"bitti\" sayılan her maddeyi gerçekten dene.", "en": "Try every point the plan counts as done." } }
+    ],
+    "routines": [
+      { "key": "status", "agent": "lead", "name": { "tr": "Haftalık proje özeti", "en": "Weekly project summary" }, "prompt": { "tr": "<<project>> için bu hafta biten işleri, sürenleri ve takılanları görev panosundan çıkar. Benden beklenen bir karar varsa en başa yaz. Bir şey değişmediyse bunu tek cümleyle söyle.", "en": "From the task board, write what was finished on <<project>> this week, what goes on and what is stuck. Put any decision you need from me first. If nothing changed, say so in one sentence." }, "schedule": { "type": "weekly", "days": [5], "time": "16:00" }, "settings": { "carryReport": true } }
+    ],
+    "connections": ["github", "linear"]
+  },
+  {
+    "id": "research",
+    "name": { "tr": "Araştırma ekibi", "en": "Research team" },
+    "description": { "tr": "Bir konuyu araştırır, bulduklarını kaynağından doğrular ve okunur bir rapor yazar.", "en": "Researches a subject, checks what it finds against the sources and writes a report worth reading." },
+    "group": { "tr": "Araştırma", "en": "Research" },
+    "params": [{ "key": "topic", "label": { "tr": "Araştırılacak konu", "en": "The subject to research" } }],
+    "agents": [
+      {
+        "key": "researcher", "starter": "research",
+        "add": { "tr": "Bulduklarını, her birinin kaynağıyla, Doğruluk Denetçisi'ne ver.", "en": "Give what you find to the Fact Checker, each with its source." },
+        "handover": { "labels": [{ "tr": "araştırma", "en": "research" }], "to": [{ "agent": "checker" }, { "agent": "writer" }] }
+      },
+      {
+        "key": "checker", "starter": "checker",
+        "handover": { "labels": [{ "tr": "doğrulama", "en": "checking" }], "limited": true, "to": [{ "agent": "researcher" }, { "agent": "writer" }] }
+      },
+      {
+        "key": "writer", "starter": "writing",
+        "add": { "tr": "Raporda yalnız doğrulanmış bilgiyi kullan; doğrulanamayanı ayrı bir bölümde söyle.", "en": "Use only what was checked in a report, and say what could not be checked in a part of its own." },
+        "handover": { "labels": [{ "tr": "yazı", "en": "writing" }], "to": [{ "agent": "checker" }] }
+      }
+    ],
+    "tasks": [
+      { "key": "gather", "agent": "researcher", "title": { "tr": "Araştır: <<topic>>", "en": "Research: <<topic>>" }, "description": { "tr": "En az beş bağımsız kaynak bul. Her bulguyu kaynağının bağlantısı ve tarihiyle yaz.", "en": "Find at least five independent sources. Write every finding with its link and date." } },
+      { "key": "check", "agent": "checker", "needs": ["gather"], "title": { "tr": "Doğrula: <<topic>>", "en": "Check: <<topic>>" }, "description": { "tr": "Her bulguyu kaynağında ara. Doğru, yanlış ve doğrulanamadı diye ayır.", "en": "Look every finding up in its source. Sort them into true, false and could not be checked." } },
+      { "key": "write", "agent": "writer", "needs": ["check"], "title": { "tr": "Rapor yaz: <<topic>>", "en": "Write the report: <<topic>>" }, "description": { "tr": "Önce sonucu, sonra dayanaklarını yaz. İki sayfayı geçme.", "en": "Write the conclusion first, then what it rests on. Keep it under two pages." } }
+    ],
+    "routines": [
+      { "key": "news", "agent": "researcher", "name": { "tr": "Konudaki yenilikler", "en": "What is new on the subject" }, "prompt": { "tr": "<<topic>> hakkında geçen haftadan beri çıkan önemli bir gelişme var mı, bak. Yalnız yeni olanı kaynağıyla yaz; yoksa bunu tek cümleyle söyle.", "en": "Look for anything important on <<topic>> since last week. Write only what is new, with its source; if there is nothing, say so in one sentence." }, "schedule": { "type": "weekly", "days": [1], "time": "09:00" }, "settings": { "carryReport": true } }
+    ]
+  },
+  {
+    "id": "content",
+    "name": { "tr": "İçerik ekibi", "en": "Content team" },
+    "description": { "tr": "Markan için konu bulur, yazar, düzeltir ve sosyal medyaya uyarlar. Sen görmeden hiçbir şey yayımlanmaz.", "en": "Finds subjects for your brand, writes, corrects and adapts them for social media. Nothing is published before you see it." },
+    "group": "<<brand>>",
+    "params": [
+      { "key": "brand", "label": { "tr": "Markanın adı", "en": "The brand's name" } },
+      { "key": "audience", "label": { "tr": "Kime yazılıyor?", "en": "Who is it written for?" }, "default": { "tr": "mevcut ve yeni müşteriler", "en": "present and new customers" } }
+    ],
+    "agents": [
+      {
+        "key": "planner", "starter": "marketing",
+        "add": { "tr": "<<brand>> için çalışıyorsun; okur: <<audience>>.", "en": "You work for <<brand>>; the readers are <<audience>>." },
+        "handover": { "labels": [{ "tr": "plan", "en": "plan" }], "to": [{ "agent": "writer" }, { "agent": "social" }] }
+      },
+      {
+        "key": "writer", "starter": "writing",
+        "add": { "tr": "<<brand>> için yazıyorsun; okur: <<audience>>. Emin olmadığın sayıyı ve iddiayı yazmadan önce sor.", "en": "You write for <<brand>>; the readers are <<audience>>. Ask before you write a number or a claim you are not sure of." },
+        "handover": { "labels": [{ "tr": "yazı", "en": "writing" }], "to": [{ "agent": "planner" }, { "agent": "social" }] }
+      },
+      {
+        "key": "social", "starter": "social",
+        "add": { "tr": "<<brand>> için çalışıyorsun; okur: <<audience>>. Paylaşımı hazırla, yayımlamadan önce bana göster.", "en": "You work for <<brand>>; the readers are <<audience>>. Prepare the post and show it to me before it is published." },
+        "gates": { "approval": "ask" },
+        "handover": { "labels": [{ "tr": "sosyal medya", "en": "social media" }], "to": [{ "agent": "writer" }] }
+      }
+    ],
+    "tasks": [
+      { "key": "calendar", "agent": "planner", "title": { "tr": "<<brand>> için dört haftalık içerik planı", "en": "A four-week content plan for <<brand>>" }, "description": { "tr": "Haftada iki konu öner. Her biri için okurun sorusunu ve tek cümlelik yanıtı yaz.", "en": "Suggest two subjects a week. For each, write the reader's question and the answer in a sentence." } },
+      { "key": "first", "agent": "writer", "needs": ["calendar"], "title": { "tr": "Plandaki ilk yazı", "en": "The first article of the plan" }, "description": { "tr": "Plandaki ilk konuyu 600 kelimeyi geçmeden yaz.", "en": "Write the first subject of the plan in no more than 600 words." } },
+      { "key": "posts", "agent": "social", "needs": ["first"], "title": { "tr": "Yazıdan üç paylaşım", "en": "Three posts from the article" }, "description": { "tr": "Her biri kendi başına anlaşılsın. Yayımlama; onayıma sun.", "en": "Each should stand on its own. Do not publish them; put them to me." } }
+    ],
+    "routines": [
+      { "key": "ideas", "agent": "planner", "name": { "tr": "Haftanın konuları", "en": "This week's subjects" }, "prompt": { "tr": "<<brand>> okurunun (<<audience>>) bu hafta merak edeceği üç konu öner. Her birinin neden şimdi önemli olduğunu bir cümleyle yaz.", "en": "Suggest three subjects the readers of <<brand>> (<<audience>>) will care about this week, each with a sentence on why now." }, "schedule": { "type": "weekly", "days": [1], "time": "10:00" } }
+    ],
+    "connections": ["notion", "canva"]
+  },
+  {
+    "id": "household",
+    "name": { "tr": "Ev düzeni", "en": "Running a home" },
+    "description": { "tr": "Günü planlayan, abonelikleri izleyen ve evin bakımını hatırlayan üç bot.", "en": "Three bots that plan the day, watch subscriptions and remember what the house needs." },
+    "group": { "tr": "Ev", "en": "Home" },
+    "agents": [
+      { "key": "day", "starter": "planning", "handover": { "labels": [{ "tr": "plan", "en": "plan" }] } },
+      { "key": "bills", "starter": "money", "gates": { "approval": "ask" }, "handover": { "labels": [{ "tr": "para", "en": "money" }] } },
+      { "key": "house", "starter": "home", "handover": { "labels": [{ "tr": "ev", "en": "house" }], "to": [{ "agent": "day" }] } }
+    ],
+    "tasks": [
+      { "key": "subscriptions", "agent": "bills", "title": { "tr": "Aboneliklerin listesini çıkar", "en": "List the subscriptions" }, "description": { "tr": "Hangi aboneliklerim olduğunu bana sor, tutarı ve yenileme gününü yaz. Hiçbirini iptal etme.", "en": "Ask me which subscriptions I have, and write down the price and the day each renews. Cancel none of them." } },
+      { "key": "care", "agent": "house", "title": { "tr": "Bakım defterini başlat", "en": "Start the care log" }, "description": { "tr": "Evdeki cihazları ve son bakım tarihlerini bana sorarak yaz.", "en": "Write down the appliances at home and when each was last looked after, asking me." } }
+    ],
+    "routines": [
+      { "key": "morning", "agent": "day", "name": { "tr": "Günün planı", "en": "The day's plan" }, "prompt": { "tr": "Bugün için bildiğin işleri ve sözleri kısa bir listeye dök, önemlisi başta olsun. Belirsiz bir şey varsa bir tek soru sor.", "en": "Put what you know of today's work and promises into a short list, the important first. If something is unclear, ask a single question." }, "schedule": { "type": "daily", "time": "08:00" } },
+      { "key": "renewals", "agent": "bills", "name": { "tr": "Yaklaşan ödemeler", "en": "Payments coming up" }, "prompt": { "tr": "Önümüzdeki on günde yenilenecek abonelikleri tutarlarıyla yaz. Yoksa bunu tek cümleyle söyle.", "en": "Write the subscriptions that renew in the next ten days, with their price. If there are none, say so in one sentence." }, "schedule": { "type": "weekly", "days": [0], "time": "18:00" } }
+    ]
+  }
+]

@@ -48,7 +48,7 @@ pub(crate) fn is_hex_color(c: &str) -> bool {
 }
 
 /// A codezal bot's model names its provider: `openrouter/moonshotai/kimi-k2`.
-pub(super) fn check_codezal_model(engine: &str, model: &Option<String>) -> Result<(), Failure> {
+pub(crate) fn check_codezal_model(engine: &str, model: &Option<String>) -> Result<(), Failure> {
     match model.as_deref().map(str::trim) {
         Some(m) if engine == "codezal" && !m.is_empty() && engine::codezal::split_model(m).is_none() => {
             let providers = ("providers", engine::codezal::PROVIDERS.iter().map(|(p, _)| *p).collect::<Vec<_>>().join(", "));
