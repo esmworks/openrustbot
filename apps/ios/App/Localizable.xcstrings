@@ -112203,6 +112203,138 @@
           }
         }
       }
+    },
+    "Part of" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Üst görev"
+          }
+        }
+      }
+    },
+    "Part of…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Üst görev seç…"
+          }
+        }
+      }
+    },
+    "Waits for" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önce bitecek"
+          }
+        }
+      }
+    },
+    "Waits for…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önce bitecek görev ekle…"
+          }
+        }
+      }
+    },
+    "The bot starts on it by itself once the tasks it waits for are done." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önce bitecek görevler tamamlanınca bot kendiliğinden başlar."
+          }
+        }
+      }
+    },
+    "Remove the link to #%lld %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "#%lld %@ bağını kaldır"
+          }
+        }
+      }
+    },
+    "part of #%lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "#%lld altında"
+          }
+        }
+      }
+    },
+    "%lld of %lld subtasks done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$lld alt görevden %1$lld bitti"
+          }
+        }
+      }
+    },
+    "Subtasks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alt görevler"
+          }
+        }
+      }
+    },
+    "Add a subtask" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alt görev ekle"
+          }
+        }
+      }
+    },
+    "No open task matches." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eşleşen açık görev yok."
+          }
+        }
+      }
+    },
+    "Find a task: words or #12" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Görev ara: sözcük ya da #12"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

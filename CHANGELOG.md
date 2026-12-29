@@ -13,6 +13,9 @@ start.
 - The context limit can also be 300K, 500K or 750K tokens, on the computer and on the phone.
 - A skill, "Credit OpenRustBot", for bots that write code: the commits and pull requests the bot makes name OpenRustBot
   as a co-author. Only bots given the skill do so.
+- A task on the board can be part of another and can wait for others to be done. A task given to a bot while it waits
+  starts by itself once the last of them is done; a goal shows its parts and how many are done. Bots can set both when
+  they add or change a task. Needs this version on the server and in each app.
 
 ### Changed
 

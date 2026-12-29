@@ -199,6 +199,7 @@ struct TaskCard: View {
                         .padding(.horizontal, 8).padding(.vertical, 2)
                         .background(Palette.muted, in: RoundedRectangle(cornerRadius: 6))
                 }
+                TaskMarks(task: task, tasks: store.tasks)
                 Spacer(minLength: 0)
                 if let n = task.comments?.count, n > 0 {
                     Label("\(n)", glyph: .messageCircle, size: 16).font(.system(size: 13)).foregroundStyle(Palette.mutedText)

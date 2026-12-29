@@ -84,7 +84,9 @@ pub struct Board {
     pub busy: bool,
     pub dragging: Option<String>,
     pub drop_on: Option<TaskStatus>,
-    /// Words the board's tasks are narrowed to: in a title, description, label, bot's name or `#number`.
+    pub links: crate::board_links::Links,
+    /// Words the board's tasks are narrowed to: in a title, description, label, bot's name or `#number`,
+    /// or in the title or number of the task it is part of.
     pub find: TextEdit,
 }
 
@@ -96,7 +98,8 @@ fn shows(s: &Host, t: &Task) -> bool {
     }
     let bot = t.bot.as_deref().and_then(|b| s.store.bots().iter().find(|x| x.id == b)).map_or("", |b| b.name.as_str());
     let number = format!("#{}", t.number);
-    let mut hay = vec![t.title.as_str(), t.description.as_str(), bot, number.as_str()];
+    let parent = crate::board_links::parent_words(s, t);
+    let mut hay = vec![t.title.as_str(), t.description.as_str(), bot, number.as_str(), parent.as_str()];
     hay.extend(t.labels.iter().map(String::as_str));
     crate::discover::found(find, &hay)
 }
@@ -131,7 +134,7 @@ fn status_color(p: &Pal, s: TaskStatus) -> Color {
     }
 }
 
-fn status_dot(p: &Pal, s: TaskStatus) -> El {
+pub(crate) fn status_dot(p: &Pal, s: TaskStatus) -> El {
     el().w(10.0).h(10.0).radius(5.0).fill(status_color(p, s))
 }
 
@@ -180,7 +183,7 @@ impl Host {
         self.store.tasks().iter().find(|t| t.id == id)
     }
 
-    fn open_task(&mut self, id: &str) {
+    pub(crate) fn open_task(&mut self, id: &str) {
         let Some(t) = self.task(id) else { return };
         let (title, description) = (TextEdit::new(&t.title), TextEdit::new(&t.description));
         let b = &mut self.board;
@@ -191,6 +194,7 @@ impl Host {
         b.writing = false;
         b.label = TextEdit::new("");
         b.comment = TextEdit::new("");
+        b.links = Default::default();
         b.menu = None;
     }
 
@@ -205,6 +209,7 @@ impl Host {
         b.comment = TextEdit::new("");
         b.priority = TaskPriority::Normal;
         b.bot = None;
+        b.links = Default::default();
         b.menu = None;
     }
 
@@ -237,7 +242,7 @@ impl Host {
         self.say(t!("board_deleted"), None);
     }
 
-    fn edit_task(&mut self, id: &str, change: EditTask) {
+    pub(crate) fn edit_task(&mut self, id: &str, change: EditTask) {
         let (api, id) = (self.api.clone(), id.to_owned());
         self.act(async move { Ok(Loaded::TaskSaved(api.edit_task(&id, &change).await?)) });
     }
@@ -254,7 +259,8 @@ impl Host {
             description: b.description.text.trim().to_owned(),
             priority: Some(b.priority),
             bot: b.bot.clone(),
-            labels: vec![],
+            parent: b.links.parent.clone(),
+            ..Default::default()
         };
         self.board.busy = true;
         let api = self.api.clone();
@@ -446,6 +452,7 @@ fn card(s: &Host, p: &Pal, t: &Task) -> El {
     if t.status == TaskStatus::WontDo {
         foot = foot.child(text(t!("board_status_wont_do")).font(type_::LABEL).color(p.faint));
     }
+    foot = foot.children(crate::board_links::marks(s, p, t));
     if working(s, t) {
         foot = foot.child(text(t!("board_working")).font(type_::LABEL).color(p.muted));
     }
@@ -611,6 +618,7 @@ fn new_body(s: &Host, p: &Pal) -> El {
                 }))
                 .child(menu(p, "bot", t!("board_bot"), &names, current_bot, false, s, move |s: &mut Host, chosen: &str| s.board.bot = pick(chosen))),
         )
+        .child(crate::board_links::part_of_field(s, p))
         .child(crate::panels::faint(p, t!("board_give_hint")))
         .child(
             row().key("task-make-row").w_full().child(spacer()).child(
@@ -649,16 +657,15 @@ fn task_head(s: &Host, p: &Pal, t: &Task) -> El {
         .child(close_button(p))
 }
 
-/// One line of the panel's properties: its name, then its value.
+/// One line of the panel's properties: its name, then its value. The name stays at the first line of a taller value.
 fn property(p: &Pal, key: &str, name: &str, value: El) -> El {
     row()
         .key(key.to_owned())
         .w_full()
         .min_h(32.0)
         .gap(8.0)
-        .center_y()
-        .child(el().w(PROPERTY_W).child(text(name.to_owned()).color(p.muted)))
-        .child(el().grow(1.0).min_w(0.0).child(value))
+        .child(row().w(PROPERTY_W).h(32.0).center_y().child(text(name.to_owned()).color(p.muted)))
+        .child(row().grow(1.0).min_w(0.0).min_h(32.0).center_y().child(value))
 }
 
 /// A person's face where a bot's would be: their initial on a soft circle.
@@ -728,6 +735,8 @@ fn task_body(s: &Host, p: &Pal, t: &Task) -> El {
             }
         })))
         .child(property(p, "task-labels-row", t!("board_labels"), labels(s, p, t)))
+        .child(property(p, "task-part-of-row", t!("board_part_of"), crate::board_links::part_of(s, p, Some(t))))
+        .child(property(p, "task-waits-for-row", t!("board_waits_for"), crate::board_links::waits_for(s, p, t)))
         .child(property(
             p,
             "task-opener-row",
@@ -742,10 +751,12 @@ fn task_body(s: &Host, p: &Pal, t: &Task) -> El {
         ));
 
     let mut c = col().key("task-side-body").w_full().gap(24.0).px(24.0).pt(20.0).pb(24.0).child(title).child(properties);
-    if t.bot.is_some() && !closed(t.status) && t.status != TaskStatus::InProgress {
+    if t.bot.is_some() && crate::board_links::waits(s, t) {
+        c = c.child(text(t!("board_waits_hint")).font(type_::LABEL).color(p.muted).wrap());
+    } else if t.bot.is_some() && !closed(t.status) && t.status != TaskStatus::InProgress {
         c = c.child(text(t!("board_start_hint")).font(type_::LABEL).color(p.muted).wrap());
     }
-    c.child(description(s, p, t)).child(activity(s, p, t))
+    c.child(description(s, p, t)).child(crate::board_links::parts_section(s, p, t)).child(activity(s, p, t))
 }
 
 /// The task's labels as chips with a cross each, then a field where a word and Return adds one.

@@ -95,6 +95,17 @@ While a card waits:
 
 Only someone reading the chat can answer, so a bot that another bot or a routine started cannot ask.
 
+## Tasks
+
+A large job goes on the board as one task with parts, each a task of its own that a bot can be given. A task may also
+wait for others: given to a bot, it stays in "To do" and starts by itself once all of them are done. One closed as
+"Won't do" does not count as done, as the work it was to bring is missing; take it off the list, or move the waiting
+task to "In progress", to go on without it. Tasks cannot wait for each other in a circle, and only the tasks of one
+person are linked.
+
+Bots read and set the same with their task tools, so a bot asked to plan a job can write the parts, put them in order
+and hand them to other bots.
+
 ## Skills
 
 A skill is an Agent Skills folder: a `SKILL.md` saying when to use it and what to do. The server writes it into the

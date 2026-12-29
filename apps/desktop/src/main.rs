@@ -123,6 +123,7 @@ mod actions;
 mod arriving;
 mod apps;
 mod board;
+mod board_links;
 mod botpage;
 mod bot_form;
 mod instructions_doc;

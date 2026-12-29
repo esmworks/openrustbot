@@ -20,6 +20,11 @@ struct TaskEditor: View {
     @State private var bot: String?
     @State private var labels: [String] = []
     @State private var newLabel = ""
+    /// The task it is part of, and the ones it waits for, by id.
+    @State private var parent: String?
+    @State private var needs: [String] = []
+    @State private var picking: TaskLink?
+    @State private var newPart = ""
     @State private var comment = ""
     @State private var busy = false
     @State private var error: String?
@@ -34,6 +39,7 @@ struct TaskEditor: View {
             Page(title: task.map { "#\($0.number)" } ?? String(localized: "New task")) {
                 fields
                 if let task {
+                    TaskParts(store: store, task: task, title: $newPart, busy: busy) { Task { await addPart(to: task) } }
                     work(task)
                     comments(task)
                     PageSection {
@@ -56,6 +62,14 @@ struct TaskEditor: View {
             }
         }
         .onAppear(perform: fill)
+        .sheet(item: $picking) { link in
+            TaskPicker(tasks: store.tasks.linkable(from: taskId, chosen: needs, link: link)) { id in
+                switch link {
+                case .partOf: parent = id
+                case .waitsFor: needs.append(id)
+                }
+            }
+        }
         .confirmationDialog(String(localized: "Delete task"), isPresented: $asking, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { Task { await delete() } }
             Button("Cancel", role: .cancel) {}
@@ -81,6 +95,8 @@ struct TaskEditor: View {
         priority = task.priority
         bot = task.bot
         labels = task.labels ?? []
+        parent = task.parent
+        needs = task.needs ?? []
     }
 
     // MARK: Fields
@@ -106,7 +122,40 @@ struct TaskEditor: View {
                        options: noBot + store.bots.map { b in Option(title: b.name, on: b.id == bot) { bot = b.id } })
             }
             labelsSection
+            linksSection
         }
+    }
+
+    /// The task it is part of and the ones it waits for, each with a cross, and a row that opens the picker.
+    var linksSection: some View {
+        PageSection(footer: needs.isEmpty ? nil : String(localized: "The bot starts on it by itself once the tasks it waits for are done.")) {
+            if let task = store.tasks.first(where: { $0.id == parent }) {
+                linked(task, under: String(localized: "Part of")) { parent = nil }
+            } else {
+                PageRow(label: String(localized: "Part of…"), symbol: .plus) { picking = .partOf }
+            }
+            RowDivider()
+            ForEach(needs, id: \.self) { id in
+                if let task = store.tasks.first(where: { $0.id == id }) {
+                    linked(task, under: String(localized: "Waits for")) { needs.removeAll { $0 == id } }
+                    RowDivider()
+                }
+            }
+            PageRow(label: String(localized: "Waits for…"), symbol: .plus) { picking = .waitsFor }
+        }
+    }
+
+    func linked(_ task: BoardTask, under what: String, remove: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(what).font(.system(size: 13)).foregroundStyle(Palette.mutedText)
+                TaskLine(task: task)
+            }
+            Spacer(minLength: 0)
+            Button(action: remove) { Glyph.x.image().foregroundStyle(Palette.mutedText).frame(width: 44, height: 44) }
+                .accessibilityLabel(Text("Remove the link to #\(Int(task.number)) \(task.title)"))
+        }
+        .padding(.leading, 16).padding(.vertical, 8)
     }
 
     /// One choice of a menu row.
@@ -229,11 +278,27 @@ struct TaskEditor: View {
                 // An empty bot takes the task from its bot.
                 if bot != task.bot { edit.bot = bot ?? "" }
                 if labels != (task.labels ?? []) { edit.labels = labels }
+                if parent != task.parent { edit.parent = parent ?? "" }
+                if needs != (task.needs ?? []) { edit.needs = needs }
                 if edit != EditTask() { changed(try await api.editTask(task.id, edit)) }
             } else {
-                changed(try await api.newTask(NewTask(title: name, description: text.isEmpty ? nil : text, priority: priority, bot: bot, labels: labels.isEmpty ? nil : labels)))
+                changed(try await api.newTask(NewTask(title: name, description: text.isEmpty ? nil : text, priority: priority, bot: bot, labels: labels.isEmpty ? nil : labels, parent: parent, needs: needs.isEmpty ? nil : needs)))
             }
             dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func addPart(to task: BoardTask) async {
+        let name = newPart.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            changed(try await api.newTask(NewTask(title: name, parent: task.id)))
+            newPart = ""
+            error = nil
         } catch {
             self.error = error.localizedDescription
         }
