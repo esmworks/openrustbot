@@ -65,6 +65,16 @@ impl crate::Api {
         self.call(self.http.put(self.url(&format!("/api/bots/{bot}/fallbacks"))).json(list)).await
     }
 
+    /// What the bot may see and do of the server's own running.
+    pub async fn bot_admin(&self, bot: &str) -> anyhow::Result<protocol::BotAdmin> {
+        self.call(self.http.get(self.url(&format!("/api/bots/{bot}/server-admin")))).await
+    }
+
+    /// Keeps the whole grant, in place of the one before; no rights takes it back.
+    pub async fn set_bot_admin(&self, bot: &str, set: &protocol::SetBotAdmin) -> anyhow::Result<protocol::BotAdmin> {
+        self.call(self.http.put(self.url(&format!("/api/bots/{bot}/server-admin"))).json(set)).await
+    }
+
     /// Whom the bot may give work to.
     pub async fn delegation(&self, bot: &str) -> anyhow::Result<protocol::DelegationPage> {
         self.call(self.http.get(self.url(&format!("/api/bots/{bot}/delegation")))).await

@@ -847,5 +847,10 @@
   "fallback_account_gone": "the account was removed.",
   "fallback_target_model": "Choose an engine this server knows and a model that engine runs; Codezal's are written provider/model.",
   "fallback_targets_max": "A bot has at most {max} fallbacks.",
-  "proactive_turns": "Choose one of the offered numbers of turns a day."
+  "proactive_turns": "Choose one of the offered numbers of turns a day.",
+  "bot_admin_repair": "Repair this on the server?",
+  "bot_admin_problem": "Take this problem as dealt with?",
+  "bot_admin_limit": "Change the monthly spending limit of {name}?",
+  "bot_admin_unknown": "Choose from the rights and the times offered.",
+  "bot_admin_off": "First turn on \"Bots that look after the server\" under Settings › Features."
 }

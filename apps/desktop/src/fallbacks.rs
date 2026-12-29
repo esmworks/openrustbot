@@ -44,13 +44,13 @@ fn target(source: &str, model: &str) -> FallbackTarget {
 
 /// In a few words, for the row on the bot's page; none where there is nothing to show.
 pub(crate) fn of_bot(s: &Host, bot: &str) -> Option<String> {
-    let list = s.fallbacks.list.as_ref().filter(|_| s.fallbacks.bot == bot)?;
+    let list = s.bot_rules.fallbacks.list.as_ref().filter(|_| s.bot_rules.fallbacks.bot == bot)?;
     Some(if list.targets.is_empty() { t!("fallbacks_none_row").to_owned() } else { plural!("fallbacks_some", list.targets.len()) })
 }
 
 /// The bot's page of it.
 pub(crate) fn page(s: &Host, p: &Pal, bot: &str) -> Option<Vec<El>> {
-    let d = &s.fallbacks;
+    let d = &s.bot_rules.fallbacks;
     let targets = &d.list.as_ref().filter(|_| d.bot == bot)?.targets;
     let mut rows: Vec<El> = targets.iter().enumerate().map(|(i, t)| line(s, p, i, t)).collect();
     if rows.is_empty() {
@@ -109,18 +109,18 @@ fn accounts(s: &Host, p: &Pal, i: usize, t: &FallbackTarget) -> Option<El> {
 
 /// A connection, then one of its models, which adds the line.
 fn add_row(s: &Host, p: &Pal) -> El {
-    let adding = s.fallbacks.adding.as_deref();
+    let adding = s.bot_rules.fallbacks.adding.as_deref();
     let all = connections(s, "");
     let now = all.iter().find(|(id, _)| Some(id.as_str()) == adding).map(|(_, n)| n.clone());
     let names = all.into_iter().map(|(_, n)| n).collect();
     let mut lists = vec![list(s, p, "fallback-from".into(), SOURCE_W, t!("bot_models_connection"), names, now, Some(t!("fallbacks_from")), None, |s, chosen| {
         let Some((source, _)) = connections(s, "").into_iter().find(|(_, n)| n == chosen) else { return };
         s.read_models(&source);
-        s.fallbacks.adding = Some(source);
+        s.bot_rules.fallbacks.adding = Some(source);
     })];
     if let Some(source) = adding {
         lists.push(model_list(s, p, "fallback-model".into(), t!("bot_models_model"), source, None, |s, source, model| {
-            s.fallbacks.adding = None;
+            s.bot_rules.fallbacks.adding = None;
             let new = target(source, model);
             s.change_fallbacks(|l| {
                 if !l.contains(&new) {
@@ -135,13 +135,13 @@ fn add_row(s: &Host, p: &Pal) -> El {
 impl Host {
     /// The list of the bot whose page opens; its owner alone gets an answer, and a server from before it has none.
     pub(crate) fn load_fallbacks(&mut self, bot: &str) {
-        self.fallbacks = Page { bot: bot.to_owned(), ..Default::default() };
+        self.bot_rules.fallbacks = Page { bot: bot.to_owned(), ..Default::default() };
         let (api, bot) = (self.api.clone(), bot.to_owned());
         self.spawn(async move { api.fallbacks(&bot).await.ok().map(|list| Incoming::Fallbacks(bot, 0, list)) });
     }
 
     fn change_fallbacks(&mut self, change: impl FnOnce(&mut Vec<FallbackTarget>)) {
-        let d = &mut self.fallbacks;
+        let d = &mut self.bot_rules.fallbacks;
         let Some(list) = &mut d.list else { return };
         let before = list.clone();
         change(&mut list.targets);
@@ -160,7 +160,7 @@ impl Host {
     }
 
     pub(crate) fn fallbacks_read(&mut self, bot: &str, sent: u32, read: Fallbacks) {
-        let d = &mut self.fallbacks;
+        let d = &mut self.bot_rules.fallbacks;
         // An answer that comes after another bot's page opened, or after a later change, is of no use.
         if d.bot != bot || d.sent != sent {
             return;

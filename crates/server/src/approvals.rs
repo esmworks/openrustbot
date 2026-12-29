@@ -725,7 +725,7 @@ async fn decide(
     // What the bot did is written down beside each decision, with what decided it.
     let (said, _) = describe(&request, secrets);
     let note = Noted { app, bot, chat, tool: &request.tool, what: &said };
-    let reads = only_reads(&request.tool);
+    let reads = only_reads(&request.tool) || crate::bot_admin::writes_its_own(&request.tool);
     // Someone else's words steer this run: what only reads, and what the run keeps of itself, go on; the rest waits
     // for the person, the server's own tools too.
     // The owner's block and always-ask rules and a two-person rule hold such a step too, as they would any other.

@@ -55,6 +55,11 @@ start.
   until the next morning. What you ask for, your routines included, is never held back by it. Nothing changes until you
   choose; the assistant's switch and the reminder settings moved there from Settings > General and Settings > Memory.
   Needs this version on the server and in each app.
+- A bot can look after the server for its owner and admins: see its health, usage and access log, and, with a yes on a
+  card each time, repair it and change spending limits. Off until turned on under Settings > Features, then given bot by
+  bot, for some days or until taken back. The bot gets no key to the server, and uses its rights only in answer to your
+  own message. See [A bot that looks after the server](docs/people.md#a-bot-that-looks-after-the-server). Needs this
+  version on the server and in each app.
 
 ### Changed
 

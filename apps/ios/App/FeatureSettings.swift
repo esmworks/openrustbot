@@ -18,6 +18,12 @@ struct FeatureSettings: View {
                 ) {
                     toggle(String(localized: "Propose skills for repeated work"), now.proactiveSkillProposals) { EditFeatures(proactiveSkillProposals: $0) }
                 }
+                PageSection(
+                    title: String(localized: "Managing the server"),
+                    footer: String(localized: "The owner and the admins can let a bot of their own see the server's health, usage and access log, and with their yes on a card repair it and change spending limits. You choose on each bot's page. Turning this off takes back what every bot was given.")
+                ) {
+                    toggle(String(localized: "Bots that look after the server"), now.botAdmin) { EditFeatures(botAdmin: $0) }
+                }
                 SettingsNote(text: String(localized: "What this server can do beyond its usual work, for everyone on it. Turning one off stops it at once and keeps what it made."))
             } else if problem == nil {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 52)

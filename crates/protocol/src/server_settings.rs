@@ -56,6 +56,9 @@ pub struct Features {
     /// Bots look over the week's chats for work asked for again and again, and propose a skill for it.
     #[serde(default)]
     pub proactive_skill_proposals: bool,
+    /// Managers may let a bot of their own look after the server, within rights they choose.
+    #[serde(default)]
+    pub bot_admin: bool,
 }
 
 /// Which features to turn on or off; one left out stays as it is, and an unknown one is refused.
@@ -64,6 +67,8 @@ pub struct Features {
 pub struct EditFeatures {
     #[serde(default)]
     pub proactive_skill_proposals: Option<bool>,
+    #[serde(default)]
+    pub bot_admin: Option<bool>,
 }
 
 /// `PATCH /api/settings`: only what is given changes. A limit of 0 removes it; an empty time zone goes back to the

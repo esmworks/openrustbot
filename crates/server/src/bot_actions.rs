@@ -133,6 +133,12 @@ pub async fn list(app: &App, bot: &str, before: Option<i64>) -> anyhow::Result<B
     Ok(BotActions { actions: rows.into_iter().take(PAGE as usize).map(action).collect(), more })
 }
 
+/// The last lines the bot has of one tool, newest first.
+pub async fn of_tool(app: &App, bot: &str, tool: &str, count: i64) -> anyhow::Result<Vec<BotAction>> {
+    let rows: Vec<Row> = sqlx::query_as(&format!("SELECT {COLUMNS} FROM bot_actions WHERE bot = ? AND tool = ? ORDER BY id DESC LIMIT ?")).bind(bot).bind(tool).bind(count).fetch_all(&app.hub.read).await?;
+    Ok(rows.into_iter().map(action).collect())
+}
+
 /// The bot's lines as CSV, the oldest first: a header, then a line a step. It starts with a byte-order mark, so a
 /// spreadsheet reads the letters as UTF-8, and text a spreadsheet would run as a formula is kept as text.
 pub async fn csv(app: &App, bot: &str) -> anyhow::Result<String> {
@@ -201,7 +207,7 @@ pub(crate) async fn note_free_step(app: &App, row: &crate::hub::ChatRow, step: O
     // As a `run_tool` starts, which tool it runs is not known: it is written down once called, with no `step`
     // (`credits::guard`).
     let unnamed = step.is_some() && crate::tool_catalog::runs_another(tool);
-    if decided || unnamed || row.guest.is_some() || crate::approvals::only_reads(tool) {
+    if decided || unnamed || row.guest.is_some() || crate::approvals::only_reads(tool) || crate::bot_admin::writes_its_own(tool) {
         return;
     }
     // A gate kept for the steps that need two people writes down the bot's other steps too.

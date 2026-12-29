@@ -203,6 +203,12 @@ impl Host {
                     self.delegation_refused(&bot, sent, before);
                     self.apply_loaded(why);
                 }
+                Incoming::BotAdmin(bot, sent, now, failed) => {
+                    self.bot_admin_read(&bot, sent, now);
+                    if let Some(why) = failed {
+                        self.apply_loaded(why);
+                    }
+                }
                 Incoming::Fallbacks(bot, sent, list) => self.fallbacks_read(&bot, sent, list),
                 Incoming::FallbacksRefused(bot, sent, before, why) => {
                     self.fallbacks_read(&bot, sent, before);
@@ -422,6 +428,8 @@ pub(crate) enum Incoming {
     /// Whom a bot gives work to, and which change it answers.
     Delegation(String, u32, protocol::DelegationPage),
     DelegationRefused(String, u32, protocol::Delegation, crate::panels::Loaded),
+    /// What a bot may do on the server, and why the last change was not kept.
+    BotAdmin(String, u32, protocol::BotAdmin, Option<crate::panels::Loaded>),
     Fallbacks(String, u32, protocol::Fallbacks),
     FallbacksRefused(String, u32, protocol::Fallbacks, crate::panels::Loaded),
     State(protocol::ServerState),

@@ -51,6 +51,7 @@ mod bot_mail;
 mod bot_webhooks;
 mod delegation;
 mod fallbacks;
+mod bot_admin;
 mod bot_models;
 mod second_yes;
 mod conversation_reviews;
@@ -518,8 +519,8 @@ struct Host {
     actions: actions::Actions,
     /// The open bot's web addresses.
     webhooks: bot_webhooks::Page,
-    delegation: delegation::Page,
-    fallbacks: fallbacks::Page,
+    /// What the open bot's page read beside the bot itself.
+    bot_rules: botpage::RulePages,
 }
 
 impl Host {
@@ -728,8 +729,7 @@ impl Host {
             place_open: false,
             actions: actions::Actions::default(),
             webhooks: bot_webhooks::Page::default(),
-            delegation: delegation::Page::default(),
-            fallbacks: fallbacks::Page::default(),
+            bot_rules: botpage::RulePages::default(),
         }
     }
 

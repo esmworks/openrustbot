@@ -87,7 +87,7 @@ fn line_summary(line: Option<&DelegateTo>) -> String {
 
 /// In a few words, for the row on the bot's page; none where there is nothing to show.
 pub(crate) fn of_bot(s: &Host, bot: &str) -> Option<String> {
-    let rule = &s.delegation.page.as_ref().filter(|_| s.delegation.bot == bot)?.rule;
+    let rule = &s.bot_rules.delegation.page.as_ref().filter(|_| s.bot_rules.delegation.bot == bot)?.rule;
     Some(match (rule.limited, rule.to.len()) {
         (false, _) => t!("delegation_any").to_owned(),
         (true, 0) => t!("delegation_none").to_owned(),
@@ -97,7 +97,7 @@ pub(crate) fn of_bot(s: &Host, bot: &str) -> Option<String> {
 
 /// The bot's page of it.
 pub(crate) fn page(s: &Host, p: &Pal, bot: &str) -> Option<Vec<El>> {
-    let d = &s.delegation;
+    let d = &s.bot_rules.delegation;
     let read = d.page.as_ref().filter(|_| d.bot == bot)?;
     let others: Vec<&Bot> = s.store.bots().iter().filter(|b| b.id != bot && b.archived != Some(true)).collect();
     Some(vec![labels(s, p, &read.rule), whom(d, p, read, &others), instead(d, p, &read.rule, &others)])
@@ -105,8 +105,8 @@ pub(crate) fn page(s: &Host, p: &Pal, bot: &str) -> Option<Vec<El>> {
 
 fn labels(s: &Host, p: &Pal, rule: &Delegation) -> El {
     use crate::botpage::{input, labelled, parts::block};
-    let changed = split(&s.delegation.labels.text) != rule.labels;
-    let field = input(p, "delegation-labels", t!("delegation_labels"), t!("delegation_labels_example"), &s.delegation.labels, false, |s| &mut s.delegation.labels);
+    let changed = split(&s.bot_rules.delegation.labels.text) != rule.labels;
+    let field = input(p, "delegation-labels", t!("delegation_labels"), t!("delegation_labels_example"), &s.bot_rules.delegation.labels, false, |s| &mut s.bot_rules.delegation.labels);
     let line = row()
         .key("delegation-labels-row")
         .w_full()
@@ -114,7 +114,7 @@ fn labels(s: &Host, p: &Pal, rule: &Delegation) -> El {
         .center_y()
         .child(el().key("delegation-labels-field").grow(1.0).shrink().min_w(0.0).child(field))
         .child(button(p, "delegation-labels-save", t!("botpage_save"), Variant::Submit, None, changed).on_press(|s: &mut Host| {
-            let labels = split(&s.delegation.labels.text);
+            let labels = split(&s.bot_rules.delegation.labels.text);
             s.change_delegation(|r| r.labels = labels);
         }));
     card(p, "delegation-labels-card", None, None, vec![block("labels", labelled(p, "delegation-labels", t!("delegation_labels"), Some(t!("delegation_labels_hint"))).child(line))])
@@ -148,7 +148,7 @@ fn whom(d: &Page, p: &Pal, read: &DelegationPage, others: &[&Bot]) -> El {
             whom_line(d, p, i, name, whom, line, words)
         }));
         if shown < count {
-            rows.push(crate::settings::note_rows::more(p, "delegation-all", t!("access_all", count = count), |s| s.delegation.all = true));
+            rows.push(crate::settings::note_rows::more(p, "delegation-all", t!("access_all", count = count), |s| s.bot_rules.delegation.all = true));
         }
     }
     card(p, "delegation-whom", Some(t!("delegation_whom")), None, rows)
@@ -171,7 +171,7 @@ fn whom_line(d: &Page, p: &Pal, i: usize, name: String, whom: Whom, line: Option
         .role("button")
         .label(name)
         .hover(p.layer2)
-        .on_press(move |s: &mut Host| s.delegation.opened = (s.delegation.opened.as_ref() != Some(&pressed)).then(|| pressed.clone()));
+        .on_press(move |s: &mut Host| s.bot_rules.delegation.opened = (s.bot_rules.delegation.opened.as_ref() != Some(&pressed)).then(|| pressed.clone()));
     let mut out = col().key(key.clone()).w_full().child(head);
     if !open {
         return out;
@@ -230,10 +230,10 @@ fn instead(d: &Page, p: &Pal, rule: &Delegation, others: &[&Bot]) -> El {
         .width(320.0)
         .menu_width(320.0)
         .open(d.choosing)
-        .on_toggle(|s: &mut Host| s.delegation.choosing = !s.delegation.choosing)
-        .on_close(|s: &mut Host| s.delegation.choosing = false)
+        .on_toggle(|s: &mut Host| s.bot_rules.delegation.choosing = !s.bot_rules.delegation.choosing)
+        .on_close(|s: &mut Host| s.bot_rules.delegation.choosing = false)
         .on_choose(|s: &mut Host, chosen: &str, _: &mut Tx| {
-            s.delegation.choosing = false;
+            s.bot_rules.delegation.choosing = false;
             let bot = (chosen != NOBODY).then(|| chosen.to_owned());
             s.change_delegation(|r| {
                 // What was picked for one bot holds for the next; the first starts with what no other try will mend.
@@ -271,13 +271,13 @@ fn instead(d: &Page, p: &Pal, rule: &Delegation, others: &[&Bot]) -> El {
 impl Host {
     /// The rules of the bot whose page opens; its owner alone gets an answer, and a server from before them has none.
     pub(crate) fn load_delegation(&mut self, bot: &str) {
-        self.delegation = Page { bot: bot.to_owned(), ..Default::default() };
+        self.bot_rules.delegation = Page { bot: bot.to_owned(), ..Default::default() };
         let (api, bot) = (self.api.clone(), bot.to_owned());
         self.spawn(async move { api.delegation(&bot).await.ok().map(|page| Incoming::Delegation(bot, 0, page)) });
     }
 
     fn change_delegation(&mut self, change: impl FnOnce(&mut Delegation)) {
-        let d = &mut self.delegation;
+        let d = &mut self.bot_rules.delegation;
         let Some(page) = &mut d.page else { return };
         let before = page.rule.clone();
         change(&mut page.rule);
@@ -292,7 +292,7 @@ impl Host {
     }
 
     pub(crate) fn delegation_read(&mut self, bot: &str, sent: u32, read: DelegationPage) {
-        let d = &mut self.delegation;
+        let d = &mut self.bot_rules.delegation;
         // An answer that comes after another bot's page opened, or after a later change, is of no use.
         if d.bot != bot || d.sent != sent {
             return;
@@ -308,7 +308,7 @@ impl Host {
 
     /// A change the server did not take is taken back on the screen.
     pub(crate) fn delegation_refused(&mut self, bot: &str, sent: u32, before: Delegation) {
-        let d = &mut self.delegation;
+        let d = &mut self.bot_rules.delegation;
         if d.bot == bot
             && d.sent == sent
             && let Some(page) = &mut d.page

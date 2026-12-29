@@ -182,7 +182,7 @@ struct VaultGiveRow: View {
         Toggle(isOn: Binding(get: { on }, set: give)) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label).font(.system(size: 17)).foregroundStyle(Palette.foreground)
-                if let detail, !detail.isEmpty { Text(detail).font(.system(size: 15)).foregroundStyle(Palette.mutedText).lineLimit(2) }
+                if let detail, !detail.isEmpty { Text(detail).font(.system(size: 15)).foregroundStyle(Palette.mutedText).lineLimit(4) }
             }
         }
         .tint(Palette.brand)

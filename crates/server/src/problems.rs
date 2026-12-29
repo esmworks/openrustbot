@@ -403,7 +403,7 @@ fn owner(caller: &Caller) -> Result<(), Failure> {
     Ok(())
 }
 
-async fn list(app: &App) -> anyhow::Result<Problems> {
+pub(crate) async fn list(app: &App) -> anyhow::Result<Problems> {
     let rows = sqlx::query(
         "SELECT id, level, source, kind, sample, version, count, first_at, last_at, muted, app FROM problems
          ORDER BY CASE level WHEN 'crash' THEN 0 WHEN 'error' THEN 1 ELSE 2 END, last_at DESC",
@@ -440,7 +440,7 @@ async fn get(State(app): State<AppState>, Extension(caller): Extension<Caller>) 
 
 /// Takes these as dealt with: one that comes again is new. What was heard of them before goes too, so it does not come
 /// back as new with the next write; a kind the owner has not seen yet stays.
-async fn deal_with(app: &App, ids: &[i64]) -> anyhow::Result<()> {
+pub(crate) async fn deal_with(app: &App, ids: &[i64]) -> anyhow::Result<()> {
     let mut unwritten = app.problems.lock().await;
     write_down(app, &mut unwritten, now_ms()).await?;
     let mut w = app.hub.writer().await;

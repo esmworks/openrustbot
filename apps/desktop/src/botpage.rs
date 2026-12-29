@@ -6,6 +6,14 @@ pub(crate) mod layout;
 pub(crate) mod parts;
 pub(crate) mod picture;
 
+/// The rules of the open bot that are read and kept apart from the bot itself, each on a page of its own.
+#[derive(Default)]
+pub(crate) struct RulePages {
+    pub delegation: crate::delegation::Page,
+    pub fallbacks: crate::fallbacks::Page,
+    pub admin: crate::bot_admin::Page,
+}
+
 use crate::panels::{self, BotPanel, Loaded, Screen};
 use crate::ui::{self, Ask, YesFor};
 use crate::text::t;

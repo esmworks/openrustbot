@@ -104,6 +104,30 @@ edit.
 - A full-access bot can read the server's files whoever talks to it, so share one only with people you trust with the
   server.
 
+### A bot that looks after the server
+
+A bot can help its person run the server: see how it is doing, repair it and keep an eye on what it costs. This is off
+until the owner or an admin turns on "Bots that look after the server" under Settings › Features. The bot's page then has
+**Looking after the server**, for bots of the owner's and the admins', with what the bot may do and until when:
+
+| Right | What the bot can do |
+|---|---|
+| See the server's health | Read the server's check of its data, and the errors it kept (the owner's bots) |
+| See everyone's usage | Read what every bot used and cost |
+| See people and the access log | Read who is on the server, their role and spending, and who changed who may do what |
+| Repair what the check found | End stuck turns and cards, move folders left behind aside, take a problem as dealt with |
+| Change spending limits | Set a person's monthly limit |
+
+The last two ask you on a card each time, also for a bot with full access. The bot gets no key: it asks the server
+through the tools it already has, and nothing it holds opens the server's address. It can use its rights only while it
+answers your own message in your chat with it. A routine, a call from outside, another bot's request or a shared or
+group chat never gets there, so words written by someone else cannot start it. Keys, paired devices, accounts, the
+vault, settings, invites, roles and cards are not among the rights and cannot be given.
+
+What the bot did with its rights is listed on the same page. Taking a right back, the end of its time, you no longer
+being an admin and turning the feature off all hold at once, also for a bot at work. Turning the feature off takes back
+what every bot had.
+
 ## The account service
 
 `apps/account` is an OpenRustBot account service to run yourself: people sign in with a code sent to their email,

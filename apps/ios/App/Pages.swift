@@ -118,6 +118,7 @@ struct BotPanel: View {
             BotVaultRow(api: api, bot: bot)
             if ownsBot { FallbacksRow(api: api, bot: bot) }
             if ownsBot { DelegationRow(api: api, bot: bot) }
+            if ownsBot { BotAdminRow(api: api, bot: bot) }
             if ownsBot { BotWebhooksRow(api: api, bot: bot, routines: routines) }
             if let shares = bot.shares, !shares.isEmpty {
                 PageSection(title: String(localized: "Shared with")) {

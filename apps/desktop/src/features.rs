@@ -20,17 +20,30 @@ struct Feature {
 
 /// The groups, each with its features.
 fn groups() -> Vec<(&'static str, &'static str, Vec<Feature>)> {
-    vec![(
-        "learning",
-        t!("features_learning"),
-        vec![Feature {
-            key: "skill-proposals",
-            name: t!("features_skill_proposals"),
-            hint: t!("features_skill_proposals_hint"),
-            on: |f| f.proactive_skill_proposals,
-            turn: |on| EditFeatures { proactive_skill_proposals: Some(on) },
-        }],
-    )]
+    vec![
+        (
+            "learning",
+            t!("features_learning"),
+            vec![Feature {
+                key: "skill-proposals",
+                name: t!("features_skill_proposals"),
+                hint: t!("features_skill_proposals_hint"),
+                on: |f| f.proactive_skill_proposals,
+                turn: |on| EditFeatures { proactive_skill_proposals: Some(on), ..Default::default() },
+            }],
+        ),
+        (
+            "managing",
+            t!("features_managing"),
+            vec![Feature {
+                key: "bot-admin",
+                name: t!("features_bot_admin"),
+                hint: t!("features_bot_admin_hint"),
+                on: |f| f.bot_admin,
+                turn: |on| EditFeatures { bot_admin: Some(on), ..Default::default() },
+            }],
+        ),
+    ]
 }
 
 pub(crate) fn view(s: &Host, p: &Pal) -> Vec<El> {

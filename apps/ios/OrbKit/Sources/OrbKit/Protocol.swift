@@ -7137,9 +7137,12 @@ public struct ServerSettings: Codable, Sendable, Equatable {
 public struct Features: Codable, Sendable, Equatable {
     /// Bots look over the week's chats for work asked for again and again, and propose a skill for it.
     public var proactiveSkillProposals: Bool?
+    /// Managers may let a bot of their own look after the server, within rights they choose.
+    public var botAdmin: Bool?
 
-    public init(proactiveSkillProposals: Bool? = nil) {
+    public init(proactiveSkillProposals: Bool? = nil, botAdmin: Bool? = nil) {
         self.proactiveSkillProposals = proactiveSkillProposals
+        self.botAdmin = botAdmin
     }
 }
 
@@ -7184,9 +7187,11 @@ public struct EditServerSettings: Codable, Sendable, Equatable {
 /// Which features to turn on or off; one left out stays as it is, and an unknown one is refused.
 public struct EditFeatures: Codable, Sendable, Equatable {
     public var proactiveSkillProposals: Bool?
+    public var botAdmin: Bool?
 
-    public init(proactiveSkillProposals: Bool? = nil) {
+    public init(proactiveSkillProposals: Bool? = nil, botAdmin: Bool? = nil) {
         self.proactiveSkillProposals = proactiveSkillProposals
+        self.botAdmin = botAdmin
     }
 }
 
@@ -8201,6 +8206,107 @@ public struct VaultUse: Codable, Sendable, Equatable {
         self.person = person
         self.place = place
         self.at = at
+    }
+}
+
+/// `GET /api/bots/{bot}/server-admin`, for the bot's owner.
+public struct BotAdmin: Codable, Sendable, Equatable {
+    /// Whether they may give rights: they look after the server, and the server has the feature on.
+    public var offered: Bool
+    public var rights: [AdminRight]?
+    public var grantedAt: Int64?
+    /// When the rights end by themselves; none stands until they are taken back.
+    public var expiresAt: Int64?
+    public var usedAt: Int64?
+    /// What the bot last did with them, newest first. `what` starts with the operation's name, then what it was given.
+    public var recent: [BotAction]?
+
+    public init(offered: Bool, rights: [AdminRight]? = nil, grantedAt: Int64? = nil, expiresAt: Int64? = nil, usedAt: Int64? = nil, recent: [BotAction]? = nil) {
+        self.offered = offered
+        self.rights = rights
+        self.grantedAt = grantedAt
+        self.expiresAt = expiresAt
+        self.usedAt = usedAt
+        self.recent = recent
+    }
+}
+
+/// One part of looking after the server. The list is closed: what is not on it no bot is given.
+public enum AdminRight: Codable, Sendable, Equatable {
+    case health
+    case repair
+    case usage
+    case people
+    case limits
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "health": self = .health
+        case "repair": self = .repair
+        case "usage": self = .usage
+        case "people": self = .people
+        case "limits": self = .limits
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .health: try c.encode("health")
+        case .repair: try c.encode("repair")
+        case .usage: try c.encode("usage")
+        case .people: try c.encode("people")
+        case .limits: try c.encode("limits")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// A step a bot took that changes something, and what let it through or held it. Kept ninety days.
+public struct BotAction: Codable, Sendable, Equatable {
+    public var id: Int64
+    /// Milliseconds since the epoch.
+    public var at: Int64
+    public var chat: String?
+    /// The tool's name, as the engine gives it (`Bash`, `Edit`, `mcp__github__create_issue`).
+    public var tool: String
+    /// What the step was, in a line; none when the engine never said.
+    public var what: String?
+    /// `free` (full access, or one of the server's own tools), `rule` (an allow rule), `judged` (the approval model of a
+    /// bot that decides by itself), `answer` (a person's yes), `refused` (a person's no, or nobody answered) or
+    /// `blocked` (a block rule).
+    public var how: String
+    /// The rule that decided it, for `rule` and `blocked`.
+    public var rule: String?
+    /// Who said yes or no, for `answer` and `refused`.
+    public var byName: String?
+
+    public init(id: Int64, at: Int64, chat: String? = nil, tool: String, what: String? = nil, how: String, rule: String? = nil, byName: String? = nil) {
+        self.id = id
+        self.at = at
+        self.chat = chat
+        self.tool = tool
+        self.what = what
+        self.how = how
+        self.rule = rule
+        self.byName = byName
+    }
+}
+
+/// `PUT /api/bots/{bot}/server-admin`: the whole grant, in place of the one before. No rights takes it back.
+public struct SetBotAdmin: Codable, Sendable, Equatable {
+    public var rights: [AdminRight]
+    /// One of [`ADMIN_DAYS`], counted from now, or 0 for until it is taken back. None leaves the end there is, or for a
+    /// new grant gives it none.
+    public var days: UInt32?
+
+    public init(rights: [AdminRight], days: UInt32? = nil) {
+        self.rights = rights
+        self.days = days
     }
 }
 

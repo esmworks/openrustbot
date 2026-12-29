@@ -847,5 +847,10 @@
   "fallback_account_gone": "hesap kaldırılmış.",
   "fallback_target_model": "Bu sunucunun tanıdığı bir motor ve o motorun çalıştırdığı bir model seç; Codezal modelleri sağlayıcı/model diye yazılır.",
   "fallback_targets_max": "Bir botun en çok {max} yedeği olur.",
-  "proactive_turns": "Günde kaç tur olacağını sunulan sayılardan seç."
+  "proactive_turns": "Günde kaç tur olacağını sunulan sayılardan seç.",
+  "bot_admin_repair": "Sunucuda bu onarılsın mı?",
+  "bot_admin_problem": "Bu sorun halledilmiş sayılsın mı?",
+  "bot_admin_limit": "{name} için aylık harcama sınırı değişsin mi?",
+  "bot_admin_unknown": "Sunulan yetkilerden ve sürelerden seç.",
+  "bot_admin_off": "Önce Ayarlar › Ek özellikler altında \"Sunucuya bakan botlar\" açılmalı."
 }

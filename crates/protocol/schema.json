@@ -10973,7 +10973,8 @@
           "$ref": "#/$defs/Features",
           "description": "What this server does beyond its usual work, each off until it is turned on.",
           "default": {
-            "proactiveSkillProposals": false
+            "proactiveSkillProposals": false,
+            "botAdmin": false
           }
         }
       },
@@ -10988,6 +10989,11 @@
         "proactiveSkillProposals": {
           "type": "boolean",
           "description": "Bots look over the week's chats for work asked for again and again, and propose a skill for it.",
+          "default": false
+        },
+        "botAdmin": {
+          "type": "boolean",
+          "description": "Managers may let a bot of their own look after the server, within rights they choose.",
           "default": false
         }
       },
@@ -11103,6 +11109,13 @@
       "additionalProperties": false,
       "properties": {
         "proactiveSkillProposals": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "botAdmin": {
           "type": [
             "boolean",
             "null"
@@ -12706,6 +12719,170 @@
         "place",
         "at"
       ]
+    },
+    "BotAdmin": {
+      "type": "object",
+      "properties": {
+        "offered": {
+          "type": "boolean",
+          "description": "Whether they may give rights: they look after the server, and the server has the feature on."
+        },
+        "rights": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AdminRight"
+          }
+        },
+        "grantedAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "expiresAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "When the rights end by themselves; none stands until they are taken back."
+        },
+        "usedAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "recent": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BotAction"
+          },
+          "description": "What the bot last did with them, newest first. `what` starts with the operation's name, then what it was given."
+        }
+      },
+      "required": [
+        "offered"
+      ],
+      "description": "`GET /api/bots/{bot}/server-admin`, for the bot's owner."
+    },
+    "AdminRight": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "health",
+          "description": "Read the server's check of itself and the problems it kept."
+        },
+        {
+          "type": "string",
+          "const": "repair",
+          "description": "Repair what that check found and take a problem as dealt with; each asks on a card."
+        },
+        {
+          "type": "string",
+          "const": "usage",
+          "description": "Read what everyone's bots used and cost."
+        },
+        {
+          "type": "string",
+          "const": "people",
+          "description": "Read who is on the server and who changed who may do what."
+        },
+        {
+          "type": "string",
+          "const": "limits",
+          "description": "Change a person's monthly spending limit; each asks on a card."
+        }
+      ],
+      "description": "One part of looking after the server. The list is closed: what is not on it no bot is given."
+    },
+    "BotAction": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "at": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Milliseconds since the epoch."
+        },
+        "chat": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tool": {
+          "type": "string",
+          "description": "The tool's name, as the engine gives it (`Bash`, `Edit`, `mcp__github__create_issue`)."
+        },
+        "what": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What the step was, in a line; none when the engine never said."
+        },
+        "how": {
+          "type": "string",
+          "description": "`free` (full access, or one of the server's own tools), `rule` (an allow rule), `judged` (the approval model of a\nbot that decides by itself), `answer` (a person's yes), `refused` (a person's no, or nobody answered) or\n`blocked` (a block rule)."
+        },
+        "rule": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The rule that decided it, for `rule` and `blocked`."
+        },
+        "byName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Who said yes or no, for `answer` and `refused`."
+        }
+      },
+      "required": [
+        "id",
+        "at",
+        "tool",
+        "how"
+      ],
+      "description": "A step a bot took that changes something, and what let it through or held it. Kept ninety days."
+    },
+    "SetBotAdmin": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rights": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AdminRight"
+          }
+        },
+        "days": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "One of [`ADMIN_DAYS`], counted from now, or 0 for until it is taken back. None leaves the end there is, or for a\nnew grant gives it none.",
+          "default": null
+        }
+      },
+      "required": [
+        "rights"
+      ],
+      "description": "`PUT /api/bots/{bot}/server-admin`: the whole grant, in place of the one before. No rights takes it back."
     },
     "DelegationPage": {
       "type": "object",

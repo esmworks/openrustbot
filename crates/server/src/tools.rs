@@ -56,6 +56,7 @@ pub async fn list(app: &App, caller: &Caller) -> Vec<Tool> {
     }
     tools.extend(crate::bot_managing::tools());
     tools.extend(crate::bot_making::tools());
+    tools.extend(crate::bot_admin::offered(app, caller).await);
     tools
 }
 
@@ -512,6 +513,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
         other if crate::bot_managing::is_tool(other) => crate::bot_managing::call(app, caller, other, &args).await,
         other if crate::api_documents::is_tool(other) => crate::api_documents::call(app, caller, other, &args).await,
         other if crate::promises::is_tool(other) => crate::promises::call(app, caller, other, &args).await,
+        crate::bot_admin::NAME => crate::bot_admin::call(app, caller, &args).await,
         crate::today_read::NAME => crate::today_read::call(app, caller, &args).await,
         crate::loose_ends::DONE => crate::loose_ends::call(app, caller, &args).await,
         other => match crate::vault::call(app, caller, other, &args).await {

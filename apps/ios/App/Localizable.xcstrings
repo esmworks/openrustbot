@@ -114733,6 +114733,325 @@
           }
         }
       }
+    },
+    "Looking after the server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunucuya bakma"
+          }
+        }
+      }
+    },
+    "See the server's health" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunucunun sağlığını görsün"
+          }
+        }
+      }
+    },
+    "The server's check of its data and the errors it kept." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunucunun kendi verisini denetimi ve tuttuğu hatalar."
+          }
+        }
+      }
+    },
+    "Repair what the check found" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denetimin bulduğunu onarsın"
+          }
+        }
+      }
+    },
+    "End turns and cards left hanging, move folders left behind aside, take a problem as dealt with. Asks you each time." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Askıda kalan turları ve kartları bitirir, sahipsiz klasörleri kenara taşır, bir sorunu halledilmiş sayar. Her seferinde sana sorar."
+          }
+        }
+      }
+    },
+    "See everyone's usage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herkesin kullanımını görsün"
+          }
+        }
+      }
+    },
+    "What every bot on the server used and cost." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunucudaki her botun ne kullandığı ve kaça mal olduğu."
+          }
+        }
+      }
+    },
+    "See people and the access log" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kişileri ve erişim kaydını görsün"
+          }
+        }
+      }
+    },
+    "Who is on the server, their role and spending, and who changed who may do what." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunucuda kimlerin olduğu, rolleri, harcamaları ve kimin neye erişeceğini kimin değiştirdiği."
+          }
+        }
+      }
+    },
+    "Change spending limits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Harcama sınırlarını değiştirsin"
+          }
+        }
+      }
+    },
+    "A person's monthly limit. Asks you each time." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir kişinin aylık sınırı. Her seferinde sana sorar."
+          }
+        }
+      }
+    },
+    "Stands" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geçerlilik"
+          }
+        }
+      }
+    },
+    "Until I take it back" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ben geri alana kadar"
+          }
+        }
+      }
+    },
+    "Managing the server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunucunun yönetimi"
+          }
+        }
+      }
+    },
+    "Bots that look after the server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunucuya bakan botlar"
+          }
+        }
+      }
+    },
+    "The owner and the admins can let a bot of their own see the server's health, usage and access log, and with their yes on a card repair it and change spending limits. You choose on each bot's page. Turning this off takes back what every bot was given." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sahip ve yöneticiler kendi botlarına sunucunun sağlığını, kullanımı ve erişim kaydını gösterebilir; bot, kartla onay alarak onarım yapabilir ve harcama sınırı değiştirebilir. Neyi verdiğini her botun sayfasında seçersin. Kapatınca bütün botlara verilenler geri alınır."
+          }
+        }
+      }
+    },
+    "It works only when you ask in your own chat with it, never in a routine, for another bot or for something that came from outside. A change asks you on a card first. Keys, accounts, the vault, settings, invites and roles are never given." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yalnızca kendi sohbetinizde sen isteyince çalışır; rutinde, başka bir bot için ya da dışarıdan gelen bir şey yüzünden çalışmaz. Değişiklik yapmadan önce kartla sana sorar. Anahtarlar, hesaplar, kasa, ayarlar, davetler ve roller hiçbir zaman verilmez."
+          }
+        }
+      }
+    },
+    "Days from now: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bugünden %lld gün"
+          }
+        }
+      }
+    },
+    "Not used yet. What it does with these rights is listed here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henüz kullanılmadı. Bu yetkilerle yaptıkları burada listelenir."
+          }
+        }
+      }
+    },
+    "Looked at the server's health" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunucunun sağlığına baktı"
+          }
+        }
+      }
+    },
+    "Looked at the errors" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hatalara baktı"
+          }
+        }
+      }
+    },
+    "Looked at the usage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kullanıma baktı"
+          }
+        }
+      }
+    },
+    "Looked at the people" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kişilere baktı"
+          }
+        }
+      }
+    },
+    "Looked at the access log" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erişim kaydına baktı"
+          }
+        }
+      }
+    },
+    "Repairing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onarım"
+          }
+        }
+      }
+    },
+    "Taking a problem as dealt with" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir sorunu halledilmiş sayma"
+          }
+        }
+      }
+    },
+    "Changing a spending limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Harcama sınırı değişikliği"
+          }
+        }
+      }
+    },
+    "you allowed it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "izin verdin"
+          }
+        }
+      }
+    },
+    "not allowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "izin verilmedi"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

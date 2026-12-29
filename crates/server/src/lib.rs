@@ -304,6 +304,7 @@ pub mod vault;
 pub mod bot_webhooks;
 mod hook_calls;
 pub mod delegation;
+pub mod bot_admin;
 pub mod fallback_chain;
 pub mod vault_access;
 pub mod vault_import;
