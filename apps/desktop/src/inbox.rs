@@ -195,6 +195,7 @@ impl Host {
                 Incoming::Exit => {}
                 Incoming::NewBotSkills(list, said) => self.new_bot_skills_loaded(list, said),
                 Incoming::VaultAccess(read) => self.vault_access_read(read),
+                Incoming::BotWebhooks(bot, read) => self.webhooks_read(&bot, read),
                 Incoming::SharedSkills(list, said) => self.shared_skills_loaded(list, said),
                 // What came with it in this batch is the last server's and goes with it.
                 Incoming::Switch { endpoint, open, local_data, state } => {
@@ -400,6 +401,8 @@ pub(crate) enum Incoming {
     SharedSkills(Vec<protocol::SharedSkill>, Option<String>),
     /// What bots may use of the vault, as the server has it now.
     VaultAccess(crate::vault_access::Read),
+    /// A bot's web addresses, by the bot's id.
+    BotWebhooks(String, crate::bot_webhooks::Read),
     State(protocol::ServerState),
     /// The lists read again after the feed caught up, for the changes it passed over meanwhile.
     Catalog(protocol::ServerState),

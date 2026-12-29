@@ -48,6 +48,7 @@ mod background_bar;
 mod writing_bar;
 mod typing_line;
 mod bot_mail;
+mod bot_webhooks;
 mod bot_models;
 mod second_yes;
 mod conversation_reviews;
@@ -509,6 +510,8 @@ struct Host {
     place_open: bool,
     /// What the buttons under messages show between presses.
     actions: actions::Actions,
+    /// The open bot's web addresses.
+    webhooks: bot_webhooks::Page,
 }
 
 impl Host {
@@ -716,6 +719,7 @@ impl Host {
             told: told::Told::default(),
             place_open: false,
             actions: actions::Actions::default(),
+            webhooks: bot_webhooks::Page::default(),
         }
     }
 

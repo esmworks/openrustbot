@@ -7975,6 +7975,178 @@ public struct VaultUse: Codable, Sendable, Equatable {
     }
 }
 
+/// `GET /api/bots/{bot}/webhooks`.
+public struct BotWebhooks: Codable, Sendable, Equatable {
+    public var webhooks: [BotWebhook]
+
+    public init(webhooks: [BotWebhook]) {
+        self.webhooks = webhooks
+    }
+}
+
+/// One address, without its secret part or the secret its sender signs with: those are shown once.
+public struct BotWebhook: Codable, Sendable, Equatable {
+    public var id: String
+    public var label: String
+    /// The routine a call runs, and its name.
+    public var routine: String
+    public var routineName: String
+    /// Whether a call must be signed. An unsigned address runs for anyone who knows it.
+    public var signed: Bool
+    /// Which calls run the routine, as [`RoutineSettings::hook_filter`](crate::RoutineSettings) reads; all without one.
+    public var filter: String?
+    public var enabled: Bool
+    public var createdAt: Int64
+    /// The last call it got and what came of it.
+    public var lastCall: WebhookCall?
+
+    public init(id: String, label: String, routine: String, routineName: String, signed: Bool, filter: String? = nil, enabled: Bool, createdAt: Int64, lastCall: WebhookCall? = nil) {
+        self.id = id
+        self.label = label
+        self.routine = routine
+        self.routineName = routineName
+        self.signed = signed
+        self.filter = filter
+        self.enabled = enabled
+        self.createdAt = createdAt
+        self.lastCall = lastCall
+    }
+}
+
+/// One call an address got; never what it said.
+public struct WebhookCall: Codable, Sendable, Equatable {
+    public var at: Int64
+    public var outcome: WebhookOutcome
+    /// The kind of event its sender named, like `pull_request`.
+    public var event: String?
+    /// The run it started.
+    public var run: String?
+
+    public init(at: Int64, outcome: WebhookOutcome, event: String? = nil, run: String? = nil) {
+        self.at = at
+        self.outcome = outcome
+        self.event = event
+        self.run = run
+    }
+}
+
+public enum WebhookOutcome: Codable, Sendable, Equatable {
+    case ran
+    case waiting
+    case filtered
+    case repeated
+    case ping
+    case badSignature
+    case refused
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "ran": self = .ran
+        case "waiting": self = .waiting
+        case "filtered": self = .filtered
+        case "repeated": self = .repeated
+        case "ping": self = .ping
+        case "bad_signature": self = .badSignature
+        case "refused": self = .refused
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .ran: try c.encode("ran")
+        case .waiting: try c.encode("waiting")
+        case .filtered: try c.encode("filtered")
+        case .repeated: try c.encode("repeated")
+        case .ping: try c.encode("ping")
+        case .badSignature: try c.encode("bad_signature")
+        case .refused: try c.encode("refused")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// `PATCH /api/bots/{bot}/webhooks/{webhook}`: the fields given change; an empty filter takes it away.
+public struct EditBotWebhook: Codable, Sendable, Equatable {
+    public var label: String?
+    public var routine: String?
+    public var filter: String?
+    public var enabled: Bool?
+    /// The secret the sender signs with from now on, as the sender gave it.
+    public var secret: String?
+
+    public init(label: String? = nil, routine: String? = nil, filter: String? = nil, enabled: Bool? = nil, secret: String? = nil) {
+        self.label = label
+        self.routine = routine
+        self.filter = filter
+        self.enabled = enabled
+        self.secret = secret
+    }
+}
+
+/// What is shown once, when an address is made or renewed.
+public struct MadeBotWebhook: Codable, Sendable, Equatable {
+    public var webhook: BotWebhook
+    /// The path under the server's address calls go to; none when only the secret is new.
+    public var path: String?
+    /// The secret the server made, for the sender to sign with.
+    public var secret: String?
+
+    public init(webhook: BotWebhook, path: String? = nil, secret: String? = nil) {
+        self.webhook = webhook
+        self.path = path
+        self.secret = secret
+    }
+}
+
+/// `POST /api/bots/{bot}/webhooks`. It feeds the routine named, or with `prompt` a new one that only its calls start.
+public struct NewBotWebhook: Codable, Sendable, Equatable {
+    public var label: String
+    public var routine: String?
+    /// What the bot is to do with each call, for a routine of its own.
+    public var prompt: String?
+    /// The new routine's time zone.
+    public var timezone: String?
+    /// The secret the sender gave (Stripe and others make their own); without one the server makes it.
+    public var secret: String?
+    /// Takes calls without a signature: said on purpose, never by leaving the secret out.
+    public var unsigned: Bool?
+    public var filter: String?
+
+    public init(label: String, routine: String? = nil, prompt: String? = nil, timezone: String? = nil, secret: String? = nil, unsigned: Bool? = nil, filter: String? = nil) {
+        self.label = label
+        self.routine = routine
+        self.prompt = prompt
+        self.timezone = timezone
+        self.secret = secret
+        self.unsigned = unsigned
+        self.filter = filter
+    }
+}
+
+/// `POST /api/bots/{bot}/webhooks/{webhook}/renew`: a new address, or with `secret` a new secret; the one before stops
+/// at once.
+public struct RenewBotWebhook: Codable, Sendable, Equatable {
+    public var secret: Bool?
+
+    public init(secret: Bool? = nil) {
+        self.secret = secret
+    }
+}
+
+/// `GET /api/bots/{bot}/webhooks/{webhook}/calls`: the newest first.
+public struct WebhookCalls: Codable, Sendable, Equatable {
+    public var calls: [WebhookCall]
+
+    public init(calls: [WebhookCall]) {
+        self.calls = calls
+    }
+}
+
 /// `POST /api/vault/logins/import`.
 public struct VaultImport: Codable, Sendable, Equatable {
     /// The file's text.

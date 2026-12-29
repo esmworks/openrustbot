@@ -146,6 +146,9 @@ pub(crate) enum YesFor {
     DeleteVaultKey(String),
     DeleteVaultLogin(String),
     DeleteServerVault(protocol::VaultKind, String),
+    DeleteBotWebhook(String),
+    /// Its address, or with true its secret.
+    RenewBotWebhook(String, bool),
     DeleteVaultContact(String),
     DeleteVaultCard(String),
     DeleteVaultApi(String),
@@ -470,6 +473,8 @@ impl Host {
             YesFor::DeleteVaultKey(id) => self.delete_vault_key(id),
             YesFor::DeleteVaultLogin(id) => self.delete_vault_login(id),
             YesFor::DeleteServerVault(kind, id) => self.delete_server_vault(kind, id),
+            YesFor::DeleteBotWebhook(id) => self.delete_bot_webhook(id),
+            YesFor::RenewBotWebhook(id, secret) => self.renew_bot_webhook(id, secret),
             YesFor::DeleteVaultContact(id) => self.delete_vault_contact(id),
             YesFor::DeleteVaultCard(id) => self.delete_vault_card(id),
             YesFor::DeleteVaultApi(id) => self.delete_vault_api(id),

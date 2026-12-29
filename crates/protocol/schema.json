@@ -12371,6 +12371,306 @@
         "at"
       ]
     },
+    "BotWebhooks": {
+      "type": "object",
+      "properties": {
+        "webhooks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BotWebhook"
+          }
+        }
+      },
+      "required": [
+        "webhooks"
+      ],
+      "description": "`GET /api/bots/{bot}/webhooks`."
+    },
+    "BotWebhook": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "routine": {
+          "type": "string",
+          "description": "The routine a call runs, and its name."
+        },
+        "routineName": {
+          "type": "string"
+        },
+        "signed": {
+          "type": "boolean",
+          "description": "Whether a call must be signed. An unsigned address runs for anyone who knows it."
+        },
+        "filter": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Which calls run the routine, as [`RoutineSettings::hook_filter`](crate::RoutineSettings) reads; all without one.",
+          "default": null
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "lastCall": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WebhookCall"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The last call it got and what came of it.",
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "routine",
+        "routineName",
+        "signed",
+        "enabled",
+        "createdAt"
+      ],
+      "description": "One address, without its secret part or the secret its sender signs with: those are shown once."
+    },
+    "WebhookCall": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "outcome": {
+          "$ref": "#/$defs/WebhookOutcome"
+        },
+        "event": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The kind of event its sender named, like `pull_request`.",
+          "default": null
+        },
+        "run": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The run it started.",
+          "default": null
+        }
+      },
+      "required": [
+        "at",
+        "outcome"
+      ],
+      "description": "One call an address got; never what it said."
+    },
+    "WebhookOutcome": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "ran",
+          "description": "It started a run, or took a waiting one on."
+        },
+        {
+          "type": "string",
+          "const": "waiting",
+          "description": "It waits in line for the routine's run that goes now, or repeats an alert already reported."
+        },
+        {
+          "type": "string",
+          "const": "filtered",
+          "description": "The address's filter turned it away."
+        },
+        {
+          "type": "string",
+          "const": "repeated",
+          "description": "The same delivery came before."
+        },
+        {
+          "type": "string",
+          "const": "ping",
+          "description": "The sender only checked that the address is there."
+        },
+        {
+          "type": "string",
+          "const": "bad_signature",
+          "description": "Its signature did not hold."
+        },
+        {
+          "type": "string",
+          "const": "refused",
+          "description": "The routine, its bot or the address was off, or the routine's line was full."
+        }
+      ]
+    },
+    "EditBotWebhook": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "routine": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "filter": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "secret": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The secret the sender signs with from now on, as the sender gave it.",
+          "default": null
+        }
+      },
+      "description": "`PATCH /api/bots/{bot}/webhooks/{webhook}`: the fields given change; an empty filter takes it away."
+    },
+    "MadeBotWebhook": {
+      "type": "object",
+      "properties": {
+        "webhook": {
+          "$ref": "#/$defs/BotWebhook"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The path under the server's address calls go to; none when only the secret is new.",
+          "default": null
+        },
+        "secret": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The secret the server made, for the sender to sign with.",
+          "default": null
+        }
+      },
+      "required": [
+        "webhook"
+      ],
+      "description": "What is shown once, when an address is made or renewed."
+    },
+    "NewBotWebhook": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "routine": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What the bot is to do with each call, for a routine of its own.",
+          "default": null
+        },
+        "timezone": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The new routine's time zone.",
+          "default": null
+        },
+        "secret": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The secret the sender gave (Stripe and others make their own); without one the server makes it.",
+          "default": null
+        },
+        "unsigned": {
+          "type": "boolean",
+          "description": "Takes calls without a signature: said on purpose, never by leaving the secret out.",
+          "default": false
+        },
+        "filter": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "description": "`POST /api/bots/{bot}/webhooks`. It feeds the routine named, or with `prompt` a new one that only its calls start."
+    },
+    "RenewBotWebhook": {
+      "type": "object",
+      "properties": {
+        "secret": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "description": "`POST /api/bots/{bot}/webhooks/{webhook}/renew`: a new address, or with `secret` a new secret; the one before stops\nat once."
+    },
+    "WebhookCalls": {
+      "type": "object",
+      "properties": {
+        "calls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WebhookCall"
+          }
+        }
+      },
+      "required": [
+        "calls"
+      ],
+      "description": "`GET /api/bots/{bot}/webhooks/{webhook}/calls`: the newest first."
+    },
     "VaultImport": {
       "type": "object",
       "properties": {

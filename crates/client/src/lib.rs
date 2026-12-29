@@ -10,6 +10,7 @@ mod bots;
 mod library;
 mod message_actions;
 mod learned;
+mod bot_webhooks;
 mod vault;
 mod link;
 pub mod local;
@@ -1001,11 +1002,6 @@ impl Api {
         self.call(self.http.post(self.url(&format!("/api/routines/{routine}/findings"))).json(action)).await
     }
 
-    /// Gives the routine a new address that starts a run from outside; the old one stops working.
-    pub async fn new_routine_webhook(&self, routine: &str) -> anyhow::Result<protocol::Routine> {
-        self.call(self.http.post(self.url(&format!("/api/routines/{routine}/webhook")))).await
-    }
-
     /// Answers the routine's run that waits: an approval goes on or is turned down, a wait goes on now or stops.
     pub async fn answer_routine(&self, routine: &str, yes: bool) -> anyhow::Result<()> {
         self.answer_routine_with(routine, &protocol::AnswerRun { yes, change: None }).await
@@ -1076,10 +1072,6 @@ impl Api {
 
     pub async fn drop_routine_feed(&self) -> anyhow::Result<protocol::RoutineFeed> {
         self.call(self.http.delete(self.url("/api/routine-feed"))).await
-    }
-
-    pub async fn drop_routine_webhook(&self, routine: &str) -> anyhow::Result<protocol::Routine> {
-        self.call(self.http.delete(self.url(&format!("/api/routines/{routine}/webhook")))).await
     }
 
     /// The model providers Pi can use, and whether the person has set each.

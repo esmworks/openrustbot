@@ -175,26 +175,11 @@ pub(super) async fn routine_hook(
     if !same(kept.as_bytes(), token.as_bytes()) {
         return Err(gone());
     }
-    // From outside a routine runs only when it would run at its time: switched on, of a bot not archived, and of a
-    // person still on the server.
-    let removed: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM people WHERE id = ? AND removed_at IS NOT NULL)")
-        .bind(&owner)
-        .fetch_one(&app.hub.read)
-        .await
-        .map_err(anyhow::Error::from)?;
-    if removed {
+    if !crate::hook_calls::owner_here(&app, &owner).await? {
         return Err(gone());
     }
-    if !routine.enabled {
-        return Err(Failure(StatusCode::CONFLICT, ErrorCode::Conflict, Key::RoutineOff.into()));
-    }
-    if matches!(app.hub.bot(&routine.bot).await?, Some((_, b)) if b.archived == Some(true)) {
-        return Err(Failure(StatusCode::CONFLICT, ErrorCode::Conflict, Key::BotArchived.into()));
-    }
-    let limit = crate::routines::GIVEN_MAX * 4;
-    let bytes = axum::body::to_bytes(body, limit)
-        .await
-        .map_err(|_| Failure(StatusCode::PAYLOAD_TOO_LARGE, ErrorCode::BadRequest, Text::with(Key::HookTooLong, [("max", crate::routines::GIVEN_MAX.to_string())])))?;
+    crate::hook_calls::ready(&app, &routine).await?;
+    let bytes = crate::hook_calls::body(body).await?;
     let proof = match routine.settings.hook_secret.as_deref() {
         Some(secret) => match crate::hook_signature::holds(secret, &headers, &bytes, crate::now_ms() / 1000) {
             Some(proof) => Some(proof),
@@ -202,11 +187,9 @@ pub(super) async fn routine_hook(
         },
         None => None,
     };
-    // GitHub's first call to a new address only checks it is there; it starts nothing.
-    if headers.get("x-github-event").is_some_and(|e| e == "ping") {
-        return Ok((StatusCode::OK, Json(serde_json::json!({ "pong": true }))).into_response());
+    if crate::hook_calls::is_ping(&headers) {
+        return Ok(crate::hook_calls::pong());
     }
-    let given = crate::routines::given_cut(&String::from_utf8_lossy(&bytes));
     // A delivery sent again (the sender did not hear the first answer) is answered as taken, and not run twice; one
     // that was not taken is forgotten again below, so the sender's next try of it runs.
     // A signed call is told apart by what its sender signed, which someone sending it again cannot change.
@@ -214,24 +197,13 @@ pub(super) async fn routine_hook(
     if let Some(delivery) = &delivery
         && !HOOK_DELIVERIES.first(&routine.id, delivery, crate::now_ms())
     {
-        return Ok((StatusCode::OK, Json(serde_json::json!({ "repeated": true }))).into_response());
+        return Ok(crate::hook_calls::repeated());
     }
-    // A run that waits for a call takes one its step's filter passes, before the routine's own filter is asked.
-    let event = crate::hook_signature::event_header(&headers);
-    if let Some(run) = crate::routine_wait_events::take_hook(&app, &routine.id, &bytes, event.as_deref(), &given).await {
-        return Ok((StatusCode::ACCEPTED, Json(serde_json::json!({ "run": run }))).into_response());
-    }
-    // A call the routine's filter turns away is answered, so its sender does not send it again, and runs nothing.
-    if let Some(filter) = routine.settings.hook_filter.as_deref()
-        && !crate::routine_filter::passes(filter, |field| crate::hook_signature::call_values(&bytes, event.as_deref(), field))
-    {
-        return Ok((StatusCode::OK, Json(serde_json::json!({ "filtered": true }))).into_response());
-    }
-    let started = crate::routine_hook_post::start(&app, &owner, &routine, given).await;
-    if started.is_err() && let Some(delivery) = &delivery {
+    let taken = crate::hook_calls::take(&app, &owner, &routine, routine.settings.hook_filter.as_deref(), &headers, &bytes).await;
+    if taken.is_err() && let Some(delivery) = &delivery {
         HOOK_DELIVERIES.forget(&routine.id, delivery);
     }
-    started
+    Ok(taken?.into_response())
 }
 
 pub(super) async fn retry_routine_run(

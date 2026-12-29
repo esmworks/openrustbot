@@ -625,7 +625,7 @@ fn send_to(p: &Pal, d: &Draft, popups: &mut Vec<El>) -> El {
 
 /// Whether the server's address reaches only this computer or its home network, so an app on the internet cannot
 /// call it.
-fn local_only(base: &str) -> bool {
+pub(crate) fn local_only(base: &str) -> bool {
     let rest = base.split("://").nth(1).unwrap_or(base);
     // An IPv6 address is written in brackets, with colons of its own.
     let host = match rest.strip_prefix('[') {
@@ -675,7 +675,10 @@ pub fn outside(s: &Host, p: &Pal, popups: &mut Vec<El>) -> Option<El> {
                 )
                 .child(text(t!("routine_settings_hook_body")).font(type_::LABEL).color(p.muted).wrap())
                 .children(local_only(&base).then(|| text(t!("routine_hook_local_only")).key("set-hook-local").font(type_::LABEL).color(p.warning).wrap()))
-                .child(crate::routine_hook_apps::picker(s, p))
+                .child(crate::routine_hook_apps::picker(p, &s.routine_page.set.hook_filter.text, s.routine_page.set.hook_app, |s| {
+                    let set = &mut s.routine_page.set;
+                    (&mut set.hook_filter, &mut set.hook_app)
+                }))
                 .child(
                     crate::botpage::labelled(p, "set-hook-secret", t!("routine_settings_hook_secret"), Some(t!("routine_settings_hook_secret_hint"))).child(crate::botpage::input(
                         p,

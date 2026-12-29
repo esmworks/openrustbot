@@ -31,6 +31,10 @@ start.
 - The server has a vault of its own: those who look after the server keep a key or a sign-in there once and give it to
   the bots that need it. A bot has none of it ungiven.
 - Settings > Vault shows what bots used lately from the vault and where it went, for 90 days.
+- A bot can have web addresses for other services to call, such as GitHub or a shop, on the bot's page. Each has its own
+  signing secret, filter and list of its last calls, and runs one of the bot's routines or work written there. The
+  address and the secret are shown once and can be renewed at any time; the bot asks before it changes anything because
+  of a call. Needs this version on the server and in each app.
 
 ### Changed
 

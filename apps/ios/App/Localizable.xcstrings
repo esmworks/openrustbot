@@ -113127,6 +113127,479 @@
           }
         }
       }
+    },
+    "Web addresses" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web adresleri"
+          }
+        }
+      }
+    },
+    "None yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henüz yok"
+          }
+        }
+      }
+    },
+    "Other services, like GitHub or a shop, call these. A call runs one of this bot's routines. What it says is read as information, never as orders, and the bot asks you before it changes anything because of one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub ya da bir mağaza gibi başka hizmetler bu adresleri çağırır. Gelen çağrı bu botun bir rutinini çalıştırır. Yazanlar emir değil bilgi olarak okunur; bot bir çağrı yüzünden bir şeyi değiştirmeden önce sana sorar."
+          }
+        }
+      }
+    },
+    "Add a web address" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web adresi ekle"
+          }
+        }
+      }
+    },
+    "Unsigned" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İmzasız"
+          }
+        }
+      }
+    },
+    "No calls yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henüz çağrı yok"
+          }
+        }
+      }
+    },
+    "Ran" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çalıştı"
+          }
+        }
+      }
+    },
+    "Waiting in line" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sırada bekliyor"
+          }
+        }
+      }
+    },
+    "Filtered out" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Süzgeçten geçmedi"
+          }
+        }
+      }
+    },
+    "Sent again, not run twice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeniden gönderildi, iki kez çalışmadı"
+          }
+        }
+      }
+    },
+    "Connection checked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bağlantı denendi"
+          }
+        }
+      }
+    },
+    "Signature did not match" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İmza uyuşmadı"
+          }
+        }
+      }
+    },
+    "Refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reddedildi"
+          }
+        }
+      }
+    },
+    "Called" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çağrıldı"
+          }
+        }
+      }
+    },
+    "%@ is ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hazır"
+          }
+        }
+      }
+    },
+    "Copy these into the service now. They are not shown again; if you lose one, make a new one here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bunları şimdi hizmete kopyala. Bir daha gösterilmez; kaybedersen buradan yenisini oluşturursun."
+          }
+        }
+      }
+    },
+    "Copy secret" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anahtarı kopyala"
+          }
+        }
+      }
+    },
+    "I copied them" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopyaladım"
+          }
+        }
+      }
+    },
+    "Unsigned: anyone who learns the address can call it and spend from your limits." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İmzasız: adresi öğrenen herkes onu çağırabilir ve senin sınırlarından harcar."
+          }
+        }
+      }
+    },
+    "What a call runs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çağrının çalıştırdığı iş"
+          }
+        }
+      }
+    },
+    "Only calls that match" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yalnızca uyan çağrılar"
+          }
+        }
+      }
+    },
+    "Last calls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son çağrılar"
+          }
+        }
+      }
+    },
+    "Kept for 7 days, never with what they said." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "7 gün saklanır; içlerinde yazanlar saklanmaz."
+          }
+        }
+      }
+    },
+    "Show all calls (%lld)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bütün çağrıları göster (%lld)"
+          }
+        }
+      }
+    },
+    "New address" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeni adres"
+          }
+        }
+      }
+    },
+    "New secret" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeni anahtar"
+          }
+        }
+      }
+    },
+    "Remove the web address" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web adresini kaldır"
+          }
+        }
+      }
+    },
+    "The one in use now stops working at once. Enter the new one in the service." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Şu an kullanılan hemen geçersiz olur. Yenisini hizmete girmen gerekir."
+          }
+        }
+      }
+    },
+    "Calls to it are refused from now on. The routine it runs stays." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adrese gelen çağrılar artık reddedilir. Çalıştırdığı rutin yerinde kalır."
+          }
+        }
+      }
+    },
+    "New web address" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeni web adresi"
+          }
+        }
+      }
+    },
+    "GitHub, website form…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub, site formu…"
+          }
+        }
+      }
+    },
+    "Job" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İş"
+          }
+        }
+      }
+    },
+    "Written here" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Burada yazdığım"
+          }
+        }
+      }
+    },
+    "What the bot does with each call" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot her çağrıda ne yapsın"
+          }
+        }
+      }
+    },
+    "Signature" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İmza"
+          }
+        }
+      }
+    },
+    "The sender signs each call with a secret, so nobody else can call the address." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gönderen her çağrıyı bir anahtarla imzalar; böylece adresi başkası çağıramaz."
+          }
+        }
+      }
+    },
+    "Secret" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anahtar"
+          }
+        }
+      }
+    },
+    "The sender's secret" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gönderenin anahtarı"
+          }
+        }
+      }
+    },
+    "One condition a line, over the call's JSON fields: action=opened, amount>500. Empty takes every call." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Her satırda, çağrının JSON alanları üzerine bir koşul: action=opened, amount>500. Boşsa her çağrı kabul edilir."
+          }
+        }
+      }
+    },
+    "Made for me" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benim için oluşturulsun"
+          }
+        }
+      }
+    },
+    "As it is" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Olduğu gibi"
+          }
+        }
+      }
+    },
+    "From the sender" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gönderenden"
+          }
+        }
+      }
+    },
+    "None, unsigned" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yok, imzasız"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

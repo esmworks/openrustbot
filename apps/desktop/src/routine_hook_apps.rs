@@ -46,23 +46,17 @@ fn event_words(id: &str) -> String {
     }
 }
 
-/// The app chosen: the one the filter was written for, else the one the person opened.
-fn chosen(s: &Host) -> Option<&'static protocol::HookApp> {
-    let d = &s.routine_page.set;
-    protocol::hook_app_of(&d.hook_filter.text).map(|(a, _)| a).or_else(|| HOOK_APPS.iter().find(|a| Some(a.app) == d.hook_app))
-}
-
-/// The apps, then the chosen app's events; picking one writes the filter.
-pub fn picker(s: &Host, p: &Pal) -> El {
-    let d = &s.routine_page.set;
-    let written = protocol::hook_app_of(&d.hook_filter.text);
-    let app = chosen(s);
+/// The apps, then the chosen app's events; picking one writes the filter. The app chosen is the one `filter` was
+/// written for, else `opened`, which the person opened; `set` is where both are kept.
+pub fn picker(p: &Pal, filter: &str, opened: Option<&'static str>, set: fn(&mut Host) -> (&mut rune::TextEdit, &mut Option<&'static str>)) -> El {
+    let written = protocol::hook_app_of(filter);
+    let app = written.map(|(a, _)| a).or_else(|| HOOK_APPS.iter().find(|a| Some(a.app) == opened));
     let mut apps = row().key("hook-apps").w_full().gap(6.0).flex_wrap();
     for a in HOOK_APPS {
         let on = app.is_some_and(|x| x.app == a.app);
         apps = apps.child(button(p, &format!("hook-app-{}", a.app), a.name, if on { Variant::Neutral } else { Variant::Ghost }, None, true).on_press(move |s: &mut Host| {
-            let set = &mut s.routine_page.set;
-            set.hook_app = if set.hook_app == Some(a.app) && protocol::hook_app_of(&set.hook_filter.text).is_none() { None } else { Some(a.app) };
+            let (filter, opened) = set(s);
+            *opened = if *opened == Some(a.app) && protocol::hook_app_of(&filter.text).is_none() { None } else { Some(a.app) };
         }));
     }
     let mut out = col()
@@ -78,9 +72,9 @@ pub fn picker(s: &Host, p: &Pal) -> El {
         let (app_id, event_id) = (a.app, e.id);
         events = events.child(button(p, &format!("hook-event-{}", e.id), &event_words(e.id), if on { Variant::Neutral } else { Variant::Ghost }, None, true).on_press(move |s: &mut Host| {
             if let Some(f) = protocol::hook_app_filter(app_id, event_id) {
-                let set = &mut s.routine_page.set;
-                set.hook_filter = rune::TextEdit::new(&f);
-                set.hook_app = Some(app_id);
+                let (filter, opened) = set(s);
+                *filter = rune::TextEdit::new(&f);
+                *opened = Some(app_id);
             }
         }));
     }
