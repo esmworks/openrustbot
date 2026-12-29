@@ -3492,11 +3492,49 @@ public struct Skill: Codable, Sendable, Equatable {
     public var description: String
     /// Its `SKILL.md` has no header that can be read, so the bot may not find it by its description.
     public var unreadable: Bool?
+    /// It is given to every bot, by the server or by its owner; none for the bot's own.
+    public var layer: SkillLayer?
+    /// It is neither changed nor taken away on one bot.
+    public var locked: Bool?
+    /// Given to every bot, and turned off for this one: it is not in the bot's folder.
+    public var off: Bool?
+    /// The bot's own, in place of one of this name that every bot is given.
+    public var overrides: SkillLayer?
 
-    public init(name: String, description: String, unreadable: Bool? = nil) {
+    public init(name: String, description: String, unreadable: Bool? = nil, layer: SkillLayer? = nil, locked: Bool? = nil, off: Bool? = nil, overrides: SkillLayer? = nil) {
         self.name = name
         self.description = description
         self.unreadable = unreadable
+        self.layer = layer
+        self.locked = locked
+        self.off = off
+        self.overrides = overrides
+    }
+}
+
+/// Which bots a shared skill is given to.
+public enum SkillLayer: Codable, Sendable, Equatable {
+    case server
+    case person
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "server": self = .server
+        case "person": self = .person
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .server: try c.encode("server")
+        case .person: try c.encode("person")
+        case .unknown(let s): try c.encode(s)
+        }
     }
 }
 
@@ -3543,6 +3581,37 @@ public struct GiveNewBots: Codable, Sendable, Equatable {
 
     public init(bot: String) {
         self.bot = bot
+    }
+}
+
+/// A skill given to every bot of a layer (`GET /api/shared-skills`).
+public struct SharedSkill: Codable, Sendable, Equatable {
+    public var name: String
+    public var description: String
+    public var layer: SkillLayer
+    public var locked: Bool?
+
+    public init(name: String, description: String, layer: SkillLayer, locked: Bool? = nil) {
+        self.name = name
+        self.description = description
+        self.layer = layer
+        self.locked = locked
+    }
+}
+
+/// `PUT /api/shared-skills/{layer}/{name}`: gives the skill to every bot of the layer as `bot` has it, or in the words
+/// sent; with neither, only `locked` changes.
+public struct PutSharedSkill: Codable, Sendable, Equatable {
+    public var bot: String?
+    public var description: String?
+    public var body: String?
+    public var locked: Bool?
+
+    public init(bot: String? = nil, description: String? = nil, body: String? = nil, locked: Bool? = nil) {
+        self.bot = bot
+        self.description = description
+        self.body = body
+        self.locked = locked
     }
 }
 

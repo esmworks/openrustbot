@@ -29,7 +29,7 @@ impl Host {
         }
     }
 
-    fn give_new_bots(&self, name: String, from: Option<String>) {
+    pub(super) fn give_new_bots(&self, name: String, from: Option<String>) {
         let api = self.api.clone();
         self.spawn(async move {
             let done = async {

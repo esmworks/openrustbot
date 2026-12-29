@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use protocol::{Bot, CatalogSkill, Skill};
+use protocol::{Bot, CatalogSkill, Skill, SkillLayer};
 use rune::tok::type_;
 use rune::{El, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, spacer, text};
 use rune_kit::SegmentedControl;
@@ -42,6 +42,8 @@ pub struct SkillList {
 enum Place {
     /// The bot has it.
     Here,
+    /// Every bot is given it, and it is turned off for this one.
+    Off,
     /// The id of another bot it is taken from.
     Bot(String),
     Catalog,
@@ -59,10 +61,14 @@ struct Line {
     /// The person's other bots that have it, by name.
     bots: Vec<String>,
     in_catalog: bool,
+    /// Which bots it is given to, when it is not this bot's own.
+    layer: Option<SkillLayer>,
+    locked: bool,
+    overrides: Option<SkillLayer>,
 }
 
-/// Every skill the bot has or could have, each name once.
-fn lines(have: &[Skill], others: &[(&Bot, &[Skill])], catalog: &[CatalogSkill]) -> Vec<Line> {
+/// Every skill the bot has or could have, each name once; `off` are the shared ones turned off for it.
+fn lines(have: &[Skill], off: &[Skill], others: &[(&Bot, &[Skill])], catalog: &[CatalogSkill]) -> Vec<Line> {
     let listed = |name: &str| catalog.iter().find(|c| c.name == name);
     let with = |name: &str| -> Vec<String> {
         others.iter().filter(|(_, l)| l.iter().any(|k| k.name == name)).map(|(b, _)| b.name.clone()).collect()
@@ -75,14 +81,17 @@ fn lines(have: &[Skill], others: &[(&Bot, &[Skill])], catalog: &[CatalogSkill]) 
         place,
         bots: with(&k.name),
         in_catalog: listed(&k.name).is_some(),
+        layer: k.layer,
+        locked: k.locked,
+        overrides: k.overrides,
     };
-    let had = |name: &str| have.iter().any(|k| k.name == name);
-    let mut out: Vec<Line> = have.iter().map(|k| line(k, Place::Here)).collect();
+    let had = |name: &str| have.iter().chain(off).any(|k| k.name == name);
+    let mut out: Vec<Line> = have.iter().map(|k| line(k, Place::Here)).chain(off.iter().map(|k| line(k, Place::Off))).collect();
     let mut theirs: BTreeMap<&str, Line> = BTreeMap::new();
     for (bot, list) in others {
         // A skill of the catalog's is taken from there. One without a header that can be read is no use to another bot.
         for k in list.iter().filter(|k| !had(&k.name) && listed(&k.name).is_none() && !k.unreadable) {
-            theirs.entry(&k.name).or_insert_with(|| line(k, Place::Bot(bot.id.clone())));
+            theirs.entry(&k.name).or_insert_with(|| Line { layer: None, locked: false, overrides: None, ..line(k, Place::Bot(bot.id.clone())) });
         }
     }
     out.extend(theirs.into_values());
@@ -94,6 +103,9 @@ fn lines(have: &[Skill], others: &[(&Bot, &[Skill])], catalog: &[CatalogSkill]) 
         place: Place::Catalog,
         bots: with(&c.name),
         in_catalog: true,
+        layer: None,
+        locked: false,
+        overrides: None,
     }));
     out
 }
@@ -107,6 +119,7 @@ impl Host {
         self.ask_catalog();
         self.read_own_skills();
         self.read_new_bot_skills();
+        self.read_shared_skills();
     }
 
     /// Copies a skill into the bot. A skill of that name it was given meanwhile is not written over.
@@ -116,6 +129,7 @@ impl Host {
         }
         let from = match &line.place {
             Place::Here | Place::Kept => return,
+            Place::Off => return self.skill_on_again(bot, &line.name),
             Place::Bot(id) => Ok(id.clone()),
             Place::Catalog => {
                 let Some(c) = self.discover.catalog.as_ref().and_then(|c| c.skills.iter().find(|k| k.name == line.name)) else { return };
@@ -147,7 +161,14 @@ impl Host {
 /// The question before a skill is turned off; when no other copy of it is left, it asks about deleting the skill.
 fn ask_off(bot: &Bot, line: &Line) -> Ask {
     let then = YesFor::DeleteSkill(bot.id.clone(), line.name.clone());
-    if line.bots.is_empty() && !line.in_catalog {
+    if line.layer.is_some() {
+        Ask::Yes {
+            title: t!("discover_skill_take_title").into(),
+            words: t!("skills_shared_off_words", bot = bot.name, skill = line.title),
+            yes: t!("skills_shared_off_yes"),
+            then,
+        }
+    } else if line.bots.is_empty() && !line.in_catalog {
         Ask::Yes { title: t!("skills_delete").into(), words: t!("skills_delete_words", name = line.name), yes: t!("skills_delete_yes"), then }
     } else {
         Ask::Yes {
@@ -180,7 +201,8 @@ pub(super) fn view(s: &Host, p: &Pal, bot: &Bot) -> Vec<El> {
     let others: Vec<&Bot> = own_bots(s).into_iter().filter(|b| b.id != bot.id).collect();
     let read: Vec<(&Bot, &[Skill])> = others.iter().filter_map(|b| Some((*b, s.discover.own.get(&b.id)?.as_slice()))).collect();
     let catalog = s.discover.catalog.as_ref().map(|c| c.skills.as_slice());
-    let mut all = lines(have, &read, catalog.unwrap_or_default());
+    let off = s.discover.shared.off.get(&bot.id).map(Vec::as_slice).unwrap_or_default();
+    let mut all = lines(have, off, &read, catalog.unwrap_or_default());
     // Known to be no bot's only once every bot's are read.
     if read.len() == others.len() {
         let left = super::for_new::left_over(s, &all.iter().map(|l| l.name.as_str()).collect::<Vec<_>>());
@@ -192,6 +214,9 @@ pub(super) fn view(s: &Host, p: &Pal, bot: &Bot) -> Vec<El> {
             place: Place::Kept,
             bots: vec![],
             in_catalog: false,
+            layer: None,
+            locked: false,
+            overrides: None,
         }));
     }
     // Kept while it has words in it, which go on filtering.
@@ -223,8 +248,10 @@ pub(super) fn view(s: &Host, p: &Pal, bot: &Bot) -> Vec<El> {
     }
     out.push(col().key("skills-scroll").w_full().h(LIST_HEIGHT).scroll(ScrollSpec { stick_bottom: false }).child(list));
     // A bot taught many skills it no longer needs is cleared in one step rather than one by one.
-    if state.tab == Tab::On && have.len() > 1 {
-        let (id, names) = (bot.id.clone(), have.iter().map(|k| k.name.clone()).collect::<Vec<_>>());
+    // Those every bot is given are not this one's to delete.
+    let names: Vec<String> = have.iter().filter(|k| k.layer.is_none()).map(|k| k.name.clone()).collect();
+    if state.tab == Tab::On && names.len() > 1 {
+        let id = bot.id.clone();
         out.push(row().key("skills-foot").w_full().child(spacer()).child(
             button(p, "skills-delete-all", t!("skills_delete_all"), Variant::Neutral, None, true).on_press(move |s: &mut Host| {
                 s.asking = Some(Ask::Yes {
@@ -239,7 +266,7 @@ pub(super) fn view(s: &Host, p: &Pal, bot: &Bot) -> Vec<El> {
     out
 }
 
-fn round(p: &Pal, key: String, label: &'static str, mark: El) -> El {
+pub(super) fn round(p: &Pal, key: String, label: &'static str, mark: El) -> El {
     el().key(key).role("button").label(label).help(label.to_owned()).w(32.0).h(32.0).radius(16.0).center().hover(shell::soft(p)).child(mark)
 }
 
@@ -250,10 +277,11 @@ fn one(s: &Host, p: &Pal, bot: &Bot, l: &Line, to: &[(String, String)]) -> El {
     let for_new = if on { super::for_new::chosen(s, bot, &l.name) } else { super::for_new::given(s, &l.name) };
     let source = match l.place {
         Place::Here | Place::Kept => None,
+        Place::Off => Some(t!("skills_shared_off").to_owned()),
         Place::Bot(_) => Some(l.bots.join(", ")),
         Place::Catalog => Some(t!("discover_skills_catalog").to_owned()),
     };
-    let source: Vec<String> = source.into_iter().chain(for_new.then(|| t!("skills_new_bots").to_owned())).collect();
+    let source: Vec<String> = super::shared::words(l.layer, l.locked, l.overrides).into_iter().chain(source).chain(for_new.then(|| t!("skills_new_bots").to_owned())).collect();
     let source = (!source.is_empty()).then(|| source.join(" · "));
     // A skill whose header cannot be read may not be found by the bot: said in its place.
     let (words, color) = if l.unreadable { (t!("skills_unreadable").to_owned(), p.danger) } else { (l.description.clone(), p.muted) };
@@ -282,8 +310,12 @@ fn one(s: &Host, p: &Pal, bot: &Bot, l: &Line, to: &[(String, String)]) -> El {
                 .child(text(words).font(TextStyle::new(13.0, 400.0)).color(color).wrap().max_lines(2))
                 .children(source.map(|from| text(from).font(TextStyle::new(12.0, 400.0)).color(p.faint).truncate())),
         );
-    if for_new || on && !l.unreadable && s.is_mine(bot) {
-        line = line.children(super::for_new::toggle(s, p, bot, &l.name, for_new));
+    let gives = on && !l.unreadable && s.is_mine(bot);
+    match super::shared::button(s, p, bot, &l.name, for_new).filter(|_| gives) {
+        Some(button) => line = line.child(button),
+        // A line that is not of a skill the bot has, or a server that gives skills to new bots only.
+        None if for_new || gives && s.discover.shared.list.is_none() => line = line.children(super::for_new::toggle(s, p, bot, &l.name, for_new)),
+        None => {}
     }
     if on && !to.is_empty() {
         let key = format!("skill-copy-{}", l.name);
@@ -311,6 +343,10 @@ fn one(s: &Host, p: &Pal, bot: &Bot, l: &Line, to: &[(String, String)]) -> El {
     if l.place == Place::Kept {
         return line;
     }
+    if on && l.locked {
+        let mark = icon(&shell::LOCK, 16.0).color(p.muted);
+        return line.child(el().key("skill-locked").label(t!("skills_shared_locked")).help(t!("skills_shared_locked_hint").to_owned()).w(32.0).h(32.0).center().child(mark));
+    }
     let copying = s.discover.busy.as_deref() == Some(l.name.as_str());
     let switch = shell::switch(p, &format!("skill-switch-{}", l.name), on || copying);
     line.child(if s.discover.busy.is_some() {
@@ -332,7 +368,7 @@ mod tests {
     use super::*;
 
     fn skill(name: &str) -> Skill {
-        Skill { name: name.into(), description: format!("{name} words"), unreadable: false }
+        Skill { name: name.into(), description: format!("{name} words"), ..Default::default() }
     }
 
     fn bot(id: &str, name: &str) -> Bot {
@@ -345,9 +381,9 @@ mod tests {
         let of_a = [skill("rules"), skill("report"), skill("mine")];
         let of_b = [skill("rules"), Skill { unreadable: true, ..skill("broken") }];
         let catalog = [CatalogSkill { name: "report".into(), title: "Report".into(), description: String::new(), body: String::new() }];
-        let all = lines(&[skill("mine")], &[(&a, &of_a), (&b, &of_b)], &catalog);
+        let all = lines(&[skill("mine")], &[Skill { off: true, layer: Some(SkillLayer::Person), ..skill("rules") }], &[(&a, &of_a), (&b, &of_b)], &catalog);
         let seen: Vec<(&str, &Place)> = all.iter().map(|l| (l.name.as_str(), &l.place)).collect();
-        assert_eq!(seen, [("mine", &Place::Here), ("rules", &Place::Bot("a".into())), ("report", &Place::Catalog)]);
+        assert_eq!(seen, [("mine", &Place::Here), ("rules", &Place::Off), ("report", &Place::Catalog)]);
         assert_eq!(all[1].bots, ["Ada", "Bora"], "the line names every bot that has it");
         assert_eq!(all[2].title, "Report");
     }
@@ -356,7 +392,7 @@ mod tests {
     fn a_skill_with_no_other_copy_is_asked_about_as_deleted() {
         let (me, a) = (bot("m", "Me"), bot("a", "Ada"));
         let theirs = [skill("rules")];
-        let all = lines(&[skill("rules"), skill("mine")], &[(&a, &theirs)], &[]);
+        let all = lines(&[skill("rules"), skill("mine")], &[], &[(&a, &theirs)], &[]);
         let title = |l: &Line| match ask_off(&me, l) {
             Ask::Yes { title, .. } => title.to_string(),
             _ => String::new(),

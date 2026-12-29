@@ -16,6 +16,7 @@ use crate::{Host, shell};
 
 pub(crate) mod list;
 mod for_new;
+pub(crate) mod shared;
 
 /// A skill being written in the box.
 #[derive(Default)]
@@ -49,6 +50,9 @@ impl Host {
     }
 
     pub(crate) fn skills_loaded(&mut self, bot: String, list: Vec<Skill>) {
+        // One turned off for the bot is not among what it has.
+        let (off, list): (Vec<Skill>, Vec<Skill>) = list.into_iter().partition(|k| k.off);
+        self.discover.shared.off.insert(bot.clone(), off);
         self.discover.have.insert(bot.clone(), list.iter().map(|x| x.name.clone()).collect());
         self.discover.own.insert(bot.clone(), list.clone());
         self.read_open_skill_from(&bot);

@@ -26,6 +26,30 @@ impl crate::Api {
         .await
     }
 
+    /// The skills every bot is given: the server's, and those of the person's own bots.
+    pub async fn shared_skills(&self) -> anyhow::Result<Vec<protocol::SharedSkill>> {
+        self.call(self.http.get(self.url("/api/shared-skills"))).await
+    }
+
+    /// Gives a skill to every bot of the layer, or changes its lock; with nothing to put, no longer gives it.
+    pub async fn share_skill(&self, layer: protocol::SkillLayer, name: &str, put: Option<&protocol::PutSharedSkill>) -> anyhow::Result<()> {
+        let layer = match layer {
+            protocol::SkillLayer::Server => "server",
+            protocol::SkillLayer::Person => "person",
+        };
+        let url = self.url(&format!("/api/shared-skills/{layer}/{name}"));
+        self.call_empty(match put {
+            Some(put) => self.http.put(url).json(put),
+            None => self.http.delete(url),
+        })
+        .await
+    }
+
+    /// Turns a shared skill on again for one bot.
+    pub async fn skill_on(&self, bot: &str, name: &str) -> anyhow::Result<()> {
+        self.call_empty(self.http.post(self.url(&format!("/api/bots/{bot}/skills/{name}/on")))).await
+    }
+
     /// Deletes an archived bot of the person's with its chats, routines, notes and files. Nothing brings it back.
     pub async fn delete_bot(&self, bot: &str) -> anyhow::Result<()> {
         self.call_empty(self.http.delete(self.url(&format!("/api/bots/{bot}")))).await

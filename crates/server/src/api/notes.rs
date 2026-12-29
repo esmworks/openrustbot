@@ -5,8 +5,7 @@ use super::*;
 /// A bot's skills; anyone who may talk with the bot sees which it has.
 pub(super) async fn list_skills(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(bot): Path<String>) -> Result<Json<Vec<protocol::Skill>>, Failure> {
     let bot = usable_bot(&app, &me, &bot, Use::Talk).await?;
-    let data = app.config.data_dir.clone();
-    Ok(Json(tokio::task::spawn_blocking(move || crate::skills::list(&data, &bot.id)).await.map_err(anyhow::Error::from)??))
+    Ok(Json(crate::skill_layers::list(&app, &bot.id).await?))
 }
 
 /// A skill's instructions, for those who may change the bot.
@@ -31,6 +30,9 @@ pub(super) async fn put_skill(
     let skill = body(skill)?;
     let bot = usable_bot(&app, &me, &bot, Use::Edit).await?;
     let description = crate::skills::check(&name, &skill.description, &skill.body).map_err(bad)?;
+    if crate::skill_layers::locked(&app, &bot.id, &name).await? {
+        return Err(crate::skill_layers::is_locked());
+    }
     let data = app.config.data_dir.clone();
     let (id, n, d, b) = (bot.id.clone(), name.clone(), description.clone(), skill.body.clone());
     tokio::task::spawn_blocking(move || crate::skills::put(&data, &id, &n, &d, &b)).await.map_err(anyhow::Error::from)??;
@@ -71,8 +73,10 @@ pub(super) async fn delete_skill(
     Path((bot, name)): Path<(String, String)>,
 ) -> Result<StatusCode, Failure> {
     let bot = usable_bot(&app, &me, &bot, Use::Edit).await?;
-    let data = app.config.data_dir.clone();
-    if tokio::task::spawn_blocking(move || crate::skills::remove(&data, &bot.id, &name)).await.map_err(anyhow::Error::from)?? {
+    if crate::skill_layers::locked(&app, &bot.id, &name).await? {
+        return Err(crate::skill_layers::is_locked());
+    }
+    if crate::skill_layers::take(&app, &bot.id, &name).await? {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchSkill.into()))

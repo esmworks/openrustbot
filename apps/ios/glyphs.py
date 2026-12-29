@@ -24,7 +24,7 @@ git-branch globe history image info key-round layout-grid list-todo log-out mess
 pause pencil pin pin-off play plug plus rotate-cw scroll-text search server settings settings-2 shield-check
 sliders-horizontal sparkles square square-pen sticky-note sun table terminal trash trending-down trending-up
 triangle-alert user-round users wifi-off x copy reply mic smile-plus phone phone-off
-cpu brain folder link-2 audio-lines chart-column
+cpu brain folder link-2 audio-lines chart-column lock
 """.split()
 
 # Lucide icons the desktop does not draw yet, as lucide-react 0.542.0 ships them.

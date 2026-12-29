@@ -106,7 +106,7 @@ pub fn list(data_dir: &Path, bot: &str) -> anyhow::Result<Vec<protocol::Skill>> 
             Some((_, description, _)) => (description, false),
             None => (String::new(), true),
         };
-        out.push(protocol::Skill { name: folder, description, unreadable });
+        out.push(protocol::Skill { name: folder, description, unreadable, ..Default::default() });
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(out)
@@ -127,6 +127,52 @@ pub fn get(data_dir: &Path, bot: &str, name: &str) -> anyhow::Result<Option<prot
 fn writes() -> std::sync::MutexGuard<'static, ()> {
     static WRITES: std::sync::Mutex<()> = std::sync::Mutex::new(());
     WRITES.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Runs `work` with no other skill write in between.
+pub fn alone<T>(work: impl FnOnce() -> T) -> T {
+    let _one = writes();
+    work()
+}
+
+/// The skill's `SKILL.md` in each of the [`PLACES`]; asked for inside [`alone`] when a write follows.
+pub fn raw(data_dir: &Path, bot: &str, name: &str) -> anyhow::Result<[Option<String>; 2]> {
+    let read = |place: &str| match std::fs::read(path(data_dir, bot, place, name)) {
+        Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => Ok(None),
+        Err(e) => Err(anyhow::Error::from(e)),
+    };
+    let [first, second] = PLACES;
+    Ok([read(first)?, read(second)?])
+}
+
+/// Writes the skill, each file in one rename; the caller is inside [`alone`].
+pub fn put_raw(data_dir: &Path, bot: &str, name: &str, text: &str) -> anyhow::Result<()> {
+    for place in PLACES {
+        let to = path(data_dir, bot, place, name);
+        let dir = anyhow::Context::context(to.parent(), "a file has no folder")?;
+        std::fs::create_dir_all(dir)?;
+        let temp = dir.join(format!(".SKILL.md.{}", crate::new_id()));
+        std::fs::write(&temp, text)?;
+        std::fs::rename(&temp, &to)?;
+    }
+    Ok(())
+}
+
+/// Takes only the `SKILL.md` out, and its folder when nothing else is in it: what a bot put beside a skill it was given
+/// is its own. The caller is inside [`alone`].
+pub fn remove_raw(data_dir: &Path, bot: &str, name: &str) -> anyhow::Result<()> {
+    for place in PLACES {
+        let file = path(data_dir, bot, place, name);
+        match std::fs::remove_file(&file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+        if let Some(dir) = file.parent() {
+            let _ = std::fs::remove_dir(dir);
+        }
+    }
+    Ok(())
 }
 
 /// Writes the skill in both places, each in one rename, so a CLI never reads half of it. Other files in its folder
@@ -154,16 +200,7 @@ pub fn put_unless<R>(
 }
 
 fn write(data_dir: &Path, bot: &str, name: &str, description: &str, body: &str) -> anyhow::Result<()> {
-    let text = text(name, description, body);
-    for place in PLACES {
-        let to = path(data_dir, bot, place, name);
-        let dir = anyhow::Context::context(to.parent(), "a file has no folder")?;
-        std::fs::create_dir_all(dir)?;
-        let temp = dir.join(format!(".SKILL.md.{}", crate::new_id()));
-        std::fs::write(&temp, &text)?;
-        std::fs::rename(&temp, &to)?;
-    }
-    Ok(())
+    put_raw(data_dir, bot, name, &text(name, description, body))
 }
 
 /// Removes the skill's folder from both places; whether there was one.

@@ -41,7 +41,7 @@ async fn a_skill_is_written_for_both_clis_changed_and_removed() {
     }
     let (_, body) = s.http("GET", &format!("/api/bots/{bot}/skills"), None, &[]).await;
     let list: Vec<protocol::Skill> = serde_json::from_str(&body).unwrap();
-    assert_eq!(list, [protocol::Skill { name: "weekly-report".into(), description: "Her cuma: \"kısa\" rapor".into(), unreadable: false }]);
+    assert_eq!(list, [protocol::Skill { name: "weekly-report".into(), description: "Her cuma: \"kısa\" rapor".into(), ..Default::default() }]);
     // One written by hand without a header is listed, and said to be unreadable.
     let loose = data.join(format!("workspaces/{bot}/.claude/skills/loose"));
     std::fs::create_dir_all(&loose).unwrap();

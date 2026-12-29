@@ -112335,6 +112335,171 @@
           }
         }
       }
+    },
+    "Turned off for this bot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu botta kapalı"
+          }
+        }
+      }
+    },
+    "Locked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kilitli"
+          }
+        }
+      }
+    },
+    "This bot's own version" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu botun kendi sürümü"
+          }
+        }
+      }
+    },
+    "All bots have %@. Turn it off for %@ only?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ bütün botlarda var. Yalnızca %2$@ için kapatılsın mı?"
+          }
+        }
+      }
+    },
+    "Who else gets it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Başka kimlerde olsun"
+          }
+        }
+      }
+    },
+    "All my bots" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bütün botlarımda"
+          }
+        }
+      }
+    },
+    "Every bot on this server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunucudaki bütün botlarda"
+          }
+        }
+      }
+    },
+    "Not to be changed on one bot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tek botta değiştirilemesin"
+          }
+        }
+      }
+    },
+    "Give it to all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hepsine ver"
+          }
+        }
+      }
+    },
+    "Stop giving it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artık verme"
+          }
+        }
+      }
+    },
+    "Give the skill to every bot on the server?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beceri sunucudaki bütün botlara verilsin mi?"
+          }
+        }
+      }
+    },
+    "Stop giving the skill to all bots?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beceri bütün botlara verilmesin mi?"
+          }
+        }
+      }
+    },
+    "The bots of everyone on this server will follow %@. Anyone can turn it off for their own bot unless you lock it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sunucudaki herkesin botları %@ becerisine uyar. Kilitlemezsen herkes kendi botunda kapatabilir."
+          }
+        }
+      }
+    },
+    "%@ goes from every bot it was given to. A bot that had it of its own keeps it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, verildiği botlardan kalkar. Baştan kendisinde olan botta kalır."
+          }
+        }
+      }
+    },
+    "A bot with its own version of the skill keeps that, unless the skill is locked." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beceri kilitli değilse, kendi sürümü olan bot onu korur."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

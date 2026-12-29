@@ -151,6 +151,7 @@ pub(crate) enum YesFor {
     DeleteVaultManager(String),
     RemovePhone(String),
     DeleteSkill(String, String),
+    ChangeSharedSkill(protocol::SkillLayer, String, crate::skills::shared::Change),
     /// Every skill of a bot, by their names.
     DeleteSkills(String, Vec<String>),
     /// A folder of a bot's library, by bot and folder.
@@ -472,6 +473,7 @@ impl Host {
             YesFor::DeleteVaultApi(id) => self.delete_vault_api(id),
             YesFor::DeleteVaultManager(id) => self.delete_vault_manager(id),
             YesFor::RemovePhone(id) => self.remove_phone(id),
+            YesFor::ChangeSharedSkill(layer, name, change) => self.change_shared_skill(layer, name, change),
             YesFor::DeleteSkill(bot, name) => self.delete_skill(bot, name),
             YesFor::DeleteSkills(bot, names) => self.delete_skills(bot, names),
             YesFor::DeleteLibraryFolder(bot, folder) => self.change_library_folders(bot, protocol::LibraryFolderChange::Delete { folder }),

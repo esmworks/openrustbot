@@ -16,6 +16,9 @@ start.
 - A task on the board can be part of another and can wait for others to be done. A task given to a bot while it waits
   starts by itself once the last of them is done; a goal shows its parts and how many are done. Bots can set both when
   they add or change a task. Needs this version on the server and in each app.
+- A skill can be given to all of a person's bots at once, and, by those who look after the server, to every bot on it.
+  Changing it there changes it on each bot. A bot's own skill of the same name wins, and one bot can turn the shared one
+  off, unless it is locked. Needs this version on the server and in each app.
 
 ### Changed
 

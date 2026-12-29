@@ -11,6 +11,7 @@ struct SkillsPart: View {
     let api: Api
     let store: ChatStore
     let me: Person
+    var manages = false
     let suggestions: [SkillSuggestion]
     let reload: () async -> Void
     /// The plus at the top asked for a new skill.
@@ -41,7 +42,7 @@ struct SkillsPart: View {
         }
         .task { await load() }
         .sheet(item: $looking) { key in
-            SkillSheet(api: api, bots: bots, name: key.id, entry: catalog?.skills?.first { $0.name == key.id }, have: have) { bot in
+            SkillSheet(api: api, bots: bots, manages: manages, name: key.id, entry: catalog?.skills?.first { $0.name == key.id }, have: have) { bot in
                 await readSkills(of: bot)
             }
         }
@@ -134,7 +135,7 @@ struct SkillsPart: View {
     var ownSkills: [(skill: Skill, on: Int)] {
         var seen: [String: (Skill, Int)] = [:]
         for bot in bots {
-            for skill in have[bot.id] ?? [] {
+            for skill in have[bot.id] ?? [] where skill.off != true {
                 seen[skill.name] = (seen[skill.name]?.0 ?? skill, (seen[skill.name]?.1 ?? 0) + 1)
             }
         }
@@ -168,7 +169,7 @@ struct SkillsPart: View {
                     VStack(alignment: .leading, spacing: 10) {
                         PartHeading(text: group.name, count: skills.count)
                         ForEach(skills, id: \.name) { skill in
-                            let added = bots.contains { b in have[b.id]?.contains { $0.name == skill.name } == true }
+                            let added = bots.contains { b in have[b.id]?.contains { $0.name == skill.name && $0.off != true } == true }
                             SkillCard(title: skill.title, description: skill.description, look: SkillLook.group(i), lines: 2) {
                                 EmptyView()
                             } trailing: {

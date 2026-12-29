@@ -11,6 +11,8 @@ struct DiscoverView: View {
     let store: ChatStore
     let api: Api
     let me: Person
+    /// The person looks after the server, so may give a skill to every bot on it.
+    var manages = false
     let suggestions: [SkillSuggestion]
     /// Reads the skills bots proposed again; they change when one is answered.
     let reload: () async -> Void
@@ -29,7 +31,7 @@ struct DiscoverView: View {
                 case .bots:
                     StartersPart(api: api, store: store, me: me, openChat: openChat)
                 case .skills:
-                    SkillsPart(api: api, store: store, me: me, suggestions: suggestions, reload: reload, writing: $adding)
+                    SkillsPart(api: api, store: store, me: me, manages: manages, suggestions: suggestions, reload: reload, writing: $adding)
                 }
             }
             .padding(16)

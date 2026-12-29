@@ -71,6 +71,8 @@ pub struct Discover {
     pub skills: crate::discover_skills::Skills,
     /// The skills the person's new bots are given; none until read, and from a server without them.
     pub for_new: Option<Vec<protocol::NewBotSkill>>,
+    /// The skills every bot is given.
+    pub shared: crate::skills::shared::Shared,
     /// The box of one bot's skills.
     pub list: crate::skills::list::SkillList,
 }

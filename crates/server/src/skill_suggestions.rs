@@ -103,6 +103,9 @@ pub async fn propose(app: &App, caller: &Caller, name: &str, description: &str, 
         (false, true) => bail!("You have no skill named {name} to update. Propose it as a new skill."),
         _ => {}
     }
+    if crate::skill_layers::locked(app, &caller.bot, name).await? {
+        bail!("The skill {name} is given to every bot and locked, so it is not changed on one. Tell the person what you would change instead.");
+    }
     if !updates {
         let skills: Vec<(String, String)> =
             crate::skills::list(&app.config.data_dir, &caller.bot)?.into_iter().map(|s| (s.name, s.description)).collect();
@@ -177,6 +180,9 @@ pub async fn accept(app: &App, person: &str, found: &SkillSuggestion, edit: Acce
     let description = edit.description.unwrap_or_else(|| found.description.clone());
     let body = edit.body.unwrap_or_else(|| found.body.clone());
     let description = crate::skills::check(&name, &description, &body).map_err(Refused::Invalid)?;
+    if crate::skill_layers::locked(app, &found.bot, &name).await? {
+        return Err(Refused::Invalid(i18n::Key::SkillLocked.into()));
+    }
     let data = app.config.data_dir.clone();
     let (bot, n, d, b) = (found.bot.clone(), name.clone(), description.clone(), body.clone());
     let replaces = found.updates && name == found.name;

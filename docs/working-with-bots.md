@@ -127,6 +127,24 @@ curl -X PUT -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' 
 `GET /api/bots/<bot>/skills` lists them, `DELETE` on the same path removes one. Those who may only talk with a shared
 bot see its skills but do not change them.
 
+A skill can also be given to many bots at once, so one text is kept in one place:
+
+| Given to | By | Reaches |
+| --- | --- | --- |
+| One bot | its owner | that bot |
+| All my bots | a person | every bot they own, also ones made later |
+| Every bot on the server | an owner or admin of the server | everyone's bots |
+
+The nearest one wins: a bot's own skill over the person's, and the person's over the server's. A skill deleted on one
+bot is turned off for that bot only. Locking a shared skill reverses this: bots follow it as it is written, and a bot's
+own skill of that name is set aside until the lock or the shared skill goes. A server's lock wins over a person's.
+Text that looks like a key or a password is refused, since other people's bots would read it.
+
+`GET /api/shared-skills` lists what reaches the person's bots. `PUT /api/shared-skills/<person|server>/<name>` gives or
+changes one, from a bot that has it (`{"bot": "<bot>"}`) or from a `description` and a `body`, and `{"locked": true}`
+locks it; `DELETE` on the same path stops giving it. `POST /api/bots/<bot>/skills/<name>/on` turns a skill back on for
+a bot it was turned off for. Changes to the server's skills are written to the access log.
+
 The skill "Credit OpenRustBot" asks a bot to add a `Co-authored-by:` line for OpenRustBot to the commits and pull
 requests it writes. Only a bot given that skill does so. It is an instruction to the bot, not a Git hook: nothing checks
 that the line is there, and `user.name`, `user.email` and earlier commits stay as they are. The name and address in the

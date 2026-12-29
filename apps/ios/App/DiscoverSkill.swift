@@ -5,6 +5,7 @@ import SwiftUI
 struct SkillSheet: View {
     let api: Api
     let bots: [Bot]
+    var manages = false
     /// The folder name the bots know it by.
     let name: String
     /// The catalog's copy, when it is one of the catalog's.
@@ -14,12 +15,22 @@ struct SkillSheet: View {
     /// Reads a bot's skills again once one is given or taken.
     let changed: (String) async -> Void
     @State private var text: SkillText?
+    @State private var shared: [SharedSkill]?
     @State private var problem: String?
     @State private var busy: String?
     @State private var taking: Bot?
     @Environment(\.dismiss) private var dismiss
 
-    func has(_ bot: Bot) -> Bool { have[bot.id]?.contains { $0.name == name } == true }
+    func kept(_ bot: Bot) -> Skill? { have[bot.id]?.first { $0.name == name } }
+    func has(_ bot: Bot) -> Bool { kept(bot).map { $0.off != true } == true }
+
+    /// What a bot's line says of a skill every bot is given.
+    func words(_ bot: Bot) -> String? {
+        guard let skill = kept(bot) else { return nil }
+        if skill.off == true { return String(localized: "Turned off for this bot") }
+        if skill.locked == true { return String(localized: "Locked") }
+        return skill.overrides == nil ? nil : String(localized: "This bot's own version")
+    }
 
     var title: String { entry?.title ?? skillTitle(name) }
     var description: String? { entry?.description ?? text?.description ?? have.values.flatMap { $0 }.first { $0.name == name }?.description }
@@ -45,10 +56,17 @@ struct SkillSheet: View {
                             Button { toggle(bot) } label: {
                                 HStack(spacing: 12) {
                                     BotAvatar(id: bot.id, name: bot.name, avatar: bot.avatar, color: bot.color, size: 32)
-                                    Text(bot.name).font(.system(size: 17)).foregroundStyle(Palette.foreground).lineLimit(1)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(bot.name).font(.system(size: 17)).foregroundStyle(Palette.foreground).lineLimit(1)
+                                        if let words = words(bot) {
+                                            Text(words).font(.system(size: 13)).foregroundStyle(Palette.mutedText)
+                                        }
+                                    }
                                     Spacer()
                                     if busy == bot.id {
                                         ProgressView()
+                                    } else if kept(bot)?.locked == true {
+                                        Glyph.lock.image(22).foregroundStyle(Palette.mutedText)
                                     } else if has(bot) {
                                         Glyph.circleCheck.image(26).foregroundStyle(Palette.success)
                                     } else {
@@ -60,9 +78,13 @@ struct SkillSheet: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(Pressed(shape: Rectangle()))
-                            .disabled(busy != nil || have[bot.id] == nil)
+                            .disabled(busy != nil || have[bot.id] == nil || kept(bot)?.locked == true)
                             .accessibilityValue(has(bot) ? Text("Added") : Text(""))
                         }
+                    }
+                    // A server that cannot give a skill to every bot has said nothing.
+                    if shared != nil, let giver = bots.first(where: { has($0) && kept($0)?.unreadable != true }) {
+                        SkillForAll(api: api, name: name, giver: giver, manages: manages, shared: Binding(get: { shared ?? [] }, set: { shared = $0 })) { await reread() }
                     }
                     if let steps {
                         PageSection(title: String(localized: "Steps")) {
@@ -79,11 +101,16 @@ struct SkillSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
+            .task { shared = try? await api.sharedSkills() }
             .task { await readText() }
             .confirmationDialog(String(localized: "Take the skill away?"), isPresented: Binding(get: { taking != nil }, set: { if !$0 { taking = nil } }), titleVisibility: .visible, presenting: taking) { bot in
                 Button(String(localized: "Take away"), role: .destructive) { take(from: bot) }
             } message: { bot in
-                Text("Take \(title) away from \(bot.name)? Its copy in the bot's folder is deleted.")
+                if kept(bot)?.layer != nil {
+                    Text("All bots have \(title). Turn it off for \(bot.name) only?")
+                } else {
+                    Text("Take \(title) away from \(bot.name)? Its copy in the bot's folder is deleted.")
+                }
             }
         }
     }
@@ -98,7 +125,31 @@ struct SkillSheet: View {
         if has(bot) { taking = bot } else { give(to: bot) }
     }
 
+    /// Every bot's skills again, after something changed for all of them.
+    func reread() async {
+        for bot in bots {
+            if let list = try? await api.skills(bot: bot.id) { have[bot.id] = list }
+            await changed(bot.id)
+        }
+        // The first bot that has it may have another text now, as a locked skill replaces its own.
+        if entry == nil, let bot = bots.first(where: has), let now = try? await api.skill(bot: bot.id, name: name) { text = now }
+    }
+
     func give(to bot: Bot) {
+        if kept(bot)?.off == true {
+            busy = bot.id
+            Task {
+                do {
+                    try await api.turnOnSkill(bot: bot.id, name: name)
+                    problem = nil
+                    await reread()
+                } catch {
+                    problem = error.localizedDescription
+                }
+                busy = nil
+            }
+            return
+        }
         guard let steps, let description else {
             problem = String(localized: "Still reading the chosen bots' skills; try again in a moment.")
             return
@@ -122,8 +173,9 @@ struct SkillSheet: View {
         Task {
             do {
                 try await api.deleteSkill(bot: bot.id, name: name)
-                have[bot.id]?.removeAll { $0.name == name }
                 problem = nil
+                // A shared one of the name may stand in its place, or be listed as turned off.
+                have[bot.id] = try await api.skills(bot: bot.id)
                 await changed(bot.id)
             } catch {
                 problem = error.localizedDescription

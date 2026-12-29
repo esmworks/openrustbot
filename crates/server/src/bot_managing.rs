@@ -348,14 +348,16 @@ async fn skill(app: &App, caller: &Caller, me: &protocol::Bot, s: Skill) -> anyh
         if !tokio::task::spawn_blocking(move || crate::skills::exists(&d, &id, &n)).await? {
             bail!("{} has no skill {wanted}.", bot.name);
         }
+        if crate::skill_layers::locked(app, &bot.id, &wanted).await? {
+            bail!("The {wanted} skill is given to every bot and locked, so it is not taken away on one.");
+        }
         let question = Text::with(Key::BotChangeConfirm, [("bot", me.name.clone()), ("target", bot.name.clone())]).render(locale);
         let detail = format!("Take away the skill {wanted}");
         let answer = if card { ask_for_other(app, caller, &question, &detail).await? } else { None };
         if let Some(why) = answer {
             return Ok(format!("{} keeps the skill. {why}", bot.name));
         }
-        let (d, id, n) = (app.config.data_dir.clone(), bot.id.clone(), wanted.clone());
-        tokio::task::spawn_blocking(move || crate::skills::remove(&d, &id, &n)).await??;
+        crate::skill_layers::take(app, &bot.id, &wanted).await?;
         return Ok(format!("The {wanted} skill is off for {}.", bot.name));
     }
     // The giving bot's own skill first, as that is the one it knows; then the catalog's.
@@ -374,6 +376,9 @@ async fn skill(app: &App, caller: &Caller, me: &protocol::Bot, s: Skill) -> anyh
     };
     if itself && written {
         return Ok(format!("You have the {name} skill already."));
+    }
+    if crate::skill_layers::locked(app, &bot.id, &name).await? {
+        bail!("Every bot is given a {name} skill that is locked, so {} has that one and gets no other of the name.", bot.name);
     }
     // A catalog skill a bot takes for itself is only instructions that come with the app, which the person can take
     // away; a card for it asks the person about a step of the work they gave, so none is shown where nobody

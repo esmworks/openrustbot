@@ -56,6 +56,22 @@ extension Api {
         _ = try await raw("DELETE", "/api/bots/\(bot)/skills/\(name)", body: nil)
     }
 
+    /// The skills every bot is given: the server's, and those of the person's own bots.
+    public func sharedSkills() async throws -> [SharedSkill] {
+        try await get("/api/shared-skills")
+    }
+
+    /// Gives a skill to every bot of the layer, or changes its lock; with nothing to put, no longer gives it.
+    public func shareSkill(_ layer: SkillLayer, name: String, _ put: PutSharedSkill?) async throws {
+        let path = "/api/shared-skills/\(layer == .server ? "server" : "person")/\(name)"
+        _ = try await raw(put == nil ? "DELETE" : "PUT", path, body: try put.map { try JSONEncoder().encode($0) })
+    }
+
+    /// Turns a shared skill on again for one bot.
+    public func turnOnSkill(bot: String, name: String) async throws {
+        _ = try await raw("POST", "/api/bots/\(bot)/skills/\(name)/on", body: nil)
+    }
+
     // MARK: Apps
 
     /// The pages the person's bots made, saved among their apps or only shown in a chat.

@@ -164,6 +164,7 @@ async fn make(app: &App, me: &Person, mut new: CreateBot, assistant: bool) -> Re
     let account = crate::account_logins::standing_in(app, engine).await?;
     let made = app.hub.create_bot_as(&me.id, &new, engine, account, assistant).await?;
     crate::new_bot_skills::give(app, &me.id, &made.bot.id).await;
+    crate::skill_layers::settle_or_log(app, &made.bot.id).await;
     Ok(made)
 }
 

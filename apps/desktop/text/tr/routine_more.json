@@ -254,5 +254,8 @@
   "shell_routine_failing": "Bu botun bir rutini başarısız oldu",
   "skills_routine": "Rutin yap",
   "skills_routine_prompt": "{{skill}} becerinin öğrettiği işi, anlattığı gibi yap ve ne yaptığını bana söyle.",
-  "today_routine_idea_rhythm": "{{said}}, genellikle {{schedule}}"
+  "today_routine_idea_rhythm": "{{said}}, genellikle {{schedule}}",
+  "settings_access_skill_shared": "Bir beceri bütün botlara verildi",
+  "settings_access_skill_changed": "Bütün botlardaki bir beceri değişti",
+  "settings_access_skill_unshared": "Bir beceri bütün botlardan alındı"
 }

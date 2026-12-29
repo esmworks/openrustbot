@@ -276,6 +276,7 @@ pub mod secrets;
 pub mod show_cards;
 pub mod show_items;
 pub mod skill_shape;
+pub mod skill_layers;
 pub mod skill_suggestions;
 mod sign_in_page;
 pub mod site_connections;

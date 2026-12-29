@@ -93,6 +93,12 @@ struct MainView: View {
     /// The list can be shown: the server answered, or the phone kept what it showed before.
     var ready: Bool { reached || (store.caughtUp && me != nil) }
 
+    /// Whether the person looks after the server, as its owner or an admin.
+    var manages: Bool {
+        let role = people.first { $0.id == me?.id }?.role
+        return role == .owner || role == .admin
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
             BotList(
@@ -251,7 +257,7 @@ struct MainView: View {
             BotEditor(store: store, api: api, bot: id.flatMap { b in store.bots.first { $0.id == b } }, me: me, people: people) { _ in }
         case .discover(let part):
             if let me {
-                DiscoverView(store: store, api: api, me: me, suggestions: suggestions, reload: { await refreshSuggestions() },
+                DiscoverView(store: store, api: api, me: me, manages: manages, suggestions: suggestions, reload: { await refreshSuggestions() },
                              openChat: { path.append(.chat($0)) }, part: part)
             }
         case .apps:

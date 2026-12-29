@@ -294,6 +294,8 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<PutSkill>();
     generator.subschema_for::<NewBotSkill>();
     generator.subschema_for::<GiveNewBots>();
+    generator.subschema_for::<SharedSkill>();
+    generator.subschema_for::<PutSharedSkill>();
     generator.subschema_for::<SkillSuggestion>();
     generator.subschema_for::<AcceptSkillSuggestion>();
     generator.subschema_for::<AnswerCard>();

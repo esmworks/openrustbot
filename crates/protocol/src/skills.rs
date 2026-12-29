@@ -12,6 +12,54 @@ pub struct Skill {
     /// Its `SKILL.md` has no header that can be read, so the bot may not find it by its description.
     #[serde(default)]
     pub unreadable: bool,
+    /// It is given to every bot, by the server or by its owner; none for the bot's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer: Option<SkillLayer>,
+    /// It is neither changed nor taken away on one bot.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
+    /// Given to every bot, and turned off for this one: it is not in the bot's folder.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
+    /// The bot's own, in place of one of this name that every bot is given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overrides: Option<SkillLayer>,
+}
+
+/// Which bots a shared skill is given to.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SkillLayer {
+    /// Every bot on the server; only its managers change it.
+    Server,
+    /// Every bot of one person.
+    Person,
+}
+
+/// A skill given to every bot of a layer (`GET /api/shared-skills`).
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedSkill {
+    pub name: String,
+    pub description: String,
+    pub layer: SkillLayer,
+    #[serde(default)]
+    pub locked: bool,
+}
+
+/// `PUT /api/shared-skills/{layer}/{name}`: gives the skill to every bot of the layer as `bot` has it, or in the words
+/// sent; with neither, only `locked` changes.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PutSharedSkill {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locked: Option<bool>,
 }
 
 /// A skill with its instructions (`GET /api/bots/{bot}/skills/{name}`).
