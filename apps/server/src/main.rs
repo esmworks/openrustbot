@@ -7,7 +7,7 @@ mod login;
 use clap::{Parser, Subcommand, ValueEnum};
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use tracing_subscriber::filter::LevelFilter;
+use tracing_subscriber::filter::{FilterExt, LevelFilter};
 use tracing_subscriber::layer::{Layer, SubscriberExt};
 use tracing_subscriber::util::SubscriberInitExt;
 
@@ -249,7 +249,10 @@ enum EngineArg {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,sqlx=warn".into());
+    let asked = tracing_subscriber::EnvFilter::try_from_default_env().ok();
+    // Whoever sets a filter of their own is looking for something, and sees all of it.
+    let tried_ways = server::problems::TriedWays { shown: asked.is_some() };
+    let filter = asked.unwrap_or_else(|| "info,sqlx=warn".into()).and(tried_ways);
     // The filter is for the log alone: the owner hears of a problem however quiet the log is set.
     let (watch, heard) = server::problems::watch();
     tracing_subscriber::registry().with(tracing_subscriber::fmt::layer().with_filter(filter)).with(watch.with_filter(LevelFilter::WARN)).init();

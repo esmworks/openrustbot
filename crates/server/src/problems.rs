@@ -16,6 +16,7 @@
 mod apps;
 mod kinds;
 mod report;
+mod tried_ways;
 mod turn;
 mod watch;
 
@@ -33,6 +34,7 @@ use std::collections::HashMap;
 use std::path::{Path as FilePath, PathBuf};
 use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot};
+pub use tried_ways::TriedWays;
 pub use watch::{Seen, Watch, watch};
 
 /// This module, whose own failures are logged but not kept.

@@ -59,11 +59,12 @@ impl<S: Subscriber> Layer<S> for Watch {
     }
 }
 
+/// What an event says, read from its fields.
 #[derive(Default)]
-struct Read {
-    words: String,
+pub(super) struct Read {
+    pub(super) words: String,
     with: Vec<String>,
-    log_target: Option<String>,
+    pub(super) log_target: Option<String>,
 }
 
 impl Read {
