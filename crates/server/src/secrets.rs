@@ -43,8 +43,7 @@ impl Sealer {
                 let mut bytes = [0u8; 32];
                 rand::rng().fill_bytes(&mut bytes);
                 let text = base64::engine::general_purpose::STANDARD.encode(bytes);
-                let mut f = engine::platform::create_private(&data_dir.join(FILE))?;
-                std::io::Write::write_all(&mut f, text.as_bytes())?;
+                engine::platform::write_private_new(&data_dir.join(FILE), &text)?;
                 Self::from_text(&text)
             }
         }
@@ -54,18 +53,25 @@ impl Sealer {
     /// commands that read a data folder (a backup, a restore) and must not leave a new key in it.
     pub fn read(data_dir: &Path, given: Option<&str>) -> anyhow::Result<Option<Sealer>> {
         if let Some(k) = given {
-            return Self::from_text(k).map(Some);
+            return Self::from_text(k).map(Some).context("the secret key in OPENRUSTBOT_SECRET_KEY cannot be used");
         }
         let path = data_dir.join(FILE);
         match std::fs::read_to_string(&path) {
-            Ok(t) => Self::from_text(&t).map(Some),
+            Ok(t) => Self::from_text(&t).map(Some).with_context(|| {
+                format!(
+                    "the secret key in {} cannot be used: restore that file from a backup, or delete it if this folder holds no database",
+                    path.display()
+                )
+            }),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e).with_context(|| format!("read {}", path.display())),
         }
     }
 
     fn from_text(text: &str) -> anyhow::Result<Sealer> {
-        let bytes = base64::engine::general_purpose::STANDARD.decode(text.trim()).context("the secret key is not base64")?;
+        let text = text.trim();
+        anyhow::ensure!(!text.chars().all(|c| c == '\0' || c.is_whitespace()), "the secret key is empty or zero-filled");
+        let bytes = base64::engine::general_purpose::STANDARD.decode(text).context("the secret key is not base64")?;
         anyhow::ensure!(bytes.len() == 32, "the secret key must be 32 bytes, not {}", bytes.len());
         let aead = Aes256Gcm::new_from_slice(&bytes).map_err(|_| anyhow::anyhow!("the secret key must be 32 bytes"))?;
         // A key of its own, so the database's encryption and the sealed values never share one.
@@ -134,6 +140,24 @@ mod tests {
         for odd in ["two words", "sk\u{2013}ab", "sk-\u{430}b", "sk\tab"] {
             assert_eq!(pasted(odd), None, "{odd:?}");
         }
+    }
+
+    #[test]
+    fn a_zero_filled_or_partial_key_file_is_refused_and_names_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE);
+        std::fs::write(&path, [0u8; 44]).unwrap();
+        let said = format!("{:#}", Sealer::load(dir.path(), None).err().unwrap());
+        assert!(said.contains(&path.display().to_string()), "{said}");
+        assert!(said.contains("empty or zero-filled"), "{said}");
+        std::fs::write(&path, "not-base64!").unwrap();
+        let said = format!("{:#}", Sealer::load(dir.path(), None).err().unwrap());
+        assert!(said.contains(&path.display().to_string()) && said.contains("not base64"), "{said}");
+        let short = base64::engine::general_purpose::STANDARD.encode([7u8; 16]);
+        std::fs::write(&path, &short).unwrap();
+        let said = format!("{:#}", Sealer::load(dir.path(), None).err().unwrap());
+        assert!(said.contains("32 bytes"), "{said}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), short, "the file is left as it was found");
     }
 
     #[test]

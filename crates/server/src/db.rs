@@ -3,6 +3,7 @@
 //! Writes go through one connection (held by the hub), so agent events and HTTP requests never meet as two
 //! writers and SQLite never answers `SQLITE_BUSY`. Reads use a small pool; WAL lets them run beside the writer.
 
+use anyhow::Context;
 use rand::RngCore;
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::{ConnectOptions, SqliteConnection, SqlitePool};
@@ -41,21 +42,52 @@ impl std::error::Error for NewerData {}
 /// The key every client sends as `Authorization: Bearer`. Made once and kept in a 0600 file.
 pub fn access_key(data_dir: &Path) -> anyhow::Result<String> {
     let path = data_dir.join("access-key");
-    if let Ok(key) = std::fs::read_to_string(&path) {
-        let key = key.trim().to_owned();
-        anyhow::ensure!(key.len() >= 32, "{} is too short", path.display());
-        return Ok(key);
+    match std::fs::read_to_string(&path) {
+        Ok(text) => {
+            let key = text.trim().to_owned();
+            anyhow::ensure!(
+                key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()),
+                "{} is not a valid access key (expected 64 hexadecimal characters); restore the file from a backup, or delete it to make a new key (signed-in devices will need the new key)",
+                path.display()
+            );
+            Ok(key)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let mut bytes = [0u8; 32];
+            rand::rng().fill_bytes(&mut bytes);
+            let key: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+            engine::platform::write_private_new(&path, &key)?;
+            Ok(key)
+        }
+        Err(e) => Err(e).with_context(|| format!("read {}", path.display())),
     }
-    let mut bytes = [0u8; 32];
-    rand::rng().fill_bytes(&mut bytes);
-    let key: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    let mut f = engine::platform::create_private(&path)?;
-    std::io::Write::write_all(&mut f, key.as_bytes())?;
-    Ok(key)
 }
 
 #[cfg(test)]
 mod tests {
+    use super::access_key;
+
+    #[test]
+    fn access_key_is_made_whole_and_a_zero_filled_file_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = access_key(dir.path()).unwrap();
+        assert_eq!(key.len(), 64);
+        assert!(key.bytes().all(|b| b.is_ascii_hexdigit()));
+        let path = dir.path().join("access-key");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), key);
+        assert_eq!(access_key(dir.path()).unwrap(), key, "the file gives the same key again");
+        assert!(!cfg!(unix) || engine::platform::mode(&std::fs::metadata(&path).unwrap()) == 0o600);
+        let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(left, [std::ffi::OsString::from("access-key")], "no temporary file is left beside it");
+
+        std::fs::write(&path, [0u8; 64]).unwrap();
+        let said = format!("{:#}", access_key(dir.path()).err().unwrap());
+        assert!(said.contains("not a valid access key"), "{said}");
+        assert_eq!(std::fs::read(&path).unwrap(), [0u8; 64], "the file is left as it was found");
+        std::fs::write(&path, "too-short").unwrap();
+        assert!(access_key(dir.path()).is_err());
+    }
+
     #[tokio::test]
     async fn data_from_a_newer_version_is_named_so() {
         let dir = tempfile::tempdir().unwrap();
