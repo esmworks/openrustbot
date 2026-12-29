@@ -157,6 +157,7 @@ impl Host {
         self.settings.server_form = true;
         self.settings.server_address = TextEdit::new("");
         self.settings.server_key = TextEdit::new("").secure();
+        self.settings.server_code = None;
     }
 
     /// Checks what the form was given against the server and saves it when the server takes it.
@@ -171,12 +172,14 @@ impl Host {
                 return;
             }
         };
+        let code = self.settings.server_code.as_ref().map(|c| c.text.trim().to_owned()).filter(|c| !c.is_empty());
         self.settings.server_busy = true;
         self.said = None;
         self.spawn(async move {
-            Some(Incoming::Panel(match add(given).await {
+            Some(Incoming::Panel(match add(given, code).await {
                 Ok((remote, me)) => Loaded::ServerAdded(remote, me),
-                Err(why) => Loaded::ServerRefused(why),
+                Err(NotAdded::WantsCode) => Loaded::ServerWantsCode,
+                Err(NotAdded::Because(why)) => Loaded::ServerRefused(why),
             }))
         });
     }
@@ -186,12 +189,20 @@ impl Host {
         let name = remote.name.clone();
         self.servers.add(remote);
         self.settings.server_form = false;
+        self.settings.server_code = None;
         self.settings.server_address = TextEdit::new("");
         self.settings.server_key = TextEdit::new("").secure();
         self.said = Some(match self.servers.save() {
             Ok(()) => t!("servers_added", name = name, me = me),
             Err(e) => t!("servers_added_unsaved", name = name, error = e),
         });
+    }
+
+    /// The key is right, but the server asks for a code beside it: the form gets a field for it.
+    pub(crate) fn server_wants_code(&mut self) {
+        self.settings.server_busy = false;
+        self.settings.server_code.get_or_insert_with(|| TextEdit::new(""));
+        self.said = Some(t!("factor_server_wants_code").into());
     }
 
     pub(crate) fn server_refused(&mut self, why: String) {
@@ -242,19 +253,32 @@ impl Host {
     }
 }
 
-/// Trades a pairing code for this app's own session when given one, then asks the server who the key is for.
-async fn add(given: Given) -> Result<(Remote, String), String> {
+/// Why a server was not added.
+enum NotAdded {
+    /// It asks for a code of the owner's authenticator app beside the access key.
+    WantsCode,
+    Because(String),
+}
+
+impl From<String> for NotAdded {
+    fn from(why: String) -> Self {
+        NotAdded::Because(why)
+    }
+}
+
+/// Trades a pairing code, or the access key with a code of the authenticator app, for this app's own session, then asks the server who the key is for.
+async fn add(given: Given, code: Option<String>) -> Result<(Remote, String), NotAdded> {
     let (base, key) = match given {
-        Given::Key { base, key } => (base, key),
+        Given::Key { base, key } => key_for(base, key, code).await?,
         Given::Pair { base, code } => {
             let api = Api::new(Endpoint { base: base.clone(), key: String::new() }).with_language(crate::text::current().id());
             match tokio::time::timeout(ANSWER_WITHIN, api.pair_device(&code, &device_name())).await {
                 Ok(Ok(token)) => (base, token.token),
                 Ok(Err(e)) if refused(&e) => {
-                    return Err(t!("servers_pair_refused", name = name_of(&base), error = format!("{e:#}")));
+                    return Err(t!("servers_pair_refused", name = name_of(&base), error = format!("{e:#}")).into());
                 }
-                Ok(Err(e)) => return Err(t!("servers_failed_because", name = name_of(&base), why = why(&e))),
-                Err(_) => return Err(plural!("servers_no_answer", ANSWER_WITHIN.as_secs(), name = name_of(&base))),
+                Ok(Err(e)) => return Err(t!("servers_failed_because", name = name_of(&base), why = why(&e)).into()),
+                Err(_) => return Err(plural!("servers_no_answer", ANSWER_WITHIN.as_secs(), name = name_of(&base)).into()),
             }
         }
     };
@@ -264,6 +288,20 @@ async fn add(given: Given) -> Result<(Remote, String), String> {
         .map_err(|why| t!("servers_not_added", name = name_of(&base), why = why))?;
     let id = format!("s{:x}", crate::now_ms());
     Ok((Remote { id, name: name_of(&base), base, key }, me))
+}
+
+/// The key this app keeps for the server: a session of its own the access key is traded for, with a code where the server
+/// asks for one beside it. So a change of the access key does not shut this app out, and its access can be ended alone.
+async fn key_for(base: String, key: String, code: Option<String>) -> Result<(String, String), NotAdded> {
+    let api = Api::new(Endpoint { base: base.clone(), key: String::new() }).with_language(crate::text::current().id());
+    match tokio::time::timeout(ANSWER_WITHIN, api.session_with_key(&key, code.clone(), &device_name())).await {
+        Ok(Ok(token)) => Ok((base, token.token)),
+        Ok(Err(e)) if client::code_needed(&e) => Err(NotAdded::WantsCode),
+        Ok(Err(e)) if code.is_some() => Err(format!("{e:#}").into()),
+        // A server too old to trade it takes the key itself; what else is wrong shows as its state is read next.
+        Ok(Err(_)) => Ok((base, key)),
+        Err(_) => Err(plural!("servers_no_answer", ANSWER_WITHIN.as_secs(), name = name_of(&base)).into()),
+    }
 }
 
 /// What the server answers for the key's person, or why it gave nothing, in words for the person. The window that

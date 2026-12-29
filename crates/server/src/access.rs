@@ -5,6 +5,7 @@
 
 use crate::api::Failure;
 use i18n::{Key, Text};
+use crate::access_keys::Via;
 use crate::{App, new_id, now_ms};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
@@ -31,6 +32,8 @@ pub struct Caller {
     pub role: Role,
     /// The device session; none for the access key.
     pub session: Option<String>,
+    /// What they showed to get in.
+    pub via: Via,
     /// When the session's lease ends, for a session made from a ticket.
     pub expires_at: Option<i64>,
 }
@@ -95,11 +98,11 @@ fn role_of(text: &str) -> Role {
     Role::parse(text)
 }
 
-/// The owner, for the access key. Read each time, so a changed name shows at once.
-pub async fn owner(app: &App) -> anyhow::Result<Caller> {
+/// The owner, for the access key or the key of programs on this machine. Read each time, so a changed name shows at once.
+pub async fn owner(app: &App, via: Via) -> anyhow::Result<Caller> {
     let person = app.hub.person(&app.owner.id).await?.unwrap_or_else(|| app.owner.clone());
     app.hub.note_role(&person.id, Role::Owner);
-    Ok(Caller { person, role: Role::Owner, session: None, expires_at: None })
+    Ok(Caller { person, role: Role::Owner, session: None, via, expires_at: None })
 }
 
 /// The person a device token `<session>.<secret>` belongs to, while the session is open and the person is still on
@@ -129,12 +132,16 @@ pub async fn by_token(app: &App, token: &str) -> anyhow::Result<Option<Caller>> 
         person: Person { id: row.get(2), name: row.get(3) },
         role,
         session: Some(id.to_owned()),
+        via: Via::Session,
         expires_at: row.get(5),
     }))
 }
 
 /// Whether a caller found earlier may still be served; open WebSockets ask when access changes.
 pub async fn still_valid(app: &App, caller: &Caller) -> anyhow::Result<bool> {
+    if let Via::AccessKey(changes) = caller.via {
+        return Ok(app.keys.stands(changes) && !crate::second_factor::on(app, &caller.person.id).await?);
+    }
     let Some(session) = &caller.session else { return Ok(true) };
     let open: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM device_sessions d JOIN people p ON p.id = d.person
@@ -285,7 +292,9 @@ pub async fn pair(app: &App, given: &PairDevice) -> Result<DeviceToken, Failure>
     let Some((person, sid, epoch)) = paired else {
         return Err(unauthorized(Key::PairCodeRefused));
     };
-    new_session(app, &person, &given.device, sid.as_deref(), None, epoch).await
+    let session = new_session(app, &person, &given.device, sid.as_deref(), None, epoch).await?;
+    crate::second_factor::device_added(app, &session.me, &given.device, "device.paired").await;
+    Ok(session)
 }
 
 /// Trades a ticket from the account service for a device session, which lasts until the lease ends.

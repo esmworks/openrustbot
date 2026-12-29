@@ -101,7 +101,7 @@ async fn a_sealed_backup_of_an_open_server_restores_into_an_empty_folder() {
     assert_eq!(std::fs::read_to_string(work.join("plan-link")).unwrap(), "# Plan\n");
 
     let back = open(&restored, None).await;
-    assert_eq!(back.access_key, key.trim());
+    assert_eq!(back.keys.access_key(), key.trim());
     assert_eq!(back.owner.id, app.owner.id);
     assert_eq!(back.hub.chats(&back.owner.id).await.unwrap()[0].id, chat);
     assert_eq!(texts(&back).await, vec!["Merhaba, ılık İstanbul".to_string()]);

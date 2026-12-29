@@ -2,6 +2,7 @@
 //!
 //! `backup`, `verify` and `restore` handle the server's own backup of the whole data folder.
 
+mod access;
 mod github;
 mod login;
 
@@ -104,6 +105,24 @@ enum Command {
     Github {
         #[command(subcommand)]
         command: GithubCommand,
+    },
+    /// Show the access key the apps ask for, or make another in its place. Paired devices go on; what was opened with the
+    /// old key is closed.
+    AccessKey {
+        #[command(flatten)]
+        at: access::At,
+        /// Make another key; the old one opens nothing from then on.
+        #[arg(long)]
+        rotate: bool,
+    },
+    /// Say whether the server asks its owner for a code of an authenticator app, or stop it asking: for an owner who
+    /// lost the phone and the recovery codes.
+    SecondFactor {
+        #[command(flatten)]
+        at: access::At,
+        /// Stop asking for codes.
+        #[arg(long)]
+        off: bool,
     },
     /// Restore an archive into an empty or missing data folder. Stop the server first.
     Restore {
@@ -348,6 +367,8 @@ async fn main() -> anyhow::Result<()> {
         }
         Some(Command::Login { data_dir, server, account, name, email }) => login::login(&data_dir, &server, &account, email, name).await,
         Some(Command::Github { command: GithubCommand::Login(login) }) => github::login(login).await,
+        Some(Command::AccessKey { at, rotate }) => access::access_key(at, rotate).await,
+        Some(Command::SecondFactor { at, off }) => access::second_factor(at, off).await,
         Some(Command::Restore { archive, data_dir, password }) => {
             // Held throughout, so a server started meanwhile does not open a database the restore then replaces.
             let _lock = server::lock_data_dir(&data_dir)?;

@@ -149,7 +149,7 @@ fn account(s: &Host, p: &Pal, l: &WhatsAppStatus) -> El {
         let mut waiting = col().key(format!("whatsapp-linking-{}", l.id)).w_full().px(16.0).py(12.0).gap(12.0);
         match &f.qr {
             // In a row, so the code keeps its own width instead of stretching across the card.
-            Some((link, _, width, dark)) if link == &l.id => waiting = waiting.child(row().key("whatsapp-qr").child(crate::panels::qr(*width, dark))),
+            Some((link, _, width, dark)) if link == &l.id => waiting = waiting.child(row().key("whatsapp-qr").child(crate::pairing::qr(*width, dark))),
             _ => waiting = waiting.child(text(t!("whatsapp_qr_waiting")).color(p.muted)),
         }
         waiting = waiting.child(text(t!("whatsapp_scan")).color(p.muted).wrap());

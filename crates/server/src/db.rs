@@ -3,7 +3,6 @@
 //! Writes go through one connection (held by the hub), so agent events and HTTP requests never meet as two
 //! writers and SQLite never answers `SQLITE_BUSY`. Reads use a small pool; WAL lets them run beside the writer.
 
-use rand::RngCore;
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::{ConnectOptions, SqliteConnection, SqlitePool};
 use std::path::Path;
@@ -37,22 +36,6 @@ impl std::fmt::Display for NewerData {
 }
 
 impl std::error::Error for NewerData {}
-
-/// The key every client sends as `Authorization: Bearer`. Made once and kept in a 0600 file.
-pub fn access_key(data_dir: &Path) -> anyhow::Result<String> {
-    let path = data_dir.join("access-key");
-    if let Ok(key) = std::fs::read_to_string(&path) {
-        let key = key.trim().to_owned();
-        anyhow::ensure!(key.len() >= 32, "{} is too short", path.display());
-        return Ok(key);
-    }
-    let mut bytes = [0u8; 32];
-    rand::rng().fill_bytes(&mut bytes);
-    let key: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    let mut f = engine::platform::create_private(&path)?;
-    std::io::Write::write_all(&mut f, key.as_bytes())?;
-    Ok(key)
-}
 
 #[cfg(test)]
 mod tests {

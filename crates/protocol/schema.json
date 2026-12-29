@@ -5606,6 +5606,16 @@
           "type": "string",
           "const": "conflict",
           "description": "Done already, by this or another device (a card answered twice)."
+        },
+        {
+          "type": "string",
+          "const": "code_needed",
+          "description": "A code of the person's authenticator app is needed too, and none was given."
+        },
+        {
+          "type": "string",
+          "const": "code_refused",
+          "description": "The code given is wrong or was used already."
         }
       ]
     },
@@ -12612,6 +12622,192 @@
         }
       ]
     },
+    "SecondFactor": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "since": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "default": null
+        },
+        "recoveryLeft": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Recovery codes not used yet.",
+          "default": 0
+        },
+        "withAccessKey": {
+          "type": "boolean",
+          "description": "Whether the caller came with the server's access key, which stops opening the server once this is on.",
+          "default": false
+        },
+        "changesAccessKey": {
+          "type": "boolean",
+          "description": "Whether the caller may change the access key: the owner, of a server that keeps the key itself.",
+          "default": false
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "description": "`GET /api/second-factor`: whether the caller has an authenticator app set up."
+    },
+    "SecondFactorSetup": {
+      "type": "object",
+      "properties": {
+        "secret": {
+          "type": "string",
+          "description": "The secret in base32, to type by hand."
+        },
+        "link": {
+          "type": "string",
+          "description": "The same as an `otpauth://` link, for a QR code."
+        }
+      },
+      "required": [
+        "secret",
+        "link"
+      ],
+      "description": "`POST /api/second-factor`: a new secret for the authenticator app. Nothing asks for its codes until one of them is\nsent back with [`ConfirmSecondFactor`]."
+    },
+    "ConfirmSecondFactor": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "device": {
+          "type": "string",
+          "description": "The asking device's name, for the session it gets when it came with the access key."
+        }
+      },
+      "required": [
+        "code",
+        "device"
+      ],
+      "description": "`POST /api/second-factor/confirm`: a code of the new secret, which turns it on."
+    },
+    "SecondFactorOn": {
+      "type": "object",
+      "properties": {
+        "recovery": {
+          "$ref": "#/$defs/RecoveryCodes"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DeviceToken"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A session of the device's own, when it came with the access key: it uses this from now on.",
+          "default": null
+        }
+      },
+      "required": [
+        "recovery"
+      ],
+      "description": "The answer to [`ConfirmSecondFactor`]."
+    },
+    "RecoveryCodes": {
+      "type": "object",
+      "properties": {
+        "codes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "codes"
+      ],
+      "description": "Codes that each stand for one code of the authenticator app, once. Shown when they are made and never again."
+    },
+    "DeviceToken": {
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "me": {
+          "$ref": "#/$defs/Person"
+        },
+        "expiresAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "Unix ms after which the device needs a new ticket; none for a device paired with a code.",
+          "default": null
+        }
+      },
+      "required": [
+        "token",
+        "session",
+        "me"
+      ],
+      "description": "The key a device uses from then on, as `Authorization: Bearer <token>`."
+    },
+    "WithCode": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "description": "A code of the authenticator app or a recovery code, where one is asked: `POST /api/pair`, `POST\n/api/second-factor/off`, `POST /api/second-factor/recovery` and `POST /api/access-key/change`. None where the server\nasks for none."
+    },
+    "KeyDevice": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "device": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "device"
+      ],
+      "description": "`POST /api/sessions/key`: trades the server's access key, and a code where the owner's authenticator app is asked for,\nfor a device session."
+    },
+    "AccessKey": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "description": "The server's access key after `POST /api/access-key/change`. The old one opens nothing from then on; paired devices\ngo on."
+    },
     "EditBotWebhook": {
       "type": "object",
       "properties": {
@@ -14503,35 +14699,6 @@
         "device"
       ],
       "description": "`POST /api/sessions/ticket`: a device trades a ticket from the account service for a session of its own."
-    },
-    "DeviceToken": {
-      "type": "object",
-      "properties": {
-        "token": {
-          "type": "string"
-        },
-        "session": {
-          "type": "string"
-        },
-        "me": {
-          "$ref": "#/$defs/Person"
-        },
-        "expiresAt": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "int64",
-          "description": "Unix ms after which the device needs a new ticket; none for a device paired with a code.",
-          "default": null
-        }
-      },
-      "required": [
-        "token",
-        "session",
-        "me"
-      ],
-      "description": "The key a device uses from then on, as `Authorization: Bearer <token>`."
     },
     "ServerSessions": {
       "type": "object",

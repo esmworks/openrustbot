@@ -167,7 +167,9 @@ mod media_viewer;
 mod meetings;
 mod motion;
 mod models;
+mod pairing;
 mod panels;
+mod second_factor;
 mod places;
 mod settings;
 mod setup;
@@ -543,7 +545,7 @@ impl Host {
             (Ok(base), _) => {
                 let key = std::env::var("OPENRUSTBOT_ACCESS_KEY").ok().or_else(|| {
                     let dir = std::env::var("OPENRUSTBOT_DATA_DIR").unwrap_or_else(|_| "data".into());
-                    std::fs::read_to_string(std::path::Path::new(&dir).join("access-key")).ok().map(|k| k.trim().to_owned())
+                    client::local::key(std::path::Path::new(&dir))
                 });
                 if key.is_none() {
                     notes.push(t!("main_no_access_key").into());

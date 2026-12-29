@@ -91,6 +91,8 @@ sudo openrustbot logs          # logs (server, computer, caddy; all by default)
 sudo openrustbot update        # the newest script and server; settings and data stay
 sudo openrustbot restart       # restarts the server
 sudo openrustbot access-key    # the key the desktop app asks for
+sudo openrustbot access-key --rotate   # a new one in its place; the old one stops working at once
+sudo openrustbot second-factor-off     # stops asking for an authenticator app's code, when the phone is lost
 sudo openrustbot login         # link to your openrustbot.com account with your email and the code sent to it
 sudo openrustbot link          # link to an openrustbot.com account with an install code
 sudo openrustbot claude-login  # Claude Code's login; type /login in it
@@ -101,8 +103,11 @@ sudo openrustbot uninstall     # removes the programs and services; the data sta
 
 ```sh
 docker compose -f docker/compose.yaml up -d
-docker compose -f docker/compose.yaml exec openrustbot cat /data/access-key
+docker compose -f docker/compose.yaml exec openrustbot openrustbot-server access-key
 ```
+
+`openrustbot-server access-key --rotate` and `openrustbot-server second-factor --off` in the container do what the two
+commands above do ([Signing in as the owner](people.md#signing-in-as-the-owner)).
 
 - The data folder is the `openrustbot-data` volume.
 - Set `OPENRUSTBOT_ALLOW_HOSTS` to the names clients use to reach the host (for example its address on the local

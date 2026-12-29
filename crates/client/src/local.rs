@@ -64,10 +64,16 @@ enum Asked {
     Nothing,
 }
 
+/// The key the server on `data_dir` gives programs on its machine, which goes on opening it when the access key is
+/// changed or asked for together with a code; the access key of a server too old to give one.
+pub fn key(data_dir: &Path) -> Option<String> {
+    [protocol::LOCAL_KEY_FILE, "access-key"].iter().find_map(|name| std::fs::read_to_string(data_dir.join(name)).ok()).map(|key| key.trim().to_owned())
+}
+
 async fn ask(data_dir: &Path, within: Duration) -> Asked {
     let Some(mark) = mark(data_dir) else { return Asked::Nothing };
-    let Ok(key) = std::fs::read_to_string(data_dir.join("access-key")) else { return Asked::Nothing };
-    let endpoint = Endpoint { base: format!("http://127.0.0.1:{}", mark.port), key: key.trim().to_owned() };
+    let Some(key) = key(data_dir) else { return Asked::Nothing };
+    let endpoint = Endpoint { base: format!("http://127.0.0.1:{}", mark.port), key };
     match tokio::time::timeout(within, state_status(&Api::new(endpoint.clone()))).await {
         Ok(Ok(status)) if status.is_success() => Asked::Joined(Local { endpoint, stop_on_quit: mark.desktop.then_some(mark.pid) }),
         // Another program may have the port by now; it does not know the key.
@@ -128,8 +134,8 @@ pub async fn health(data_dir: &Path, within: Duration) -> Health {
         return Health::Gone;
     }
     // Without the key it cannot be asked; that is no sign of a hang, so it is not ended for it.
-    let Ok(key) = std::fs::read_to_string(data_dir.join("access-key")) else { return Health::Answers };
-    let api = Api::new(Endpoint { base: format!("http://127.0.0.1:{}", mark.port), key: key.trim().to_owned() });
+    let Some(key) = key(data_dir) else { return Health::Answers };
+    let api = Api::new(Endpoint { base: format!("http://127.0.0.1:{}", mark.port), key });
     match tokio::time::timeout(within, state_status(&api)).await {
         // Any answer, an error status or a state this app cannot read included, comes from a server that serves.
         Ok(Ok(_)) => Health::Answers,

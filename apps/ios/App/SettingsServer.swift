@@ -121,6 +121,7 @@ struct ConnectionSettings: View {
             }
         }
         .task { await loadSessions() }
+        SecondFactorSection(api: api)
         PageSection(footer: server.relayed == nil
             ? String(localized: "To connect again, show a new QR code on the desktop.")
             : String(localized: "The server stays on your openrustbot.com account; you can open it here again.")) {

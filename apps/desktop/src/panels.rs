@@ -226,6 +226,7 @@ pub struct Settings {
     /// The pairing link, the QR code's side in modules and its dark modules, row by row.
     pub pair: Option<(String, usize, Vec<bool>)>,
     pub sessions: Option<Vec<protocol::ServerSession>>,
+    pub factor: Option<protocol::SecondFactor>,
     /// The person's phones for notices and their muted bots.
     pub notices: crate::notices::Notices,
     /// Which of a settings page's lists is open, by its key.
@@ -235,6 +236,8 @@ pub struct Settings {
     pub server_form: bool,
     pub server_address: TextEdit,
     pub server_key: TextEdit,
+    /// The code of the authenticator app, once the server said it asks for one beside the key.
+    pub server_code: Option<TextEdit>,
     pub server_busy: bool,
     /// Whether this computer's server runs, asked when the Bağlantı page opens; `None` until it answers.
     pub here_running: Option<bool>,
@@ -350,6 +353,7 @@ pub enum Loaded {
     /// Sending a backup or starting its import failed, and why.
     LeafbotImportFailed(String),
     Sessions(Vec<protocol::ServerSession>),
+    Factor(crate::second_factor::News),
     Pair(protocol::account::PairCode),
     /// A line to show at the top of the panel: what was done, or why it was not.
     Said(String),
@@ -509,6 +513,8 @@ pub enum Loaded {
     ServerAdded(crate::servers::Remote, String),
     /// Why a server was not added, or not opened.
     ServerRefused(String),
+    /// It asks for a code of the authenticator app beside the key.
+    ServerWantsCode,
     /// Whether this computer's server runs, and the line to say when it was just asked to stop.
     HereRunning(bool, Option<String>),
     /// What the openrustbot.com account answered.
@@ -617,16 +623,8 @@ impl Host {
                 f.key_secret = TextEdit::new("").secure();
             }
             Loaded::Sessions(list) => self.settings.sessions = Some(list),
-            Loaded::Pair(code) => {
-                let link = code.to_link();
-                match qrcode::QrCode::new(link.as_bytes()) {
-                    Ok(qr) => {
-                        let dark = qr.to_colors().into_iter().map(|c| c == qrcode::Color::Dark).collect();
-                        self.settings.pair = Some((link, qr.width(), dark));
-                    }
-                    Err(e) => self.said = Some(t!("panels_qr_failed", error = e)),
-                }
-            }
+            Loaded::Pair(code) => self.pair_ready(&code),
+            Loaded::Factor(news) => self.factor_news(news),
             Loaded::Said(line) => self.said = Some(line),
             Loaded::Computer(state) => self.computer_loaded(state),
             Loaded::ComputerFailed(words) => self.computer_failed(words),
@@ -788,6 +786,7 @@ impl Host {
             Loaded::TaskSaved(task) => self.task_saved(task),
             Loaded::TaskGone(id) => self.task_gone(id),
             Loaded::ServerAdded(remote, me) => self.server_added(remote, me),
+            Loaded::ServerWantsCode => self.server_wants_code(),
             Loaded::ServerRefused(why) => self.server_refused(why),
             Loaded::HereRunning(running, said) => {
                 self.settings.here_running = Some(running);
@@ -915,6 +914,7 @@ impl Host {
         let api = self.api.clone();
         self.job(async move { Ok(Loaded::Providers(api.providers().await?)) });
         self.load_sessions();
+        self.load_factor();
         self.load_usage();
         let api = self.api.clone();
         self.job(async move { Ok(Loaded::RoutineFeed(api.routine_feed().await?)) });
@@ -940,11 +940,6 @@ impl Host {
     pub(crate) fn load_notes(&self, bot: Option<String>) {
         let api = self.api.clone();
         self.job(async move { Ok(Loaded::Notes(bot.clone(), api.notes(bot.as_deref()).await?)) });
-    }
-
-    fn load_sessions(&self) {
-        let api = self.api.clone();
-        self.job(async move { Ok(Loaded::Sessions(api.sessions().await?.sessions)) });
     }
 
     pub(crate) fn share_level(&self, person: Option<&str>) -> Option<ShareLevel> {
@@ -1056,25 +1051,6 @@ impl Host {
             Ok(Loaded::Providers(api.providers().await?))
         });
     }
-
-    pub(crate) fn pair(&self) {
-        let api = self.api.clone();
-        self.job(async move {
-            match api.pair_code().await {
-                Ok(code) => Ok(Loaded::Pair(code)),
-                // A server only on this computer has no address a phone can reach.
-                Err(e) => Ok(Loaded::Said(t!("panels_phone_unreachable", error = format!("{e:#}")))),
-            }
-        });
-    }
-
-    pub(crate) fn end_session(&self, id: String) {
-        let api = self.api.clone();
-        self.job(async move {
-            api.end_session(&id).await?;
-            Ok(Loaded::Sessions(api.sessions().await?.sessions))
-        });
-    }
 }
 
 pub(crate) fn faint(p: &Pal, words: impl Into<String>) -> El {
@@ -1131,25 +1107,4 @@ pub(crate) fn schedule_words(schedule: &protocol::Schedule) -> String {
         Manual {} => t!("panels_manual").into(),
         _ => t!("panels_unknown_schedule").into(),
     }
-}
-
-/// A QR code, a row at a time, each run of one colour one box.
-pub(crate) fn qr(width: usize, dark: &[bool]) -> El {
-    let m = 5.0;
-    let mut grid = col().key("qr").padding(4.0 * m).fill(Color::WHITE);
-    for y in 0..width {
-        let mut r = row().key(format!("qr-{y}")).h(m);
-        let mut x = 0;
-        while x < width {
-            // A cell the code does not reach is drawn light.
-            let dark_at = |x: usize| dark.get(y * width + x).copied().unwrap_or(false);
-            let (d, start) = (dark_at(x), x);
-            while x < width && dark_at(x) == d {
-                x += 1;
-            }
-            r = r.child(el().w((x - start) as f32 * m).h(m).fill(if d { Color::BLACK } else { Color::WHITE }));
-        }
-        grid = grid.child(r);
-    }
-    grid
 }

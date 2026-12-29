@@ -823,5 +823,20 @@
   "problems_push_crash": "Sunucunun bir parçası çöktü. Ne olduğu masaüstü uygulamasında Ayarlar › Sorunlar'da.",
   "problems_push_app_crash": "Sunucundaki birinin uygulaması çöktü. Ne olduğu masaüstü uygulamasında Ayarlar › Sorunlar'da.",
   "problems_report_length": "Rapor boş ya da gönderilemeyecek kadar uzun.",
-  "problems_not_failed": "Yalnızca başarısız olan bir yanıt raporlanabilir."
+  "problems_not_failed": "Yalnızca başarısız olan bir yanıt raporlanabilir.",
+  "second_factor_key_alone": "Bu sunucu erişim anahtarının yanında doğrulama uygulamandaki kodu da istiyor. Kodu sunucuyu eklediğin yerde gir ya da bağlı bir cihazda gösterdiğin kodla eşleştir.",
+  "second_factor_needed": "Doğrulama uygulamandaki kodu gir.",
+  "second_factor_wrong": "Kod yanlış ya da daha önce kullanıldı. Sıradaki kodu bekleyip yeniden dene.",
+  "second_factor_wait": "Çok fazla yanlış kod girildi. 15 dakika bekle ya da bir kurtarma kodu kullan.",
+  "second_factor_on_already": "Zaten bir doğrulama uygulaması kurulu. Başkasını kurmak için önce bunu kapat.",
+  "second_factor_not_begun": "Önce bir doğrulama uygulaması kur.",
+  "second_factor_guessed_title": "Sunucunda yanlış kodlar",
+  "second_factor_guessed_body": "Doğrulama uygulaman için art arda yanlış kod girildi. Bunu sen yapmadıysan erişim anahtarını değiştir ve Ayarlar'da cihazlarına bak.",
+  "second_factor_off_title": "Doğrulama uygulaması kapatıldı",
+  "second_factor_off_body": "Yeni cihazlar bundan sonra sunucuna kod girmeden bağlanabilir.",
+  "device_added_title": "Yeni cihaz",
+  "device_added_body": "{device} sunucuna senin adına bağlandı. Bunu sen yapmadıysan Ayarlar'dan oturumunu kapat.",
+  "pair_too_many": "Bulunduğun ağdan çok fazla yanlış kod geldi. 15 dakika sonra yeniden dene.",
+  "access_key_owner_only": "Erişim anahtarını yalnızca sunucunun sahibi değiştirebilir.",
+  "access_key_given": "Erişim anahtarı bu sunucuya başlatılırken verilmiş; orada değiştirilir."
 }

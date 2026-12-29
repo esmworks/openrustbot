@@ -151,6 +151,10 @@ struct ManualView: View {
     let done: (Credentials) -> Void
     @State private var url = "https://"
     @State private var key = ""
+    /// The code of the authenticator app; nil until the server asks for one.
+    @State private var code: String?
+    @State private var problem: String?
+    @State private var busy = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -169,6 +173,17 @@ struct ManualView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .modifier(SignInField())
+            if code != nil {
+                TextField("Code from the authenticator app", text: Binding(get: { code ?? "" }, set: { code = $0 }))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .textContentType(.oneTimeCode)
+                    .keyboardType(.numbersAndPunctuation)
+                    .modifier(SignInField())
+            }
+            if let problem {
+                Text(problem).font(.system(size: 15)).foregroundStyle(Palette.amber).multilineTextAlignment(.center)
+            }
             if url.lowercased().hasPrefix("http://") {
                 Text("Plain http works only for a server on this network or on Tailscale; a server on the internet needs https.")
                     .font(.system(size: 15))
@@ -176,15 +191,30 @@ struct ManualView: View {
                     .multilineTextAlignment(.center)
             }
             VStack(spacing: 4) {
-                Button("Connect") {
-                    done(Credentials(url: address, token: key.trimmingCharacters(in: .whitespaces)))
-                    dismiss()
-                }
-                .buttonStyle(PrimaryButton())
-                .disabled(!ready)
+                Button("Connect") { connect() }
+                    .buttonStyle(PrimaryButton())
+                    .disabled(!ready || busy)
                 Button("Cancel") { dismiss() }.buttonStyle(GhostButton())
             }
             .padding(.top, 8)
+        }
+    }
+
+    /// Trades the key for a session of this phone's own, so a change of the key does not shut the phone out.
+    func connect() {
+        (problem, busy) = (nil, true)
+        let written = Credentials(url: address, token: key.trimmingCharacters(in: .whitespaces))
+        Task {
+            defer { busy = false }
+            do {
+                done(try await Api.session(withKey: written, code: code, device: UIDevice.current.name))
+                dismiss()
+            } catch let error as ServerError where error.code == .codeNeeded {
+                code = code ?? ""
+                problem = error.message
+            } catch {
+                problem = error.localizedDescription
+            }
         }
     }
 

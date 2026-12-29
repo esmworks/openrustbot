@@ -16,6 +16,9 @@ pub struct LocalServer {
 
 pub const LOCAL_SERVER_FILE: &str = "server.json";
 
+/// The file in the data folder with the key for programs on the server's machine, new at every start.
+pub const LOCAL_KEY_FILE: &str = "local-key";
+
 /// Asks a server to stop as soon as it has opened its data when nothing there runs on its own: no routine, routine
 /// run or follow-up waiting for its time, no chat app link, no openrustbot.com link. The desktop app starts its own
 /// server this way while the window shows another server, so an idle one does not stay in memory for nothing.

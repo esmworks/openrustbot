@@ -146,7 +146,7 @@ pub(crate) async fn target(app: &App, caller: &Caller, name: &str) -> anyhow::Re
 /// only the server's administrators may change.
 async fn acting(app: &App, caller: &Caller) -> anyhow::Result<(protocol::Person, crate::access::Caller)> {
     let person = app.hub.person(&caller.person).await?.context("the person is gone")?;
-    let access = crate::access::Caller { person: person.clone(), role: protocol::account::Role::Member, session: None, expires_at: None };
+    let access = crate::access::Caller { person: person.clone(), role: protocol::account::Role::Member, session: None, via: crate::access_keys::Via::Session, expires_at: None };
     Ok((person, access))
 }
 

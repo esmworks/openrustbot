@@ -133,8 +133,9 @@ async fn by_key(app: &App, given: &str) -> anyhow::Result<Option<Person>> {
 pub(crate) async fn asker(app: &App, headers: &HeaderMap) -> Result<Person, Failure> {
     let refused = || Failure(StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized, Key::KeyNeeded.into());
     let given = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).ok_or_else(refused)?;
-    if crate::api::same(given.as_bytes(), app.access_key.as_bytes()) {
-        return Ok(crate::access::owner(app).await?.person);
+    if let Some(via) = app.keys.via(given) {
+        crate::second_factor::key_opens(app, via).await?;
+        return Ok(crate::access::owner(app, via).await?.person);
     }
     if let Some(person) = by_key(app, given).await? {
         return Ok(person);

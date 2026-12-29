@@ -113754,6 +113754,292 @@
           }
         }
       }
+    },
+    "Security" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güvenlik"
+          }
+        }
+      }
+    },
+    "Turn the authenticator app off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doğrulama uygulamasını kapat"
+          }
+        }
+      }
+    },
+    "Make new recovery codes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeni kurtarma kodları oluştur"
+          }
+        }
+      }
+    },
+    "%lld left" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld kaldı"
+          }
+        }
+      }
+    },
+    "Set up an authenticator app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doğrulama uygulaması kur"
+          }
+        }
+      }
+    },
+    "Change the access key" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erişim anahtarını değiştir"
+          }
+        }
+      }
+    },
+    "A new device needs a code from your authenticator app beside the access key, and so does a new pairing code. Signing in with your openrustbot.com account goes by that account's own rules." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeni cihazda erişim anahtarının yanında, yeni eşleştirme kodu gösterirken de doğrulama uygulamanın kodu istenir. openrustbot.com hesabıyla giriş o hesabın kendi kurallarına uyar."
+          }
+        }
+      }
+    },
+    "With an authenticator app, the access key alone opens nothing: a new device also needs its six-digit code. Devices already signed in are not asked." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doğrulama uygulaması kurunca erişim anahtarı tek başına yetmez: yeni cihaz uygulamanın altı haneli kodunu da ister. Giriş yapmış cihazlara sorulmaz."
+          }
+        }
+      }
+    },
+    "Authenticator app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doğrulama uygulaması"
+          }
+        }
+      }
+    },
+    "Recovery codes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kurtarma kodları"
+          }
+        }
+      }
+    },
+    "Turn off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kapat"
+          }
+        }
+      }
+    },
+    "Add the key to your authenticator app, then enter the code it shows." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anahtarı doğrulama uygulamana ekle, sonra gösterdiği kodu gir."
+          }
+        }
+      }
+    },
+    "The access key opens this server by itself again, and the recovery codes stop working." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erişim anahtarı yine tek başına bu sunucuyu açar; kurtarma kodları geçersiz olur."
+          }
+        }
+      }
+    },
+    "The codes you have now stop working." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elindeki kodlar geçersiz olur."
+          }
+        }
+      }
+    },
+    "The old key stops working at once. Devices you paired stay signed in; apps and scripts that use the key need the new one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eski anahtar hemen geçersiz olur. Eşleştirdiğin cihazlar bağlı kalır; anahtarı kullanan uygulama ve betiklere yenisi gerekir."
+          }
+        }
+      }
+    },
+    "Open the app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uygulamada aç"
+          }
+        }
+      }
+    },
+    "No authenticator app opened. Copy the key into it by hand." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doğrulama uygulaması açılmadı. Anahtarı kopyalayıp uygulamaya elle ekle."
+          }
+        }
+      }
+    },
+    "Copy the key" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anahtarı kopyala"
+          }
+        }
+      }
+    },
+    "Code from the authenticator app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doğrulama uygulamasındaki kod"
+          }
+        }
+      }
+    },
+    "Turn on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aç"
+          }
+        }
+      }
+    },
+    "Make new codes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeni kodlar oluştur"
+          }
+        }
+      }
+    },
+    "Keep these where you will find them without your phone. Each works once in place of the app's code. They are shown only now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bunları telefonun olmadan da bulabileceğin bir yerde sakla. Her biri uygulamanın kodu yerine bir kez kullanılır. Yalnızca şimdi gösteriliyorlar."
+          }
+        }
+      }
+    },
+    "Keep it like a password: it opens the server as you." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parola gibi sakla: sunucuyu senin adına açar."
+          }
+        }
+      }
+    },
+    "I saved it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaydettim"
+          }
+        }
+      }
+    },
+    "This phone uses the access key itself" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu telefon erişim anahtarını kullanıyor"
+          }
+        }
+      }
+    },
+    "Remove this server from the phone and add it again with a pairing code or the key; then the phone has a session of its own, and an authenticator app can be set up here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sunucuyu telefondan kaldırıp eşleştirme koduyla ya da anahtarla yeniden ekle; telefon kendi oturumunu alır ve doğrulama uygulaması buradan kurulabilir."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

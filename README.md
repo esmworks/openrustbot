@@ -148,7 +148,7 @@ every command are in [Installing the server](docs/install.md).
 
 ```sh
 docker compose -f docker/compose.yaml up -d
-docker compose -f docker/compose.yaml exec openrustbot cat /data/access-key
+docker compose -f docker/compose.yaml exec openrustbot openrustbot-server access-key
 ```
 
 The second line prints the key the desktop app asks for. Signing the agents in, Dokploy and what the image changes

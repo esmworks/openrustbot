@@ -3829,6 +3829,8 @@ public enum ErrorCode: Codable, Sendable, Equatable {
     case `internal`
     case busy
     case conflict
+    case codeNeeded
+    case codeRefused
     /// A value this app does not know yet.
     case unknown(String)
 
@@ -3842,6 +3844,8 @@ public enum ErrorCode: Codable, Sendable, Equatable {
         case "internal": self = .`internal`
         case "busy": self = .busy
         case "conflict": self = .conflict
+        case "code_needed": self = .codeNeeded
+        case "code_refused": self = .codeRefused
         default: self = .unknown(s)
         }
     }
@@ -3856,6 +3860,8 @@ public enum ErrorCode: Codable, Sendable, Equatable {
         case .`internal`: try c.encode("internal")
         case .busy: try c.encode("busy")
         case .conflict: try c.encode("conflict")
+        case .codeNeeded: try c.encode("code_needed")
+        case .codeRefused: try c.encode("code_refused")
         case .unknown(let s): try c.encode(s)
         }
     }
@@ -8159,6 +8165,124 @@ public enum WebhookOutcome: Codable, Sendable, Equatable {
     }
 }
 
+/// `GET /api/second-factor`: whether the caller has an authenticator app set up.
+public struct SecondFactor: Codable, Sendable, Equatable {
+    public var on: Bool
+    public var since: Int64?
+    /// Recovery codes not used yet.
+    public var recoveryLeft: UInt32?
+    /// Whether the caller came with the server's access key, which stops opening the server once this is on.
+    public var withAccessKey: Bool?
+    /// Whether the caller may change the access key: the owner, of a server that keeps the key itself.
+    public var changesAccessKey: Bool?
+
+    public init(on: Bool, since: Int64? = nil, recoveryLeft: UInt32? = nil, withAccessKey: Bool? = nil, changesAccessKey: Bool? = nil) {
+        self.on = on
+        self.since = since
+        self.recoveryLeft = recoveryLeft
+        self.withAccessKey = withAccessKey
+        self.changesAccessKey = changesAccessKey
+    }
+}
+
+/// `POST /api/second-factor`: a new secret for the authenticator app. Nothing asks for its codes until one of them is
+/// sent back with [`ConfirmSecondFactor`].
+public struct SecondFactorSetup: Codable, Sendable, Equatable {
+    /// The secret in base32, to type by hand.
+    public var secret: String
+    /// The same as an `otpauth://` link, for a QR code.
+    public var link: String
+
+    public init(secret: String, link: String) {
+        self.secret = secret
+        self.link = link
+    }
+}
+
+/// `POST /api/second-factor/confirm`: a code of the new secret, which turns it on.
+public struct ConfirmSecondFactor: Codable, Sendable, Equatable {
+    public var code: String
+    /// The asking device's name, for the session it gets when it came with the access key.
+    public var device: String
+
+    public init(code: String, device: String) {
+        self.code = code
+        self.device = device
+    }
+}
+
+/// The answer to [`ConfirmSecondFactor`].
+public struct SecondFactorOn: Codable, Sendable, Equatable {
+    public var recovery: RecoveryCodes
+    /// A session of the device's own, when it came with the access key: it uses this from now on.
+    public var session: DeviceToken?
+
+    public init(recovery: RecoveryCodes, session: DeviceToken? = nil) {
+        self.recovery = recovery
+        self.session = session
+    }
+}
+
+/// Codes that each stand for one code of the authenticator app, once. Shown when they are made and never again.
+public struct RecoveryCodes: Codable, Sendable, Equatable {
+    public var codes: [String]
+
+    public init(codes: [String]) {
+        self.codes = codes
+    }
+}
+
+/// The key a device uses from then on, as `Authorization: Bearer <token>`.
+public struct DeviceToken: Codable, Sendable, Equatable {
+    public var token: String
+    public var session: String
+    public var me: Person
+    /// Unix ms after which the device needs a new ticket; none for a device paired with a code.
+    public var expiresAt: Int64?
+
+    public init(token: String, session: String, me: Person, expiresAt: Int64? = nil) {
+        self.token = token
+        self.session = session
+        self.me = me
+        self.expiresAt = expiresAt
+    }
+}
+
+/// A code of the authenticator app or a recovery code, where one is asked: `POST /api/pair`, `POST
+/// /api/second-factor/off`, `POST /api/second-factor/recovery` and `POST /api/access-key/change`. None where the server
+/// asks for none.
+public struct WithCode: Codable, Sendable, Equatable {
+    public var code: String?
+
+    public init(code: String? = nil) {
+        self.code = code
+    }
+}
+
+/// `POST /api/sessions/key`: trades the server's access key, and a code where the owner's authenticator app is asked for,
+/// for a device session.
+public struct KeyDevice: Codable, Sendable, Equatable {
+    public var key: String
+    public var code: String?
+    public var device: String
+
+    public init(key: String, code: String? = nil, device: String) {
+        self.key = key
+        self.code = code
+        self.device = device
+    }
+}
+
+/// The server's access key after `POST /api/access-key/change`. The old one opens nothing from then on; paired devices
+/// go on.
+public struct AccessKey: Codable, Sendable, Equatable {
+    public var key: String
+
+    public init(key: String) {
+        self.key = key
+    }
+}
+
 /// `PATCH /api/bots/{bot}/webhooks/{webhook}`: the fields given change; an empty filter takes it away.
 public struct EditBotWebhook: Codable, Sendable, Equatable {
     public var label: String?
@@ -9309,22 +9433,6 @@ public struct TicketDevice: Codable, Sendable, Equatable {
     public init(ticket: String, device: String) {
         self.ticket = ticket
         self.device = device
-    }
-}
-
-/// The key a device uses from then on, as `Authorization: Bearer <token>`.
-public struct DeviceToken: Codable, Sendable, Equatable {
-    public var token: String
-    public var session: String
-    public var me: Person
-    /// Unix ms after which the device needs a new ticket; none for a device paired with a code.
-    public var expiresAt: Int64?
-
-    public init(token: String, session: String, me: Person, expiresAt: Int64? = nil) {
-        self.token = token
-        self.session = session
-        self.me = me
-        self.expiresAt = expiresAt
     }
 }
 

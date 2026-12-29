@@ -11,6 +11,8 @@ mod library;
 mod message_actions;
 mod learned;
 mod bot_webhooks;
+mod devices;
+mod second_factor;
 mod connection_sign_in;
 mod vault;
 mod link;
@@ -32,7 +34,7 @@ mod push;
 mod refused;
 
 pub use feed::{Update, connect, connect_following};
-pub use refused::{not_there, unreached};
+pub use refused::{code_needed, code_refused, not_there, unreached};
 pub use store::ChatStore;
 pub use together::is_approval;
 pub use voice::{CallEvent, CallFeed, CallLine};
@@ -1295,26 +1297,6 @@ impl Api {
 
     pub async fn leafbot_import(&self) -> anyhow::Result<protocol::LeafbotImport> {
         self.call(self.http.get(self.url("/api/import/leafbot"))).await
-    }
-
-    /// A short-lived code a phone trades for a session of its own; its link goes in a QR code.
-    pub async fn pair_code(&self) -> anyhow::Result<protocol::account::PairCode> {
-        self.call(self.http.post(self.url("/api/pair"))).await
-    }
-
-    /// Trades a pairing code for a device session on this endpoint's server; the session's token is the key from
-    /// then on. Needs no key of its own.
-    pub async fn pair_device(&self, code: &str, device: &str) -> anyhow::Result<protocol::DeviceToken> {
-        let body = protocol::PairDevice { code: code.to_owned(), device: device.to_owned() };
-        self.call(self.http.post(self.url("/api/sessions/pair")).json(&body)).await
-    }
-
-    pub async fn sessions(&self) -> anyhow::Result<protocol::ServerSessions> {
-        self.call(self.http.get(self.url("/api/sessions"))).await
-    }
-
-    pub async fn end_session(&self, session: &str) -> anyhow::Result<()> {
-        self.call_empty(self.http.delete(self.url(&format!("/api/sessions/{session}")))).await
     }
 
     pub async fn skills(&self, bot: &str) -> anyhow::Result<Vec<protocol::Skill>> {

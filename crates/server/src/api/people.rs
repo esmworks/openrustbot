@@ -1,6 +1,7 @@
 //! People: who they are, their devices and sessions, pairing, invites, roles, the access log and push.
 
 use super::*;
+use axum::http::Extensions;
 
 pub(crate) fn who_is(me: &Person) -> protocol::Person {
     protocol::Person { id: me.id.clone(), name: me.name.clone() }
@@ -24,12 +25,37 @@ pub(super) async fn list_people(State(app): State<AppState>) -> Result<Json<Vec<
     Ok(Json(crate::access::people(&app).await?))
 }
 
-pub(super) async fn new_pair_code(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>) -> Result<Json<protocol::account::PairCode>, Failure> {
+pub(super) async fn new_pair_code(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>, bytes: axum::body::Bytes) -> Result<Json<protocol::account::PairCode>, Failure> {
+    crate::second_factor::passes(&app, &caller, crate::second_factor::code_of(&bytes)?.as_deref()).await?;
     Ok(Json(crate::access::pair_code(&app, &caller).await?))
 }
 
-pub(super) async fn pair(State(app): State<AppState>, b: Body<protocol::PairDevice>) -> Result<Json<protocol::DeviceToken>, Failure> {
-    Ok(Json(crate::access::pair(&app, &body(b)?).await?))
+pub(super) async fn pair(State(app): State<AppState>, extensions: Extensions, headers: HeaderMap, b: Body<protocol::PairDevice>) -> Result<Json<protocol::DeviceToken>, Failure> {
+    let given = body(b)?;
+    Ok(Json(limited(&app, &extensions, &headers, crate::access::pair(&app, &given)).await?))
+}
+
+/// The access key and, when it is asked for, a code of the owner's authenticator app, traded for a session.
+pub(super) async fn session_with_key(State(app): State<AppState>, extensions: Extensions, headers: HeaderMap, b: Body<protocol::KeyDevice>) -> Result<Json<protocol::DeviceToken>, Failure> {
+    let given = body(b)?;
+    Ok(Json(limited(&app, &extensions, &headers, crate::second_factor::with_key(&app, &given)).await?))
+}
+
+/// Lets a device in unless its place on the network brought too many wrong codes and keys, and counts one more when
+/// this one is wrong.
+async fn limited(app: &App, extensions: &Extensions, headers: &HeaderMap, way_in: impl Future<Output = Result<protocol::DeviceToken, Failure>>) -> Result<protocol::DeviceToken, Failure> {
+    let place = crate::pair_tries::place(extensions, headers);
+    if app.pair_tries.over(place, crate::now_ms()) {
+        return Err(Failure(StatusCode::TOO_MANY_REQUESTS, ErrorCode::Unauthorized, Key::PairTooMany.into()));
+    }
+    let done = way_in.await;
+    if let Err(Failure(StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized, _)) = &done
+        && app.pair_tries.wrong(place, crate::now_ms())
+    {
+        let from = place.map(|p| p.to_string());
+        crate::access_log::record(app, None, "device.refused", "pairing", from.as_deref(), &[]).await;
+    }
+    done
 }
 
 pub(super) async fn ticket(State(app): State<AppState>, b: Body<protocol::TicketDevice>) -> Result<Json<protocol::DeviceToken>, Failure> {

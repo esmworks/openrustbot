@@ -15,11 +15,14 @@ public struct ServerError: Error, LocalizedError, Sendable {
     public var message: String
     /// The HTTP status, or 0 when the request never got an answer.
     public var status: Int = 0
+    /// Which kind of refusal it was, when the server said.
+    public var code: ErrorCode?
     public var errorDescription: String? { message }
 
-    public init(message: String, status: Int = 0) {
+    public init(message: String, status: Int = 0, code: ErrorCode? = nil) {
         self.message = message
         self.status = status
+        self.code = code
     }
 
     /// The server no longer knows this device's key: its session was ended or the person removed.
@@ -296,8 +299,8 @@ public struct Api: Sendable {
         let (data, response) = try await URLSession.shared.data(for: req)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
-            let message = (try? JSONDecoder().decode(ApiError.self, from: data))?.message ?? "The server answered \(status)."
-            throw ServerError(message: message, status: status)
+            let said = try? JSONDecoder().decode(ApiError.self, from: data)
+            throw ServerError(message: said?.message ?? "The server answered \(status).", status: status, code: said?.code)
         }
         return data
     }

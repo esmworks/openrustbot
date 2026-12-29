@@ -271,6 +271,10 @@ pub enum ErrorCode {
     Busy,
     /// Done already, by this or another device (a card answered twice).
     Conflict,
+    /// A code of the person's authenticator app is needed too, and none was given.
+    CodeNeeded,
+    /// The code given is wrong or was used already.
+    CodeRefused,
     Internal,
     #[serde(other)]
     #[schemars(skip)]
@@ -436,6 +440,14 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<ServerVault>();
     generator.subschema_for::<VaultUses>();
     generator.subschema_for::<BotWebhooks>();
+    generator.subschema_for::<SecondFactor>();
+    generator.subschema_for::<SecondFactorSetup>();
+    generator.subschema_for::<ConfirmSecondFactor>();
+    generator.subschema_for::<SecondFactorOn>();
+    generator.subschema_for::<RecoveryCodes>();
+    generator.subschema_for::<WithCode>();
+    generator.subschema_for::<KeyDevice>();
+    generator.subschema_for::<AccessKey>();
     generator.subschema_for::<EditBotWebhook>();
     generator.subschema_for::<MadeBotWebhook>();
     generator.subschema_for::<NewBotWebhook>();
@@ -595,6 +607,8 @@ pub mod spaces;
 pub mod subscription;
 pub mod swift;
 mod bot_webhooks;
+pub mod caller_place;
+mod second_factor;
 mod vault_access;
 pub mod vault_import;
 pub mod voice;
@@ -620,6 +634,7 @@ pub use voice::{CALL_RATE, CallAsk, CallEnd, CallSays, EditVoiceSettings, LIVE_P
 pub use models::{EFFORTS, ModelChoice, ModelList};
 pub use notes::{EditMemorySettings, EditNote, MemorySettings, NewNote, Note, NoteChange, NoteHistory, NoteSource, Notes};
 pub use library::{LIBRARY_FOLDER_LEVELS, LIBRARY_FOLDER_NAME_MAX, LIBRARY_FOLDERS_MAX, Library, LibraryFolder, LibraryFolderChange, LibraryItem, LibraryKind};
+pub use second_factor::{AccessKey, ConfirmSecondFactor, KeyDevice, RecoveryCodes, SecondFactor, SecondFactorOn, SecondFactorSetup, WithCode};
 pub use bot_webhooks::{BotWebhook, BotWebhooks, EditBotWebhook, MadeBotWebhook, NewBotWebhook, RenewBotWebhook, WebhookCall, WebhookCalls, WebhookOutcome};
 pub use vault_access::{GrantVaultItem, LimitVault, ServerVault, ServerVaultBot, VaultAccess, VaultAccessItem, VaultKind, VaultUse, VaultUses};
 pub use vault_import::{VaultImport, VaultImportAdd, VaultImportReason, VaultImportResult, VaultImportSkip};

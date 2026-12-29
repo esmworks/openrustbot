@@ -17,6 +17,26 @@ The iPhone app is in `apps/ios`: run `xcodegen` there and open `OrbPhone.xcodepr
 - It keeps its session in the Keychain.
 - Typing the address and the access key is the fallback.
 
+### Signing in as the owner
+
+The access key opens the server as its owner. The apps trade it for a session of their own (`POST /api/sessions/key`),
+which the owner can end by itself under Settings › Connection.
+
+- **An authenticator app.** Turned on under Settings › Connection › Security, the key alone opens nothing: a new device
+  also needs the six-digit code of the owner's authenticator app, and so does showing a new pairing code. Devices
+  already signed in are not asked. Ten recovery codes, each good for one use, stand in for a lost phone. After five
+  wrong codes the server takes no code of the app for 15 minutes; recovery codes still work.
+- **Changing the key.** On the same page, or with `openrustbot-server access-key --rotate` on the server's machine. The
+  old key stops at once, open connections included; paired devices stay signed in. A key given with
+  `OPENRUSTBOT_ACCESS_KEY` is changed where it is set.
+- **Locked out.** `openrustbot-server second-factor --off` on the server's machine turns the codes off. Both commands
+  prove themselves with the `local-key` file in the data folder, made anew at each start and left out of backups, so
+  whoever can read that folder can use them.
+- **What it does not cover.** Signing in with an openrustbot.com account goes by that account's own rules, and a key for
+  asking a bot from a script opens only that.
+- **Guessing.** Ten wrong pairing codes or access keys from one address within 15 minutes, and the server refuses that
+  address for the rest of them. The owner's access log shows it.
+
 ### Letting other people in
 
 To let other people in, link the server to an OpenRustBot account on openrustbot.com. On the machine it runs on (in a

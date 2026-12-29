@@ -1,6 +1,9 @@
 //! The OpenRustBot server: HTTP API, live events over WebSocket, SQLite storage and one turn runner per chat.
 
 pub mod access;
+pub mod access_keys;
+pub mod pair_tries;
+pub mod second_factor;
 mod advisor;
 mod agent_secrets;
 pub mod account_logins;
@@ -407,7 +410,9 @@ pub struct App {
     pub config: Config,
     pub hub: hub::Hub,
     pub runners: runner::Runners,
-    pub access_key: String,
+    /// The access key and the key for programs on this machine.
+    pub keys: access_keys::Keys,
+    pub pair_tries: pair_tries::Tries,
     pub owner: protocol::Person,
     /// Set when the server stops; open WebSockets close on it, so the graceful shutdown does not wait on them.
     pub stopping: tokio::sync::watch::Sender<bool>,
@@ -523,10 +528,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
     std::fs::create_dir_all(&config.data_dir)?;
     files::clear_leftovers(&config.data_dir)?;
     leafbot_import::clear_leftovers(&config.data_dir)?;
-    let access_key = match &config.access_key {
-        Some(k) => k.clone(),
-        None => db::access_key(&config.data_dir)?,
-    };
+    let keys = access_keys::Keys::open(&config.data_dir, config.access_key.as_deref())?;
     let secrets = secrets::Sealer::load(&config.data_dir, config.secret_key.as_deref())?;
     let (writer, read) = db::open(&config.data_dir, secrets.database_key()).await?;
     let hub = hub::Hub::new(writer, read);
@@ -561,7 +563,8 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         runners: runner::Runners::new(weak.clone()),
         config,
         hub,
-        access_key,
+        keys,
+        pair_tries: Default::default(),
         owner,
         stopping: tokio::sync::watch::Sender::new(false),
         draining: tokio::sync::watch::Sender::new(false),
@@ -711,7 +714,10 @@ pub async fn serve_on(
     if app.config.data_dir.join(protocol::LOCAL_SERVER_FILE).exists() {
         tracing::warn!("the server ended last time without stopping: it crashed, was killed or the computer went off");
     }
+    app.keys.write_here(&app.config.data_dir);
     let mark = LocalMark::write(&app.config.data_dir, port);
+    // With where each connection comes from, for the limits kept per place (`pair_tries`).
+    let router = router.into_make_service_with_connect_info::<std::net::SocketAddr>();
     axum::serve(listener, router).with_graceful_shutdown(stop).await?;
     locales::flush(&app).await;
     // Only a stop that was asked for takes the file away. A server that fails or is killed leaves it naming a

@@ -265,6 +265,7 @@ pub fn router(app: AppState) -> Router {
         .merge(crate::password_managers::routes())
         .merge(crate::vault_access::routes())
         .merge(crate::bot_webhooks::routes())
+        .merge(crate::second_factor::routes())
         .merge(crate::db_seal::routes())
         .merge(crate::problems::routes())
         .merge(crate::ask_api::routes())
@@ -274,6 +275,7 @@ pub fn router(app: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health))
         .route("/api/sessions/pair", post(pair))
+        .route("/api/sessions/key", post(session_with_key))
         .route("/api/sessions/ticket", post(ticket))
         // Azure Bot Service calls this; the Bot Framework's signed token stands for the access key.
         .route("/api/teams/{bot}/messages", post(crate::teams::messages))
@@ -429,8 +431,11 @@ fn host_name(host: &str) -> &str {
 async fn authenticate(State(app): State<AppState>, mut req: Request, next: Next) -> Response {
     let refused = || Failure(StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized, Key::KeyNeeded.into()).into_response();
     let Some(given) = bearer(req.headers()) else { return refused() };
-    let caller = if same(given.as_bytes(), app.access_key.as_bytes()) {
-        crate::access::owner(&app).await
+    let caller = if let Some(via) = app.keys.via(given) {
+        if let Err(refused) = crate::second_factor::key_opens(&app, via).await {
+            return refused.into_response();
+        }
+        crate::access::owner(&app, via).await
     } else {
         match crate::access::by_token(&app, given).await {
             Ok(Some(c)) => Ok(c),

@@ -205,6 +205,8 @@ pub(crate) enum Ask {
     WhatsNew(crate::whats_new::Notes),
     /// The code a connection is signed in with, while the person enters it at the service.
     Code(crate::connect_code::CodeBox),
+    /// A code of the authenticator app, its setup, or what is shown once after it.
+    Factor(Box<crate::second_factor::Window>),
     /// The report of a problem or a failed answer, before it goes.
     Report(protocol::TurnReport),
 }
@@ -791,6 +793,7 @@ fn asking(s: &Host, p: &Pal) {
         }
         Ask::WhatsNew(notes) => crate::whats_new::dialog(p, notes),
         Ask::Code(code) => crate::connect_code::dialog(p, code),
+        Ask::Factor(window) => crate::second_factor::dialog(p, window),
         Ask::Report(report) => crate::problem_report::dialog(p, report),
         Ask::Yes { title, words, yes, .. } => {
             let footer = row()

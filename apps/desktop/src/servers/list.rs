@@ -79,6 +79,9 @@ pub(crate) fn server_list(s: &Host, p: &Pal) -> El {
                 .child(panels::field(p, "server-key", t!("settings_server_key_field"), &f.server_key, false, |s| {
                     &mut s.settings.server_key
                 }))
+                .children(f.server_code.as_ref().map(|code| {
+                    panels::field(p, "server-code", t!("factor_code_field"), code, false, |s| s.settings.server_code.get_or_insert_with(|| rune::TextEdit::new("")))
+                }))
                 .child(
                     row()
                         .key("server-actions")

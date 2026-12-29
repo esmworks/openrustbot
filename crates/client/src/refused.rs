@@ -1,6 +1,7 @@
 //! Why a request did not get what it asked for: the server's refusal in its own words, and what kind of failure it was,
 //! for those who do something else after one than after another.
 
+use protocol::ErrorCode;
 use reqwest::StatusCode;
 
 /// Whether a request failed for want of reaching the server (no network, no answer in time, or a proxy in front of it
@@ -19,10 +20,25 @@ pub fn not_there(e: &anyhow::Error) -> bool {
     e.chain().any(|c| c.downcast_ref::<Refused>().is_some_and(|r| r.status == StatusCode::NOT_FOUND))
 }
 
+/// Whether the server asks for a code of the person's authenticator app, which was not given.
+pub fn code_needed(e: &anyhow::Error) -> bool {
+    has_code(e, ErrorCode::CodeNeeded)
+}
+
+/// Whether the code given was wrong, used already, or one too many.
+pub fn code_refused(e: &anyhow::Error) -> bool {
+    has_code(e, ErrorCode::CodeRefused)
+}
+
+fn has_code(e: &anyhow::Error, code: ErrorCode) -> bool {
+    e.chain().any(|c| c.downcast_ref::<Refused>().is_some_and(|r| r.code == code))
+}
+
 /// The server's refusal, in its own words.
 #[derive(Debug)]
 struct Refused {
     status: StatusCode,
+    code: ErrorCode,
     words: String,
 }
 
@@ -53,7 +69,7 @@ pub(crate) async fn refusal(res: reqwest::Response) -> anyhow::Error {
     // not have, a proxy in between) says nothing else that tells one failing call from another.
     let path = res.url().path().to_owned();
     match res.json::<protocol::ApiError>().await {
-        Ok(e) => Refused { status, words: e.message }.into(),
+        Ok(e) => Refused { status, code: e.code, words: e.message }.into(),
         Err(_) if matches!(status.as_u16(), 502..=504) => Away(status, path).into(),
         Err(_) => anyhow::anyhow!("the server answered {status} for {path}"),
     }
@@ -65,7 +81,7 @@ mod tests {
 
     #[test]
     fn only_the_servers_own_answer_says_a_thing_is_not_there() {
-        let refused = |status| anyhow::Error::from(Refused { status, words: "No such file.".into() });
+        let refused = |status| anyhow::Error::from(Refused { status, code: ErrorCode::NotFound, words: "No such file.".into() });
         assert!(not_there(&refused(StatusCode::NOT_FOUND)));
         assert!(!not_there(&refused(StatusCode::INTERNAL_SERVER_ERROR)));
         assert!(!not_there(&Away(StatusCode::BAD_GATEWAY, "/api".into()).into()));

@@ -118,7 +118,7 @@ pub fn section(p: &Pal, f: &BotPanel, link: Option<&TelegramLink>) -> El {
         (None, Some((width, dark))) => {
             c = c
                 .child(hint(t!("telegram_scan")))
-                .child(rune::el().key("telegram-qr").child(panels::qr(*width, dark)));
+                .child(rune::el().key("telegram-qr").child(crate::pairing::qr(*width, dark)));
         }
         (None, None) => {
             c = c.child(hint(t!("telegram_link_expired")));

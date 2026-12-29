@@ -511,6 +511,7 @@ pub(crate) fn setup(s: &mut Host, waker: Waker) {
     let endpoint = s.endpoint.clone();
     let local_data = s.local_data.clone();
     let relayed = s.servers.relayed_id(&s.open);
+    let api = s.api.clone();
     let inbox = s.inbox.clone();
     if let Some(rt) = &s.runtime {
         let notes = (inbox.clone(), waker.clone());
@@ -540,7 +541,8 @@ pub(crate) fn setup(s: &mut Host, waker: Waker) {
                 None => match relayed {
                     // A tunnel made again listens on another port and may carry another session.
                     Some(server) => client::connect_following(endpoint, None, move || std::future::ready(crate::tunnel::current(&server))),
-                    None => client::connect(endpoint, None),
+                    // The app's key for the server may be replaced while it is open (`second_factor`): what comes next uses it.
+                    None => client::connect_following(endpoint, None, move || std::future::ready(Some(api.endpoint()))),
                 },
             };
             while let Some(update) = feed.recv().await {

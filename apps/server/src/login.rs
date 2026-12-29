@@ -128,8 +128,10 @@ pub(crate) async fn ask(prompt: &'static str) -> anyhow::Result<String> {
     .await?
 }
 
+/// The key the running server gives programs on its machine. It works when the access key alone does not, as when a code
+/// is asked beside it.
 pub(crate) fn key(data_dir: &Path) -> anyhow::Result<String> {
-    let path = data_dir.join("access-key");
+    let path = data_dir.join(protocol::LOCAL_KEY_FILE);
     let key = std::fs::read_to_string(&path).map_err(|e| anyhow::anyhow!("{}: {e}; give the server's --data-dir", path.display()))?;
     Ok(key.trim().to_owned())
 }

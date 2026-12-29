@@ -21,6 +21,12 @@ impl fmt::Debug for Hidden<'_, Option<String>> {
     }
 }
 
+impl fmt::Debug for Hidden<'_, Vec<String>> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<{} hidden>", self.0.len())
+    }
+}
+
 /// Writes `Debug` for a struct whose fields after the `;` are secrets. Every field is named, so a field added to the
 /// struct later stops the build until it is put on one side or the other, rather than being printed unseen.
 macro_rules! debug_without_secrets {

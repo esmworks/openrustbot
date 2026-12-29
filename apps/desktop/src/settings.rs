@@ -697,6 +697,15 @@ fn access_words(action: &str) -> &'static str {
         "webhook.created" => t!("settings_access_webhook_created"),
         "webhook.changed" => t!("settings_access_webhook_changed"),
         "webhook.deleted" => t!("settings_access_webhook_deleted"),
+        "device.paired" => t!("factor_log_paired"),
+        "device.key" => t!("factor_log_key"),
+        "device.refused" => t!("factor_log_refused"),
+        "access_key.changed" => t!("factor_log_access_key"),
+        "second_factor.on" => t!("factor_log_on"),
+        "second_factor.off" => t!("factor_log_off"),
+        "second_factor.recovery_used" => t!("factor_log_recovery"),
+        "second_factor.new_recovery" => t!("factor_log_new_recovery"),
+        "second_factor.wrong_codes" => t!("factor_log_wrong"),
         "vault.limited" => t!("settings_access_vault_limited"),
         "vault.unlimited" => t!("settings_access_vault_unlimited"),
         "vault.granted" => t!("settings_access_vault_granted"),
@@ -748,7 +757,7 @@ fn connection(s: &Host, p: &Pal) -> Vec<El> {
             .w_full()
             .padding(16.0)
             .gap(10.0)
-            .child(row().key("pair-qr").w_full().child(spacer()).child(panels::qr(*width, dark)).child(spacer()))
+            .child(row().key("pair-qr").w_full().child(spacer()).child(crate::pairing::qr(*width, dark)).child(spacer()))
             .child(panels::faint(
                 p,
                 t!("settings_qr_scan"),
@@ -790,7 +799,7 @@ fn connection(s: &Host, p: &Pal) -> Vec<El> {
             })
             .collect(),
     };
-    vec![servers, crate::openrustbot::account_card(s, p), server, crate::home_exit::card_for(s, p), pair, card(p, "sessions", Some(t!("settings_sessions_title")), None, devices), crate::ask_keys::card_of(s, p)]
+    vec![servers, crate::openrustbot::account_card(s, p), server, crate::home_exit::card_for(s, p), pair, card(p, "sessions", Some(t!("settings_sessions_title")), None, devices), crate::second_factor::card_of(s, p), crate::ask_keys::card_of(s, p)]
 }
 
 fn about(s: &Host, p: &Pal) -> Vec<El> {

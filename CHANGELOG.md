@@ -39,9 +39,17 @@ start.
   the app at GitHub no secret. Other services that offer it can be signed in to that way too. On the server,
   `openrustbot-server github login` does the same from a terminal; see [GitHub](docs/github.md). Needs this version on
   the server and in each app.
+- The server's owner can ask for an authenticator app's code beside the access key, under Settings > Connection >
+  Security. A new device then needs both, and so does a new pairing code; recovery codes stand in for a lost phone. See
+  [Signing in as the owner](docs/people.md#signing-in-as-the-owner). Needs this version on the server and in each app.
+- The access key can be changed from the apps, or on the server with `openrustbot access-key --rotate`. The old one stops
+  at once and paired devices stay signed in.
 
 ### Changed
 
+- An app added with the access key gets a session of its own instead of keeping the key, so it is listed among the
+  signed-in devices and can be signed out there. An app added earlier keeps using the key until it is added again.
+- The server refuses an address for a while after ten wrong pairing codes or keys from it.
 - The computer shows no notification while the app's window is in front, whatever chat it shows: the window marks the
   chats with something new itself. In the background they come as before.
 

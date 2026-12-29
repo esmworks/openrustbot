@@ -823,5 +823,20 @@
   "problems_push_crash": "A part of the server crashed. What happened is in the desktop app, in Settings › Problems.",
   "problems_push_app_crash": "An app of someone on your server crashed. What happened is in the desktop app, in Settings › Problems.",
   "problems_report_length": "The report is empty or too long to send.",
-  "problems_not_failed": "Only an answer that failed can be reported."
+  "problems_not_failed": "Only an answer that failed can be reported.",
+  "second_factor_key_alone": "This server asks for a code of your authenticator app beside the access key. Enter the code where you add the server, or pair with a code from a device that is already in.",
+  "second_factor_needed": "Enter the code from your authenticator app.",
+  "second_factor_wrong": "The code is not right or was used already. Wait for the next one and try again.",
+  "second_factor_wait": "Too many wrong codes. Wait 15 minutes, or use a recovery code.",
+  "second_factor_on_already": "An authenticator app is set up already. Turn it off first to set up another.",
+  "second_factor_not_begun": "Set up an authenticator app first.",
+  "second_factor_guessed_title": "Wrong codes for your server",
+  "second_factor_guessed_body": "Someone entered several wrong codes of your authenticator app. If it was not you, change the access key and look at your devices in Settings.",
+  "second_factor_off_title": "Authenticator app turned off",
+  "second_factor_off_body": "New devices get into your server without its codes from now on.",
+  "device_added_title": "New device",
+  "device_added_body": "{device} got into your server as you. If it was not you, end it in Settings.",
+  "pair_too_many": "Too many wrong codes from your network. Try again in 15 minutes.",
+  "access_key_owner_only": "Only the server's owner changes its access key.",
+  "access_key_given": "The access key was given to this server when it was started, so it is changed there."
 }

@@ -24,7 +24,7 @@
 # because sudo's log and `ps` show both.
 #
 # Afterwards the `openrustbot` command runs the saved copy of this script: openrustbot update | status | logs |
-# restart | access-key | login | link | claude-login | uninstall.
+# restart | access-key | second-factor-off | login | link | claude-login | uninstall.
 #
 # Everything below is in functions and the last line calls main: piped into bash, the whole script is read before
 # anything runs, so a command that reads standard input (apt) cannot eat the rest of it.
@@ -73,6 +73,7 @@ AUTO=
 # given by hand still installs one.
 SKIPPED=$DIR/skipped-releases
 ASSUME_YES=
+ROTATE=
 LANG_GIVEN=
 # The folder an earlier, Docker-based copy of this script was told with --dir: its `update` hands that to the new
 # script, which only checks it for that installation.
@@ -108,7 +109,9 @@ Komutlar:
   status         Servisler ve sunucunun yanıtı
   logs [servis]  Kayıtlar (server, computer, caddy; varsayılan: hepsi)
   restart        Sunucuyu yeniden başlatır
-  access-key     Masaüstü uygulamasının istediği erişim anahtarı
+  access-key     Masaüstü uygulamasının istediği erişim anahtarı (--rotate yenisini yapar; eskisi hiçbir şey açmaz,
+                 eşleştirilmiş cihazlar çalışmaya devam eder)
+  second-factor-off  Doğrulama uygulamasının kodunu sormayı kapatır; telefonunu ve kurtarma kodlarını kaybeden sahip için
   login          Sunucuyu openrustbot.com hesabınıza bağlar: e-postanızı ve ona gelen kodu sorar
   link           openrustbot.com'daki "Sunucu ekle" sayfasından alınan kurulum koduyla sunucuyu hesaba bağlar
   claude-login   Claude Code girişini açar; içinde /login yazın
@@ -141,7 +144,9 @@ Commands:
   status         The services and the server's answer
   logs [service] Logs (server, computer, caddy; default: all)
   restart        Restarts the server
-  access-key     The access key the desktop app asks for
+  access-key     The access key the desktop app asks for (--rotate makes another; the old one opens nothing, and
+                 paired devices go on)
+  second-factor-off  Stops asking for the authenticator app's code, for an owner who lost the phone and the recovery codes
   login          Links the server to your openrustbot.com account: asks for your email and the code sent to it
   link           Links the server to your account with an install code from openrustbot.com's "Add a server" page
   claude-login   Opens Claude Code's login; type /login in it
@@ -173,7 +178,7 @@ parse_args() {
   while [ $# -gt 0 ]; do
     if [ -z "$given" ]; then
       case $1 in
-        install | update | upgrade | auto-update | status | logs | restart | access-key | login | link | claude-login | uninstall)
+        install | update | upgrade | auto-update | status | logs | restart | access-key | second-factor-off | login | link | claude-login | uninstall)
           COMMAND=$1
           given=1
           shift
@@ -191,6 +196,7 @@ parse_args() {
       --auto-update) AUTO_UPDATE=on; shift ;;
       --no-auto-update) AUTO_UPDATE=off; shift ;;
       --yes | -y) ASSUME_YES=1; shift ;;
+      --rotate) ROTATE=1; shift ;;
       --lang) need_value "$1" $#; UI=$2; LANG_GIVEN=1; shift 2 ;;
       --dir) need_value "$1" $#; OLD_DIR=$2; shift 2 ;;
       -h | --help) usage; exit 0 ;;
@@ -1150,6 +1156,19 @@ login_interactive() {
 
 access_key() { cat "$DATA/access-key"; }
 
+# `openrustbot access-key --rotate`: the running server makes another key, so what the old one opened closes at once.
+access_key_command() {
+  if [ -z "$ROTATE" ]; then access_key; return; fi
+  require_running
+  as_server access-key --rotate --server "$(server_url)"
+}
+
+# `openrustbot second-factor-off`: for an owner who lost both the phone and the recovery codes.
+second_factor_off() {
+  require_running
+  as_server second-factor --off --server "$(server_url)"
+}
+
 claude_login() {
   local claude
   claude=$( (ls -d "$DATA"/runtimes/claude/*/package/claude 2>/dev/null || true) | tail -n 1)
@@ -1457,7 +1476,8 @@ main() {
     status) require_installed; status ;;
     logs) require_installed; logs ;;
     restart) require_installed; systemctl restart openrustbot ;;
-    access-key) require_installed; access_key ;;
+    access-key) require_installed; access_key_command ;;
+    second-factor-off) require_installed; second_factor_off ;;
     login) require_installed; login_interactive ;;
     link) require_installed; link_interactive ;;
     claude-login) require_installed; claude_login ;;
