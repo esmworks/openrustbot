@@ -20,6 +20,7 @@ struct BotList: View {
     @State private var searching = false
     @State private var query = ""
     @FocusState private var searchFocused: Bool
+    @Environment(Phone.self) private var phone
     /// The bots whose answers send no notices, as the server last said.
     @State private var muted: Set<String> = []
     /// The sections folded shut, by group id, kept on the phone across launches.
@@ -100,6 +101,9 @@ struct BotList: View {
                 Button(String(localized: "Until tomorrow morning")) { mute(bot, until: tomorrowMorning()) }
                 Button(String(localized: "Always")) { mute(bot, until: nil) }
             }
+        }
+        ForEach(phone.elsewhere(bot.id, on: phone.current?.id ?? "")) { there in
+            Button(String(localized: "Open on \(phone.name(of: there.server))"), glyph: .server) { phone.open(there, for: bot) }
         }
         // Open to everyone the bot is shown to, as on the desktop: someone who may not change it reads it there.
         Button(String(localized: "Bot settings"), glyph: .settings2) { show(.editBot(bot.id)) }
@@ -309,6 +313,7 @@ struct BotList: View {
                 unread: chats.contains { store.unread.contains($0.id) },
                 muted: muted.contains(bot.id),
                 typing: chats.lazy.compactMap { typingWords(store.typing[$0.id]) }.first,
+                elsewhere: phone.elsewhere(bot.id, on: phone.current?.id ?? "").map { phone.name(of: $0.server) },
                 me: me?.id
             ) { openBot(bot) }
             .contextMenu { menu(bot) }
@@ -325,6 +330,8 @@ struct BotRow: View {
     var muted = false
     /// Who writes in a chat of the bot's that is shared, in words.
     var typing: String?
+    /// The other servers the bot is on, by name.
+    var elsewhere: [String] = []
     let me: String?
     let open: () -> Void
 
@@ -346,7 +353,8 @@ struct BotRow: View {
                     unread: unread,
                     paused: bot.paused == true,
                     muted: muted,
-                    typing: typing
+                    typing: typing,
+                    elsewhere: elsewhere
                 )
             }
             .padding(.horizontal, 12)
@@ -459,6 +467,7 @@ struct RowText: View {
     var muted = false
     /// Who is typing, in place of the last words while someone is.
     var typing: String?
+    var elsewhere: [String] = []
 
     /// New words that the person wants to hear about: the time and the line stand out.
     var loud: Bool { unread && !muted }
@@ -470,6 +479,10 @@ struct RowText: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Palette.foreground)
                     .lineLimit(1)
+                if !elsewhere.isEmpty {
+                    Glyph.server.image(14).foregroundStyle(Palette.mutedText)
+                        .accessibilityLabel(Text("Also on \(elsewhere.formatted(.list(type: .and)))"))
+                }
                 if paused {
                     Glyph.pause.image(17).foregroundStyle(Palette.mutedText)
                         .accessibilityLabel(Text("Paused"))

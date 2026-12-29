@@ -699,6 +699,8 @@ fn access_words(action: &str) -> &'static str {
         "bot.admin" => t!("settings_access_bot_admin"),
         "bot.admin_ended" => t!("settings_access_bot_admin_ended"),
         "template.used" => t!("settings_access_team"),
+        "bot.linked" => t!("linked_access_on"),
+        "bot.unlinked" => t!("linked_access_off"),
         "doctor.repaired" => t!("settings_access_doctor"),
         "webhook.created" => t!("settings_access_webhook_created"),
         "webhook.changed" => t!("settings_access_webhook_changed"),
@@ -728,6 +730,7 @@ fn access_words(action: &str) -> &'static str {
 /// The servers this app can open, the one open now, pairing another device and the devices signed in.
 fn connection(s: &Host, p: &Pal) -> Vec<El> {
     let f = &s.settings;
+    let arrival = crate::servers::linked::arrival(s, p);
     let servers = crate::servers::list::server_list(s, p);
     let server = card(
         p,
@@ -805,7 +808,9 @@ fn connection(s: &Host, p: &Pal) -> Vec<El> {
             })
             .collect(),
     };
-    vec![servers, crate::openrustbot::account_card(s, p), server, crate::home_exit::card_for(s, p), pair, card(p, "sessions", Some(t!("settings_sessions_title")), None, devices), crate::second_factor::card_of(s, p), crate::ask_keys::card_of(s, p)]
+    let cards = vec![servers, crate::openrustbot::account_card(s, p), server, crate::home_exit::card_for(s, p), pair, card(p, "sessions", Some(t!("settings_sessions_title")), None, devices), crate::second_factor::card_of(s, p), crate::ask_keys::card_of(s, p)];
+    // A bot on its way here comes first.
+    [arrival, cards].concat()
 }
 
 fn about(s: &Host, p: &Pal) -> Vec<El> {

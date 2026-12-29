@@ -318,6 +318,11 @@ struct MainView: View {
                     await refreshCatalog()
                 }
                 Task { await refreshSuggestions() }
+                Task {
+                    if let id = await phone.readLinks(of: server.id, from: api, bots: state.bots), let bot = store.bots.first(where: { $0.id == id }) {
+                        open(bot: bot)
+                    }
+                }
                 if let tasks = try? await api.tasks() { store.setTasks(tasks) }
                 // What was shared to the server while the app was away goes once the server answers.
                 await Shares.send(server: server, api: api)

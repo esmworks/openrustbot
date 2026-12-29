@@ -396,7 +396,7 @@ fn name_of(t: &TeamTemplate, key: &str) -> String {
 
 /// A rule in the person's words: the command alone, without the tool it is written for and the mark that any words
 /// may follow.
-fn rules(list: &[String]) -> String {
+pub(crate) fn rules(list: &[String]) -> String {
     list.iter().map(|r| r.strip_prefix("Bash(").and_then(|r| r.strip_suffix(')')).map_or(r.as_str(), |r| r.trim_end_matches(" *"))).collect::<Vec<_>>().join(", ")
 }
 

@@ -83,6 +83,7 @@ impl Host {
                     self.read_open_bot_models();
                     self.check_setup();
                     self.arrived();
+                    self.read_links();
                     // This computer's server goes on the account the app is signed in to, once it answers.
                     self.openrustbot_link_here();
                     self.send_crashes();
@@ -159,12 +160,16 @@ impl Host {
                             self.settings.tab = panels::Tab::Connection;
                             self.pair();
                         }
-                        Some(bot) if bot.starts_with("bot:") || bot.starts_with("bot-advanced:") => {
+                        Some(bot) if bot.starts_with("bot:") || bot.starts_with("bot-advanced:") || bot.starts_with("bot-servers:") => {
                             let (kind, name) = bot.split_once(':').unwrap_or((bot, ""));
                             let id = self.store.bots().iter().find(|b| b.name == name).map(|b| b.id.clone());
                             if let Some(id) = id {
                                 self.open_bot(&id);
-                                self.bot_part = (kind == "bot-advanced").then(|| (id.clone(), crate::botpage::layout::Part::Advanced));
+                                self.bot_part = match kind {
+                                    "bot-advanced" => Some((id.clone(), crate::botpage::layout::Part::Advanced)),
+                                    "bot-servers" => Some((id.clone(), crate::botpage::layout::Part::Servers)),
+                                    _ => None,
+                                };
                             }
                         }
                         Some(tool) if tool.starts_with("tool:") => {
@@ -210,6 +215,7 @@ impl Host {
                     }
                 }
                 Incoming::Teams(got) => self.teams_got(*got),
+                Incoming::Links(got) => self.links_got(got),
                 Incoming::Fallbacks(bot, sent, list) => self.fallbacks_read(&bot, sent, list),
                 Incoming::FallbacksRefused(bot, sent, before, why) => {
                     self.fallbacks_read(&bot, sent, before);
@@ -433,6 +439,7 @@ pub(crate) enum Incoming {
     BotAdmin(String, u32, protocol::BotAdmin, Option<crate::panels::Loaded>),
     /// What the team pages of Keşfet asked for.
     Teams(Box<crate::discover_teams::Got>),
+    Links(crate::servers::linked::Got),
     Fallbacks(String, u32, protocol::Fallbacks),
     FallbacksRefused(String, u32, protocol::Fallbacks, crate::panels::Loaded),
     State(protocol::ServerState),

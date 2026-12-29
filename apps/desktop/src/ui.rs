@@ -645,6 +645,10 @@ fn bot_menu(s: &Host, m: Menu, bot: &Bot, sub: bool) -> Menu {
         s.menu = None;
         s.open_bot(&i);
     }));
+    for (to, name) in crate::servers::linked::names(s, &id) {
+        let i = id.clone();
+        m = m.item(item(&t!("linked_open_on", server = name), &shell::SERVER).on_select(move |s: &mut Host| s.open_bot_on(&i, to.clone())));
+    }
     if mine {
         let i = id.clone();
         m = if bot.paused == Some(true) {

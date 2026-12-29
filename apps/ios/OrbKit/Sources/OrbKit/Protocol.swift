@@ -8754,12 +8754,17 @@ public struct BotChange: Codable, Sendable, Equatable {
     /// None for something new.
     public var before: String?
     public var after: String?
+    /// When a routine starts, for the app to put into words.
+    public var scheduleBefore: Schedule?
+    public var scheduleAfter: Schedule?
 
-    public init(part: BotPart, name: String? = nil, before: String? = nil, after: String? = nil) {
+    public init(part: BotPart, name: String? = nil, before: String? = nil, after: String? = nil, scheduleBefore: Schedule? = nil, scheduleAfter: Schedule? = nil) {
         self.part = part
         self.name = name
         self.before = before
         self.after = after
+        self.scheduleBefore = scheduleBefore
+        self.scheduleAfter = scheduleAfter
     }
 }
 

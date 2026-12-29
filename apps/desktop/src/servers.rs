@@ -10,6 +10,7 @@
 //! scripted run never opens or changes the person's servers.
 
 pub(crate) mod bot_setup;
+pub(crate) mod linked;
 pub(crate) mod list;
 
 use std::path::PathBuf;
@@ -38,6 +39,7 @@ impl Host {
             return;
         }
         self.account_menu = false;
+        self.servers.links.leaving(&to);
         // The window's own start moves on to the server it was left on; its opening screen is there already.
         if !crate::arriving::shown(self) && to != Open::Given {
             self.run_in_for_move();
@@ -113,6 +115,7 @@ impl Host {
         });
         let forgotten = forgotten.map(|(id, name)| {
             crate::kept_words::forget_server(&id);
+            servers.links.forget(&id);
             name
         });
         let saved = servers.save();
@@ -214,6 +217,7 @@ impl Host {
         self.switching = false;
         // A window still opening shows what it has, with this note.
         self.stay_here();
+        self.servers.links.stayed();
         self.forget_on_leave = None;
         // The settings page says it at its top; from the person's menu it comes as a note at the bottom.
         if self.screen == Screen::Settings {
@@ -238,6 +242,7 @@ impl Host {
             return;
         }
         crate::kept_words::forget_server(id);
+        self.servers.links.forget(id);
         self.said = Some(match self.servers.save() {
             Ok(()) => t!("servers_forgotten", name = name),
             Err(e) => t!("servers_forgotten_unsaved", name = name, error = e),
@@ -393,11 +398,13 @@ impl Remote {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Servers {
     pub remotes: Vec<Remote>,
     /// The remote open now; `None` for this computer's server.
     pub open: Option<String>,
+    /// Which of them have the same bot; kept in a file of its own.
+    pub(crate) links: linked::Links,
 }
 
 impl Servers {
@@ -416,7 +423,7 @@ impl Servers {
             })
             .collect();
         let open = field(&saved, "open").filter(|id| remotes.iter().any(|r| &r.id == id));
-        Self { remotes, open }
+        Self { remotes, open, links: Default::default() }
     }
 
     pub fn render(&self) -> String {
@@ -429,7 +436,8 @@ impl Servers {
 
     /// The servers saved on this computer; none when nothing is saved or a headless check gave no file.
     pub fn load() -> Self {
-        file().and_then(|f| std::fs::read_to_string(f).ok()).map(|s| Self::parse(&s)).unwrap_or_default()
+        let list = file().and_then(|f| std::fs::read_to_string(f).ok()).map(|s| Self::parse(&s)).unwrap_or_default();
+        Self { links: linked::Links::load(), ..list }
     }
 
     /// Writes the list readable by this user alone, whole or not at all.
@@ -593,7 +601,7 @@ mod tests {
     fn saved_servers_come_back_as_they_were_written() {
         crate::text::for_tests();
         let servers =
-            Servers { remotes: vec![remote("a", "https://bot.example.com"), remote("b", "http://192.168.1.5:7420")], open: Some("b".into()) };
+            Servers { remotes: vec![remote("a", "https://bot.example.com"), remote("b", "http://192.168.1.5:7420")], open: Some("b".into()), ..Default::default() };
         assert_eq!(Servers::parse(&servers.render()), servers);
         assert_eq!(Servers::parse(&Servers::default().render()), Servers::default());
     }
@@ -601,13 +609,13 @@ mod tests {
     #[test]
     fn a_broken_file_or_a_choice_of_a_server_not_saved_opens_this_computer() {
         assert_eq!(Servers::parse("{not json"), Servers::default());
-        let saved = Servers { remotes: vec![remote("a", "https://bot.example.com")], open: Some("gone".into()) };
+        let saved = Servers { remotes: vec![remote("a", "https://bot.example.com")], open: Some("gone".into()), ..Default::default() };
         assert_eq!(Servers::parse(&saved.render()).open, None);
     }
 
     #[test]
     fn adding_a_saved_address_again_changes_its_key_and_keeps_its_id() {
-        let mut servers = Servers { remotes: vec![remote("a", "https://bot.example.com")], open: None };
+        let mut servers = Servers { remotes: vec![remote("a", "https://bot.example.com")], open: None, ..Default::default() };
         let id = servers.add(Remote { key: "new".into(), ..remote("b", "https://bot.example.com") });
         assert_eq!(id, "a");
         assert_eq!(servers.remotes.len(), 1);
@@ -616,7 +624,7 @@ mod tests {
 
     #[test]
     fn the_open_server_is_not_removed() {
-        let mut servers = Servers { remotes: vec![remote("a", "https://x.example"), remote("b", "https://y.example")], open: Some("a".into()) };
+        let mut servers = Servers { remotes: vec![remote("a", "https://x.example"), remote("b", "https://y.example")], open: Some("a".into()), ..Default::default() };
         assert!(!servers.remove("a"));
         assert!(servers.remove("b"));
         assert_eq!(servers.remotes.len(), 1);

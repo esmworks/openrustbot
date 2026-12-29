@@ -382,6 +382,7 @@ pub(super) fn bot_row(s: &Host, p: &Pal, bot: &Bot, spot: Option<Spot>, next: Op
         .gap(8.0)
         .center_y()
         .child(text(bot.name.clone()).font(style(15.0, 600.0)).color(p.text).truncate().shrink().min_w(0.0))
+        .children(crate::servers::linked::badge(s, p, &bot.id))
         .child(spacer())
         .children(s.is_muted(&bot.id).then(|| el().key("muted").label(t!("shell_muted")).child(icon(&BELL_OFF, 14.0).color(p.muted))))
         .children(time)

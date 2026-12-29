@@ -13649,6 +13649,27 @@
             "string",
             "null"
           ]
+        },
+        "scheduleBefore": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Schedule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When a routine starts, for the app to put into words."
+        },
+        "scheduleAfter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Schedule"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

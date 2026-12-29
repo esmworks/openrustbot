@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::TeamTemplate;
+use crate::{Schedule, TeamTemplate};
 
 /// The person's own bots here that are also on another server.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
@@ -71,6 +71,11 @@ pub struct BotChange {
     pub before: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<String>,
+    /// When a routine starts, for the app to put into words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule_before: Option<Schedule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule_after: Option<Schedule>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]

@@ -64,6 +64,10 @@ start.
   Ready-made bots, a team can be opened from a file, and one can be written out from bots you have. The page shows all a
   team would make before it is made; no task is begun and routines come switched off. Files are opened and written on the
   computer; see [Team files](docs/team-files.md). Needs this version on the server and in each app.
+- One bot can live on several of your servers. Its page takes it to another server, where you pick which bot it is or
+  have it made anew; the list then marks it, and its menu opens it there. Its settings are taken from one server to the
+  other when you ask, after you have seen what changes. The servers never speak to each other, and chats, files,
+  accounts and rights stay where they are. Needs this version on both servers and in the app.
 
 ### Changed
 

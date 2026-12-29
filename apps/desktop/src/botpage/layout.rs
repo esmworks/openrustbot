@@ -30,6 +30,7 @@ pub(crate) enum Part {
     Vault,
     Fallbacks,
     ServerAdmin,
+    Servers,
     Advanced,
     Limits,
     SecondYes,
@@ -58,6 +59,7 @@ impl Part {
             Part::Delegation => t!("delegation_title"),
             Part::Fallbacks => t!("fallbacks_title"),
             Part::ServerAdmin => t!("bot_admin_title"),
+            Part::Servers => t!("linked_title"),
             Part::Sharing => t!("botpage_sharing"),
             Part::Vault => t!("settings_section_vault"),
             Part::Advanced => t!("botpage_advanced"),
@@ -79,6 +81,7 @@ impl Part {
             Part::Delegation => Some(t!("delegation_hint")),
             Part::Fallbacks => Some(t!("fallbacks_hint")),
             Part::ServerAdmin => Some(t!("bot_admin_hint")),
+            Part::Servers => Some(t!("linked_hint")),
             Part::Vault => Some(t!("access_hint")),
             Part::Limits => Some(t!("botpage_limits_hint")),
             Part::SecondYes => Some(t!("second_hint")),
@@ -97,6 +100,7 @@ impl Host {
         self.load_delegation(id);
         self.load_fallbacks(id);
         self.load_bot_admin(id);
+        self.read_links();
         self.bot_part = None;
     }
 
@@ -106,6 +110,12 @@ impl Host {
         self.open_bot(id);
         self.settings.memory_page.reading = Default::default();
         self.bot_part = Some((id.to_owned(), Part::Notes));
+    }
+
+    /// A bot's page opened on the other servers it is on.
+    pub(crate) fn open_bot_servers(&mut self, id: &str) {
+        self.open_bot(id);
+        self.bot_part = Some((id.to_owned(), Part::Servers));
     }
 
     /// Back from a part to where it was opened: the bot's notes from the Memory page, the rest from its settings.
@@ -263,6 +273,7 @@ fn part_body(s: &Host, p: &Pal, bot: Option<&Bot>, mine: bool, part: Part) -> Op
         Part::Delegation => crate::delegation::page(s, p, &f.bot),
         Part::Fallbacks => crate::fallbacks::page(s, p, &f.bot),
         Part::ServerAdmin => crate::bot_admin::page(s, p, &f.bot),
+        Part::Servers => crate::servers::linked::page(s, p, &f.bot).filter(|_| mine),
         Part::Vault => crate::vault_access::bot_page(s, p, &f.bot),
         Part::Advanced => bot.filter(|_| mine).map(|b| advanced(s, p, f, b)),
         Part::Limits => f.limits.as_ref().map(|l| parts::limits(p, f, l)),
@@ -291,7 +302,7 @@ fn part_header(p: &Pal, heading: String, save: Option<El>) -> El {
 fn groups(s: &Host, p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<El> {
     let (vault, webhooks) = (crate::vault_access::of_bot(s, &f.bot), crate::bot_webhooks::count(s, &f.bot));
     let (delegation, fallbacks) = (crate::delegation::of_bot(s, &f.bot), crate::fallbacks::of_bot(s, &f.bot));
-    let admin = crate::bot_admin::of_bot(s, &f.bot);
+    let (admin, servers) = (crate::bot_admin::of_bot(s, &f.bot), crate::servers::linked::of_bot(s, &f.bot));
     let has = |part: Part| {
         part_available(p, f, mine, part)
             && match part {
@@ -302,6 +313,8 @@ fn groups(s: &Host, p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<E
                 Part::Delegation => delegation.is_some(),
                 Part::Fallbacks => fallbacks.is_some(),
                 Part::ServerAdmin => admin.is_some(),
+                // Every server has an assistant of its own already.
+                Part::Servers => servers.is_some() && !assistant,
                 _ => true,
             }
     };
@@ -327,6 +340,7 @@ fn groups(s: &Host, p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<E
         (Part::Delegation, Part::Delegation.title(), &shell::BOT, delegation.clone()),
         (Part::Webhooks, Part::Webhooks.title(), &shell::WEBHOOK, count(webhooks)),
         (Part::Sharing, Part::Sharing.title(), &shell::USERS, None),
+        (Part::Servers, Part::Servers.title(), &shell::SERVER, servers.clone()),
     ];
     let rules = [
         (Part::Vault, Part::Vault.title(), &shell::KEY_ROUND, vault.clone()),
@@ -362,7 +376,7 @@ fn part_available(p: &Pal, f: &BotPanel, mine: bool, part: Part) -> bool {
         Part::FollowUps => f.follow_ups.is_some(),
         Part::Mail => crate::bot_mail::section(p, f).is_some(),
         Part::ChatApps => crate::chatapps::list(p, f).is_some(),
-        Part::Sharing | Part::Advanced => mine,
+        Part::Sharing | Part::Advanced | Part::Servers => mine,
         Part::Limits => f.limits.is_some(),
         Part::SecondYes => crate::second_yes::section(p, f).is_some(),
         Part::Reviews => crate::conversation_reviews::section(p, f).is_some(),

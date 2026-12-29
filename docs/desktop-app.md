@@ -40,6 +40,27 @@ foot of the list, and Settings › Bağlantı, list this computer's server first
   other choices and readable by this user alone. The app opens on that server next time; `OPENRUSTBOT_URL` still wins
   over it.
 
+### One bot on several servers
+
+The same bot can live on more than one of your servers, for instance at home and at the office. Its page has "On other
+servers", which takes it to a server you pick: the window moves there and asks which bot of that server it is, or makes
+it anew. From then on both are one bot to you. The list shows a small server mark beside it, and its menu and its page
+open it on the other server.
+
+- **What stays apart.** Each server has a bot of its own, with its own chats, tasks, files, notes, accounts,
+  connections, folders and rights. The servers never speak to each other. Each only holds a random link for its bot,
+  which lets nobody in; which servers the bot is on is known to your apps alone.
+- **Taking the settings along.** Press "Take the settings there" to make the bot on the other server the same as this
+  one: its name, face, description, instructions, model, labels, skills and routines. You see each change before
+  anything is done. Nothing is carried over by itself, and nothing that is only on the other server is removed.
+- **What it asks only grows.** Rules that hold a bot back are added and never taken away, and what it asks before it
+  acts changes only to something stricter. What it may do without asking is not carried at all. New routines come
+  switched off.
+- **Separating.** "Separate" on the bot's page ends it for this server's bot; both bots stay as they are.
+
+The iPhone app shows the mark, opens the bot on the other server and separates it; joining two bots and taking settings
+along is done on the computer. Both servers need this version.
+
 ## The window
 
 The window has three columns.

@@ -892,5 +892,6 @@
   "bot_match_doc": "The instructions stay as they are: here they come from a document.",
   "bot_match_stricter": "What it asks before it does stays as it is here: it holds the bot back more.",
   "bot_match_locked": "The skill {skill} stays as it is: it is given to every bot here and locked.",
-  "bot_match_twice": "The routine {routine} is left as it is: more than one has that name."
+  "bot_match_twice": "The routine {routine} is left as it is: more than one has that name.",
+  "bot_match_settings": "Its other settings change too, such as what it looks at before it starts and what it keeps from the last time."
 }

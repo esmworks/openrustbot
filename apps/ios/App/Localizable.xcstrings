@@ -115404,6 +115404,105 @@
           }
         }
       }
+    },
+    "%@ is no longer linked on this server." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bu sunucuda artık bağlı değil."
+          }
+        }
+      }
+    },
+    "Open on %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ üzerinde aç"
+          }
+        }
+      }
+    },
+    "Also on %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ üzerinde de var"
+          }
+        }
+      }
+    },
+    "On other servers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Başka sunucularda"
+          }
+        }
+      }
+    },
+    "On each server the bot keeps its own chats, tasks, files and accounts. You take its settings from one to another in the app on your computer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botun sohbetleri, görevleri, dosyaları ve hesapları her sunucuda ayrıdır. Ayarlarını birinden ötekine bilgisayarındaki uygulamadan götürürsün."
+          }
+        }
+      }
+    },
+    "There it is called %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oradaki adı %@"
+          }
+        }
+      }
+    },
+    "Separate from the others" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diğerlerinden ayır"
+          }
+        }
+      }
+    },
+    "Separate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ayır"
+          }
+        }
+      }
+    },
+    "This bot and the others all stay as they are; they are only no longer counted as one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu bot da ötekiler de olduğu gibi kalır; yalnızca artık tek bot sayılmazlar."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

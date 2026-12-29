@@ -37,12 +37,14 @@ struct Plan {
     second_yes: Option<Vec<String>>,
     labels: Option<Delegation>,
     routines: Vec<(Option<Routine>, TemplateRoutine)>,
+    /// What the words leave out of the routines, so that a change of it is noticed too.
+    exact: Vec<String>,
 }
 
 impl Plan {
     fn change(&mut self, part: BotPart, name: Option<&str>, before: Option<String>, after: Option<String>) {
         let some = |s: Option<String>| s.filter(|s| !s.is_empty());
-        self.changes.push(BotChange { part, name: name.map(Into::into), before: some(before), after: some(after) });
+        self.changes.push(BotChange { part, name: name.map(Into::into), before: some(before), after: some(after), ..Default::default() });
     }
 
     /// A text of the bot's page: what is there now, what comes, and the change when they differ.
@@ -67,18 +69,13 @@ fn joined(now: &[String], comes: &[String]) -> Option<Vec<String>> {
     (!new.is_empty()).then(|| [now.to_vec(), new].concat())
 }
 
-/// A routine in words a person can compare.
+/// What a routine does, in words a person can compare; when it starts goes beside them.
 fn words(r: &TemplateRoutine) -> String {
-    let mut out = vec![crate::schedule::describe(&r.schedule), r.prompt.clone()];
-    for s in &r.steps {
-        let kind = serde_json::to_value(s.kind).ok().and_then(|k| k.as_str().map(str::to_owned)).unwrap_or_default();
+    let steps = r.steps.iter().map(|s| {
         let says = [&s.prompt, &s.url, &s.fields, &s.question, &s.command, &s.text].into_iter().filter(|t| !t.is_empty()).cloned().collect::<Vec<_>>().join(" ");
-        out.push(format!("{kind}: {says}"));
-    }
-    if r.settings != TemplateRoutineSettings::default() {
-        out.push(serde_json::to_string(&r.settings).unwrap_or_default());
-    }
-    out.join("\n\n")
+        if says.is_empty() { serde_json::to_value(s.kind).ok().and_then(|k| k.as_str().map(str::to_owned)).unwrap_or_default() } else { says }
+    });
+    std::iter::once(r.prompt.clone()).chain(steps.map(|s| format!("• {s}"))).collect::<Vec<_>>().join("\n")
 }
 
 /// The routine's settings with what the description says; what it has no place for, such as a mailbox, stays.
@@ -187,15 +184,11 @@ async fn plan(app: &App, me: &Person, bot: &Bot, mut team: TeamTemplate, locale:
         }
         let comes = TemplateRoutine { steps: steps_of(r), ..r.clone() };
         match same.first() {
-            None => {
-                p.change(BotPart::Routine, Some(&r.name), None, Some(words(&comes)));
-                p.routines.push((None, comes));
-            }
+            None => p.routine(None, None, comes, locale),
             Some(h) => {
                 let now = template_export::routine_of(h, &keys, r.key.clone()).ok().map(|(now, _)| TemplateRoutine { steps: steps_of(&now), ..now });
                 if now.as_ref() != Some(&comes) {
-                    p.change(BotPart::Routine, Some(&r.name), Some(now.as_ref().map_or_else(|| h.prompt.clone(), words)), Some(words(&comes)));
-                    p.routines.push((Some((*h).clone()), comes));
+                    p.routine(Some(h), now, comes, locale);
                 }
             }
         }
@@ -239,10 +232,28 @@ impl Plan {
         Ok(())
     }
 
+    /// `now` is the routine there as a description has it; none for one that no description can hold.
+    fn routine(&mut self, have: Option<&Routine>, now: Option<TemplateRoutine>, comes: TemplateRoutine, locale: Locale) {
+        let mut after = words(&comes);
+        if have.is_some() && now.as_ref().is_none_or(|n| n.settings != comes.settings) {
+            after = format!("{after}\n\n{}", Text::from(Key::BotMatchSettings).render(locale));
+        }
+        self.changes.push(BotChange {
+            part: BotPart::Routine,
+            name: Some(comes.name.clone()),
+            before: now.as_ref().map(words).or_else(|| have.map(|h| h.prompt.clone())),
+            after: Some(after),
+            schedule_before: have.map(|h| h.schedule.clone()),
+            schedule_after: Some(comes.schedule.clone()),
+        });
+        self.exact.push(serde_json::to_string(&(&now, &comes)).unwrap_or_default());
+        self.routines.push((have.cloned(), comes));
+    }
+
     /// The same words as long as the same would be done.
     fn seen(&self) -> anyhow::Result<String> {
         use sha2::Digest;
-        let digest = sha2::Sha256::digest(serde_json::to_vec(&self.changes)?);
+        let digest = sha2::Sha256::digest(serde_json::to_vec(&(&self.changes, &self.exact))?);
         Ok(digest.iter().take(16).map(|b| format!("{b:02x}")).collect())
     }
 

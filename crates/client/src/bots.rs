@@ -85,6 +85,30 @@ impl crate::Api {
         self.call(self.http.put(self.url(&format!("/api/bots/{bot}/delegation"))).json(rule)).await
     }
 
+    /// The person's own bots here that are on another server too; a server from before links has no such address.
+    pub async fn linked_bots(&self) -> anyhow::Result<protocol::LinkedBots> {
+        self.call(self.http.get(self.url("/api/linked-bots"))).await
+    }
+
+    /// Makes the bot the one with `link` elsewhere, or with none gives it a link for another server to take.
+    pub async fn link_bot(&self, bot: &str, link: Option<String>) -> anyhow::Result<protocol::LinkedBot> {
+        self.call(self.http.put(self.url(&format!("/api/bots/{bot}/link"))).json(&protocol::LinkBot { link })).await
+    }
+
+    pub async fn unlink_bot(&self, bot: &str) -> anyhow::Result<()> {
+        self.call_empty(self.http.delete(self.url(&format!("/api/bots/{bot}/link")))).await
+    }
+
+    /// The bot as another server can make it the same.
+    pub async fn bot_definition(&self, bot: &str) -> anyhow::Result<protocol::ExportedTemplate> {
+        self.call(self.http.get(self.url(&format!("/api/bots/{bot}/definition")))).await
+    }
+
+    /// What would change to make the bot as it is elsewhere, and with the `seen` of that answer, the change itself.
+    pub async fn match_bot(&self, bot: &str, given: &protocol::MatchBot) -> anyhow::Result<protocol::BotChanges> {
+        self.call(self.http.post(self.url(&format!("/api/bots/{bot}/match"))).json(given)).await
+    }
+
     /// The person's own team files and the ready-made ones, in the app's language.
     pub async fn templates(&self) -> anyhow::Result<protocol::Templates> {
         self.call(self.http.get(self.url("/api/templates"))).await
