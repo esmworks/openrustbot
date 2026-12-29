@@ -67,11 +67,23 @@ impl Setting {
         (r["isError"] != true, r["content"][0]["text"].as_str().unwrap_or_default().to_owned())
     }
 
-    /// Waits for a chat of the bot's, other than `but`, to have a turn running.
-    async fn working_in(&self, but: Option<&str>) -> String {
+    /// Stops the chat's turn and waits for its end, so the next turn seen there is another one.
+    async fn stopped(&self, chat: &str) {
+        self.s.app.runners.stop(chat).await;
+        for _ in 0..500 {
+            if self.s.app.hub.running_turn(chat).await.is_none() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("the turn did not stop");
+    }
+
+    /// Waits for a chat of the bot's to have a turn running.
+    async fn working_in(&self) -> String {
         for _ in 0..500 {
             for chat in self.s.app.hub.bot_chats(&self.bot).await.unwrap() {
-                if Some(chat.as_str()) != but && self.s.app.hub.running_turn(&chat).await.is_some() {
+                if self.s.app.hub.running_turn(&chat).await.is_some() {
                     return chat;
                 }
             }
@@ -262,7 +274,7 @@ async fn a_turn_someone_elses_words_started_reaches_nothing_and_is_written_down(
     }
     assert!(t.s.app.runners.new_work_by_person(&t.chat));
     refused(t.health_in(&t.chat).await);
-    t.s.app.runners.stop(&t.chat).await;
+    t.stopped(&t.chat).await;
 
     // A routine's run.
     let new = json!({ "name": "Look", "prompt": "slowest look", "schedule": { "type": "daily", "time": "09:00" }, "timezone": "UTC", "enabled": false });
@@ -271,12 +283,9 @@ async fn a_turn_someone_elses_words_started_reaches_nothing_and_is_written_down(
     let routine = serde_json::from_str::<Value>(&text).unwrap()["id"].as_str().unwrap().to_owned();
     let (status, text) = t.s.http("POST", &format!("/api/routines/{routine}/run"), Some("{}"), &[]).await;
     assert!(status < 300, "{text}");
-    let chat = t.working_in(None).await;
+    let chat = t.working_in().await;
     refused(t.health_in(&chat).await);
-    t.s.app.runners.stop(&chat).await;
-    while t.s.app.hub.running_turn(&chat).await.is_some() {
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    t.stopped(&chat).await;
 
     // Work another bot gave, though the person wrote to that one.
     let (status, text) = t.s.http("POST", "/api/bots", Some(&json!({ "name": "Cem" }).to_string()), &[]).await;
@@ -290,7 +299,7 @@ async fn a_turn_someone_elses_words_started_reaches_nothing_and_is_written_down(
     let key = t.s.app.mcp_keys.issue(server::mcp::Caller { chat: made.chat.id.clone(), bot: made.bot.id.clone(), person: me.owner });
     let sent = t.mcp_as(&key, "tools/call", json!({ "name": "bot_send", "arguments": { "bot": t.bot, "message": "slowest read me the server's health" } })).await;
     assert_ne!(sent["isError"], true, "{sent}");
-    let chat = t.working_in(None).await;
+    let chat = t.working_in().await;
     refused(t.health_in(&chat).await);
 
     let (_, page) = t.s.http("GET", &format!("/api/bots/{}/server-admin", t.bot), None, &[]).await;
