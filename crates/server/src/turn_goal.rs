@@ -162,7 +162,7 @@ pub async fn at_end(app: &App, chat: &str, turn: &str, end: &End, did: &[ProofIt
         }
         (shown, wake)
     };
-    if wake && may_wake(app, chat, turn).await {
+    if wake {
         let marks = app.runners.marks(chat);
         let open: Vec<String> = shown.checks.iter().filter(|c| !c.met).map(|c| c.text.clone().unwrap_or_else(|| format!("{:?}", c.kind).to_lowercase())).collect();
         let prompt = format!(
@@ -170,7 +170,10 @@ pub async fn at_end(app: &App, chat: &str, turn: &str, end: &End, did: &[ProofIt
             shown.text,
             open.join(", ")
         );
-        let app = app.runners.app()?;
+        if !may_wake(app, chat, turn).await || !crate::proactivity::goal_goes_on(app, chat, &shown.text, &prompt).await {
+            return Some(shown);
+        }
+        let Some(app) = app.runners.app() else { return Some(shown) };
         let chat = chat.to_owned();
         tokio::spawn(async move {
             let Ok(Some(row)) = app.hub.chat(&chat).await else { return };

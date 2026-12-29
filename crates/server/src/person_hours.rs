@@ -101,6 +101,17 @@ impl Hours {
         self.local(now).and_then(|t| t.tomorrow().ok()?.start_of_day().ok()).map_or(now + 86_400_000, |t| t.timestamp().as_millisecond())
     }
 
+    /// When the person's day at `now` began.
+    pub fn day_start(&self, now: i64) -> i64 {
+        self.local(now).and_then(|t| t.start_of_day().ok()).map_or(now - 86_400_000, |t| t.timestamp().as_millisecond())
+    }
+
+    /// The first of their hours on their next day.
+    pub fn morning_after(&self, now: i64) -> i64 {
+        let day = self.next_day(now);
+        if self.awake(day) { day } else { self.next_morning(day) }
+    }
+
     /// The next time their first hour comes: in the night, that of the day already begun.
     pub fn next_morning(&self, now: i64) -> i64 {
         let morning = |t: jiff::ZonedDateTime| at_hour(&if t.hour() < self.from { t } else { t.tomorrow().ok()? }, self.from);
@@ -179,5 +190,7 @@ mod tests {
         assert_eq!(h.day(now), "2026-12-20", "still the 19th in UTC");
         assert_eq!((h.next_day(now), h.next_morning(now)), (at(&h, "2026-12-21T00:00"), at(&h, "2026-12-20T09:00")), "at night the morning still to come");
         assert_eq!(h.next_morning(at(&h, "2026-12-20T09:00")), at(&h, "2026-12-21T09:00"));
+        assert_eq!((h.day_start(now), h.morning_after(now)), (at(&h, "2026-12-20T00:00"), at(&h, "2026-12-21T09:00")), "the next day's, also from the night");
+        assert_eq!(hours(0, 21).morning_after(now), at(&h, "2026-12-21T00:00"));
     }
 }

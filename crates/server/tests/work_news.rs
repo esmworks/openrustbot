@@ -36,9 +36,7 @@ impl Followed {
         let mut f = Followed { s, db, routine: String::new(), why: None, _dir: dir };
         f.routine = f.shown().await.id;
         f.stop().await;
-        let ahead = 12 - (server::now_ms() / 3_600_000 % 24);
-        let zone = if ahead >= 0 { format!("Etc/GMT-{ahead}") } else { format!("Etc/GMT+{}", -ahead) };
-        sqlx::query("UPDATE routines SET timezone = ? WHERE id = ?").bind(zone).bind(&f.routine).execute(&mut f.db).await.unwrap();
+        f.sql(&format!("UPDATE routines SET timezone = '{0}'; UPDATE people SET timezone = '{0}';", noon_zone())).await;
         f
     }
 
@@ -370,7 +368,7 @@ async fn everyone_s_looks_are_asked_about_at_once() {
 
     let first = f.routine.clone();
     f.sql(&format!(
-        "INSERT INTO people (id, name, created_at, work_finder) VALUES ('p2', 'Ayşe', 0, 'r2');
+        "INSERT INTO people (id, name, created_at, work_finder, timezone) SELECT 'p2', 'Ayşe', 0, 'r2', timezone FROM people WHERE work_finder = '{first}';
          CREATE TEMP TABLE copied AS SELECT * FROM routines WHERE id = '{first}';
          UPDATE copied SET id = 'r2', owner = 'p2';
          INSERT INTO routines SELECT * FROM copied;"

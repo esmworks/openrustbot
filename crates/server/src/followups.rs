@@ -5,14 +5,19 @@
 //!
 //! A follow-up may instead wait for something, a page or a file (`followup_watch.rs`): it is looked at every so often
 //! with no AI, and its time is when it gives up.
+//!
+//! One the person did not ask for, a bot's own idea or a reminder nobody ordered, starts only as far as the person lets
+//! bots start things by themselves (`proactivity`): it may wait for the next morning, and several that come to one chat
+//! at once wake its bot once for all of them.
 
 use crate::notes::Error;
+use crate::proactivity::Room;
 use crate::{App, new_id, now_ms};
 use i18n::Key;
 use jiff::Timestamp;
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
-use protocol::{FollowUp, FollowUpWatch};
+use protocol::{FollowUp, FollowUpWatch, ProactiveKind};
 use sqlx::Row;
 
 /// The longest note, in characters.
@@ -56,9 +61,24 @@ pub async fn list(app: &App, owner: &str, bot: &str) -> anyhow::Result<Vec<Follo
     Ok(rows.iter().map(follow_up).collect())
 }
 
-/// Keeps a follow-up for `bot`, woken in `chat` at `due_at`; with `watch`, woken when it is seen, or at `due_at` to
-/// say it was not.
-pub async fn add(app: &App, owner: &str, bot: &str, chat: &str, note: &str, due_at: i64, watch: Option<FollowUpWatch>) -> Result<FollowUp, Error> {
+/// Whose follow-up it is, and the bot and chat it comes up by and in.
+#[derive(Clone, Copy)]
+pub struct Place<'a> {
+    pub owner: &'a str,
+    pub bot: &'a str,
+    pub chat: &'a str,
+}
+
+/// The next `most` follow-ups of all the person's bots.
+pub(crate) async fn coming(app: &App, owner: &str, most: i64) -> anyhow::Result<Vec<FollowUp>> {
+    let rows = sqlx::query(&format!("SELECT {COLUMNS} FROM followups WHERE owner = ? AND status = 'open' ORDER BY due_at, created_at LIMIT ?")).bind(owner).bind(most).fetch_all(&app.hub.read).await?;
+    Ok(rows.iter().map(follow_up).collect())
+}
+
+/// Keeps a follow-up for the bot, woken in the chat at `due_at`; with `watch`, woken when it is seen, or at `due_at` to
+/// say it was not. `asked` when the person asked for it.
+pub async fn add(app: &App, place: Place<'_>, note: &str, due_at: i64, watch: Option<FollowUpWatch>, asked: bool) -> Result<FollowUp, Error> {
+    let Place { owner, bot, chat } = place;
     let note = note.trim();
     if note.is_empty() {
         return Err(Error::Refused(Key::FollowUpNote.into()));
@@ -78,8 +98,8 @@ pub async fn add(app: &App, owner: &str, bot: &str, chat: &str, note: &str, due_
     // One statement on the writer, so two adds at once cannot pass the limits together. A watch is looked at first
     // at once, which for a page watched for change keeps what later looks are compared with.
     let inserted = sqlx::query(
-        "INSERT INTO followups (id, owner, bot, chat, note, due_at, created_at, watch, next_check_at)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE ? END
+        "INSERT INTO followups (id, owner, bot, chat, note, due_at, created_at, asked, watch, next_check_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE ? END
           WHERE (SELECT COUNT(*) FROM followups WHERE owner = ? AND status = 'open') < ?
             AND (? IS NULL OR (SELECT COUNT(*) FROM followups WHERE owner = ? AND status = 'open' AND watch IS NOT NULL) < ?)",
     )
@@ -90,6 +110,7 @@ pub async fn add(app: &App, owner: &str, bot: &str, chat: &str, note: &str, due_
     .bind(note)
     .bind(due_at)
     .bind(now)
+    .bind(asked)
     .bind(&json)
     .bind(&json)
     .bind(now)
@@ -136,7 +157,7 @@ pub async fn drop_one(app: &App, owner: &str, bot: Option<&str>, id: &str) -> an
 
 /// Moves an open follow-up still to come to `at`.
 pub(crate) async fn put_at(app: &App, id: &str, at: i64) -> anyhow::Result<()> {
-    sqlx::query("UPDATE followups SET due_at = ? WHERE id = ? AND status = 'open' AND due_at > ?").bind(at).bind(id).bind(now_ms()).execute(&mut *app.hub.writer().await).await?;
+    sqlx::query("UPDATE followups SET due_at = ?, held = NULL WHERE id = ? AND status = 'open' AND due_at > ?").bind(at).bind(id).bind(now_ms()).execute(&mut *app.hub.writer().await).await?;
     app.routines_changed.notify_one();
     Ok(())
 }
@@ -145,7 +166,7 @@ pub(crate) async fn put_at(app: &App, id: &str, at: i64) -> anyhow::Result<()> {
 /// is seen by the look then.
 pub(crate) async fn put_after(app: &App, id: &str, at: i64) -> anyhow::Result<()> {
     // The largest of a value and none is none, so one that waits for nothing gets no look.
-    sqlx::query("UPDATE followups SET due_at = MAX(due_at, ?), next_check_at = MAX(next_check_at, ?) WHERE id = ? AND status = 'open'")
+    sqlx::query("UPDATE followups SET due_at = MAX(due_at, ?), next_check_at = MAX(next_check_at, ?), held = NULL WHERE id = ? AND status = 'open'")
         .bind(at)
         .bind(at)
         .bind(id)
@@ -188,34 +209,74 @@ pub async fn owner_of(app: &App, id: &str) -> anyhow::Result<Option<(String, Str
     Ok(sqlx::query_as("SELECT owner, bot FROM followups WHERE id = ? AND status = 'open'").bind(id).fetch_optional(&app.hub.read).await?)
 }
 
-/// The follow-ups that can be woken now: a paused bot's wait, open, for it to be resumed, and a removed person's are
-/// never woken. Both are left out of what is due and of when the next one is, or the beat would find them due on
+/// Whether what woke `bot` in `chat` last, within [`GOES_ON_MS`], was something the person asked for; true when nothing
+/// did, as in a routine of theirs.
+pub(crate) async fn woken_for_person(app: &App, bot: &str, chat: &str) -> anyhow::Result<bool> {
+    let last: Option<bool> = sqlx::query_scalar("SELECT asked FROM followups WHERE bot = ? AND chat = ? AND status = 'fired' AND closed_at > ? ORDER BY closed_at DESC LIMIT 1")
+        .bind(bot)
+        .bind(chat)
+        .bind(now_ms() - GOES_ON_MS)
+        .fetch_optional(&app.hub.read)
+        .await?;
+    Ok(last.unwrap_or(true))
+}
+
+/// The follow-ups that can be woken now: a paused bot's wait, open, for it to be resumed, those a person did not ask for
+/// wait while they let nothing start by itself, and a removed person's are never woken. All are left out of what is due and of when the next one is, or the beat would find them due on
 /// every turn and never sleep.
 const WAKEABLE: &str = "owner NOT IN (SELECT id FROM people WHERE removed_at IS NOT NULL)
-     AND bot NOT IN (SELECT id FROM bots WHERE paused_at IS NOT NULL)";
+     AND bot NOT IN (SELECT id FROM bots WHERE paused_at IS NOT NULL)
+     AND (asked = 1 OR owner NOT IN (SELECT id FROM people WHERE proactive_off = 1))";
+/// The reminders nobody ordered that were given their time within the person's hours: of a loose end or a promise.
+const REMINDERS: &str = "SELECT reminder FROM loose_ends WHERE reminder IS NOT NULL UNION SELECT reminder FROM promises WHERE reminder IS NOT NULL";
 /// How soon the beat looks again at a follow-up that is due but was not woken.
 const RETRY_MS: i64 = 5_000;
 
+/// A follow-up about to wake its bot.
+struct Due {
+    id: String,
+    owner: String,
+    bot: String,
+    chat: String,
+    note: String,
+    due_at: i64,
+    created_at: i64,
+    asked: bool,
+    watch: Option<FollowUpWatch>,
+}
+
+/// Whether two come up in one turn: both only a time, in one chat, and neither asked for by the person, who hears of
+/// what they did ask for by itself.
+fn together(a: &Due, b: &Due) -> bool {
+    !a.asked && !b.asked && a.watch.is_none() && b.watch.is_none() && a.chat == b.chat && a.bot == b.bot && a.owner == b.owner
+}
+
 /// Wakes the bots whose follow-ups are due at `now`, once each, and gives the time of the next one.
 pub async fn tick(app: &std::sync::Arc<App>, now: i64) -> anyhow::Result<Option<i64>> {
-    let due = sqlx::query(&format!(
-        "SELECT id, owner, bot, chat, note, due_at, created_at, watch, checked_at, trouble FROM followups
+    let rows = sqlx::query(&format!(
+        "SELECT id, owner, bot, chat, note, due_at, created_at, watch, checked_at, trouble, asked FROM followups
          WHERE status = 'open' AND due_at <= ? AND {WAKEABLE} ORDER BY due_at LIMIT ?"
     ))
     .bind(now)
     .bind(PER_TICK)
     .fetch_all(&app.hub.read)
     .await?;
-    for row in &due {
-        let (id, owner, bot_id, chat_id, note): (String, String, String, String, String) = (row.get(0), row.get(1), row.get(2), row.get(3), row.get(4));
-        let (due_at, created_at): (i64, i64) = (row.get(5), row.get(6));
-        let watch = watch_of(row.get(7)).map(|w| FollowUpWatch { checked_at: row.get(8), trouble: row.get(9), ..w });
-        let prompt = match &watch {
-            Some(w) => crate::followup_watch::gave_up_prompt(&note, w, &local(created_at)),
-            None => due_prompt(&note, created_at),
+    let mut due: Vec<Vec<Due>> = Vec::new();
+    for r in &rows {
+        let watch = watch_of(r.get(7)).map(|w| FollowUpWatch { checked_at: r.get(8), trouble: r.get(9), ..w });
+        let one = Due { id: r.get(0), owner: r.get(1), bot: r.get(2), chat: r.get(3), note: r.get(4), due_at: r.get(5), created_at: r.get(6), asked: r.get(10), watch };
+        match due.iter_mut().find(|with| with.first().is_some_and(|first| together(first, &one))) {
+            Some(with) => with.push(one),
+            None => due.push(vec![one]),
+        }
+    }
+    for those in &due {
+        let prompt = match those.as_slice() {
+            [Due { watch: Some(w), note, created_at, .. }] => crate::followup_watch::gave_up_prompt(note, w, &local(*created_at)),
+            those => due_prompt(those),
         };
-        if let Err(e) = wake(app, now, &id, &owner, &bot_id, &chat_id, due_at, prompt).await {
-            tracing::error!(followup = id, "cannot wake a bot for its follow-up: {e:#}");
+        if let Err(e) = wake(app, now, those, prompt).await {
+            tracing::error!(followup = those.first().map(|d| d.id.as_str()), "cannot wake a bot for its follow-up: {e:#}");
         }
     }
     look_at_watches(app, now).await?;
@@ -237,7 +298,7 @@ pub async fn tick(app: &std::sync::Arc<App>, now: i64) -> anyhow::Result<Option<
 /// beat nor the other watches. The next look is set before it starts: a look that hangs is not started again at once.
 async fn look_at_watches(app: &std::sync::Arc<App>, now: i64) -> anyhow::Result<()> {
     let due = sqlx::query(&format!(
-        "SELECT id, owner, bot, chat, note, created_at, watch, watch_hash FROM followups
+        "SELECT id, owner, bot, chat, note, created_at, watch, watch_hash, asked, due_at FROM followups
          WHERE status = 'open' AND watch IS NOT NULL AND next_check_at <= ? AND due_at > ? AND {WAKEABLE}
          ORDER BY next_check_at LIMIT ?"
     ))
@@ -263,12 +324,13 @@ async fn look_at_watches(app: &std::sync::Arc<App>, now: i64) -> anyhow::Result<
         if claimed.rows_affected() == 0 {
             continue;
         }
-        let (owner, bot, chat, note, created_at): (String, String, String, String, i64) = (row.get(1), row.get(2), row.get(3), row.get(4), row.get(5));
+        let due = Due { id, owner: row.get(1), bot: row.get(2), chat: row.get(3), note: row.get(4), due_at: row.get(9), created_at: row.get(5), asked: row.get(8), watch: None };
         let before: Option<String> = row.get(7);
         let app = app.clone();
         tokio::spawn(async move {
-            let look = crate::followup_watch::look(&app, &owner, &bot, &chat, &watch, before).await;
-            if let Err(e) = looked(&app, &id, &owner, &bot, &chat, &note, created_at, &watch, look).await {
+            let look = crate::followup_watch::look(&app, &due.owner, &due.bot, &due.chat, &watch, before).await;
+            let id = due.id.clone();
+            if let Err(e) = looked(&app, due, &watch, look).await {
                 tracing::error!(followup = id, "cannot keep what a follow-up's look found: {e:#}");
             }
         });
@@ -277,68 +339,175 @@ async fn look_at_watches(app: &std::sync::Arc<App>, now: i64) -> anyhow::Result<
 }
 
 /// Keeps what a look found, and wakes the bot once when it saw what it waited for.
-#[allow(clippy::too_many_arguments)]
-async fn looked(app: &App, id: &str, owner: &str, bot: &str, chat: &str, note: &str, created_at: i64, watch: &FollowUpWatch, look: crate::followup_watch::Look) -> anyhow::Result<()> {
+async fn looked(app: &App, due: Due, watch: &FollowUpWatch, look: crate::followup_watch::Look) -> anyhow::Result<()> {
     use crate::followup_watch::Look;
     let now = now_ms();
+    let id = due.id.clone();
     match look {
         Look::Seen(found) => {
-            let prompt = crate::followup_watch::seen_prompt(note, watch, &local(created_at), &found);
-            sqlx::query("UPDATE followups SET checked_at = ?, trouble = NULL WHERE id = ?").bind(now).bind(id).execute(&mut *app.hub.writer().await).await?;
-            wake(app, now, id, owner, bot, chat, now, prompt).await?;
+            let prompt = crate::followup_watch::seen_prompt(&due.note, watch, &local(due.created_at), &found);
+            sqlx::query("UPDATE followups SET checked_at = ?, trouble = NULL WHERE id = ?").bind(now).bind(&id).execute(&mut *app.hub.writer().await).await?;
+            // It was seen now, whenever it would have given up.
+            wake(app, now, &[Due { due_at: now, watch: Some(watch.clone()), ..due }], prompt).await?;
             // Woken in a chat: the beat need not look for it again.
             app.routines_changed.notify_one();
         }
         Look::NotYet(keep) => {
             let mut w = app.hub.writer().await;
-            sqlx::query("UPDATE followups SET checked_at = ?, trouble = NULL WHERE id = ?").bind(now).bind(id).execute(&mut *w).await?;
+            sqlx::query("UPDATE followups SET checked_at = ?, trouble = NULL WHERE id = ?").bind(now).bind(&id).execute(&mut *w).await?;
             if let Some(hash) = keep {
-                sqlx::query("UPDATE followups SET watch_hash = ? WHERE id = ?").bind(hash).bind(id).execute(&mut *w).await?;
+                sqlx::query("UPDATE followups SET watch_hash = ? WHERE id = ?").bind(hash).bind(&id).execute(&mut *w).await?;
             }
         }
         Look::Unread(why) => {
             let why: String = why.chars().take(500).collect();
-            sqlx::query("UPDATE followups SET checked_at = ?, trouble = ? WHERE id = ?").bind(now).bind(why).bind(id).execute(&mut *app.hub.writer().await).await?;
+            sqlx::query("UPDATE followups SET checked_at = ?, trouble = ? WHERE id = ?").bind(now).bind(why).bind(&id).execute(&mut *app.hub.writer().await).await?;
         }
     }
     Ok(())
 }
 
-/// What a bot is told when a follow-up's time came.
-fn due_prompt(note: &str, created_at: i64) -> String {
+/// What a bot is told when the time of `due` came.
+fn due_prompt(due: &[Due]) -> String {
+    let line = |d: &Due| d.note.replace('\n', " ");
+    let (head, what) = match due {
+        [one] => (
+            format!("A follow-up you set for yourself has come due. You wrote it on {} and meant to come back to it now.", local(one.created_at)),
+            format!("Follow-up: {}", line(one)),
+        ),
+        many => (
+            "Follow-ups you set for yourself have come due, all in this chat.".to_owned(),
+            many.iter().map(|d| format!("Follow-up, written on {}: {}", local(d.created_at), line(d))).collect::<Vec<_>>().join("\n"),
+        ),
+    };
     format!(
-        "A follow-up you set for yourself has come due. You wrote it on {} and meant to come back to it now.\n\n\
-         Follow-up: {note}\n\n\
+        "{head}\n\n{what}\n\n\
          Check where it stands, then tell the person briefly what it is and what they need to know or do. If it is \
          moot (done, called off), say that in a line. Change or send nothing without asking the person. Nobody is \
-         waiting in this chat, so ask no questions with a card; put any question in your reply.",
-        local(created_at),
-        note = note.replace('\n', " "),
+         waiting in this chat, so ask no questions with a card; put any question in your reply."
     )
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn wake(app: &App, now: i64, id: &str, owner: &str, bot_id: &str, chat_id: &str, due_at: i64, prompt: String) -> anyhow::Result<()> {
-    let Some((_, bot)) = app.hub.bot(bot_id).await? else { return close(app, id, "dropped").await };
+/// Wakes the bot of `due` once for all of them, all of one chat; one the person did not ask for only when there is room
+/// for what starts by itself, and else it waits.
+async fn wake(app: &App, now: i64, due: &[Due], prompt: String) -> anyhow::Result<()> {
+    let Some(first) = due.first() else { return Ok(()) };
+    let drop_all = async || {
+        for d in due {
+            close(app, &d.id, "dropped").await?;
+        }
+        anyhow::Ok(())
+    };
+    let Some((_, bot)) = app.hub.bot(&first.bot).await? else { return drop_all().await };
     // A bot put away or no longer the person's will not be woken; a paused one keeps the follow-up for when it
     // is resumed (a week late it is dropped as stale).
-    if bot.archived == Some(true) || app.hub.use_of(owner, bot_id).is_none() || now - due_at > STALE_MS {
-        return close(app, id, "dropped").await;
+    if bot.archived == Some(true) || app.hub.use_of(&first.owner, &first.bot).is_none() || due.iter().all(|d| now - d.due_at > STALE_MS) {
+        return drop_all().await;
     }
     if bot.paused == Some(true) {
         return Ok(());
     }
-    let Some(chat) = app.hub.chat(chat_id).await? else { return close(app, id, "dropped").await };
-    // Claimed in one write: two looks at once wake the bot once.
-    let claimed = sqlx::query("UPDATE followups SET status = 'fired', closed_at = ? WHERE id = ? AND status = 'open'")
-        .bind(now)
-        .bind(id)
-        .execute(&mut *app.hub.writer().await)
-        .await?;
-    if claimed.rows_affected() == 0 {
-        return Ok(());
+    let Some(chat) = app.hub.chat(&first.chat).await? else { return drop_all().await };
+    let _one = if first.asked {
+        None
+    } else {
+        let one = crate::proactivity::one_at_a_time().await;
+        match room(app, now, first).await? {
+            Room::Yes => Some(one),
+            // Asked for by nobody and switched off a moment ago: the next beat leaves it out.
+            Room::Off => return Ok(()),
+            Room::Later(at, _) => return hold(app, now, due, at).await,
+        }
+    };
+    let mut claimed = Vec::new();
+    for d in due {
+        // Claimed in one write: two looks at once wake the bot once.
+        let one = sqlx::query("UPDATE followups SET status = 'fired', closed_at = ?, held = NULL WHERE id = ? AND status = 'open'")
+            .bind(now)
+            .bind(&d.id)
+            .execute(&mut *app.hub.writer().await)
+            .await?;
+        if one.rows_affected() > 0 {
+            claimed.push(d);
+        }
+    }
+    let Some(first) = claimed.first() else { return Ok(()) };
+    if !first.asked {
+        let (kind, what) = about(app, &claimed).await?;
+        crate::proactivity::starts(app, &chat, kind, &what, &prompt).await?;
     }
     app.runners.send(&chat, crate::runner::Command::Wake { prompt, marks: Default::default() }).await;
+    Ok(())
+}
+
+/// Whether one the person did not ask for may come now: a mail or a page seen in the night waits for the morning, as
+/// does a bot's own idea; a reminder has its time already.
+async fn room(app: &App, now: i64, due: &Due) -> anyhow::Result<Room> {
+    let timed: bool = due.watch.is_none() && sqlx::query_scalar(&format!("SELECT ? IN ({REMINDERS})")).bind(&due.id).fetch_one(&app.hub.read).await?;
+    let hours = crate::person_hours::of(app, &due.owner).await?;
+    if !timed && !hours.awake(now) {
+        return Ok(Room::Later(hours.next_morning(now), ""));
+    }
+    crate::proactivity::room(app, &due.owner, now).await
+}
+
+/// What the person sees of the follow-ups that wake a bot: the loose end or the promise they remind of, else the note.
+async fn about(app: &App, due: &[&Due]) -> anyhow::Result<(ProactiveKind, String)> {
+    let (mut kind, mut said) = (ProactiveKind::FollowUp, Vec::new());
+    for d in due {
+        let what: Option<String> = sqlx::query_scalar(
+            "SELECT title FROM loose_ends WHERE reminder = ?1 OR watch = ?1 UNION ALL SELECT what FROM promises WHERE reminder = ?1 LIMIT 1",
+        )
+        .bind(&d.id)
+        .fetch_optional(&app.hub.read)
+        .await?;
+        if what.is_some() {
+            kind = ProactiveKind::Reminder;
+        }
+        said.push(what.unwrap_or_else(|| d.note.clone()));
+    }
+    Ok((kind, said.join(" · ")))
+}
+
+/// Has `due` wait till `at`: its time moves there, or for one seen before its time, the next look. Two beats may hold the
+/// same one, and the second finds its time moved already.
+async fn hold(app: &App, now: i64, due: &[Due], at: i64) -> anyhow::Result<()> {
+    for d in due {
+        sqlx::query(
+            "UPDATE followups SET held = COALESCE(held, CASE WHEN due_at <= ?1 THEN 'due' ELSE 'check' END), due_at = MAX(due_at, ?2), next_check_at = MAX(next_check_at, ?2)
+              WHERE id = ?3 AND status = 'open'",
+        )
+        .bind(now)
+        .bind(at)
+        .bind(&d.id)
+        .execute(&mut *app.hub.writer().await)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Brings the person's held follow-ups back to now: what held them may be gone. One still held waits again.
+pub(crate) async fn let_go(app: &App, owner: &str) -> anyhow::Result<()> {
+    sqlx::query(
+        "UPDATE followups SET due_at = CASE held WHEN 'due' THEN ?1 ELSE due_at END, next_check_at = MIN(next_check_at, ?1), held = NULL
+          WHERE owner = ?2 AND status = 'open' AND held IS NOT NULL",
+    )
+    .bind(now_ms())
+    .bind(owner)
+    .execute(&mut *app.hub.writer().await)
+    .await?;
+    app.routines_changed.notify_one();
+    Ok(())
+}
+
+/// Drops the reminders nobody ordered whose time passed while the person let nothing start by itself.
+pub(crate) async fn drop_missed_reminders(app: &App, owner: &str) -> anyhow::Result<()> {
+    let now = now_ms();
+    sqlx::query(&format!("UPDATE followups SET status = 'dropped', closed_at = ?1 WHERE owner = ?2 AND status = 'open' AND asked = 0 AND due_at < ?1 AND id IN ({REMINDERS})"))
+        .bind(now)
+        .bind(owner)
+        .execute(&mut *app.hub.writer().await)
+        .await?;
     Ok(())
 }
 

@@ -199,8 +199,26 @@ A routine is a prompt a bot runs on a schedule, in a chat of its own.
 - a message in a Slack or Teams channel or in a [Telegram group](chat-apps.md#a-telegram-group-that-starts-a-routine);
 - a Google Calendar event or WhatsApp messages.
 
-**Without a routine.** Your assistant, the bot at the head of your list, can follow your work by itself: switch it on
-in its panel or in Settings › General. Three times a working day it looks at what you said in your chats and what came
+**Without a routine.** Bots also start a few things by themselves: they remind you of a deadline or a promise they
+noticed, come back to what they said they would check, and go on once with work whose goal is not met. Settings ›
+General says how far that goes:
+
+- *Do nothing*: no bot starts anything by itself, and quiet chats are not looked over. Your messages, your routines and
+  the reminders you ask for still come.
+- *Remind me*: the reminders above, as they always were.
+- *Follow my work too*: your assistant looks over your work too, as below.
+
+A day has a number of such turns (20 unless you choose another) and, when you set one, a cost of their own, besides your
+spending limits. What does not fit, and what would come in the night, waits for the next morning. Today shows what they
+started, how much of the day's room is used, and a button that pauses all of it until the next morning. An alert or a
+loose end there can be closed, put off, or, for an alert, marked so that none like it comes again.
+
+A reminder only tells you what it found and asks before it changes or sends anything; your answer in the chat is a turn
+of yours, with its usual approvals. A bot that goes on with its goal does so with the work you gave it, under the same
+approvals as before.
+
+**Your assistant following your work.** The bot at the head of your list can look over your work by itself: choose it
+as above, or switch it on in its panel. Three times a working day it looks at what you said in your chats and what came
 in the apps you connected, prepares what it can and keeps what is open on Today. It only reads; what it would send or
 change it offers, and does once you say so in the chat. Its panel says when it last looked and looks next; to change
 the times, ask it.

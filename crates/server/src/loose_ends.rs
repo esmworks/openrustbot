@@ -16,6 +16,7 @@
 
 use crate::App;
 use crate::api::{AppState, Failure};
+use crate::followups::Place;
 use crate::hub::ChatRow;
 use crate::mcp::{Caller, Tool};
 use crate::one_shot::{self, Model};
@@ -131,7 +132,7 @@ pub async fn turn_ended(app: &App, chat: &ChatRow) {
 
 async fn mark_due(app: &App, chat: &str) -> anyhow::Result<()> {
     let wanted: Option<i64> = sqlx::query_scalar(
-        "SELECT p.loose_ends FROM chats c JOIN people p ON p.id = c.owner
+        "SELECT p.loose_ends AND NOT p.proactive_off FROM chats c JOIN people p ON p.id = c.owner
          WHERE c.id = ? AND c.group_chat = 0 AND c.routine IS NULL AND c.task IS NULL AND c.meeting IS NULL
            AND c.thread_of IS NULL AND c.from_bot IS NULL AND c.id NOT IN (SELECT chat FROM routines)",
     )
@@ -308,6 +309,10 @@ pub async fn scan(app: &App, chat_id: &str, now: i64) -> anyhow::Result<usize> {
         look_later(app, chat_id, free, now).await?;
         return Ok(0);
     }
+    if let Some(at) = crate::proactivity::small_look_waits(app, &chat.owner, now).await? {
+        look_later(app, chat_id, at, now).await?;
+        return Ok(0);
+    }
     let hours = crate::person_hours::of(app, &chat.owner).await?;
     if !count_look(app, &chat.owner, &hours, until, now).await? {
         tracing::debug!(chat = chat_id, "the person's looks at loose ends are used up for the day");
@@ -351,7 +356,7 @@ async fn read_until(app: &App, chat: &str, until: i64) -> anyhow::Result<()> {
 }
 
 async fn wanted(app: &App, person: &str) -> anyhow::Result<bool> {
-    let on: Option<i64> = sqlx::query_scalar("SELECT loose_ends FROM people WHERE id = ?").bind(person).fetch_optional(&app.hub.read).await?;
+    let on: Option<i64> = sqlx::query_scalar("SELECT loose_ends AND NOT proactive_off FROM people WHERE id = ?").bind(person).fetch_optional(&app.hub.read).await?;
     Ok(on == Some(1))
 }
 
@@ -533,14 +538,6 @@ async fn update(app: &App, owner: &str, op: &Value, lines: &[Line], now: i64, ho
     Ok(true)
 }
 
-/// Whose loose end it is, and the bot and chat it is brought up by and in.
-#[derive(Clone, Copy)]
-struct Place<'a> {
-    owner: &'a str,
-    bot: &'a str,
-    chat: &'a str,
-}
-
 #[expect(clippy::too_many_arguments)]
 async fn remind(app: &App, place: Place<'_>, id: &str, title: &str, due: i64, all_day: bool, now: i64, hours: &Hours) -> anyhow::Result<()> {
     let Some(at) = hours.remind_at(due, all_day, now) else { return Ok(()) };
@@ -573,7 +570,7 @@ async fn wait_for(app: &App, place: Place<'_>, id: &str, title: &str, who: &str,
 
 /// Sets a follow-up for the loose end `id` and keeps its id in `column`; for one that is put off it waits till then.
 async fn keep(app: &App, place: Place<'_>, id: &str, column: &'static str, note: &str, at: i64, watch: Option<protocol::FollowUpWatch>) -> anyhow::Result<()> {
-    match crate::followups::add(app, place.owner, place.bot, place.chat, note, at, watch).await {
+    match crate::followups::add(app, place, note, at, watch, false).await {
         Ok(made) => {
             let kept: Option<Option<i64>> = sqlx::query_scalar(&format!("UPDATE loose_ends SET {column} = ? WHERE id = ? AND state = 'open' RETURNING snoozed_until"))
                 .bind(&made.id)

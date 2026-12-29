@@ -1,7 +1,8 @@
 import OrbKit
 import SwiftUI
 
-private func dollars(_ amount: Double) -> String { amount.formatted(.currency(code: "USD")) }
+/// An amount in US dollars, in which the server counts what is spent.
+func dollars(_ amount: Double) -> String { amount.formatted(.currency(code: "USD")) }
 
 /// The bot's daily, monthly and per-turn spending limits, with what it spent today and this month in all its chats.
 /// Saved with a button of its own, as on the desktop; hidden from someone the server shows no limits to.

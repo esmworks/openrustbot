@@ -846,5 +846,6 @@
   "fallback_signed_out": "it is not signed in on the server.",
   "fallback_account_gone": "the account was removed.",
   "fallback_target_model": "Choose an engine this server knows and a model that engine runs; Codezal's are written provider/model.",
-  "fallback_targets_max": "A bot has at most {max} fallbacks."
+  "fallback_targets_max": "A bot has at most {max} fallbacks.",
+  "proactive_turns": "Choose one of the offered numbers of turns a day."
 }

@@ -169,7 +169,8 @@ fn always() -> Vec<Tool> {
                 "page": { "type": "string", "description": "An http(s) address to wait on." },
                 "file": { "type": "string", "description": "A path inside your folder to wait for (out/report.csv)." }, "mail": { "type": "string", "description": "Whose mail to the person to wait for: their address, or their name as it stands in their mails." },
                 "holds": { "type": "string", "description": "Words the page must hold, or field conditions on a JSON page (status=done), one a line." },
-                "every_minutes": { "type": "integer", "minimum": 5, "maximum": 1440, "description": "Minutes between two looks (15; 5 for mail)." }
+                "every_minutes": { "type": "integer", "minimum": 5, "maximum": 1440, "description": "Minutes between two looks (15; 5 for mail)." },
+                "asked": { "type": "boolean", "description": "true when the person asked to be reminded or told, false when it is your own idea to come back." }
             },
             "required": ["note"]
         }),

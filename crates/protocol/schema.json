@@ -7403,6 +7403,41 @@
           "format": "uint8",
           "minimum": 0,
           "maximum": 255
+        },
+        "proactivity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Proactivity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How much the person's bots start by themselves. None from a server that keeps none."
+        },
+        "proactiveTurns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The turns they may start by themselves in a day, and what these may cost; none is no limit of its own."
+        },
+        "proactiveUsd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "proactivePausedUntil": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "Paused until then, Unix milliseconds."
         }
       },
       "required": [
@@ -7410,6 +7445,30 @@
         "reviewEvery"
       ],
       "description": "`GET /api/memory` and `PATCH /api/memory`: how the person's bots keep notes, for the person alone."
+    },
+    "Proactivity": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "off",
+          "description": "Nothing."
+        },
+        {
+          "type": "string",
+          "const": "remind",
+          "description": "They bring up what the person has to see to, come back to what they said they would, and go on once with work\nwhose goal is not met."
+        },
+        {
+          "type": "string",
+          "const": "assist",
+          "description": "The assistant also looks over the person's work at its times, reading only."
+        }
+      ],
+      "description": "How much a person's bots start by themselves. What the person asked for (a message, a routine of theirs, a reminder\nthey wanted) comes at every level."
     },
     "MyProfile": {
       "type": "object",
@@ -7616,6 +7675,45 @@
             "null"
           ],
           "description": "The time zone the person is in, for the times of the routine `work_finder` makes and for their reminders; the\nserver's without one.",
+          "default": null
+        },
+        "proactivity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Proactivity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`Assist` switches the looks over the person's work on and the others switch them off, as `work_finder` does.",
+          "default": null
+        },
+        "proactiveTurns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "One of `PROACTIVE_TURNS`.",
+          "default": null
+        },
+        "proactiveUsd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "0 for no limit.",
+          "default": null
+        },
+        "proactivePaused": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Paused until the person's next morning, or no longer.",
           "default": null
         }
       },
@@ -9839,6 +9937,17 @@
           },
           "description": "What the person still has to see to, noticed in their chats: those with a time first, the soonest first.",
           "default": []
+        },
+        "proactive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProactiveDay"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the person's bots started by themselves today. None from a server that does not say."
         }
       },
       "description": "`GET /api/today?since=…`: the person's day, from a time the app chooses (its own midnight, since the server may\nkeep another clock), and what waits for them now. Only the person's own chats and routines are counted."
@@ -10190,6 +10299,132 @@
         }
       ],
       "description": "What a loose end is."
+    },
+    "ProactiveDay": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "$ref": "#/$defs/Proactivity"
+        },
+        "turns": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "turnsMax": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "costUsd": {
+          "type": "number",
+          "format": "double"
+        },
+        "costMaxUsd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "None when only the spending limits hold it."
+        },
+        "pausedUntil": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "Paused by the person until then, Unix milliseconds."
+        },
+        "held": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Reminders and follow-ups that wait for the pause, the day's limit or the night to end."
+        },
+        "looks": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Quiet chats looked over for what the person has to see to."
+        },
+        "did": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProactiveTurn"
+          },
+          "description": "The newest first."
+        }
+      },
+      "required": [
+        "level",
+        "turns",
+        "turnsMax",
+        "costUsd",
+        "held",
+        "looks",
+        "did"
+      ],
+      "description": "On Today: what the person's bots started by themselves this day of theirs, and the limits on it."
+    },
+    "ProactiveTurn": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ProactiveKind"
+        },
+        "what": {
+          "type": "string",
+          "description": "What it was about, in a line; empty for a look over the person's work."
+        },
+        "bot": {
+          "type": "string"
+        },
+        "chat": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "at": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "kind",
+        "what",
+        "bot",
+        "at"
+      ]
+    },
+    "ProactiveKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "reminder",
+          "description": "It brought up something the person has to see to, or a promise of theirs."
+        },
+        {
+          "type": "string",
+          "const": "followUp",
+          "description": "It came back to something it had set for itself."
+        },
+        {
+          "type": "string",
+          "const": "goal",
+          "description": "It went on with work whose goal was not met."
+        },
+        {
+          "type": "string",
+          "const": "look",
+          "description": "It looked over the person's work."
+        }
+      ]
     },
     "UsageReport": {
       "type": "object",

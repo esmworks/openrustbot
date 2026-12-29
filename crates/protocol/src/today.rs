@@ -49,6 +49,9 @@ pub struct Today {
     /// What the person still has to see to, noticed in their chats: those with a time first, the soonest first.
     #[serde(default)]
     pub loose_ends: Vec<LooseEnd>,
+    /// What the person's bots started by themselves today. None from a server that does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proactive: Option<crate::ProactiveDay>,
 }
 
 /// An open alert a routine keeps (`routine_alerts`): one matter, under the key its runs keep for it.

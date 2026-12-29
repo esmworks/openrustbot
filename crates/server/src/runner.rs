@@ -504,8 +504,8 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                     running = true;
                     heard = tokio::time::Instant::now();
                     open_tools.clear();
-                    (streak, between) = Default::default();
-                    looped = None;
+                    (streak, between, looped) = Default::default();
+                    if matches!(answering, Origin::Wake(_)) { crate::proactivity::runs(&app, &chat.id, &plain).await; }
                     if let Some(context) = &context {
                         crate::turn_context::sent(&app, &chat.id, context).await;
                     }

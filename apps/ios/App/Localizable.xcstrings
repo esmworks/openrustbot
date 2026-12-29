@@ -114458,6 +114458,281 @@
           }
         }
       }
+    },
+    "What bots start by themselves" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botların kendiliğinden yaptıkları"
+          }
+        }
+      }
+    },
+    "Without being asked, they" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sormadan ne yapsınlar"
+          }
+        }
+      }
+    },
+    "Do nothing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiçbir şey"
+          }
+        }
+      }
+    },
+    "Remind me" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hatırlatsınlar"
+          }
+        }
+      }
+    },
+    "No bot starts anything by itself and quiet chats are not looked over. Your messages, your routines and the reminders you ask for still come." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiçbir bot kendiliğinden işe başlamaz, sessiz sohbetlere bakılmaz. Mesajların, rutinlerin ve senin istediğin hatırlatmalar yine gelir."
+          }
+        }
+      }
+    },
+    "They remind you of deadlines and promises they noticed, come back to what they said they would check, and go on once with work whose goal is not met. Your messages, your routines and the reminders you ask for are not limited by this." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fark ettikleri son tarihleri ve sözleri hatırlatırlar, bakacağız dedikleri işe geri dönerler, hedefine ulaşmamış işe bir kez daha devam ederler. Mesajların, rutinlerin ve senin istediğin hatırlatmalar bu ayara takılmaz."
+          }
+        }
+      }
+    },
+    "Besides reminding you, your assistant goes over what you said to your bots and the apps you connected (mail, calendar, WhatsApp and others) on weekdays, in the morning, after noon and at 17:50. It prepares what it can and puts what is open on Today. It only reads: it sends and changes nothing until you say so. It uses your AI allowance." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hatırlatmaların yanında asistanın hafta içi sabah, öğle ve 17:50'de botlarla konuşurken söylediklerine ve bağladığın uygulamalara (mail, takvim, WhatsApp ve diğerleri) bakar. Hazırlayabildiğini hazırlar, açık olanı Bugün sayfasına koyar. Yalnızca okur: sen onaylamadan bir şey göndermez ve değiştirmez. Yapay zekâ kullanım hakkından harcar."
+          }
+        }
+      }
+    },
+    "Turns a day at most" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Günde en çok kaç tur"
+          }
+        }
+      }
+    },
+    "What does not fit waits for the next morning; a reminder that could not come for a week is dropped." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sığmayan ertesi sabahı bekler; bir hafta boyunca gelemeyen hatırlatma silinir."
+          }
+        }
+      }
+    },
+    "Cost a day at most" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Günde en çok ne kadar"
+          }
+        }
+      }
+    },
+    "For what they start by themselves only, besides your spending limits. On a subscription this is what the turns would have cost." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yalnızca kendiliğinden başlayanlar için; harcama sınırların ayrıca geçerli. Abonelikte bu tutar, turların karşılığı olan bedeldir."
+          }
+        }
+      }
+    },
+    "No limit of its own" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ayrı sınır yok"
+          }
+        }
+      }
+    },
+    "What bots started by themselves" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botların kendiliğinden başlattıkları"
+          }
+        }
+      }
+    },
+    "Pause until tomorrow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yarına kadar duraklat"
+          }
+        }
+      }
+    },
+    "Go on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sürdür"
+          }
+        }
+      }
+    },
+    "Paused until %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duraklatıldı. Yeniden başlama: %@"
+          }
+        }
+      }
+    },
+    "Reminder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hatırlatma"
+          }
+        }
+      }
+    },
+    "Came back to it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bakacağım dediğine döndü"
+          }
+        }
+      }
+    },
+    "Went on to reach the goal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hedefe ulaşmak için devam etti"
+          }
+        }
+      }
+    },
+    "%lld of %lld turns" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$lld turun %1$lld tanesi kullanıldı"
+          }
+        }
+      }
+    },
+    "%@ of %@ spent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ sınırının %1$@ kadarı harcandı"
+          }
+        }
+      }
+    },
+    "Quiet chats looked over: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bakılan sessiz sohbet: %lld"
+          }
+        }
+      }
+    },
+    "Reminders waiting: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bekleyen hatırlatma: %lld"
+          }
+        }
+      }
+    },
+    "%lld more in the chats" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sohbetlerde %lld tane daha"
+          }
+        }
+      }
+    },
+    "Follow my work too" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İşlerimi takip etsinler"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

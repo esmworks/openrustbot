@@ -115,6 +115,17 @@ pub struct MemorySettings {
     pub remind_from: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remind_until: Option<u8>,
+    /// How much the person's bots start by themselves. None from a server that keeps none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proactivity: Option<crate::Proactivity>,
+    /// The turns they may start by themselves in a day, and what these may cost; none is no limit of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proactive_turns: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proactive_usd: Option<f64>,
+    /// Paused until then, Unix milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proactive_paused_until: Option<i64>,
 }
 
 fn yes() -> bool {
@@ -142,4 +153,16 @@ pub struct EditMemorySettings {
     /// server's without one.
     #[serde(default)]
     pub timezone: Option<String>,
+    /// `Assist` switches the looks over the person's work on and the others switch them off, as `work_finder` does.
+    #[serde(default)]
+    pub proactivity: Option<crate::Proactivity>,
+    /// One of `PROACTIVE_TURNS`.
+    #[serde(default)]
+    pub proactive_turns: Option<u32>,
+    /// 0 for no limit.
+    #[serde(default)]
+    pub proactive_usd: Option<f64>,
+    /// Paused until the person's next morning, or no longer.
+    #[serde(default)]
+    pub proactive_paused: Option<bool>,
 }

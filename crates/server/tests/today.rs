@@ -116,7 +116,9 @@ async fn the_day_shows_what_waits_what_bots_did_and_how_routines_ran_to_its_pers
 
     // Another person sees none of it.
     let ada = another_person(&s, dir.path()).await;
-    assert_eq!(today(&s, 0, Some(&ada)).await, Today::default());
+    let hers = today(&s, 0, Some(&ada)).await;
+    assert!(hers.proactive.as_ref().is_some_and(|p| p.did.is_empty() && p.turns == 0));
+    assert_eq!(Today { proactive: None, ..hers }, Today::default());
 
     // Answered, it no longer waits and counts for the week.
     assert_eq!(today(&s, start, None).await.week.cards_answered, 0);

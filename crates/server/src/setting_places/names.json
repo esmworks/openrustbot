@@ -510,6 +510,10 @@
    "vi": "Duyệt web của bot",
    "zh": "机器人浏览"
   },
+  "features_section": {
+   "en": "Features",
+   "tr": "Ek özellikler"
+  },
   "general_island": {
    "ar": "إظهار أعلى الشاشة",
    "de": "Oben auf dem Bildschirm zeigen",
@@ -628,23 +632,6 @@
    "uk": "Тло",
    "vi": "Hình nền",
    "zh": "背景"
-  },
-  "general_work_finder": {
-   "ar": "دع مساعدي يتابع أعمالي",
-   "de": "Mein Assistent soll meine Arbeit verfolgen",
-   "en": "Have my assistant follow my work",
-   "es": "Que mi asistente siga mi trabajo",
-   "fr": "Mon assistant suit mon travail",
-   "hi": "मेरा असिस्टेंट मेरे काम पर नज़र रखे",
-   "id": "Minta asisten saya mengikuti pekerjaan saya",
-   "it": "Fai seguire il mio lavoro al mio assistente",
-   "pl": "Niech mój asystent śledzi moją pracę",
-   "pt": "Quero que meu assistente acompanhe meu trabalho",
-   "ru": "Пусть ассистент следит за моими делами",
-   "tr": "Asistanım işlerimi takip etsin",
-   "uk": "Нехай асистент стежить за моїми справами",
-   "vi": "Để trợ lý theo dõi công việc của tôi",
-   "zh": "让助手跟进我的工作"
   },
   "general_zone": {
    "ar": "المنطقة الزمنية",
@@ -883,6 +870,10 @@
    "uk": "Менеджери паролів",
    "vi": "Trình quản lý mật khẩu",
    "zh": "密码管理器"
+  },
+  "proactive_level": {
+   "en": "Without being asked, they",
+   "tr": "Sormadan ne yapsınlar"
   },
   "problems_section": {
    "ar": "المشكلات",
@@ -2008,6 +1999,10 @@
    "vi": "Mô hình dự phòng",
    "zh": "备用模型"
   },
+  "Features": {
+   "en": "Features",
+   "tr": "Ek özellikler"
+  },
   "Follow-ups": {
    "ar": "المتابعات",
    "de": "Wiedervorlagen",
@@ -2041,23 +2036,6 @@
    "uk": "Загальні",
    "vi": "Chung",
    "zh": "常规"
-  },
-  "Have my assistant follow my work": {
-   "ar": "اجعل مساعدي يتابع أعمالي",
-   "de": "Mein Assistent soll meine Arbeit im Blick behalten",
-   "en": "Have my assistant follow my work",
-   "es": "Que mi asistente siga mi trabajo",
-   "fr": "Que mon assistant suive mon travail",
-   "hi": "मेरा सहायक मेरे काम पर नज़र रखे",
-   "id": "Biarkan asisten saya memantau pekerjaan saya",
-   "it": "Fai seguire il mio lavoro al mio assistente",
-   "pl": "Niech mój asystent pilnuje moich spraw",
-   "pt": "Deixar meu assistente acompanhar meu trabalho",
-   "ru": "Пусть ассистент следит за моими делами",
-   "tr": "Asistanım işlerimi takip etsin",
-   "uk": "Нехай асистент стежить за моїми справами",
-   "vi": "Để trợ lý theo dõi công việc của tôi",
-   "zh": "让助理跟进我的工作"
   },
   "Instructions": {
    "ar": "التعليمات",
@@ -2687,6 +2665,10 @@
    "uk": "Коли ви за комп’ютером",
    "vi": "Khi bạn ở trước máy tính",
    "zh": "当你在电脑前时"
+  },
+  "Without being asked, they": {
+   "en": "Without being asked, they",
+   "tr": "Sormadan ne yapsınlar"
   },
   "Your keys": {
    "ar": "مفاتيحك",

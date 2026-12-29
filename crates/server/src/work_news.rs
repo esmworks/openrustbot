@@ -8,7 +8,8 @@
 //! matter. For the same reason the first look of a day always goes: it takes up what fell due by itself, the day's
 //! meetings, and what the reads here pass over on purpose (promotions, calendars besides the person's main one).
 //!
-//! The later ones of a day are left out too while what the looks tell goes unanswered (`work_unheard`).
+//! The later ones of a day are left out too while what the looks tell goes unanswered (`work_unheard`), and any while
+//! what bots start by themselves is off, paused or used up for the day (`proactivity`).
 
 use crate::App;
 use crate::connections::Row;
@@ -40,6 +41,9 @@ pub(crate) async fn quiet_looks(app: &App, now: i64, due: &[(String, Routine)]) 
 
 /// Why the look due at `now` does not go, when it does not.
 async fn holds_back(app: &App, owner: &str, routine: &Routine, now: i64) -> Option<&'static str> {
+    if let Some(why) = crate::proactivity::holds_look(app, owner, routine, now).await {
+        return Some(why);
+    }
     match tokio::time::timeout(READS, quiet(app, owner, routine, now)).await {
         Ok(Ok(quiet)) => quiet,
         Ok(Err(e)) => {

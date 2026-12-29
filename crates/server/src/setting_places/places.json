@@ -86,16 +86,16 @@
   ]
  },
  {
-  "about": "follow my work: tasks found in your messages and mail",
+  "about": "what bots start by themselves: reminders, following my work (tasks found in your messages and mail), how many turns a day and at what cost",
   "desktop": [
    "settings_title",
    "settings_section_general",
-   "general_work_finder"
+   "proactive_level"
   ],
   "phone": [
    "Settings",
    "General",
-   "Have my assistant follow my work"
+   "Without being asked, they"
   ]
  },
  {
@@ -388,16 +388,26 @@
   ]
  },
  {
+  "about": "features of this server that are off until turned on for everyone on it, such as proposing skills for repeated work",
+  "desktop": [
+   "settings_title",
+   "features_section"
+  ],
+  "phone": [
+   "Settings",
+   "Features"
+  ]
+ },
+ {
   "about": "noticing deadlines, promises and replies owed in chats and putting them on Today",
   "desktop": [
    "settings_title",
-   "settings_section_memory",
-   "botpage_advanced",
+   "settings_section_general",
    "settings_memory_loose_ends"
   ],
   "phone": [
    "Settings",
-   "Memory",
+   "General",
    "Notice what to follow up"
   ]
  },
@@ -405,13 +415,12 @@
   "about": "hours in which reminders of deadlines come",
   "desktop": [
    "settings_title",
-   "settings_section_memory",
-   "botpage_advanced",
+   "settings_section_general",
    "settings_memory_remind_from"
   ],
   "phone": [
    "Settings",
-   "Memory",
+   "General",
    "Reminder hours"
   ]
  },

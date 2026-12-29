@@ -1,6 +1,7 @@
 //! `today_read`: the person's day as a bot reads it, for a morning brief or a "what is on my plate": what bots wait
 //! on them for, the promises they made to others (with the ids `promise_done` closes), the loose ends noticed in their
-//! chats (with the ids `loose_end_done` closes), the routines whose last run failed, and the gaps in knowledge nobody
+//! chats (with the ids `loose_end_done` closes), what bots brought up by themselves (`proactivity`), the open follow-ups
+//! and tasks, the routines whose last run failed, and the gaps in knowledge nobody
 //! answered yet. It only reads, and only the person's own.
 
 use serde_json::Value;
@@ -10,13 +11,17 @@ use crate::App;
 use crate::mcp::{Caller, Tool};
 
 pub const NAME: &str = "today_read";
+/// Follow-ups and tasks listed, so a full board does not fill a look.
+const COMING: i64 = 15;
+const TASKS: i64 = 20;
 
 pub fn tool() -> Tool {
     Tool {
         name: NAME,
         description: "Read the person's day as Today shows it: the questions bots wait on them for, their open promises to \
                       others (with ids for promise_done, the late ones marked), the loose ends noticed in their chats (deadlines, \
-                      replies they owe, next steps, ideas; ids for loose_end_done), routines whose last run failed and how many \
+                      replies they owe, next steps, ideas; ids for loose_end_done), what bots brought up by themselves today, their \
+                      open follow-ups and tasks, routines whose last run failed and how many \
                       gaps in the bots' knowledge wait for an answer. For a daily brief or when they ask what is on their plate.",
         input_schema: serde_json::json!({ "type": "object", "properties": {} }),
     }
@@ -69,6 +74,20 @@ pub async fn call(app: &App, caller: &Caller, _args: &Value) -> anyhow::Result<S
         out.push("Loose ends the person put off to a later day; do not bring them up:".to_owned());
         out.extend(off.iter().map(|l| format!("- [{}] {}", l.id, l.title)));
     }
+    if let Some(did) = day.proactive.as_ref().map(|p| &p.did).filter(|d| !d.is_empty()) {
+        out.push("Brought up by bots themselves today; do not tell the person of the same again unless something changed:".to_owned());
+        out.extend(did.iter().filter(|t| !t.what.is_empty()).map(|t| format!("- {}: {}", name(&t.bot), t.what)));
+    }
+    let coming = crate::followups::coming(app, &caller.person, COMING).await?;
+    if !coming.is_empty() {
+        out.push("Follow-ups the bots keep, which will wake them; leave these to them:".to_owned());
+        out.extend(coming.iter().map(|f| format!("- {}, {}: {}", name(&f.bot), crate::tools::iso(f.due_at), f.note.chars().take(160).collect::<String>())));
+    }
+    let tasks = open_tasks(app, &caller.person).await?;
+    if !tasks.is_empty() {
+        out.push("Open tasks on their board (tasks_list has the rest):".to_owned());
+        out.extend(tasks);
+    }
     if !day.failing.is_empty() {
         let failing = routine_names(app, &day.failing).await?;
         out.push(format!("Routines whose last run failed: {}.", failing.join(", ")));
@@ -77,6 +96,20 @@ pub async fn call(app: &App, caller: &Caller, _args: &Value) -> anyhow::Result<S
         out.push(format!("{} gap(s) in the bots' knowledge wait for the person's answer in Settings › Memory.", day.open_flags));
     }
     Ok(out.join("\n"))
+}
+
+/// The person's own tasks and those that wait for them, the ones moved last first: a bot's own work in progress is not
+/// for them to see to.
+async fn open_tasks(app: &App, person: &str) -> anyhow::Result<Vec<String>> {
+    let rows: Vec<(i64, String, String)> = sqlx::query_as(
+        "SELECT number, title, status FROM tasks WHERE owner = ? AND (status IN ('in_review', 'blocked') OR (status IN ('todo', 'in_progress') AND bot IS NULL))
+          ORDER BY updated_at DESC LIMIT ?",
+    )
+    .bind(person)
+    .bind(TASKS)
+    .fetch_all(&app.hub.read)
+    .await?;
+    Ok(rows.into_iter().map(|(number, title, status)| format!("- #{number} {}: {title}", status.replace('_', " "))).collect())
 }
 
 /// What a waiting card asks, in a few words.

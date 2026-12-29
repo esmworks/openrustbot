@@ -50,8 +50,17 @@ start.
 - A bot can have fallback models of its own: when none of its accounts can answer, its message goes down a list of other
   models, accounts and services, and after them to the server's fallback model. Work that already did something is not
   started over. Needs this version on the server and in each app.
+- Settings > General says what bots may start by themselves: nothing, reminders, or reminders and following your work,
+  with a number of turns a day and, if you want one, a cost of their own. Today shows what they started and can pause it
+  until the next morning. What you ask for, your routines included, is never held back by it. Nothing changes until you
+  choose; the assistant's switch and the reminder settings moved there from Settings > General and Settings > Memory.
+  Needs this version on the server and in each app.
 
 ### Changed
+
+- What a bot comes back to on its own idea no longer wakes it in the night, outside your reminder hours; it comes in the
+  morning. A reminder you asked for still comes at its time. Several that come to one chat at once are told in one
+  answer.
 
 - An app added with the access key gets a session of its own instead of keeping the key, so it is listed among the
   signed-in devices and can be signed out there. An app added earlier keeps using the key until it is added again.

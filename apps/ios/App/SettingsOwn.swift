@@ -110,7 +110,7 @@ func roleWords(_ role: Role) -> String {
     }
 }
 
-/// The app on this phone, whether the assistant follows the person's work and, for those who look after the server, the
+/// The app on this phone, what the bots start by themselves and, for those who look after the server, the
 /// server's clock.
 struct GeneralSettings: View {
     let api: Api
@@ -125,7 +125,7 @@ struct GeneralSettings: View {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }
         }
-        WorkFinderSection(api: api)
+        ProactivitySection(api: api)
         LockSection()
         if manages {
             TimeZoneCard(api: api)

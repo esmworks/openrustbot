@@ -846,5 +846,6 @@
   "fallback_signed_out": "sunucuda oturumu açık değil.",
   "fallback_account_gone": "hesap kaldırılmış.",
   "fallback_target_model": "Bu sunucunun tanıdığı bir motor ve o motorun çalıştırdığı bir model seç; Codezal modelleri sağlayıcı/model diye yazılır.",
-  "fallback_targets_max": "Bir botun en çok {max} yedeği olur."
+  "fallback_targets_max": "Bir botun en çok {max} yedeği olur.",
+  "proactive_turns": "Günde kaç tur olacağını sunulan sayılardan seç."
 }

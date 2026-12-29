@@ -4952,14 +4952,55 @@ public struct MemorySettings: Codable, Sendable, Equatable {
     /// a server that keeps none.
     public var remindFrom: Int64?
     public var remindUntil: Int64?
+    /// How much the person's bots start by themselves. None from a server that keeps none.
+    public var proactivity: Proactivity?
+    /// The turns they may start by themselves in a day, and what these may cost; none is no limit of its own.
+    public var proactiveTurns: UInt32?
+    public var proactiveUsd: Double?
+    /// Paused until then, Unix milliseconds.
+    public var proactivePausedUntil: Int64?
 
-    public init(embeddings: String, reviewEvery: UInt32, looseEnds: Bool? = nil, workFinder: Bool? = nil, remindFrom: Int64? = nil, remindUntil: Int64? = nil) {
+    public init(embeddings: String, reviewEvery: UInt32, looseEnds: Bool? = nil, workFinder: Bool? = nil, remindFrom: Int64? = nil, remindUntil: Int64? = nil, proactivity: Proactivity? = nil, proactiveTurns: UInt32? = nil, proactiveUsd: Double? = nil, proactivePausedUntil: Int64? = nil) {
         self.embeddings = embeddings
         self.reviewEvery = reviewEvery
         self.looseEnds = looseEnds
         self.workFinder = workFinder
         self.remindFrom = remindFrom
         self.remindUntil = remindUntil
+        self.proactivity = proactivity
+        self.proactiveTurns = proactiveTurns
+        self.proactiveUsd = proactiveUsd
+        self.proactivePausedUntil = proactivePausedUntil
+    }
+}
+
+/// How much a person's bots start by themselves. What the person asked for (a message, a routine of theirs, a reminder
+/// they wanted) comes at every level.
+public enum Proactivity: Codable, Sendable, Equatable {
+    case off
+    case remind
+    case assist
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "off": self = .off
+        case "remind": self = .remind
+        case "assist": self = .assist
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .off: try c.encode("off")
+        case .remind: try c.encode("remind")
+        case .assist: try c.encode("assist")
+        case .unknown(let s): try c.encode(s)
+        }
     }
 }
 
@@ -5087,8 +5128,16 @@ public struct EditMemorySettings: Codable, Sendable, Equatable {
     /// The time zone the person is in, for the times of the routine `work_finder` makes and for their reminders; the
     /// server's without one.
     public var timezone: String?
+    /// `Assist` switches the looks over the person's work on and the others switch them off, as `work_finder` does.
+    public var proactivity: Proactivity?
+    /// One of `PROACTIVE_TURNS`.
+    public var proactiveTurns: UInt32?
+    /// 0 for no limit.
+    public var proactiveUsd: Double?
+    /// Paused until the person's next morning, or no longer.
+    public var proactivePaused: Bool?
 
-    public init(embeddings: String? = nil, reviewEvery: UInt32? = nil, looseEnds: Bool? = nil, workFinder: Bool? = nil, remindFrom: Int64? = nil, remindUntil: Int64? = nil, timezone: String? = nil) {
+    public init(embeddings: String? = nil, reviewEvery: UInt32? = nil, looseEnds: Bool? = nil, workFinder: Bool? = nil, remindFrom: Int64? = nil, remindUntil: Int64? = nil, timezone: String? = nil, proactivity: Proactivity? = nil, proactiveTurns: UInt32? = nil, proactiveUsd: Double? = nil, proactivePaused: Bool? = nil) {
         self.embeddings = embeddings
         self.reviewEvery = reviewEvery
         self.looseEnds = looseEnds
@@ -5096,6 +5145,10 @@ public struct EditMemorySettings: Codable, Sendable, Equatable {
         self.remindFrom = remindFrom
         self.remindUntil = remindUntil
         self.timezone = timezone
+        self.proactivity = proactivity
+        self.proactiveTurns = proactiveTurns
+        self.proactiveUsd = proactiveUsd
+        self.proactivePaused = proactivePaused
     }
 }
 
@@ -6482,8 +6535,10 @@ public struct Today: Codable, Sendable, Equatable {
     public var alerts: [RoutineAlert]?
     /// What the person still has to see to, noticed in their chats: those with a time first, the soonest first.
     public var looseEnds: [LooseEnd]?
+    /// What the person's bots started by themselves today. None from a server that does not say.
+    public var proactive: ProactiveDay?
 
-    public init(waiting: [Card]? = nil, bots: [BotDay]? = nil, runs: [RoutineRun]? = nil, failing: [String]? = nil, costUsd: Double? = nil, week: Week? = nil, second: [SecondYes]? = nil, promises: [Promise]? = nil, openFlags: UInt32? = nil, routineIdeas: [RoutineIdea]? = nil, arrivals: [Arrival]? = nil, alerts: [RoutineAlert]? = nil, looseEnds: [LooseEnd]? = nil) {
+    public init(waiting: [Card]? = nil, bots: [BotDay]? = nil, runs: [RoutineRun]? = nil, failing: [String]? = nil, costUsd: Double? = nil, week: Week? = nil, second: [SecondYes]? = nil, promises: [Promise]? = nil, openFlags: UInt32? = nil, routineIdeas: [RoutineIdea]? = nil, arrivals: [Arrival]? = nil, alerts: [RoutineAlert]? = nil, looseEnds: [LooseEnd]? = nil, proactive: ProactiveDay? = nil) {
         self.waiting = waiting
         self.bots = bots
         self.runs = runs
@@ -6497,6 +6552,7 @@ public struct Today: Codable, Sendable, Equatable {
         self.arrivals = arrivals
         self.alerts = alerts
         self.looseEnds = looseEnds
+        self.proactive = proactive
     }
 }
 
@@ -6695,6 +6751,84 @@ public enum LooseEndKind: Codable, Sendable, Equatable {
         case .reply: try c.encode("reply")
         case .next: try c.encode("next")
         case .idea: try c.encode("idea")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// On Today: what the person's bots started by themselves this day of theirs, and the limits on it.
+public struct ProactiveDay: Codable, Sendable, Equatable {
+    public var level: Proactivity
+    public var turns: UInt32
+    public var turnsMax: UInt32
+    public var costUsd: Double
+    /// None when only the spending limits hold it.
+    public var costMaxUsd: Double?
+    /// Paused by the person until then, Unix milliseconds.
+    public var pausedUntil: Int64?
+    /// Reminders and follow-ups that wait for the pause, the day's limit or the night to end.
+    public var held: UInt32
+    /// Quiet chats looked over for what the person has to see to.
+    public var looks: UInt32
+    /// The newest first.
+    public var did: [ProactiveTurn]
+
+    public init(level: Proactivity, turns: UInt32, turnsMax: UInt32, costUsd: Double, costMaxUsd: Double? = nil, pausedUntil: Int64? = nil, held: UInt32, looks: UInt32, did: [ProactiveTurn]) {
+        self.level = level
+        self.turns = turns
+        self.turnsMax = turnsMax
+        self.costUsd = costUsd
+        self.costMaxUsd = costMaxUsd
+        self.pausedUntil = pausedUntil
+        self.held = held
+        self.looks = looks
+        self.did = did
+    }
+}
+
+public struct ProactiveTurn: Codable, Sendable, Equatable {
+    public var kind: ProactiveKind
+    /// What it was about, in a line; empty for a look over the person's work.
+    public var what: String
+    public var bot: String
+    public var chat: String?
+    public var at: Int64
+
+    public init(kind: ProactiveKind, what: String, bot: String, chat: String? = nil, at: Int64) {
+        self.kind = kind
+        self.what = what
+        self.bot = bot
+        self.chat = chat
+        self.at = at
+    }
+}
+
+public enum ProactiveKind: Codable, Sendable, Equatable {
+    case reminder
+    case followUp
+    case goal
+    case look
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "reminder": self = .reminder
+        case "followUp": self = .followUp
+        case "goal": self = .goal
+        case "look": self = .look
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .reminder: try c.encode("reminder")
+        case .followUp: try c.encode("followUp")
+        case .goal: try c.encode("goal")
+        case .look: try c.encode("look")
         case .unknown(let s): try c.encode(s)
         }
     }

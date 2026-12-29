@@ -2,8 +2,6 @@ import OrbKit
 import SwiftUI
 import UIKit
 
-private func dollars(_ amount: Double) -> String { amount.formatted(.currency(code: "USD")) }
-
 /// What was spent in the last 30 days, today and this month against the limits, and for those who look after the
 /// server, the limits themselves.
 struct UsageSettings: View {

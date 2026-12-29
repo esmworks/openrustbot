@@ -72,7 +72,12 @@ pub async fn of(app: &App, person: &str, since: i64, timezone: Option<&str>) -> 
         .bind(person)
         .fetch_one(read)
         .await?;
-    let routine_ideas = crate::today_ideas::routine_ideas(app, person, crate::now_ms(), timezone).await?;
+    let proactive = crate::proactivity::day(app, person, crate::now_ms()).await?;
+    // Something to have a bot do that nobody asked about is not offered to someone who wants nothing by itself.
+    let routine_ideas = match proactive.level {
+        protocol::Proactivity::Off => Vec::new(),
+        _ => crate::today_ideas::routine_ideas(app, person, crate::now_ms(), timezone).await?,
+    };
     let alerts = crate::routine_alerts::open(app, person).await?;
     let loose_ends = crate::loose_ends::open(app, person, crate::loose_ends::Which::Shown).await?;
     Ok(Today {
@@ -89,6 +94,7 @@ pub async fn of(app: &App, person: &str, since: i64, timezone: Option<&str>) -> 
         alerts,
         arrivals: Vec::new(),
         loose_ends,
+        proactive: Some(proactive),
     })
 }
 

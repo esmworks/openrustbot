@@ -14,7 +14,8 @@ pub(crate) const ADD_DESCRIPTION: &str = "Keep a follow-up for yourself: at the 
     name of someone: you are woken when they write to the person, for \"I'll send it once Ada approves\"). You are told only that it was \
     seen; read it yourself then. It is looked at every every_minutes with no AI, so waiting costs nothing; when is then \
     when you give up and are woken to say it did not happen (in 7 days when left out, at most 30). Use it for a build, \
-    an export, an order or a reply on a page, instead of checking again and again yourself.";
+    an export, an order or a reply on a page, instead of checking again and again yourself. Say with asked whether the \
+    person asked for it.";
 
 /// Keeps a follow-up: at a time, or until a page or a file is seen.
 pub(crate) async fn add(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<String> {
@@ -56,13 +57,16 @@ pub(crate) async fn add(app: &App, caller: &Caller, args: &Value) -> anyhow::Res
     if watch.is_some() && due > crate::now_ms() + crate::followup_watch::WAIT_MAX_MS {
         bail!("a follow-up waits at most 30 days for what it watches; give an earlier when");
     }
-    let made = crate::followups::add(app, &caller.person, &caller.bot, &caller.chat, note, due, watch).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+    let asked = asked(app, caller, args["asked"].as_bool()).await?;
+    let place = crate::followups::Place { owner: &caller.person, bot: &caller.bot, chat: &caller.chat };
+    let made = crate::followups::add(app, place, note, due, watch, asked).await.map_err(|e| anyhow::anyhow!("{e}"))?;
     if let Some((old, _)) = &goes_on
         && !crate::loose_ends::waits_on(app, &caller.person, old, &made.id).await?
     {
         bail!("The loose end that waited for this mail is closed, so nothing is waited for.");
     }
-    Ok(match &made.watch {
+    let off = off_note(app, &caller.person, asked).await?;
+    let kept = match &made.watch {
         Some(w) => format!(
             "Kept follow-up {}: {} is looked at every {} minutes, and you will be woken in this chat when it is seen, or at {} (read in {zone}) if it never is.",
             made.id,
@@ -71,6 +75,24 @@ pub(crate) async fn add(app: &App, caller: &Caller, args: &Value) -> anyhow::Res
             crate::tools::iso(made.due_at)
         ),
         None => format!("Kept follow-up {}: you will be woken in this chat at {} (read in {zone}).", made.id, crate::tools::iso(made.due_at)),
+    };
+    Ok(kept + off)
+}
+
+/// Whether the person asked for the follow-up being set. The bot says so in a turn of the person's; one set in a turn
+/// that nobody but the bot started is the person's only when what started that turn was.
+async fn asked(app: &App, caller: &Caller, said: Option<bool>) -> anyhow::Result<bool> {
+    let theirs = app.runners.started_by_person(&caller.chat) || crate::followups::woken_for_person(app, &caller.bot, &caller.chat).await?;
+    Ok(theirs && said.unwrap_or(true))
+}
+
+/// What a bot is told when what it keeps on its own idea will not wake it, so that it tells the person now.
+pub(crate) async fn off_note(app: &App, person: &str, asked: bool) -> anyhow::Result<&'static str> {
+    Ok(if !asked && crate::proactivity::is_off(app, person).await? {
+        " The person switched off what bots start by themselves (Settings), so it will not wake you until they switch it on again: \
+         if it matters, tell them now, or ask whether they want to be reminded and set it with asked true."
+    } else {
+        ""
     })
 }
 

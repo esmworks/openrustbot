@@ -61,6 +61,7 @@ mod chat_search;
 mod correction_words;
 mod locales;
 pub mod promises;
+pub mod proactivity;
 pub mod routine_upcoming;
 pub mod today_read;
 mod bot_delete;

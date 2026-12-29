@@ -26,6 +26,9 @@ struct TodayView: View {
                               store: store, api: api, openChat: openChat, openRoutine: openRoutine, readAgain: load)
                 AlertsSection(title: String(localized: "Routine alerts"), alerts: alerts.filter { !isWork($0.routine) },
                               store: store, api: api, openChat: openChat, openRoutine: openRoutine, readAgain: load)
+                if let did = today.proactive {
+                    ProactiveDaySection(day: did, api: api, botName: botName, openChat: openChat, readAgain: load)
+                }
                 attentionSection
                 botsSection(today)
                 runsSection(today)
@@ -335,9 +338,5 @@ struct TodayView: View {
         if let bot = store.bots.first(where: { $0.id == id }) {
             BotAvatar(id: bot.id, name: bot.name, avatar: bot.avatar, color: bot.color, size: size)
         }
-    }
-
-    func dollars(_ amount: Double) -> String {
-        amount.formatted(.currency(code: "USD"))
     }
 }

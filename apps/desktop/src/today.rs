@@ -231,6 +231,10 @@ fn day(s: &Host, p: &Pal) -> Vec<El> {
         out.push(section_title(p, "today-alerts-title", t!("today_alerts")));
         out.push(alerts(s, p, "today-alerts", &warned));
     }
+    if let Some(did) = d.proactive.as_ref().and_then(|d| crate::proactivity::section(s, p, d)) {
+        out.push(section_title(p, "today-proactive-title", t!("proactive_today")));
+        out.push(did);
+    }
     if d.open_flags > 0 {
         // What the bots found missing waits on the person as a question does: the answers are in Memory.
         let line = panels::line("today-flags".into())
@@ -355,7 +359,7 @@ fn empty(p: &Pal, key: &str, words: &str) -> El {
     panels::line(key.to_owned()).child(panels::faint(p, words))
 }
 
-fn bot_name(s: &Host, bot: &str) -> String {
+pub(crate) fn bot_name(s: &Host, bot: &str) -> String {
     s.store.bots().iter().find(|b| b.id == bot).map(|b| b.name.clone()).unwrap_or_else(|| t!("today_deleted_bot").into())
 }
 
@@ -369,7 +373,7 @@ fn asks(spec: &CardSpec) -> String {
 }
 
 /// A row that opens a chat.
-fn opens(key: String, chat: String, p: &Pal) -> El {
+pub(crate) fn opens(key: String, chat: String, p: &Pal) -> El {
     panels::line(key)
         .role("button")
         .label(t!("today_open_chat"))
@@ -378,7 +382,7 @@ fn opens(key: String, chat: String, p: &Pal) -> El {
         .on_press(move |s: &mut Host, _: &mut Tx| s.select(&chat))
 }
 
-fn words(p: &Pal, first: String, second: Option<String>, alarm: bool) -> El {
+pub(crate) fn words(p: &Pal, first: String, second: Option<String>, alarm: bool) -> El {
     col()
         .key("row-words")
         .grow(1.0)

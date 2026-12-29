@@ -254,6 +254,8 @@ async fn what_waits_for_someones_mail_wakes_the_bot_when_it_comes() {
     let mut feed = s.connect(None).await;
     let waits = |title: &str, line: usize| format!("{title} loose-end-op: {}", json!({ "op": "add", "kind": "next", "title": title, "waits": "Ada \"Lovelace\"", "from": line }));
 
+    // A mail that comes in the night waits for the morning.
+    exec(dir.path(), &format!("UPDATE people SET timezone = '{}'", noon_zone())).await;
     // With no mailbox to look in, nothing is waited for.
     assert_eq!(say_and_look(&s, &mut feed, &chat, "n1", &waits("Send the plan", 1)).await, 1);
     let list = async || server::followups::list(&s.app, &row.owner, &row.bot.id).await.unwrap();

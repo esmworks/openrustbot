@@ -16,7 +16,7 @@ use i18n::{Key, Locale};
 use protocol::{EditRoutine, NewRoutine, Person, RoutineSettings, Schedule};
 
 /// Before the day starts, after noon and before leaving work, Monday to Friday.
-const TIMES: &str = "50 7,12,17 * * 1-5";
+pub(crate) const TIMES: &str = "50 7,12,17 * * 1-5";
 
 /// Two switches at once would make two routines.
 static SWITCHING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

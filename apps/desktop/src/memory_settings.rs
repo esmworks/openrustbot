@@ -36,8 +36,15 @@ pub(crate) fn cards(s: &Host, p: &Pal) -> Vec<El> {
             }
         })],
     );
+    // A server with levels has these beside them, in General.
+    let rest = if memory.proactivity.is_some() { vec![] } else { [vec![loose_ends_line(p, memory)], reminder_hours(s, p, memory)].concat() };
+    vec![card(p, "memory-review-card", Some(t!("settings_memory_review_title")), None, [vec![review], rest].concat())]
+}
+
+/// Whether quiet chats are looked over for what the person still has to see to.
+pub(crate) fn loose_ends_line(p: &Pal, memory: &MemorySettings) -> El {
     let on = memory.loose_ends;
-    let loose_ends = item(
+    item(
         p,
         "memory-loose-ends",
         None,
@@ -51,13 +58,12 @@ pub(crate) fn cards(s: &Host, p: &Pal) -> Vec<El> {
                 .child(crate::shell::switch(p, "memory-loose-ends-switch", on))
                 .on_press(move |s: &mut Host| s.save_memory(EditMemorySettings { loose_ends: Some(!on), ..Default::default() })),
         ],
-    );
-    vec![card(p, "memory-review-card", Some(t!("settings_memory_review_title")), None, [vec![review, loose_ends], reminder_hours(s, p, memory)].concat())]
+    )
 }
 
 /// The first and the last hour the person is reminded in, each offered only on its side of the other. None from a
 /// server that keeps none.
-fn reminder_hours(s: &Host, p: &Pal, memory: &MemorySettings) -> Vec<El> {
+pub(crate) fn reminder_hours(s: &Host, p: &Pal, memory: &MemorySettings) -> Vec<El> {
     let (Some(from), Some(until)) = (memory.remind_from, memory.remind_until) else { return vec![] };
     let row = |key: &'static str, select: &'static str, title: &'static str, hint: Option<&'static str>, hours: std::ops::Range<u8>, now: u8, change: fn(u8) -> EditMemorySettings| {
         let labels: Vec<String> = hours.clone().map(hour_label).collect();

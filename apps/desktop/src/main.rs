@@ -180,6 +180,7 @@ mod memory_settings;
 mod work_finder;
 mod person_invite;
 mod problems;
+mod proactivity;
 mod problem_report;
 mod crash_reports;
 mod profile_page;

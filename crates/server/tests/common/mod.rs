@@ -184,6 +184,12 @@ impl Feed {
     }
 }
 
+/// A time zone where it is noon now, so what is held to a person's hours comes whenever the test runs.
+pub fn noon_zone() -> String {
+    let ahead = 12 - (server::now_ms() / 3_600_000 % 24);
+    if ahead >= 0 { format!("Etc/GMT-{ahead}") } else { format!("Etc/GMT+{}", -ahead) }
+}
+
 pub fn text_of(m: &ChatMessage) -> String {
     m.parts
         .iter()
