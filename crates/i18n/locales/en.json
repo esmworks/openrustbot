@@ -882,5 +882,15 @@
   "template_left_allow": "{bot}: the steps it takes without asking",
   "template_left_starts": "{routine}: what is tied to your accounts here, such as a mailbox, a channel or a table",
   "template_left_step": "{routine}: the whole routine, as it also asks a bot outside the team",
-  "template_left_once": "{routine}: the whole routine, as it runs once on a date"
+  "template_left_once": "{routine}: the whole routine, as it runs once on a date",
+  "bot_link_bad": "That is not a link between bots.",
+  "bot_link_taken": "{bot} is already linked to that bot. A bot has one place on each server.",
+  "bot_link_other": "{bot} is already linked to another bot. Unlink it first.",
+  "bot_link_none": "{bot} is not linked to that bot.",
+  "bot_match_one": "A bot is brought in line with one bot at a time.",
+  "bot_match_changed": "{bot} changed since you looked. Look at the changes again.",
+  "bot_match_doc": "The instructions stay as they are: here they come from a document.",
+  "bot_match_stricter": "What it asks before it does stays as it is here: it holds the bot back more.",
+  "bot_match_locked": "The skill {skill} stays as it is: it is given to every bot here and locked.",
+  "bot_match_twice": "The routine {routine} is left as it is: more than one has that name."
 }

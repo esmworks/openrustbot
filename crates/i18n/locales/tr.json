@@ -882,5 +882,15 @@
   "template_left_allow": "{bot}: sormadan attığı adımlar",
   "template_left_starts": "{routine}: posta kutusu, kanal ya da tablo gibi buradaki hesaplarına bağlı olanlar",
   "template_left_step": "{routine}: rutinin tamamı, çünkü ekipte olmayan bir bota da soruyor",
-  "template_left_once": "{routine}: rutinin tamamı, çünkü belli bir tarihte bir kez çalışıyor"
+  "template_left_once": "{routine}: rutinin tamamı, çünkü belli bir tarihte bir kez çalışıyor",
+  "bot_link_bad": "Bu, botlar arasındaki bir bağ değil.",
+  "bot_link_taken": "{bot} o bota zaten bağlı. Bir botun her sunucuda tek yeri olur.",
+  "bot_link_other": "{bot} zaten başka bir bota bağlı. Önce o bağı kaldır.",
+  "bot_link_none": "{bot} o bota bağlı değil.",
+  "bot_match_one": "Bir bot tek seferde tek bir botla eşitlenir.",
+  "bot_match_changed": "Sen baktıktan sonra {bot} değişti. Değişikliklere yeniden bak.",
+  "bot_match_doc": "Talimatlar olduğu gibi kalır: burada bir belgeden geliyorlar.",
+  "bot_match_stricter": "Adımlarından önce ne sorduğu buradaki gibi kalır: buradaki botu daha sıkı tutuyor.",
+  "bot_match_locked": "{skill} becerisi olduğu gibi kalır: burada bütün botlara verilmiş ve kilitli.",
+  "bot_match_twice": "{routine} rutini olduğu gibi kalır: bu adda birden çok rutin var."
 }

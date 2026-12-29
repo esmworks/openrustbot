@@ -445,6 +445,10 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<UseTemplate>();
     generator.subschema_for::<TemplateMade>();
     generator.subschema_for::<ExportTemplate>();
+    generator.subschema_for::<LinkedBots>();
+    generator.subschema_for::<LinkBot>();
+    generator.subschema_for::<MatchBot>();
+    generator.subschema_for::<BotChanges>();
     generator.subschema_for::<ExportedTemplate>();
     generator.subschema_for::<DelegationPage>();
     generator.subschema_for::<Fallbacks>();
@@ -621,6 +625,7 @@ pub mod caller_place;
 mod second_factor;
 mod bot_admin;
 mod templates;
+mod bot_links;
 mod delegation;
 mod fallbacks;
 mod vault_access;
@@ -653,6 +658,7 @@ pub use second_factor::{AccessKey, ConfirmSecondFactor, KeyDevice, RecoveryCodes
 pub use bot_webhooks::{BotWebhook, BotWebhooks, EditBotWebhook, MadeBotWebhook, NewBotWebhook, RenewBotWebhook, WebhookCall, WebhookCalls, WebhookOutcome};
 pub use fallbacks::{FALLBACKS_MAX, FallbackTarget, Fallbacks};
 pub use bot_admin::{ADMIN_DAYS, AdminRight, BotAdmin, SetBotAdmin};
+pub use bot_links::{BotChange, BotChanges, BotPart, LinkBot, LinkedBot, LinkedBots, MatchBot};
 pub use templates::{ExportTemplate, ExportedTemplate, TEMPLATE_VERSION, TeamTemplate, TemplateAgent, TemplateAnswer, TemplateDelegate, TemplateEntry, TemplateGates, TemplateHandover, TemplateMade, TemplateParam, TemplateRoutine, TemplateRoutineSettings, TemplateSkill, TemplateTask, Templates, UseTemplate};
 pub use delegation::{DelegateTo, DelegateWay, Delegation, DelegationPage, EscalateOn, Escalation, LabelledBot};
 pub use vault_access::{GrantVaultItem, LimitVault, ServerVault, ServerVaultBot, VaultAccess, VaultAccessItem, VaultKind, VaultUse, VaultUses};

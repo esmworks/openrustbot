@@ -13516,6 +13516,182 @@
       ],
       "description": "`POST /api/templates/export`: writes a template from some of the person's own bots. Nothing is kept by it."
     },
+    "LinkedBots": {
+      "type": "object",
+      "properties": {
+        "bots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LinkedBot"
+          }
+        }
+      },
+      "required": [
+        "bots"
+      ],
+      "description": "The person's own bots here that are also on another server."
+    },
+    "LinkedBot": {
+      "type": "object",
+      "properties": {
+        "bot": {
+          "type": "string"
+        },
+        "link": {
+          "type": "string",
+          "description": "The same on every server the bot is on."
+        }
+      },
+      "required": [
+        "bot",
+        "link"
+      ]
+    },
+    "LinkBot": {
+      "type": "object",
+      "properties": {
+        "link": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "description": "Says that a bot here is the one with `link` elsewhere; without one, a fresh link is made for the others to take."
+    },
+    "MatchBot": {
+      "type": "object",
+      "properties": {
+        "link": {
+          "type": "string",
+          "description": "The link of the bot it comes from, which must be this one's too."
+        },
+        "template": {
+          "$ref": "#/$defs/TeamTemplate",
+          "description": "The bot as the other server wrote it: a team of one."
+        },
+        "timezone": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The time zone of routines made anew.",
+          "default": null
+        },
+        "seen": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "link",
+        "template"
+      ],
+      "description": "Brings a bot in line with what it is on another server. Without `seen` nothing is changed and the answer says what\nwould be; with the `seen` of that answer it is done, unless something changed in between."
+    },
+    "BotChanges": {
+      "type": "object",
+      "properties": {
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BotChange"
+          },
+          "description": "Empty when the bot is the same already."
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What stays different, and why."
+        },
+        "seen": {
+          "type": "string"
+        },
+        "done": {
+          "type": "boolean",
+          "description": "The changes were made.",
+          "default": false
+        }
+      },
+      "required": [
+        "changes",
+        "seen"
+      ]
+    },
+    "BotChange": {
+      "type": "object",
+      "properties": {
+        "part": {
+          "$ref": "#/$defs/BotPart"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The skill's or the routine's."
+        },
+        "before": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "None for something new."
+        },
+        "after": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "part"
+      ]
+    },
+    "BotPart": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "name",
+            "description",
+            "instructions",
+            "browser",
+            "reviewer",
+            "labels",
+            "skill",
+            "routine"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "face",
+          "description": "Its avatar and colour."
+        },
+        {
+          "type": "string",
+          "const": "engine",
+          "description": "The agent it runs on and the model."
+        },
+        {
+          "type": "string",
+          "const": "approval",
+          "description": "What it asks before it does."
+        },
+        {
+          "type": "string",
+          "const": "rules",
+          "description": "Steps it always asks about, never does, or needs a second yes for."
+        }
+      ]
+    },
     "ExportedTemplate": {
       "type": "object",
       "properties": {

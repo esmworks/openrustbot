@@ -126,7 +126,7 @@ fn settings_of(s: &RoutineSettings) -> TemplateRoutineSettings {
 }
 
 /// A routine as the file says it, or why it is left out.
-fn routine_of(r: &Routine, keys: &HashMap<String, String>, key: String) -> Result<(TemplateRoutine, bool), Key> {
+pub(crate) fn routine_of(r: &Routine, keys: &HashMap<String, String>, key: String) -> Result<(TemplateRoutine, bool), Key> {
     if matches!(r.schedule, Schedule::Once { .. } | Schedule::Unknown) {
         return Err(Key::TemplateLeftOnce);
     }
@@ -144,27 +144,29 @@ fn routine_of(r: &Routine, keys: &HashMap<String, String>, key: String) -> Resul
 }
 
 pub async fn export(State(app): State<Arc<App>>, axum::Extension(me): axum::Extension<Person>, headers: HeaderMap, b: Body<ExportTemplate>) -> Result<Json<ExportedTemplate>, Failure> {
-    let given = body(b)?;
-    let locale = locale_of(&headers);
+    Ok(Json(write(&app, &me, body(b)?, locale_of(&headers)).await?))
+}
+
+pub(crate) async fn write(app: &App, me: &Person, given: ExportTemplate, locale: Locale) -> Result<ExportedTemplate, Failure> {
     let (mut agents, mut left, mut used, mut keys, mut bots) = (vec![], vec![], HashSet::new(), HashMap::new(), vec![]);
     for id in &given.bots {
         if keys.contains_key(id) || bots.len() == template_check::AGENTS_MAX {
             continue;
         }
-        let bot = own_bot(&app, &me, id).await?;
+        let bot = own_bot(app, me, id).await?;
         keys.insert(bot.id.clone(), key_of(&bot.name, "bot", &mut used));
         bots.push(bot);
     }
     for bot in &bots {
-        let (mut agent, mut without) = agent_of(&app, bot, keys.get(&bot.id).cloned().unwrap_or_default(), locale).await?;
-        agent.handover = handover_of(&app, &bot.id, &keys).await?;
+        let (mut agent, mut without) = agent_of(app, bot, keys.get(&bot.id).cloned().unwrap_or_default(), locale).await?;
+        agent.handover = handover_of(app, &bot.id, &keys).await?;
         agents.push(agent);
         left.append(&mut without);
     }
     let mut routines = vec![];
     if given.routines {
         let mut used = HashSet::new();
-        for r in crate::routines::list(&app, &me.id).await?.iter().filter(|r| keys.contains_key(&r.bot)) {
+        for r in crate::routines::list(app, &me.id).await?.iter().filter(|r| keys.contains_key(&r.bot)) {
             let named = |key: Key| Text::with(key, [("routine", r.name.clone())]).render(locale);
             match routine_of(r, &keys, key_of(&r.name, "routine", &mut used)) {
                 Ok((routine, whole)) => {
@@ -180,7 +182,7 @@ pub async fn export(State(app): State<Arc<App>>, axum::Extension(me): axum::Exte
     let mut tasks = vec![];
     if given.tasks {
         let mut used = HashSet::new();
-        let mut all = crate::tasks::list(&app, &me.id).await?;
+        let mut all = crate::tasks::list(app, &me.id).await?;
         all.reverse();
         all.retain(|t| !matches!(t.status, TaskStatus::Done | TaskStatus::WontDo));
         let mut with: HashSet<String> = all.iter().filter(|t| t.bot.as_ref().is_some_and(|b| keys.contains_key(b))).map(|t| t.id.clone()).collect();
@@ -208,7 +210,7 @@ pub async fn export(State(app): State<Arc<App>>, axum::Extension(me): axum::Exte
             });
         }
     }
-    let connections = named_connections(&app, &me, &bots, locale).await?;
+    let connections = named_connections(app, me, &bots, locale).await?;
     let template = TeamTemplate {
         version: TEMPLATE_VERSION,
         name: given.name.trim().to_owned(),
@@ -221,7 +223,7 @@ pub async fn export(State(app): State<Arc<App>>, axum::Extension(me): axum::Exte
         connections,
     };
     template_check::check(&template, locale).map_err(|f| bad(f.2))?;
-    Ok(Json(ExportedTemplate { template, left }))
+    Ok(ExportedTemplate { template, left })
 }
 
 /// The catalog's services that the bots work with, only by their names.

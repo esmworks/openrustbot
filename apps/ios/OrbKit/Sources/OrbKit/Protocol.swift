@@ -8682,6 +8682,142 @@ public struct ExportTemplate: Codable, Sendable, Equatable {
     }
 }
 
+/// The person's own bots here that are also on another server.
+public struct LinkedBots: Codable, Sendable, Equatable {
+    public var bots: [LinkedBot]
+
+    public init(bots: [LinkedBot]) {
+        self.bots = bots
+    }
+}
+
+public struct LinkedBot: Codable, Sendable, Equatable {
+    public var bot: String
+    /// The same on every server the bot is on.
+    public var link: String
+
+    public init(bot: String, link: String) {
+        self.bot = bot
+        self.link = link
+    }
+}
+
+/// Says that a bot here is the one with `link` elsewhere; without one, a fresh link is made for the others to take.
+public struct LinkBot: Codable, Sendable, Equatable {
+    public var link: String?
+
+    public init(link: String? = nil) {
+        self.link = link
+    }
+}
+
+/// Brings a bot in line with what it is on another server. Without `seen` nothing is changed and the answer says what
+/// would be; with the `seen` of that answer it is done, unless something changed in between.
+public struct MatchBot: Codable, Sendable, Equatable {
+    /// The link of the bot it comes from, which must be this one's too.
+    public var link: String
+    /// The bot as the other server wrote it: a team of one.
+    public var template: TeamTemplate
+    /// The time zone of routines made anew.
+    public var timezone: String?
+    public var seen: String?
+
+    public init(link: String, template: TeamTemplate, timezone: String? = nil, seen: String? = nil) {
+        self.link = link
+        self.template = template
+        self.timezone = timezone
+        self.seen = seen
+    }
+}
+
+public struct BotChanges: Codable, Sendable, Equatable {
+    /// Empty when the bot is the same already.
+    public var changes: [BotChange]
+    /// What stays different, and why.
+    public var notes: [String]?
+    public var seen: String
+    /// The changes were made.
+    public var done: Bool?
+
+    public init(changes: [BotChange], notes: [String]? = nil, seen: String, done: Bool? = nil) {
+        self.changes = changes
+        self.notes = notes
+        self.seen = seen
+        self.done = done
+    }
+}
+
+public struct BotChange: Codable, Sendable, Equatable {
+    public var part: BotPart
+    /// The skill's or the routine's.
+    public var name: String?
+    /// None for something new.
+    public var before: String?
+    public var after: String?
+
+    public init(part: BotPart, name: String? = nil, before: String? = nil, after: String? = nil) {
+        self.part = part
+        self.name = name
+        self.before = before
+        self.after = after
+    }
+}
+
+public enum BotPart: Codable, Sendable, Equatable {
+    case name
+    case description
+    case instructions
+    case browser
+    case reviewer
+    case labels
+    case skill
+    case routine
+    case face
+    case engine
+    case approval
+    case rules
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "name": self = .name
+        case "description": self = .description
+        case "instructions": self = .instructions
+        case "browser": self = .browser
+        case "reviewer": self = .reviewer
+        case "labels": self = .labels
+        case "skill": self = .skill
+        case "routine": self = .routine
+        case "face": self = .face
+        case "engine": self = .engine
+        case "approval": self = .approval
+        case "rules": self = .rules
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .name: try c.encode("name")
+        case .description: try c.encode("description")
+        case .instructions: try c.encode("instructions")
+        case .browser: try c.encode("browser")
+        case .reviewer: try c.encode("reviewer")
+        case .labels: try c.encode("labels")
+        case .skill: try c.encode("skill")
+        case .routine: try c.encode("routine")
+        case .face: try c.encode("face")
+        case .engine: try c.encode("engine")
+        case .approval: try c.encode("approval")
+        case .rules: try c.encode("rules")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
 public struct ExportedTemplate: Codable, Sendable, Equatable {
     public var template: TeamTemplate
     /// What was left out as it belongs to this server or person, in their language.

@@ -23,6 +23,8 @@ pub struct Teams {
     list: Option<Vec<TemplateEntry>>,
     /// The team whose page is open, by id.
     open: Option<String>,
+    /// The team was asked for before the list was read, so it is opened again once it is.
+    awaited: bool,
     /// The answers to what the open team asks, in its order.
     answers: Vec<TextEdit>,
     /// Stands in for an answer whose question went away.
@@ -78,7 +80,8 @@ impl Host {
         match got {
             Got::List(list) => {
                 d.list = Some(list);
-                if let Some(id) = d.open.clone().filter(|_| d.answers.is_empty()) {
+                // Only then: opened again at each reading, a team being made would lose its result and could be made twice.
+                if let Some(id) = d.open.clone().filter(|_| d.awaited) {
                     self.open_team(&id);
                 }
             }
@@ -117,7 +120,7 @@ impl Host {
     pub(crate) fn open_team(&mut self, id: &str) {
         let d = &mut self.discover.teams;
         let asked = d.list.iter().flatten().find(|t| t.id == id).map(|t| t.template.params.iter().map(|p| TextEdit::new(p.default.as_str())).collect());
-        *d = Teams { list: d.list.take(), open: Some(id.to_owned()), answers: asked.unwrap_or_default(), run: client::nonce(), ..Default::default() };
+        *d = Teams { list: d.list.take(), open: Some(id.to_owned()), awaited: d.list.is_none(), answers: asked.unwrap_or_default(), run: client::nonce(), ..Default::default() };
     }
 
     pub(crate) fn new_team(&mut self) {

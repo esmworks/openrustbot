@@ -166,7 +166,7 @@ async fn engine_of(app: &App, agent: &TemplateAgent) -> anyhow::Result<(String, 
 }
 
 /// Fits the team to this server, and says where it could not be as written.
-async fn fit(app: &App, me: &Person, team: &mut TeamTemplate, locale: Locale) -> Result<Vec<String>, Failure> {
+pub(crate) async fn fit(app: &App, me: &Person, team: &mut TeamTemplate, locale: Locale) -> Result<Vec<String>, Failure> {
     let mut notes = vec![];
     let alone = !crate::second_yes::possible(app, &me.id).await?;
     let mut engines = HashMap::new();

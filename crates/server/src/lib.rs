@@ -307,6 +307,8 @@ pub mod delegation;
 pub mod bot_admin;
 mod template_check;
 mod template_export;
+pub mod bot_links;
+pub mod bot_match;
 pub mod templates;
 mod templates_ready;
 pub mod fallback_chain;
