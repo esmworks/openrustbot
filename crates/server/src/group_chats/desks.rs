@@ -160,7 +160,7 @@ pub(super) fn unasked(room: &ChatRow, bot: &str, message: &ChatMessage) -> Turn 
         bot: bot.to_owned(),
         chain: message.id.clone(),
         message: message.clone(),
-        depth: 0,
+        hops: super::go_on::Times::of(super::hand_over::UNASKED_HOPS),
         author: room.owner.clone(),
         ask: Ask::Named,
         renewed: false,

@@ -260,27 +260,47 @@ async fn a_bot_that_cannot_answer_does_not_hold_up_the_next_one() {
 }
 
 #[tokio::test]
-async fn bots_hand_over_to_each_other_three_times_and_the_chat_is_told_once() {
+async fn bots_hand_over_until_the_limit_and_the_next_message_is_for_the_bot_asked_last() {
+    Box::pin(handed_over_until_the_limit(&["p-ada"])).await;
+}
+
+#[tokio::test]
+async fn bots_at_their_desks_hand_over_until_the_limit_too() {
+    Box::pin(handed_over_until_the_limit(&[])).await;
+}
+
+async fn handed_over_until_the_limit(others: &[&str]) {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;
+    people(&s, dir.path()).await;
     let owner = owner_id(&s).await;
     let (ada, kodcu) = (bot(&s, &owner, "Ada").await, bot(&s, &owner, "Kodcu").await);
-    let chat = make(&s, "Ekip", &[&ada, &kodcu], &[]).await;
+    share(&s, &[&ada, &kodcu]).await;
+    let chat = make(&s, "Ekip", &[&ada, &kodcu], others).await;
     let mut feed = s.connect(None).await;
 
-    // The script writes back what it was told, which names the other bot again and again: the run only ends at the limit.
-    say(&s, None, &chat.id, "n1", "@Ada say \"(at)Kodcu bir bak\"").await;
+    // Each answer names the other bot again: the run only ends at the limit.
+    let most = server::group_chats::hand_over::MAX_HOPS as usize;
+    say(&s, None, &chat.id, "n1", "@Ada pass-on (at)Ada (at)Kodcu").await;
     let all = quiet(&mut feed, &chat.id).await;
     let bots: Vec<String> = all.iter().filter(|m| matches!(m.author, Author::Bot { .. })).map(bot_name).collect();
-    assert_eq!(bots, ["Ada", "Kodcu", "Ada", "Kodcu"], "the person's message and three hand-overs");
+    let turns: Vec<&str> = ["Ada", "Kodcu"].into_iter().cycle().take(most + 1).collect();
+    assert_eq!(bots, turns, "the person's message and every hand-over");
     let notices: Vec<_> = all.iter().filter(|m| matches!(m.author, Author::System)).collect();
     assert_eq!(notices.len(), 1, "said once");
-    assert!(text_of(notices[0]).contains("3 times in a row"));
+    assert!(text_of(notices[0]).contains(&format!("{most} times")), "{}", text_of(notices[0]));
+
+    // Ada asked Kodcu last, which was kept from answering: told only to go on, it is Kodcu's turn, though Ada comes first.
+    say(&s, None, &chat.id, "n2", "recall").await;
+    let on = quiet(&mut feed, &chat.id).await;
+    let told = |name: &str| on.iter().find(|m| matches!(m.author, Author::Bot { .. }) && bot_name(m) == name).map(text_of).unwrap_or_default();
+    assert!(told("Kodcu").contains("Owner writes to you: recall"), "{on:?}");
+    assert!(told("Ada").contains("naming no one"), "{on:?}");
 
     // A new message from a person starts the count again.
-    say(&s, None, &chat.id, "n2", "@Ada say \"tamam\"").await;
+    say(&s, None, &chat.id, "n3", "@Ada pass-on (at)Ada (at)Kodcu").await;
     let again = quiet(&mut feed, &chat.id).await;
-    assert_eq!(again.iter().filter(|m| matches!(m.author, Author::Bot { .. })).count(), 1);
+    assert_eq!(again.iter().filter(|m| matches!(m.author, Author::Bot { .. })).count(), most + 1);
     s.shutdown().await;
 }
 

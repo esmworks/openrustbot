@@ -5,7 +5,7 @@
 //! last one answers, so a person is not left unanswered. A message naming no bot that replies to a bot's message goes
 //! to that bot alone, and one that follows a bot's question has that bot answer first (`addressed`), so the bot the
 //! person answers is the one that hears them, and the others spend no turn on it. A bot's answer may `@` another bot of the chat, which then
-//! answers, up to [`MAX_HOPS`] bots in a row without a person's message in between.
+//! answers, up to [`hand_over::MAX_HOPS`] times without a person's message in between.
 //!
 //! One runner serves the whole chat. While others are in it with the owner it runs one turn at a time, so the chat has
 //! one running turn like any chat (live text, stop, and the change log all keep working), and each bot has an agent
@@ -29,12 +29,13 @@ pub(crate) mod connections;
 pub(crate) mod desks;
 mod files;
 pub mod go_on;
+pub mod hand_over;
 mod telling;
 
+use crate::App;
 use crate::api::{Failure, bad};
 use crate::hub::{ChatRow, Seat};
 use crate::runner::{Budget, Command, McpKey};
-use crate::{App, tools::MAX_DEPTH};
 use engine::Driver;
 use protocol::quiet::is_quiet;
 use protocol::{Author, ChatMessage, MessageStatus, Part};
@@ -43,10 +44,6 @@ use std::sync::Arc;
 use telling::{Session, prompt, recap};
 use tokio::sync::mpsc;
 
-/// Bots answering bots in a row, from one person's message.
-pub const MAX_HOPS: u32 = MAX_DEPTH;
-/// Bots a single answer may hand over to.
-const HANDOVERS_PER_ANSWER: usize = 2;
 /// Turns waiting at most: what comes beyond is not answered, so one person cannot pile up the owner's spending.
 const QUEUE_MAX: usize = 16;
 /// People and bots one group chat holds.
@@ -64,8 +61,8 @@ Answer the person or bot who wrote to you. When a message names no one and is of
 concerns you or you have something useful to add that the others have not said; otherwise answer with only NO_REPLY, \
 which nobody sees. Do not repeat what another bot already said. To hand a question to another bot of the chat, write its \
 name with an @ in your answer, as @Name; that bot answers next. Hand over only when it helps, since hand-overs stop \
-after a few in a row. In this chat you have no memory or notes and none of the chat app's own tools; what you know of \
-the people is only what is said here. Say so if someone asks for more.";
+after 20 following a person's message. In this chat you have no memory or notes and none of the chat app's own tools; \
+what you know of the people is only what is said here. Say so if someone asks for more.";
 
 /// How a bot was asked to answer, which decides whether it may stay quiet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -332,15 +329,15 @@ pub async fn deliver(
     Ok(sent)
 }
 
-/// A turn waiting to run: which bot answers which message, and how far into a run of bots answering bots it is.
+/// A turn waiting to run: which bot answers which message, and the run of bots answering bots it belongs to.
 #[derive(Debug)]
 struct Turn {
     bot: String,
     /// The message the bot answers.
     message: ChatMessage,
-    /// 0 for a person's message, one more for each bot that handed over since.
-    depth: u32,
-    /// The person's message the run of turns began with, so the limit is said once per run.
+    /// How many times the bots of the whole run of turns handed over ([`hand_over`]).
+    hops: go_on::Times,
+    /// The person's message the run of turns began with.
     chain: String,
     /// Who wrote that message: every bot of the run must be one they may use.
     author: String,
@@ -396,10 +393,10 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
     let mut open: HashMap<String, Open<'_>> = HashMap::new();
     let mut queue: VecDeque<Turn> = VecDeque::new();
     let mut running: Option<Running> = None;
-    let mut said_limit: Option<String> = None;
     // The person's messages some bot has answered, so the last bot offered one of them knows whether it is left to it.
     let mut spoke: std::collections::HashSet<String> = std::collections::HashSet::new();
-    // The bot whose question was the chat's last words, until a person writes: it answers the next message first.
+    // The bot whose question was the chat's last words, or that was asked when no hand-over was left, until a person
+    // writes: it answers the next message first.
     // Kept here alone, so a restart forgets it and that message goes to every bot as before.
     let mut asked: Option<String> = None;
     // The turns running at the bots' desks, when the owner is alone in the chat.
@@ -441,7 +438,7 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                 Some(Command::GroupSaid(message)) => {
                     if let Author::Bot { id: bot, .. } = &message.author {
                         asked = asks(&text_of(&message)).then(|| bot.clone());
-                        hand_over(&app, &room, &desks::unasked(&room, bot, &message), &message, &mut queue, &mut said_limit).await;
+                        asked = hand_over::after(&app, &room, &desks::unasked(&room, bot, &message), &message, &mut queue).await.or(asked);
                     }
                     let Author::Person { id: author, .. } = &message.author else { continue };
                     // The person speaking takes the floor: a bot still waiting only to see whether it has something
@@ -468,7 +465,7 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                     // some bot still answers it.
                     let usable = |bot: Option<String>| bot.filter(|b| app.hub.use_of(author, b).is_some());
                     let (replied, asked) = (usable(replied), usable(asked.take()));
-                    let (budget, went_on) = (Budget::new(crate::tools::SENDS_IN_ALL.into()), go_on::Times::default());
+                    let (budget, went_on, hops) = (Budget::new(crate::tools::SENDS_IN_ALL.into()), go_on::Times::default(), hand_over::hops());
                     let to = addressed(&text, &bots, replied.as_deref(), asked.as_deref());
                     // Work a bot was to go on with by itself waits behind the message, and is left when that is for it.
                     let mut left: VecDeque<Turn>;
@@ -479,7 +476,7 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                         if app.hub.use_of(author, &bot).is_none() {
                             continue;
                         }
-                        if !enqueue(&app, &room, &mut queue, Turn { bot, chain: message.id.clone(), message: (*message).clone(), depth: 0, author: author.clone(), ask, renewed: false, again: None, went_on: went_on.clone(), budget: budget.clone() }).await {
+                        if !enqueue(&app, &room, &mut queue, Turn { bot, chain: message.id.clone(), message: (*message).clone(), hops: hops.clone(), author: author.clone(), ask, renewed: false, again: None, went_on: went_on.clone(), budget: budget.clone() }).await {
                             break;
                         }
                     }
@@ -549,7 +546,7 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                             } else {
                                 asked = asks(&text_of(&message)).then(|| done.turn.bot.clone());
                                 spoke.insert(done.turn.chain.clone());
-                                hand_over(&app, &room, &done.turn, &message, &mut queue, &mut said_limit).await;
+                                asked = hand_over::after(&app, &room, &done.turn, &message, &mut queue).await.or(asked);
                                 // Its answer to a later message says itself whether work is left.
                                 queue.retain(|t| t.again.is_none() || t.bot != done.turn.bot || t.chain == done.turn.chain);
                                 if goes_on {
@@ -578,7 +575,7 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                 if let Some(message) = desks.post(&app, &room, &turn, answer).await && message.status == MessageStatus::Done {
                     asked = asks(&text_of(&message)).then(|| turn.bot.clone());
                     spoke.insert(turn.chain.clone());
-                    hand_over(&app, &room, &turn, &message, &mut queue, &mut said_limit).await;
+                    asked = hand_over::after(&app, &room, &turn, &message, &mut queue).await.or(asked);
                 }
             }
             _ = tokio::time::sleep(desks::HELD_AFTER), if desks.untold() => desks.tell_held(&app, &room).await,
@@ -669,59 +666,18 @@ fn words_of(parts: &[Part]) -> String {
         .join("\n")
 }
 
-/// After a bot's answer: the bots it names answer next, unless that is too many bots answering bots in a row.
-async fn hand_over(app: &App, room: &ChatRow, done: &Turn, answer: &ChatMessage, queue: &mut VecDeque<Turn>, said_limit: &mut Option<String>) {
-    let (named, everyone) = handed_to(&text_of(answer), &bots_of(app, &room.id).await, &done.bot);
-    if named.is_empty() {
-        return;
+/// Writes a line of the server's own into the chat, in its owner's language.
+async fn tell(app: &App, room: &ChatRow, note: i18n::Text) {
+    if let Err(e) = app.hub.add_system_message(&room.id, &note.render(app.locale_of(&room.owner))).await {
+        tracing::error!(chat = room.id, "cannot tell the chat why its bots do not answer: {e:#}");
     }
-    if done.depth + 1 > MAX_HOPS {
-        if said_limit.as_deref() != Some(done.chain.as_str()) {
-            *said_limit = Some(done.chain.clone());
-            let note = format!("The bots handed the conversation to each other {MAX_HOPS} times in a row, so no bot answers now. Write a message to go on.");
-            if let Err(e) = app.hub.add_system_message(&room.id, &note).await {
-                tracing::error!(chat = room.id, "cannot say that the hand-overs stopped: {e:#}");
-            }
-        }
-        return;
-    }
-    for bot in named {
-        if app.hub.use_of(&done.author, &bot).is_none() {
-            continue;
-        }
-        // A bot already waiting to answer reads this answer then, and now has to answer.
-        if let Some(waiting) = queue.iter_mut().find(|t| t.bot == bot && (t.again.is_none() || t.chain == done.chain)) {
-            waiting.ask = Ask::Named;
-            continue;
-        }
-        if !done.went_on.hands_over() {
-            go_on::tell_left(app, room, done).await;
-            return;
-        }
-        let ask = if everyone { Ask::Everyone } else { Ask::Named };
-        if !enqueue(app, room, queue, Turn { bot, message: answer.clone(), depth: done.depth + 1, chain: done.chain.clone(), author: done.author.clone(), ask, renewed: false, again: None, went_on: done.went_on.clone(), budget: done.budget.clone() }).await {
-            return;
-        }
-    }
-}
-
-/// The bots an answer of bot `from` hands over to, and whether it asked every bot: those it names, or the others for
-/// `@everyone`, at most [`HANDOVERS_PER_ANSWER`] either way. `@everyone` hands over as naming the others would, so to
-/// no more of them: an answer that only quotes a person's `@everyone` does not set every bot of the chat going.
-fn handed_to(text: &str, bots: &[(String, String)], from: &str) -> (Vec<String>, bool) {
-    let (named, everyone) = scan(text, bots);
-    let named = if everyone { bots.iter().map(|(id, _)| id.clone()).collect() } else { named };
-    (named.into_iter().filter(|b| b != from).take(HANDOVERS_PER_ANSWER).collect(), everyone)
 }
 
 /// Queues a turn unless [`QUEUE_MAX`] wait already; then the chat is told and `false` (the callers stop at the first,
 /// so one message or answer says it once).
 async fn enqueue(app: &App, room: &ChatRow, queue: &mut VecDeque<Turn>, turn: Turn) -> bool {
     if queue.len() >= QUEUE_MAX {
-        let note = format!("{QUEUE_MAX} answers are already waiting, so the bots do not answer this one. Write again once they are done.");
-        if let Err(e) = app.hub.add_system_message(&room.id, &note).await {
-            tracing::error!(chat = room.id, "cannot say that the queue is full: {e:#}");
-        }
+        tell(app, room, i18n::Text::with(i18n::Key::GroupQueueFull, [("max", QUEUE_MAX.to_string())])).await;
         return false;
     }
     queue.push_back(turn);
@@ -739,20 +695,22 @@ async fn may_answer<'s>(app: &App, room: &ChatRow, seats: &'s [Seat], turn: &Tur
     let bot = &seat.bot;
     // The owner may have lost the bot since it was added.
     let why = if bot.archived == Some(true) {
-        Some("is archived")
+        Some(i18n::Key::GroupBotArchived)
     } else if bot.paused == Some(true) {
-        Some("is paused")
+        Some(i18n::Key::GroupBotPaused)
     } else if app.hub.use_of(&room.owner, &bot.id).is_none() {
-        Some("is no longer shared with the owner of this chat")
+        Some(i18n::Key::GroupBotNotOwners)
     } else if app.hub.use_of(&turn.author, &bot.id).is_none() {
         // The person whose message began the run may have lost the bot while the turn waited.
-        Some("is no longer shared with the person who wrote")
+        Some(i18n::Key::GroupBotNotWriters)
     } else {
         None
     };
     if let Some(why) = why {
-        let _ = app.hub.add_system_message(&room.id, &format!("{} {why}, so it does not answer.", bot.name)).await;
-        return Err(format!("the bot {why}"));
+        let note = i18n::Text::with(why, [("bot", bot.name.trim().to_owned())]);
+        let said = note.render(i18n::Locale::En);
+        tell(app, room, note).await;
+        return Err(said);
     }
     Ok(seat)
 }
@@ -922,14 +880,6 @@ mod tests {
         assert_eq!(folded(" Işık "), folded("işik"));
         assert_eq!(folded("IŞIK"), folded("ışık"));
         assert_ne!(folded("Ada"), folded("Adam"));
-    }
-
-    #[test]
-    fn an_answer_hands_over_to_two_bots_at_most_even_for_everyone() {
-        let b = bots(&["Ada", "Kodcu", "Işık", "Deniz"]);
-        assert_eq!(handed_to("@herkes bakın", &b, "b0"), (vec!["b1".to_owned(), "b2".to_owned()], true));
-        assert_eq!(handed_to("@Deniz @Işık @Kodcu", &b, "b0"), (vec!["b3".to_owned(), "b2".to_owned()], false));
-        assert_eq!(handed_to("@Ada kendine", &b, "b0"), (vec![], false));
     }
 
     #[test]
