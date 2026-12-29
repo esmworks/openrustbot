@@ -46,6 +46,13 @@ impl Server {
     async fn new_connection(&self, new: NewConnection) -> anyhow::Result<Connection> {
         self.call(reqwest::Method::POST, "/api/connections", Some(serde_json::to_value(new)?)).await
     }
+
+    async fn remove(&self, id: &str) {
+        let gone = self.http.delete(format!("{}/api/connections/{id}", self.base)).bearer_auth(&self.key).send().await;
+        if let Err(e) = gone.and_then(reqwest::Response::error_for_status) {
+            println!("The connection could not be removed again: {e}");
+        }
+    }
 }
 
 pub(crate) async fn login(args: Login) -> anyhow::Result<()> {
@@ -55,6 +62,7 @@ pub(crate) async fn login(args: Login) -> anyhow::Result<()> {
     }
     let list: Connections = server.call(reqwest::Method::GET, "/api/connections", None).await?;
     let kept = account(&list);
+    let new = kept.is_none();
     let connection = match (kept, args.client_id) {
         (Some(c), Some(id)) if c.client_id.as_deref() != Some(id.trim()) => {
             server.call(reqwest::Method::PATCH, &format!("/api/connections/{}", c.id), Some(serde_json::json!({ "clientId": id }))).await?
@@ -75,7 +83,15 @@ pub(crate) async fn login(args: Login) -> anyhow::Result<()> {
         anyhow::bail!("the running server is from before signing in with a code; update it first");
     }
     let path = format!("/api/connections/{}/signin/code", connection.id);
-    let begun: CodeSignIn = server.call(reqwest::Method::POST, &path, None).await?;
+    let begun: CodeSignIn = match server.call(reqwest::Method::POST, &path, None).await {
+        Ok(begun) => begun,
+        // One made just now with an app GitHub refuses is not left behind; the next run asks for the client ID again.
+        Err(e) if new => {
+            server.remove(&connection.id).await;
+            return Err(e);
+        }
+        Err(e) => anyhow::bail!("{e}\nTo sign in through another app, give its client ID: openrustbot-server github login --client-id …"),
+    };
     println!("Open {} on any device and enter this code:\n\n    {}\n", begun.url.unwrap_or_default(), begun.code.unwrap_or_default());
     println!("Waiting for you to enter it…");
     loop {
@@ -123,10 +139,7 @@ async fn with_token(server: &Server) -> anyhow::Result<()> {
         return Ok(());
     }
     // One GitHub does not take is not left behind for the person to clean up.
-    let gone = server.http.delete(format!("{}/api/connections/{}", server.base, made.id)).bearer_auth(&server.key).send().await;
-    if let Err(e) = gone {
-        println!("The connection could not be removed again: {e}");
-    }
+    server.remove(&made.id).await;
     anyhow::bail!("GitHub did not take the token: {}", made.error.unwrap_or_else(|| "it refused".into()))
 }
 

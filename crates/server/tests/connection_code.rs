@@ -73,6 +73,7 @@ async fn token(State(f): State<Shared>, axum::Form(form): axum::Form<HashMap<Str
     let answer = if fake.answers.len() > 1 { fake.answers.remove(0) } else { fake.answers[0] };
     axum::Json(match answer {
         "ok" => json!({ "access_token": "code-token-0001", "token_type": "bearer", "scope": "tools" }),
+        "short" => json!({ "access_token": "code-token-0001", "token_type": "bearer", "scope": "tools", "expires_in": 1, "refresh_token": "renews-it" }),
         e => json!({ "error": e }),
     })
 }
@@ -151,6 +152,27 @@ async fn a_code_entered_at_the_service_signs_the_connection_in_without_a_secret(
         assert_eq!((fake.begun[0]["client_id"].as_str(), fake.begun[0]["scope"].as_str()), ("own-app", "tools"));
         assert_eq!((fake.asked.len(), fake.asked[1]["device_code"].as_str()), (2, "held-by-server-1"));
         assert!(!fake.asked[1].contains_key("client_secret"));
+    }
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_sign_in_made_with_a_code_renews_without_a_secret() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (f, base) = fake().await;
+    f.lock().unwrap().answers = vec!["short", "ok"];
+    let c = made(&s, json!({ "url": format!("{base}/mcp"), "auth": "oauth", "clientId": "own-app" })).await;
+    assert_eq!(code(&s, "POST", &c.id).await.0, 200);
+    assert_eq!(ends(&s, &c.id).await.state, CodeState::Done);
+    let (status, text) = s.http("POST", &format!("/api/connections/{}/refresh", c.id), None, &[]).await;
+    assert_eq!(status, 200, "{text}");
+    assert_eq!(serde_json::from_str::<protocol::Connection>(&text).unwrap().status, ConnectionStatus::Connected);
+    {
+        let fake = f.lock().unwrap();
+        let renewal = fake.asked.iter().find(|a| a["grant_type"] == "refresh_token").unwrap();
+        assert_eq!((renewal["client_id"].as_str(), renewal["refresh_token"].as_str()), ("own-app", "renews-it"));
+        assert!(!renewal.contains_key("client_secret"));
     }
     s.shutdown().await;
 }
