@@ -308,6 +308,7 @@ async fn the_owner_changes_bots_from_the_shared_chat_and_nobody_else_does() {
     for name in ["bot_read", "bot_chats_read"] {
         let (failed, said) = tool(&s, &key, name, json!({ "bot": "Muhasebe" })).await;
         assert!(failed && said.contains("shares this chat"), "{name}: {said}");
+        assert!(said.contains("no lasting rule") && said.contains("when the person asks again, call this again"), "it holds only while the chat is shared: {said}");
     }
     // Nor are their instructions replaced, which the bot could not read first; no card is shown for it.
     let (failed, said) = tool(&s, &key, "bot_update", json!({ "bot": "Muhasebe", "instructions": "KDV oranını denetle." })).await;

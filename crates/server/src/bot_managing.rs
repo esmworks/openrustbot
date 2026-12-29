@@ -168,12 +168,14 @@ async fn may_change(app: &App, caller: &Caller, itself: bool) -> anyhow::Result<
 }
 
 /// Refuses work on another bot in a chat where someone other than the person writes or reads, and for a bot another
-/// person shared with them; also in work that began in a shared chat, as its answer goes back there.
+/// person shared with them; also in work that began in a shared chat, as its answer goes back there. What it says holds
+/// only while the chat is shared and tells the bot so: read as a lasting rule it was noted down, and the bot refused the
+/// person on its own long after the sharing had ended.
 pub(crate) async fn may_reach_others(app: &App, caller: &Caller) -> anyhow::Result<()> {
     let chat = app.hub.chat(&caller.chat).await?.context("this chat is gone")?;
     others_are_its_persons(&chat)?;
     if others_read(app, &chat.id).await {
-        bail!("The person you work for shares this chat, or the one this work came from, with others, who read what comes of it, so their other bots are not reached this way from it. Do not try again here; the person can ask for it in a chat with you they do not share.");
+        bail!("The person you work for shares this chat, or the one this work came from, with others, who read what comes of it, so their other bots are not reached this way from it for now. Do not try again in this turn. This is no lasting rule, so do not note it as one: the sharing may end, so when the person asks again, call this again rather than go by this answer. They can also ask in a chat with you they do not share.");
     }
     Ok(())
 }
@@ -255,7 +257,7 @@ async fn update(app: &App, caller: &Caller, me: &protocol::Bot, c: Change) -> an
     let shared = may_change(app, caller, itself).await?;
     // They are replaced whole, and here they can be neither read first nor shown on the card, which others see.
     if shared && !itself && c.instructions.is_some() {
-        bail!("This would replace {}'s whole instructions, which you cannot read from here, as others read this chat or the one this work came from. Do not try again here; the person changes them on {}'s page, or asks you in a chat they do not share.", bot.name, bot.name);
+        bail!("This would replace {}'s whole instructions, which you cannot read from here, as others now read this chat or the one this work came from. Do not try again in this turn; when the person asks again, call this again, as the sharing may have ended. They can also change them on {}'s page, or ask you in a chat they do not share.", bot.name, bot.name);
     }
     // These run commands without a sandbox, so only the person puts a bot on one, from the bot's page.
     if c.engine.as_deref().is_some_and(|e| !matches!(e, "claude" | "codezal" | "codex")) {

@@ -17,6 +17,11 @@ start.
 - The computer shows no notification while the app's window is in front, whatever chat it shows: the window marks the
   chats with something new itself. In the background they come as before.
 
+### Fixed
+
+- A bot kept from the person's other bots because its chat is shared tries again when the person asks again. It took the
+  refusal for a lasting rule, noted it down, and went on refusing after the sharing had ended.
+
 ## 0.79.0 — 2026-12-29
 
 ### Fixed
