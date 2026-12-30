@@ -41,12 +41,13 @@ app on Windows opening it by its address and access key.
 ### When the window or the graphics driver misbehaves
 
 Started from a terminal with `RUNE_GPU_LOG=1`, the app names the graphics card it draws with. On Windows it takes the
-one that drives the main display. On Linux it takes a graphics card where there is one, and draws on the processor where
-there is only a software driver.
+one that drives the main display; over Remote Desktop, where no card drives one, the faster card. On Linux it takes a
+graphics card where there is one, and draws on the processor where there is only a software driver.
 
 | Variable | What it does |
 | --- | --- |
 | `WGPU_ADAPTER_NAME` | Draws with the card whose name holds these words (`NVIDIA`), and with no other. |
+| `WGPU_POWER_PREF` | `high` draws with the faster card, `low` with the one that uses the least power. |
 | `RUNE_GPU_BACKEND=gl` | On Linux, draws through OpenGL instead of Vulkan. |
 | `RUNE_CPU_FIRST=only` | Draws on the processor, and starts the graphics driver only for what cannot be drawn without it. |
 

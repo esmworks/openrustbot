@@ -1,5 +1,5 @@
-//! The menu bar icon's menu: besides opening and quitting, the bots at work (each with a way to stop it), what waits
-//! for the person, and an update ready to install, so these are seen and handled without the window.
+//! The menu bar icon and its menu: besides opening and quitting, the bots at work (each with a way to stop it), what
+//! waits for the person, and an update ready to install, so these are seen and handled without the window.
 
 use crate::Host;
 use crate::{plural, t};
@@ -112,4 +112,29 @@ impl Host {
             let _ = crate::system_open::reveal(&server_log());
         }
     }
+}
+
+/// The menu-bar icon: the logo's face as a whole circle, black on clear, which macOS tints for light and dark menu
+/// bars. The image is drawn at the bar's height (22 pt), so the 44 px one lands pixel for pixel on a Retina screen; a
+/// smaller one would be scaled up and blur.
+pub fn icon() -> rune::TrayIcon {
+    let decoded = (|| {
+        let png = include_bytes!("../../../assets/icon/trayTemplate@2x.png");
+        let mut reader = png::Decoder::new(std::io::Cursor::new(&png[..])).read_info().ok()?;
+        let mut pixels = vec![0; reader.output_buffer_size()?];
+        let frame = reader.next_frame(&mut pixels).ok()?;
+        (frame.color_type == png::ColorType::Rgba && frame.bit_depth == png::BitDepth::Eight).then(|| {
+            pixels.truncate(frame.buffer_size());
+            (frame.width, frame.height, pixels)
+        })
+    })();
+    // A dot, should the file ever not read.
+    let (width, height, pixels) = decoded.unwrap_or_else(|| {
+        let dot = (0..16 * 16).flat_map(|i: i32| {
+            let (x, y) = (i % 16 - 8, i / 16 - 8);
+            if x * x + y * y <= 36 { [0, 0, 0, 255] } else { [0, 0, 0, 0] }
+        });
+        (16, 16, dot.collect())
+    });
+    rune::TrayIcon::rgba(width, height, pixels).template(true)
 }

@@ -6,6 +6,13 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Fixed
+
+- On Windows over Remote Desktop, the app draws with the faster graphics card instead of the one built into the
+  processor, whose AMD driver could hang and restart the computer seconds after the window opened (#144).
+
 ## 0.80.0 — 2026-12-30
 
 ### Added

@@ -87,6 +87,7 @@ mod wallpaper;
 mod island;
 mod bot_dock;
 mod glass;
+mod graphics_card;
 mod notch;
 mod screen_ask;
 mod screen_leave;
@@ -861,31 +862,6 @@ fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
-/// The menu-bar icon: the logo's face as a whole circle, black on clear, which macOS tints for light and dark menu
-/// bars. The image is drawn at the bar's height (22 pt), so the 44 px one lands pixel for pixel on a Retina screen; a
-/// smaller one would be scaled up and blur.
-fn tray_icon() -> rune::TrayIcon {
-    let decoded = (|| {
-        let png = include_bytes!("../../../assets/icon/trayTemplate@2x.png");
-        let mut reader = png::Decoder::new(std::io::Cursor::new(&png[..])).read_info().ok()?;
-        let mut pixels = vec![0; reader.output_buffer_size()?];
-        let frame = reader.next_frame(&mut pixels).ok()?;
-        (frame.color_type == png::ColorType::Rgba && frame.bit_depth == png::BitDepth::Eight).then(|| {
-            pixels.truncate(frame.buffer_size());
-            (frame.width, frame.height, pixels)
-        })
-    })();
-    // A dot, should the file ever not read.
-    let (width, height, pixels) = decoded.unwrap_or_else(|| {
-        let dot = (0..16 * 16).flat_map(|i: i32| {
-            let (x, y) = (i % 16 - 8, i / 16 - 8);
-            if x * x + y * y <= 36 { [0, 0, 0, 255] } else { [0, 0, 0, 0] }
-        });
-        (16, 16, dot.collect())
-    });
-    rune::TrayIcon::rgba(width, height, pixels).template(true)
-}
-
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some(office_ocr::RECOGNIZE_PAGE) {
@@ -914,6 +890,7 @@ fn main() {
         .on_open_url(Host::link_opened)
         .on_close(media_viewer::window_closed)
         .on_focus(|s: &mut Host, focused, _| window::on_focus(s, focused));
+    app = graphics_card::install(app);
     // Started at sign-in, the app waits in the menu bar without its window, as it does after the window is closed.
     if !headless {
         if login_item::started_at_login() {
@@ -939,7 +916,7 @@ fn main() {
             opener.open();
             opener.update(move |s: &mut Host, _| s.open_waiting(&chat));
         });
-        let spec = rune::TraySpec::new("openrustbot", "OpenRustBot", tray_icon())
+        let spec = rune::TraySpec::new("openrustbot", "OpenRustBot", tray_menu::icon())
             .tooltip("OpenRustBot")
             .menu(tray_menu::base());
         match rune::Tray::new(spec, move |ev| match ev {
