@@ -34,10 +34,11 @@ mod models;
 mod tokens;
 pub(crate) mod opencode;
 mod opencode_db;
+mod session_note;
 mod walls;
 
 use crate::acp::{self, Launch, Link, Msg, Recv, Spend, Stream};
-use crate::{ChatSetup, End, Event, ModelUsage, Usage, write_private};
+use crate::{ChatSetup, End, Event, ModelUsage, Usage};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 pub use models::{AgentModels, models};
@@ -757,38 +758,6 @@ impl Agent {
             }
         };
         self.phase = Phase::Session { id, how };
-    }
-
-    /// Where the chat keeps the agent's id of its session, next to the server's id of the session it stands for: a
-    /// chat started over gets a new server id, and so a new agent session. The account it was opened on is noted too.
-    fn session_file(&self) -> PathBuf {
-        self.setup.private_dir.join(format!("acp-{}-session", self.spec.id))
-    }
-
-    /// The chat's session, when the account the agent runs on has it. One opened on another account is not asked for:
-    /// it counts as lost, so the new one is told the exchange so far.
-    fn kept_session(&mut self) -> Option<String> {
-        let text = std::fs::read_to_string(self.session_file()).ok()?;
-        let mut fields = text.split_whitespace();
-        let (ours, theirs, account) = (fields.next()?, fields.next()?, fields.next());
-        if ours != self.setup.session_id {
-            return None;
-        }
-        if account != self.config.account_name().as_deref() {
-            self.lost = true;
-            return None;
-        }
-        Some(theirs.to_owned())
-    }
-
-    fn keep_session(&self, session: &str) -> std::io::Result<()> {
-        write_private(&self.session_file(), &format!("{} {session} {}\n", self.setup.session_id, self.config.account_name().unwrap_or_default()))
-    }
-
-    fn forget_session(&mut self) {
-        self.session = None;
-        self.spend.forget();
-        let _ = std::fs::remove_file(self.session_file());
     }
 
     /// The process could not get ready: it is closed and the turn fails.

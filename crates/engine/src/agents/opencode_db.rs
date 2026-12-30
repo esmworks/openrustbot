@@ -13,6 +13,7 @@
 //! chat that goes back to that database starts a new session, told the exchange so far. What tells where the session is
 //! ([`MARK`]) lies beside the database's folder rather than in it, as the agent writes there.
 
+use super::session_note::{self, Noted};
 use super::{AgentsConfig, opencode::command_on};
 use crate::{ChatSetup, write_private};
 use anyhow::Context;
@@ -58,7 +59,10 @@ pub(super) async fn prepare(config: &AgentsConfig, setup: &ChatSetup) -> Place {
     let Some(dir) = db.parent().filter(|_| !setup.server_dir.as_os_str().is_empty()) else { return Place::default() };
     let chat = Chat { config, setup, db, dir, mark: setup.private_dir.join(MARK) };
     let marked = std::fs::read_to_string(&chat.mark).ok();
-    let session = kept_session(config, setup);
+    let session = match session_note::read(config, setup, "opencode") {
+        Noted::Session(session) => Some(session),
+        Noted::Nothing | Noted::OnAnotherAccount => None,
+    };
     match chat.ready(marked.as_deref(), session.as_deref()).await {
         Ok(Some(session_lost)) => Place { db: Some(db.to_path_buf()), session_lost },
         other => {
@@ -226,12 +230,4 @@ fn digest(credentials: &[u8]) -> anyhow::Result<Option<String>> {
     list.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
     list.iter_mut().for_each(Value::sort_all_objects);
     Ok(Some(Sha256::digest(serde_json::to_vec(&list)?).iter().map(|b| format!("{b:02x}")).collect()))
-}
-
-/// The chat's session, when the account the agent runs on has it.
-fn kept_session(config: &AgentsConfig, setup: &ChatSetup) -> Option<String> {
-    let text = std::fs::read_to_string(setup.private_dir.join("acp-opencode-session")).ok()?;
-    let mut fields = text.split_whitespace();
-    let (ours, theirs, account) = (fields.next()?, fields.next()?, fields.next());
-    (ours == setup.session_id && account == config.account_name().as_deref()).then(|| theirs.to_owned())
 }
