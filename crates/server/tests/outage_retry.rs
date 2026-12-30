@@ -77,7 +77,11 @@ async fn a_turn_cut_after_a_step_carries_on_where_it_stopped_and_is_not_run_agai
     assert_eq!(m.status, protocol::MessageStatus::Done, "{:?}", m.error);
     let said = text_of(&m);
     assert!(said.contains("Carry on from where you stopped"), "it is asked to carry on: {said}");
-    assert!(said.contains("overloaded_error\n\nYou wrote: The connection"), "what it wrote before the cut stays, in a paragraph of its own: {said}");
+    // The note that says why it carries on came between the two, so each is a text of its own.
+    let texts: Vec<&str> = m.parts.iter().filter_map(|p| if let protocol::Part::Text { text } = p { Some(text.as_str()) } else { None }).collect();
+    let after = texts.iter().position(|t| t.starts_with("You wrote: The connection"));
+    let before = after.and_then(|at| at.checked_sub(1)).map(|at| texts[at]);
+    assert!(before.is_some_and(|t| t.ends_with("overloaded_error")), "what it wrote before the cut stays, in a paragraph of its own: {texts:?}");
     let notes: Vec<String> = sqlx::query_scalar("SELECT text FROM messages WHERE chat = ? AND author_kind = 'system'").bind(&chat).fetch_all(&s.app.hub.read).await.unwrap();
     assert!(notes.iter().any(|n| n.contains("carries on from where it stopped")), "the chat says why: {notes:?}");
     tokio::time::sleep(Duration::from_millis(300)).await;
