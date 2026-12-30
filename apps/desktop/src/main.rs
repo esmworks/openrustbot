@@ -124,6 +124,7 @@ mod links;
 mod new_messages;
 mod reads;
 mod next_message;
+mod sent_again;
 mod updates;
 mod notices;
 mod accounts;
@@ -347,6 +348,8 @@ struct Host {
     /// The suggested next message and its chat, and the bot's reply it was last asked after (`next_message`).
     next: Option<(String, String)>,
     next_asked: Option<String>,
+    /// The person's earlier words that ↑ put in the message box (`sent_again`).
+    recalled: Option<sent_again::Recalled>,
     dock: Dock,
     view: ViewState,
     /// Choices kept on this computer: chat width, send key, sidebar density, zoom.
@@ -628,6 +631,7 @@ impl Host {
             typing_told: Default::default(),
             next: None,
             next_asked: None,
+            recalled: None,
             dock: Dock::default(),
             view: ViewState::default(),
             prefs,

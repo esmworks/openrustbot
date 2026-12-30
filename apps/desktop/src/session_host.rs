@@ -528,7 +528,7 @@ impl ComposerHost for Host {
         }
     }
     fn composer_on_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
-        self.slash_key(ev, tx) || self.next_key(ev, tx) || self.send_key(ev, tx) || on_key(self, ev, tx)
+        self.slash_key(ev, tx) || self.next_key(ev, tx) || self.recall_key(ev, tx) || self.send_key(ev, tx) || on_key(self, ev, tx)
     }
     fn composer_on_change(&mut self, _tx: &mut Tx) {
         self.slash_pick = 0;

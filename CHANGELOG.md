@@ -8,6 +8,11 @@ start.
 
 ## Unreleased
 
+### Added
+
+- ↑ in the empty message box of the computer app brings back what you last wrote in the chat, and further presses what
+  you wrote before it, to send again or change a little. ↓ goes back.
+
 ### Changed
 
 - A bot's instructions can run to 32,000 characters instead of 20,000, written on its page, by a bot or in a document

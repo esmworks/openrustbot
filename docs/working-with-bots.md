@@ -71,6 +71,9 @@ with a routine or a task, read it in a turn of its own afterwards. Until then a 
 message, and "Send now" stops the work under way so the bot reads it at once. A routine or task is stopped only after
 you confirm it. A step cut this way may be half done.
 
+To send something again, or a little changed, press ↑ in the empty message box of the computer app: it brings back what
+you last wrote in this chat, further presses what you wrote before it, and ↓ goes back.
+
 ## Work left in the background
 
 A Claude bot can start a command or a sub-agent that goes on after its answer. While one runs, a line over the message
