@@ -69,6 +69,10 @@ pub enum ServerMsg {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
     },
+    /// A message was saved while the turn ran, and stands after what the turn wrote until then: its place is put in the
+    /// turn's parts by [`turn_parts::place`]. Follows the message; carries no `rev`.
+    #[serde(rename = "turn.placed")]
+    TurnPlaced { chat: String, turn: String, message: String },
     /// To a client that connects while a turn runs: the parts written so far, in order.
     #[serde(rename = "turn.snapshot")]
     TurnSnapshot { chat: String, turn: String, bot: String, parts: Vec<Part> },
@@ -205,6 +209,7 @@ impl ServerMsg {
             | ServerMsg::Delta { .. }
             | ServerMsg::Thought { .. }
             | ServerMsg::Tool { .. }
+            | ServerMsg::TurnPlaced { .. }
             | ServerMsg::TurnSnapshot { .. }
             | ServerMsg::PeopleChanged
             | ServerMsg::NoticeChoicesChanged { .. }
@@ -611,6 +616,7 @@ pub mod items;
 mod card_words;
 pub mod library;
 pub mod today;
+pub mod turn_parts;
 pub mod models;
 pub mod notes;
 pub mod plan;

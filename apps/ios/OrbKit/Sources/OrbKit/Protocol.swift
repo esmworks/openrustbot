@@ -88,6 +88,18 @@ public struct ServerMsgTool: Codable, Sendable, Equatable {
     }
 }
 
+public struct ServerMsgTurnPlaced: Codable, Sendable, Equatable {
+    public var chat: String
+    public var turn: String
+    public var message: String
+
+    public init(chat: String, turn: String, message: String) {
+        self.chat = chat
+        self.turn = turn
+        self.message = message
+    }
+}
+
 public struct ServerMsgTurnSnapshot: Codable, Sendable, Equatable {
     public var chat: String
     public var turn: String
@@ -399,6 +411,9 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     case thought(ServerMsgThought)
     /// A tool call of the turn started or ended, or the bot said what it does with it; carries no `rev`.
     case tool(ServerMsgTool)
+    /// A message was saved while the turn ran, and stands after what the turn wrote until then: its place is put in the
+    /// turn's parts by [`turn_parts::place`]. Follows the message; carries no `rev`.
+    case turnPlaced(ServerMsgTurnPlaced)
     /// To a client that connects while a turn runs: the parts written so far, in order.
     case turnSnapshot(ServerMsgTurnSnapshot)
     /// A bot, new or changed (an archived bot has `archived: true`).
@@ -490,6 +505,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case "delta": self = .delta(try ServerMsgDelta(from: decoder))
         case "thought": self = .thought(try ServerMsgThought(from: decoder))
         case "tool": self = .tool(try ServerMsgTool(from: decoder))
+        case "turn.placed": self = .turnPlaced(try ServerMsgTurnPlaced(from: decoder))
         case "turn.snapshot": self = .turnSnapshot(try ServerMsgTurnSnapshot(from: decoder))
         case "bot": self = .bot(try ServerMsgBot(from: decoder))
         case "group": self = .group(try ServerMsgGroup(from: decoder))
@@ -530,6 +546,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case .delta(let v): try c.encode("delta", forKey: .tag); try v.encode(to: encoder)
         case .thought(let v): try c.encode("thought", forKey: .tag); try v.encode(to: encoder)
         case .tool(let v): try c.encode("tool", forKey: .tag); try v.encode(to: encoder)
+        case .turnPlaced(let v): try c.encode("turn.placed", forKey: .tag); try v.encode(to: encoder)
         case .turnSnapshot(let v): try c.encode("turn.snapshot", forKey: .tag); try v.encode(to: encoder)
         case .bot(let v): try c.encode("bot", forKey: .tag); try v.encode(to: encoder)
         case .group(let v): try c.encode("group", forKey: .tag); try v.encode(to: encoder)
@@ -721,6 +738,14 @@ public struct PartCard: Codable, Sendable, Equatable {
     }
 }
 
+public struct PartMessage: Codable, Sendable, Equatable {
+    public var id: String
+
+    public init(id: String) {
+        self.id = id
+    }
+}
+
 public struct PartReplies: Codable, Sendable, Equatable {
     public var options: [String]
 
@@ -752,6 +777,9 @@ public enum Part: Codable, Sendable, Equatable {
     case file(PartFile)
     /// Where a card of the turn shows; the `card` event carries it.
     case card(PartCard)
+    /// Where a message saved while the turn ran stands in it, by its id: the parts before were there when it came, the
+    /// parts after came later. A client draws the message at that place; one it does not have changes nothing.
+    case message(PartMessage)
     /// Short answers the bot offers under its reply (`quick_replies`): while its message is the chat's last, each is
     /// a button that sends those words as the person's next message.
     case replies(PartReplies)
@@ -771,6 +799,7 @@ public enum Part: Codable, Sendable, Equatable {
         case "thought": self = .thought(try PartThought(from: decoder))
         case "file": self = .file(try PartFile(from: decoder))
         case "card": self = .card(try PartCard(from: decoder))
+        case "message": self = .message(try PartMessage(from: decoder))
         case "replies": self = .replies(try PartReplies(from: decoder))
         case "proof": self = .proof(try PartProof(from: decoder))
         default: self = .unknown(tag)
@@ -785,6 +814,7 @@ public enum Part: Codable, Sendable, Equatable {
         case .thought(let v): try c.encode("thought", forKey: .tag); try v.encode(to: encoder)
         case .file(let v): try c.encode("file", forKey: .tag); try v.encode(to: encoder)
         case .card(let v): try c.encode("card", forKey: .tag); try v.encode(to: encoder)
+        case .message(let v): try c.encode("message", forKey: .tag); try v.encode(to: encoder)
         case .replies(let v): try c.encode("replies", forKey: .tag); try v.encode(to: encoder)
         case .proof(let v): try c.encode("proof", forKey: .tag); try v.encode(to: encoder)
         case .unknown(let t): try c.encode(t, forKey: .tag)

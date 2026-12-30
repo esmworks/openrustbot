@@ -128,6 +128,10 @@ pub enum Part {
     /// Where a card of the turn shows; the `card` event carries it.
     #[serde(rename = "card")]
     Card { id: String },
+    /// Where a message saved while the turn ran stands in it, by its id: the parts before were there when it came, the
+    /// parts after came later. A client draws the message at that place; one it does not have changes nothing.
+    #[serde(rename = "message")]
+    Message { id: String },
     /// Short answers the bot offers under its reply (`quick_replies`): while its message is the chat's last, each is
     /// a button that sends those words as the person's next message.
     #[serde(rename = "replies")]

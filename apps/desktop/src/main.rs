@@ -218,6 +218,7 @@ mod servers;
 mod openrustbot;
 mod openrustbot_here;
 mod tunnel;
+mod turn_pieces;
 mod shell;
 mod skills;
 mod spaces;
@@ -759,7 +760,7 @@ impl Host {
             return None;
         }
         let last = self.store.messages(chat).last().filter(|m| matches!(m.author, Author::Bot { .. }))?;
-        if last.turn.as_deref().unwrap_or(&last.id) != turn {
+        if last.turn.as_deref().unwrap_or(&last.id) != turn_pieces::turn(turn) {
             return None;
         }
         match last.status {

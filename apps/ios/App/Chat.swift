@@ -163,6 +163,9 @@ struct ChatView: View {
     /// cannot connect, does not keep the chat hidden.
     var loading: Bool { !store.caughtUp && store.problem == nil && !waitedEnough }
 
+    /// What the chat draws, a turn in pieces around the messages that came while it ran.
+    var chatRows: ChatRows { store.rows { showAll || opened.contains($0) } }
+
     var messageList: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -172,7 +175,8 @@ struct ChatView: View {
                 // Messages stand 12 apart where the sender changes and 4 apart in one sender's run (the run pulls up by
                 // 8), as the desktop spaces them.
                 VStack(alignment: .leading, spacing: 12) {
-                    let all = store.messages + store.pending
+                    let laid = chatRows
+                    let all = laid.messages + store.pending
                     if all.isEmpty && !store.liveOpen {
                         empty
                     }
@@ -187,7 +191,7 @@ struct ChatView: View {
                     let rows = Array(all.suffix(shown).filter { $0.event == nil || lines.contains($0.id) })
                     let new = store.firstNew
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, m in
-                        if let new, new.id == m.id, !new.whole { NewLine() }
+                        if let new, laid.line(over: new.id) == m.id, !new.whole { NewLine() }
                         // A line of what happened that shows nothing gets no date over it either.
                         let quiet = DayLine.needed(before: i > 0 ? rows[i - 1].createdAt : nil, at: m.createdAt)
                             && (m.event == nil || Marks.words(store.messages, at: store.messages.firstIndex { $0.id == m.id } ?? 0, live: store.liveOpen) != nil)
@@ -206,6 +210,7 @@ struct ChatView: View {
                                        namesBot: by.map { Marks.namesBot(chat: chat, bot: $0, speakers: speakers) } ?? false,
                                        pinned: chat?.pinned?.id,
                                        ownsServer: ownsServer,
+                                       folds: laid.folding.contains(m.id),
                                        reply: { replying = $0; writing = true },
                                        failed: { error = $0 })
                                 .id(m.id)
@@ -389,18 +394,21 @@ struct ChatView: View {
     /// scrolls to it and it is lit for a moment. It waits until the chat has the message.
     func jump(_ proxy: ScrollViewProxy) {
         guard let target = store.jumpTo else { return }
-        let all = store.messages + store.pending
-        guard let at = all.firstIndex(where: { $0.id == target }) else { return }
+        let laid = chatRows
+        guard let at = laid.row(of: target) else { return }
+        let all = laid.messages + store.pending
+        // A turn in pieces is found at its first.
+        let row = all[at].id
         store.jumpTo = nil
         hold = .none
         shown = max(shown, all.count - at)
-        lit = target
+        lit = row
         Task {
             // The rows just added to the list need a moment to be measured before it can scroll to one.
             try? await Task.sleep(for: .milliseconds(100))
-            withMotion { proxy.scrollTo(target, anchor: .center) }
+            withMotion { proxy.scrollTo(row, anchor: .center) }
             try? await Task.sleep(for: .seconds(2))
-            if lit == target { lit = nil }
+            if lit == row { lit = nil }
         }
     }
 
@@ -968,8 +976,8 @@ struct LiveTurnView: View {
     var body: some View {
         if let live = store.live {
             let joins = if let after, after.event == nil, case .bot(let b) = after.author { b.id == live.bot } else { false }
-            PartsView(chat: store.chat ?? "", turn: live.turn, parts: live.parts, writing: true, summingUp: live.summingUp, store: store, api: api, opened: $opened, showAll: showAll,
-                      bot: store.bots.first { $0.id == live.bot })
+            PartsView(chat: store.chat ?? "", turn: live.turn, parts: store.liveRest, writing: true, summingUp: live.summingUp, store: store, api: api, opened: $opened, showAll: showAll,
+                      bot: store.bots.first { $0.id == live.bot }, whole: live.parts)
                 .padding(.top, joins ? -8 : 0)
                 .onChange(of: live) { grew() }
         }

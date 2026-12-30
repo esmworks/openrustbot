@@ -54,10 +54,11 @@ impl Actions {
     }
 
     pub fn whole(&self, id: &str) -> bool {
-        self.whole.contains(id)
+        self.whole.contains(crate::turn_pieces::turn(id))
     }
 
     pub(crate) fn toggle_whole(&mut self, id: &str) {
+        let id = crate::turn_pieces::turn(id);
         if !self.whole.remove(id) {
             self.whole.insert(id.to_owned());
         }
@@ -553,7 +554,7 @@ pub(crate) fn take_reply(s: &mut Host, chat: &str) -> Option<Replying> {
 pub(crate) fn turn_hides(s: &Host, chat: &str, id: &str) -> bool {
     match stored(s, chat, id) {
         Some(m) => crate::focus::hides(&m.parts, false),
-        None => s.store.live(chat).filter(|l| l.turn == id).is_some_and(|l| crate::focus::hides(&l.parts, true)),
+        None => s.store.live(chat).filter(|l| l.turn == crate::turn_pieces::turn(id)).is_some_and(|l| crate::focus::hides(&l.parts, true)),
     }
 }
 
@@ -568,6 +569,7 @@ pub(crate) fn reply_bot(s: &Host, chat: &str, id: &str) -> Option<String> {
 
 /// The saved bot message the timeline shows as reply `id` of `chat`.
 pub(crate) fn stored<'a>(s: &'a Host, chat: &str, id: &str) -> Option<&'a ChatMessage> {
+    let id = crate::turn_pieces::turn(id);
     s.store.messages(chat).iter().find(|m| matches!(m.author, Author::Bot { .. }) && m.turn.as_deref().unwrap_or(&m.id) == id)
 }
 
@@ -630,7 +632,7 @@ fn show_message(s: &mut Host, chat: &str, message: &str, tx: &mut Tx) {
     });
     let Some(shown) = shown else { return };
     let t = &s.talk;
-    let at = |mi: usize| t.messages.get(mi).is_some_and(|m| m.id() == shown);
+    let at = |mi: usize| t.messages.get(mi).is_some_and(|m| crate::turn_pieces::turn(m.id()) == shown);
     let rows = session_view::timeline::rows(s, t);
     let key = rows.iter().find_map(|r| {
         use session_view::timeline::RowContent;
