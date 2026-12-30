@@ -15,6 +15,8 @@ start.
 
 ### Fixed
 
+- The iPhone app no longer stays unable to connect once a server holds a very long reply. The phone refused any change
+  over 1 MiB, asked for it again at every try and never got past it.
 - On Windows over Remote Desktop, the app draws with the faster graphics card instead of the one built into the
   processor, whose AMD driver could hang and restart the computer seconds after the window opened (#144).
 
