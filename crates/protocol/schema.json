@@ -4965,6 +4965,644 @@
       ],
       "description": "`POST /api/chats/{chat}/messages`."
     },
+    "Rewound": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RewoundFile"
+          },
+          "description": "The files the turns taken back had changed: put back (`restored`), taken away as they were new (`removed`),\nor `kept` as they changed again since. None from a server too old to put files back.",
+          "default": []
+        },
+        "routines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RewoundRoutine"
+          },
+          "description": "The routines the bot made, changed or deleted in the turns taken back: deleted again (`removed`), given back\nwhat they were (`restored`), or `kept` as they could not be."
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "description": "`POST /api/messages/{id}/rewind`: the words of the message taken back, to write again."
+    },
+    "RewoundFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Its path in the bot's folder."
+        },
+        "how": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "how"
+      ],
+      "description": "A file a rewind looked at."
+    },
+    "RewoundRoutine": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "how": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "how"
+      ],
+      "description": "A routine a rewind looked at."
+    },
+    "MailSettings": {
+      "type": "object",
+      "properties": {
+        "recipients": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "description": "`GET /api/mail` and `PUT /api/mail`: the addresses, or `@domain`s, the person's bots mail from the person's own\nGmail or Outlook without a card. A mail with anyone else on it still asks. `PUT` gives the whole list."
+    },
+    "MailRelay": {
+      "type": "object",
+      "properties": {
+        "domain": {
+          "type": "string",
+          "description": "Empty when bots have no addresses."
+        },
+        "hasSecret": {
+          "type": "boolean",
+          "description": "Whether the relay has a secret; it is shown only when made."
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MailName"
+          },
+          "default": []
+        }
+      },
+      "required": [
+        "domain",
+        "hasSecret"
+      ],
+      "description": "`GET /api/mail-relay`: the server's mail relay, the domain bots' addresses are under, and the names given."
+    },
+    "MailName": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "bot": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "bot"
+      ]
+    },
+    "SetMailDomain": {
+      "type": "object",
+      "properties": {
+        "domain": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "domain"
+      ]
+    },
+    "MailSecret": {
+      "type": "object",
+      "properties": {
+        "secret": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "secret",
+        "path"
+      ],
+      "description": "A new secret for the mail relay, and the path on this server it posts each message to (`?to=<recipient>`, with\n`Authorization: Bearer <secret>`)."
+    },
+    "BotMailbox": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name before the `@`; none when it has none."
+        },
+        "domain": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The server's mail domain; none when bots have no addresses."
+        },
+        "address": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The whole address, when both are set."
+        },
+        "unread": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "unread"
+      ],
+      "description": "A bot's mail address and how much of its mail is unread."
+    },
+    "ClaimMailName": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Empty gives the address up."
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "BotReview": {
+      "type": "object",
+      "properties": {
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReviewCheck"
+          },
+          "default": []
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReviewField"
+          },
+          "default": []
+        }
+      },
+      "description": "`GET`/`PUT /api/bots/{bot}/review`: what the owner asks of the bot's conversations with guests. Empty lists turn\nthe looks off."
+    },
+    "ReviewCheck": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Given by the server when empty; kept across edits, so earlier answers still line up.",
+          "default": ""
+        },
+        "question": {
+          "type": "string"
+        },
+        "notify": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "question"
+      ],
+      "description": "A yes/no question a bot's owner asks of each conversation a guest has with the bot. With `notify`, a yes tells\nthe owner."
+    },
+    "ReviewField": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "default": ""
+        },
+        "name": {
+          "type": "string"
+        },
+        "hint": {
+          "type": "string",
+          "description": "What it looks like, for the model; may be empty.",
+          "default": ""
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "description": "A piece of information to take out of each such conversation (an order number, a phone number)."
+    },
+    "ConversationReviews": {
+      "type": "object",
+      "properties": {
+        "reviews": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConversationReview"
+          }
+        }
+      },
+      "required": [
+        "reviews"
+      ],
+      "description": "`GET /api/bots/{bot}/reviews`: the latest looks, newest first."
+    },
+    "ConversationReview": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "chat": {
+          "type": "string"
+        },
+        "guest": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The guest's name."
+        },
+        "fromAt": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The stretch looked at, in milliseconds since the epoch."
+        },
+        "throughAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReviewAnswer"
+          }
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReviewValue"
+          }
+        },
+        "flagged": {
+          "type": "boolean",
+          "description": "A question with `notify` was answered yes."
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "id",
+        "chat",
+        "fromAt",
+        "throughAt",
+        "checks",
+        "fields",
+        "flagged",
+        "createdAt"
+      ],
+      "description": "One look at a quiet stretch of a guest's conversation with the bot."
+    },
+    "ReviewAnswer": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "question": {
+          "type": "string"
+        },
+        "notify": {
+          "type": "boolean"
+        },
+        "answer": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "question",
+        "notify",
+        "answer"
+      ],
+      "description": "A question's answer in one look: `yes`, `no` or `unclear`."
+    },
+    "ReviewValue": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "value"
+      ],
+      "description": "A field's value in one look; empty when the conversation did not state it."
+    },
+    "AnswerRun": {
+      "type": "object",
+      "properties": {
+        "yes": {
+          "type": "boolean"
+        },
+        "change": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For an approval: what to change instead of a yes or no. The bot step before it does its work again with\nthese words, and the approval asks again."
+        }
+      },
+      "required": [
+        "yes"
+      ],
+      "description": "`POST /api/routines/{routine}/waiting`: the answer to the run that waits. An approval goes on or is turned\ndown; a wait goes on now or the run stops."
+    },
+    "Subscription": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "`claude`, `codex`, `antigravity` or `opencode`, the engine that uses it."
+        },
+        "name": {
+          "type": "string",
+          "description": "The subscription: Claude, ChatGPT, Google, OpenCode."
+        },
+        "cli": {
+          "type": "string",
+          "description": "The CLI that signs in to it: Claude Code, Codex, Antigravity, OpenCode."
+        },
+        "installed": {
+          "type": "boolean",
+          "description": "Whether the CLI is on the server; it is downloaded when the server starts, so it may not be there yet."
+        },
+        "installError": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the server could not install the CLI, while it is not there."
+        },
+        "signedIn": {
+          "type": "boolean"
+        },
+        "signIn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SignIn"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The sign-in under way, when one is.",
+          "default": null
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SignedAccount"
+          },
+          "description": "The accounts added beside the server's own sign-in, in the order they were added. A Claude account has a token\nrather than a sign-in, so none is listed here."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "cli",
+        "installed",
+        "signedIn"
+      ],
+      "description": "`GET /api/subscriptions`: one CLI the server can sign in."
+    },
+    "SignIn": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "The vendor's page to open."
+        },
+        "code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The code to enter on that page (a device code). None when the page gives a code to paste back instead.",
+          "default": null
+        },
+        "state": {
+          "$ref": "#/$defs/SignInState"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why it failed.",
+          "default": null
+        }
+      },
+      "required": [
+        "url",
+        "state"
+      ],
+      "description": "A sign-in under way: what the person does on the vendor's page, and where it is."
+    },
+    "SignInState": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "done",
+            "failed"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "waiting",
+          "description": "Waiting for the person on the vendor's page (and, without a device code, for the code they paste here)."
+        },
+        {
+          "type": "string",
+          "const": "checking",
+          "description": "The code reached the CLI, which is finishing."
+        }
+      ]
+    },
+    "SignedAccount": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "signedIn": {
+          "type": "boolean"
+        },
+        "signIn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SignIn"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "signedIn"
+      ],
+      "description": "An added account's sign-in."
+    },
+    "SignInCode": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "description": "`POST /api/subscriptions/{id}/code`: the code the vendor's page showed."
+    },
+    "DeclineRoutineIdea": {
+      "type": "object",
+      "properties": {
+        "bot": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "bot",
+        "text"
+      ],
+      "description": "Words the person does not want a routine for, sent to `POST /api/today/routine-ideas/decline`: the day does not\noffer them for that bot again."
+    },
+    "WhatsAppRecipients": {
+      "type": "object",
+      "properties": {
+        "link": {
+          "type": "string",
+          "description": "The link the numbers are written to from; empty when the list is.",
+          "default": ""
+        },
+        "numbers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "description": "`GET`/`PUT /api/routines/{routine}/whatsapp-recipients`: the numbers a run of the routine may write to from `link`\nwithout a card. Only the person sets them; empty, every message waits for the person as before. A `PUT` replaces\nthe whole list; numbers come back as digits with their country code."
+    },
+    "NewAiAccount": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The engine it is for, `claude` when not given.",
+          "default": null
+        },
+        "label": {
+          "type": "string"
+        },
+        "credential": {
+          "type": "string",
+          "description": "`token` (from `claude setup-token`) for Claude; `sign_in` for the others, which are then signed in as the\nserver's own sign-ins are. `api_key` is refused, since a model paid by API key runs on a provider's key instead."
+        },
+        "secret": {
+          "type": "string",
+          "description": "The token; empty for an account that is signed in.",
+          "default": ""
+        }
+      },
+      "required": [
+        "label",
+        "credential"
+      ],
+      "description": "`POST /api/accounts`"
+    },
+    "EditAiAccount": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "secret": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "description": "`PATCH /api/accounts/{id}`: only what is given changes. A new secret replaces the old one."
+    },
+    "EditComputerSettings": {
+      "type": "object",
+      "properties": {
+        "sleepMinutes": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "sleepMinutes"
+      ],
+      "description": "`PATCH /api/computer`"
+    },
     "Sent": {
       "type": "object",
       "properties": {

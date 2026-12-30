@@ -113,6 +113,7 @@ func roleWords(_ role: Role) -> String {
 /// The app on this phone, what the bots start by themselves and, for those who look after the server, the
 /// server's clock.
 struct GeneralSettings: View {
+    @AppStorage(ChatView.suggestsKey) private var suggestsNext = false
     let api: Api
     let manages: Bool
 
@@ -126,6 +127,9 @@ struct GeneralSettings: View {
             }
         }
         ProactivitySection(api: api)
+        PageSection(footer: String(localized: "After a bot answers, a small model writes what you are likely to send next; it shows over the message field and a tap puts it there. It is never sent by itself, and each one is a short model call counted in the bot’s usage.")) {
+            ToggleRow(label: String(localized: "Suggest my next message"), isOn: $suggestsNext)
+        }
         LockSection()
         if manages {
             TimeZoneCard(api: api)

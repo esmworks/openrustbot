@@ -8,6 +8,13 @@ start.
 
 ## Unreleased
 
+### Added
+
+- The phone app does what the computer's chat does. A chat can be searched, exported, started over, snoozed, archived
+  and deleted, and shows its action log. A message can be read aloud, shown as Markdown, forked into a new chat, saved
+  as a skill, or gone back to; its link can be previewed. Messages waiting for the bot show over the field, each to
+  send now, edit or delete. `/` lists the commands and the bot's skills, and a next message can be suggested.
+
 ### Changed
 
 - A bot's instructions can run to 32,000 characters instead of 20,000, written on its page, by a bot or in a document

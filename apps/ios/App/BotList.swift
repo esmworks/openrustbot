@@ -569,11 +569,13 @@ struct BottomBar: View {
 }
 
 /// A bot's chats that its row stands for, the one with the latest word first; among chats with none, the newest
-/// made, as the server lists them. Archived chats are out of it.
+/// made, as the server lists them. Chats in the archive or put out of the list until a time are out of it, unless the
+/// bot wrote there since: nothing new is out of sight.
 @MainActor func listedChats(_ store: ChatStore, bot: String) -> [Chat] {
     let at = { (c: Chat) in store.latest[c.id]?.createdAt ?? 0 }
+    let now = Int64(Date().timeIntervalSince1970 * 1000)
     return store.chats(of: bot).enumerated()
-        .filter { $0.element.archived != true }
+        .filter { !ChatPlace.away($0.element, now: now) || store.unread.contains($0.element.id) }
         .sorted { a, b in at(a.element) != at(b.element) ? at(a.element) > at(b.element) : a.offset < b.offset }
         .map(\.element)
 }

@@ -3457,6 +3457,417 @@ public struct SendMessage: Codable, Sendable, Equatable {
     }
 }
 
+/// `POST /api/messages/{id}/rewind`: the words of the message taken back, to write again.
+public struct Rewound: Codable, Sendable, Equatable {
+    public var text: String
+    /// The files the turns taken back had changed: put back (`restored`), taken away as they were new (`removed`),
+    /// or `kept` as they changed again since. None from a server too old to put files back.
+    public var files: [RewoundFile]?
+    /// The routines the bot made, changed or deleted in the turns taken back: deleted again (`removed`), given back
+    /// what they were (`restored`), or `kept` as they could not be.
+    public var routines: [RewoundRoutine]?
+
+    public init(text: String, files: [RewoundFile]? = nil, routines: [RewoundRoutine]? = nil) {
+        self.text = text
+        self.files = files
+        self.routines = routines
+    }
+}
+
+/// A file a rewind looked at.
+public struct RewoundFile: Codable, Sendable, Equatable {
+    /// Its path in the bot's folder.
+    public var path: String
+    public var how: String
+
+    public init(path: String, how: String) {
+        self.path = path
+        self.how = how
+    }
+}
+
+/// A routine a rewind looked at.
+public struct RewoundRoutine: Codable, Sendable, Equatable {
+    public var name: String
+    public var how: String
+
+    public init(name: String, how: String) {
+        self.name = name
+        self.how = how
+    }
+}
+
+/// `GET /api/mail` and `PUT /api/mail`: the addresses, or `@domain`s, the person's bots mail from the person's own
+/// Gmail or Outlook without a card. A mail with anyone else on it still asks. `PUT` gives the whole list.
+public struct MailSettings: Codable, Sendable, Equatable {
+    public var recipients: [String]?
+
+    public init(recipients: [String]? = nil) {
+        self.recipients = recipients
+    }
+}
+
+/// `GET /api/mail-relay`: the server's mail relay, the domain bots' addresses are under, and the names given.
+public struct MailRelay: Codable, Sendable, Equatable {
+    /// Empty when bots have no addresses.
+    public var domain: String
+    /// Whether the relay has a secret; it is shown only when made.
+    public var hasSecret: Bool
+    public var names: [MailName]?
+
+    public init(domain: String, hasSecret: Bool, names: [MailName]? = nil) {
+        self.domain = domain
+        self.hasSecret = hasSecret
+        self.names = names
+    }
+}
+
+public struct MailName: Codable, Sendable, Equatable {
+    public var name: String
+    public var bot: String
+
+    public init(name: String, bot: String) {
+        self.name = name
+        self.bot = bot
+    }
+}
+
+public struct SetMailDomain: Codable, Sendable, Equatable {
+    public var domain: String
+
+    public init(domain: String) {
+        self.domain = domain
+    }
+}
+
+/// A new secret for the mail relay, and the path on this server it posts each message to (`?to=<recipient>`, with
+/// `Authorization: Bearer <secret>`).
+public struct MailSecret: Codable, Sendable, Equatable {
+    public var secret: String
+    public var path: String
+
+    public init(secret: String, path: String) {
+        self.secret = secret
+        self.path = path
+    }
+}
+
+/// A bot's mail address and how much of its mail is unread.
+public struct BotMailbox: Codable, Sendable, Equatable {
+    /// The name before the `@`; none when it has none.
+    public var name: String?
+    /// The server's mail domain; none when bots have no addresses.
+    public var domain: String?
+    /// The whole address, when both are set.
+    public var address: String?
+    public var unread: UInt32
+
+    public init(name: String? = nil, domain: String? = nil, address: String? = nil, unread: UInt32) {
+        self.name = name
+        self.domain = domain
+        self.address = address
+        self.unread = unread
+    }
+}
+
+public struct ClaimMailName: Codable, Sendable, Equatable {
+    /// Empty gives the address up.
+    public var name: String
+
+    public init(name: String) {
+        self.name = name
+    }
+}
+
+/// `GET`/`PUT /api/bots/{bot}/review`: what the owner asks of the bot's conversations with guests. Empty lists turn
+/// the looks off.
+public struct BotReview: Codable, Sendable, Equatable {
+    public var checks: [ReviewCheck]?
+    public var fields: [ReviewField]?
+
+    public init(checks: [ReviewCheck]? = nil, fields: [ReviewField]? = nil) {
+        self.checks = checks
+        self.fields = fields
+    }
+}
+
+/// A yes/no question a bot's owner asks of each conversation a guest has with the bot. With `notify`, a yes tells
+/// the owner.
+public struct ReviewCheck: Codable, Sendable, Equatable {
+    /// Given by the server when empty; kept across edits, so earlier answers still line up.
+    public var id: String?
+    public var question: String
+    public var notify: Bool?
+
+    public init(id: String? = nil, question: String, notify: Bool? = nil) {
+        self.id = id
+        self.question = question
+        self.notify = notify
+    }
+}
+
+/// A piece of information to take out of each such conversation (an order number, a phone number).
+public struct ReviewField: Codable, Sendable, Equatable {
+    public var id: String?
+    public var name: String
+    /// What it looks like, for the model; may be empty.
+    public var hint: String?
+
+    public init(id: String? = nil, name: String, hint: String? = nil) {
+        self.id = id
+        self.name = name
+        self.hint = hint
+    }
+}
+
+/// `GET /api/bots/{bot}/reviews`: the latest looks, newest first.
+public struct ConversationReviews: Codable, Sendable, Equatable {
+    public var reviews: [ConversationReview]
+
+    public init(reviews: [ConversationReview]) {
+        self.reviews = reviews
+    }
+}
+
+/// One look at a quiet stretch of a guest's conversation with the bot.
+public struct ConversationReview: Codable, Sendable, Equatable {
+    public var id: String
+    public var chat: String
+    /// The guest's name.
+    public var guest: String?
+    /// The stretch looked at, in milliseconds since the epoch.
+    public var fromAt: Int64
+    public var throughAt: Int64
+    public var checks: [ReviewAnswer]
+    public var fields: [ReviewValue]
+    /// A question with `notify` was answered yes.
+    public var flagged: Bool
+    public var createdAt: Int64
+
+    public init(id: String, chat: String, guest: String? = nil, fromAt: Int64, throughAt: Int64, checks: [ReviewAnswer], fields: [ReviewValue], flagged: Bool, createdAt: Int64) {
+        self.id = id
+        self.chat = chat
+        self.guest = guest
+        self.fromAt = fromAt
+        self.throughAt = throughAt
+        self.checks = checks
+        self.fields = fields
+        self.flagged = flagged
+        self.createdAt = createdAt
+    }
+}
+
+/// A question's answer in one look: `yes`, `no` or `unclear`.
+public struct ReviewAnswer: Codable, Sendable, Equatable {
+    public var id: String
+    public var question: String
+    public var notify: Bool
+    public var answer: String
+
+    public init(id: String, question: String, notify: Bool, answer: String) {
+        self.id = id
+        self.question = question
+        self.notify = notify
+        self.answer = answer
+    }
+}
+
+/// A field's value in one look; empty when the conversation did not state it.
+public struct ReviewValue: Codable, Sendable, Equatable {
+    public var id: String
+    public var name: String
+    public var value: String
+
+    public init(id: String, name: String, value: String) {
+        self.id = id
+        self.name = name
+        self.value = value
+    }
+}
+
+/// `POST /api/routines/{routine}/waiting`: the answer to the run that waits. An approval goes on or is turned
+/// down; a wait goes on now or the run stops.
+public struct AnswerRun: Codable, Sendable, Equatable {
+    public var yes: Bool
+    /// For an approval: what to change instead of a yes or no. The bot step before it does its work again with
+    /// these words, and the approval asks again.
+    public var change: String?
+
+    public init(yes: Bool, change: String? = nil) {
+        self.yes = yes
+        self.change = change
+    }
+}
+
+/// `GET /api/subscriptions`: one CLI the server can sign in.
+public struct Subscription: Codable, Sendable, Equatable {
+    /// `claude`, `codex`, `antigravity` or `opencode`, the engine that uses it.
+    public var id: String
+    /// The subscription: Claude, ChatGPT, Google, OpenCode.
+    public var name: String
+    /// The CLI that signs in to it: Claude Code, Codex, Antigravity, OpenCode.
+    public var cli: String
+    /// Whether the CLI is on the server; it is downloaded when the server starts, so it may not be there yet.
+    public var installed: Bool
+    /// Why the server could not install the CLI, while it is not there.
+    public var installError: String?
+    public var signedIn: Bool
+    /// The sign-in under way, when one is.
+    public var signIn: SignIn?
+    /// The accounts added beside the server's own sign-in, in the order they were added. A Claude account has a token
+    /// rather than a sign-in, so none is listed here.
+    public var accounts: [SignedAccount]?
+
+    public init(id: String, name: String, cli: String, installed: Bool, installError: String? = nil, signedIn: Bool, signIn: SignIn? = nil, accounts: [SignedAccount]? = nil) {
+        self.id = id
+        self.name = name
+        self.cli = cli
+        self.installed = installed
+        self.installError = installError
+        self.signedIn = signedIn
+        self.signIn = signIn
+        self.accounts = accounts
+    }
+}
+
+/// A sign-in under way: what the person does on the vendor's page, and where it is.
+public struct SignIn: Codable, Sendable, Equatable {
+    /// The vendor's page to open.
+    public var url: String
+    /// The code to enter on that page (a device code). None when the page gives a code to paste back instead.
+    public var code: String?
+    public var state: SignInState
+    /// Why it failed.
+    public var error: String?
+
+    public init(url: String, code: String? = nil, state: SignInState, error: String? = nil) {
+        self.url = url
+        self.code = code
+        self.state = state
+        self.error = error
+    }
+}
+
+public enum SignInState: Codable, Sendable, Equatable {
+    case done
+    case failed
+    case waiting
+    case checking
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "done": self = .done
+        case "failed": self = .failed
+        case "waiting": self = .waiting
+        case "checking": self = .checking
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .done: try c.encode("done")
+        case .failed: try c.encode("failed")
+        case .waiting: try c.encode("waiting")
+        case .checking: try c.encode("checking")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// An added account's sign-in.
+public struct SignedAccount: Codable, Sendable, Equatable {
+    public var id: String
+    public var label: String
+    public var signedIn: Bool
+    public var signIn: SignIn?
+
+    public init(id: String, label: String, signedIn: Bool, signIn: SignIn? = nil) {
+        self.id = id
+        self.label = label
+        self.signedIn = signedIn
+        self.signIn = signIn
+    }
+}
+
+/// `POST /api/subscriptions/{id}/code`: the code the vendor's page showed.
+public struct SignInCode: Codable, Sendable, Equatable {
+    public var code: String
+
+    public init(code: String) {
+        self.code = code
+    }
+}
+
+/// Words the person does not want a routine for, sent to `POST /api/today/routine-ideas/decline`: the day does not
+/// offer them for that bot again.
+public struct DeclineRoutineIdea: Codable, Sendable, Equatable {
+    public var bot: String
+    public var text: String
+
+    public init(bot: String, text: String) {
+        self.bot = bot
+        self.text = text
+    }
+}
+
+/// `GET`/`PUT /api/routines/{routine}/whatsapp-recipients`: the numbers a run of the routine may write to from `link`
+/// without a card. Only the person sets them; empty, every message waits for the person as before. A `PUT` replaces
+/// the whole list; numbers come back as digits with their country code.
+public struct WhatsAppRecipients: Codable, Sendable, Equatable {
+    /// The link the numbers are written to from; empty when the list is.
+    public var link: String?
+    public var numbers: [String]?
+
+    public init(link: String? = nil, numbers: [String]? = nil) {
+        self.link = link
+        self.numbers = numbers
+    }
+}
+
+/// `POST /api/accounts`
+public struct NewAiAccount: Codable, Sendable, Equatable {
+    /// The engine it is for, `claude` when not given.
+    public var kind: String?
+    public var label: String
+    /// `token` (from `claude setup-token`) for Claude; `sign_in` for the others, which are then signed in as the
+    /// server's own sign-ins are. `api_key` is refused, since a model paid by API key runs on a provider's key instead.
+    public var credential: String
+    /// The token; empty for an account that is signed in.
+    public var secret: String?
+
+    public init(kind: String? = nil, label: String, credential: String, secret: String? = nil) {
+        self.kind = kind
+        self.label = label
+        self.credential = credential
+        self.secret = secret
+    }
+}
+
+/// `PATCH /api/accounts/{id}`: only what is given changes. A new secret replaces the old one.
+public struct EditAiAccount: Codable, Sendable, Equatable {
+    public var label: String?
+    public var secret: String?
+
+    public init(label: String? = nil, secret: String? = nil) {
+        self.label = label
+        self.secret = secret
+    }
+}
+
+/// `PATCH /api/computer`
+public struct EditComputerSettings: Codable, Sendable, Equatable {
+    public var sleepMinutes: UInt32
+
+    public init(sleepMinutes: UInt32) {
+        self.sleepMinutes = sleepMinutes
+    }
+}
+
 /// Answer to `SendMessage`.
 public struct Sent: Codable, Sendable, Equatable {
     public var message: ChatMessage

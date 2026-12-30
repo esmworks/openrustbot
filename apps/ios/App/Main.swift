@@ -203,6 +203,7 @@ struct MainView: View {
                     newChat: newChat(bot:),
                     openPanel: { path.append(.panel($0)) },
                     openRoutine: openRoutine,
+                    open: { path.append($0) },
                     switchBot: { (bot: Bot) in switchBot(bot) },
                     switchesBot: { switchesBot }
                 )

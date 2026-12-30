@@ -68,6 +68,8 @@ public final class ChatStore {
     public private(set) var background: [String: [BackgroundWork]] = [:]
     /// Who writes in each chat now besides the person, by chat id, the one who began first ahead (`Typing.swift`).
     public internal(set) var typing: [String: [Writer]] = [:]
+    /// The messages each chat's bot has yet to read, by chat id, as the server last said (`Waiting.swift`).
+    var waiting: [String: ServerMsgWaiting] = [:]
     /// The person's tasks on the board; `GET /api/tasks` fills them, events keep them current.
     public private(set) var tasks: [BoardTask] = []
     /// A message a search found, for the chat to bring into view once it opens; the chat clears it.
@@ -176,6 +178,11 @@ public final class ChatStore {
 
     /// What was written and not sent, by chat, to keep on this phone.
     var keptDrafts: [String: String] { drafts }
+
+    /// A chat the phone was given in an answer, before the server's message about it arrives.
+    public func putChat(_ chat: Chat) {
+        upsert(&chats, chat) { $0.id }
+    }
 
     /// Every chat's saved messages, to keep on this phone.
     var savedMessages: [String: [ChatMessage]] { saved }
@@ -318,6 +325,7 @@ public final class ChatStore {
             noticeChoicesChanges += 1
             lives = [:]
             background = [:]
+            waiting = [:]
             typing = [:]
             if let kept = lastRev, h.rev < kept {
                 // The server's history ends before what this phone kept, so what it kept came from another one (a
@@ -434,6 +442,7 @@ public final class ChatStore {
                 saved[gone] = nil
                 lives[gone] = nil
                 background[gone] = nil
+                waiting[gone] = nil
                 typing[gone] = nil
                 drafts[gone] = nil
                 unsent[gone] = nil
@@ -471,9 +480,8 @@ public final class ChatStore {
             break
         case .background(let b):
             background[b.chat] = b.work.isEmpty ? nil : b.work
-        case .waiting:
-            // The phone does not show which messages wait yet; the desktop app does.
-            break
+        case .waiting(let w):
+            heardWaiting(w)
         case .writing(let w):
             if lives[w.chat]?.turn == w.turn { lives[w.chat]?.writing = w }
         case .summingUp(let u):
