@@ -1,0 +1,18 @@
+{
+  "connect_code_again": "Spróbuj ponownie",
+  "connect_code_done": "{{name}}: połączono.",
+  "connect_code_gone": "To logowanie już nie trwa.",
+  "connect_code_how": "Dostajesz krótki kod do wpisania w {{name}}, na dowolnym urządzeniu. Potem boty mogą używać jego narzędzi w twoim imieniu.",
+  "connect_code_offer": "Zaloguj się kodem",
+  "connect_code_open": "Skopiuj kod i otwórz stronę",
+  "connect_code_repositories": "Aby dać botom tylko niektóre repozytoria, utwórz GitHub App zamiast aplikacji OAuth, zainstaluj ją w nich i wpisz tutaj jej client ID.",
+  "connect_code_secret": "Bez sekretu logujesz się krótkim kodem wpisywanym w usłudze, na dowolnym urządzeniu. Podaj też sekret, jeśli wolisz logować się przez przeglądarkę.",
+  "connect_code_secret_local": "Bez sekretu logujesz się krótkim kodem wpisywanym w usłudze, na dowolnym urządzeniu. Ten serwer nie ma publicznego adresu, więc logowanie przez przeglądarkę, które wymaga sekretu, działa tylko na komputerze serwera.",
+  "connect_code_step_app": "Utwórz aplikację na swoim koncie {{name}}. Boty logują się przez nią w twoim imieniu.",
+  "connect_code_step_device": "Zaznacz „Enable Device Flow”, zapisz i skopiuj tutaj client ID aplikacji:",
+  "connect_code_step_fields": "Nadaj jej dowolną nazwę i stronę główną oraz ten adres callback:",
+  "connect_code_step_open": "Otwórz {{name}}",
+  "connect_code_title": "Zaloguj się do {{name}}",
+  "connect_code_until": "Czeka, aż go wpiszesz. Kod działa do {{time}}.",
+  "connect_code_words": "Otwórz {{url}} na dowolnym urządzeniu i wpisz tam ten kod."
+}

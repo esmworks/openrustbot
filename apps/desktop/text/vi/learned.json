@@ -1,0 +1,20 @@
+{
+  "features_hint": "Những gì máy chủ này làm được ngoài công việc thường ngày. Mỗi mục đều tắt cho đến khi bạn bật, cho mọi người trên máy chủ. Tắt một mục sẽ dừng nó ngay và giữ lại những gì nó đã tạo.",
+  "features_learning": "Học hỏi",
+  "features_section": "Tính năng",
+  "features_skill_proposals": "Đề xuất kỹ năng cho việc lặp lại",
+  "features_skill_proposals_hint": "Mỗi tuần một lần, mô hình nhỏ của từng bot xem lại những gì chủ sở hữu đã nhờ nó trong các tuần qua và đề xuất kỹ năng cho việc cứ lặp lại. Không có gì được thêm cho đến khi chủ sở hữu chấp nhận. Mỗi lần xem tốn một chút mức sử dụng của bot; người đã tắt cập nhật ghi chú từ cuộc trò chuyện được bỏ qua.",
+  "features_words": "bổ sung tính năng khả năng thử nghiệm công tắc đề xuất",
+  "learned_after": "Sau:",
+  "learned_all_changes": "Hiện tất cả {{count}} thay đổi",
+  "learned_before": "Trước:",
+  "learned_by_outside": "đã đổi trong thư mục của bot",
+  "learned_by_shared": "đã trao cho mọi bot",
+  "learned_notes.other": "{{count}} ghi chú",
+  "learned_proposals": "Kỹ năng do bot của bạn đề xuất",
+  "learned_proposals_hint": "Kỹ năng chỉ được thêm vào bot khi bạn chấp nhận.",
+  "learned_skill_added": "Đã thêm kỹ năng",
+  "learned_skill_changed": "Đã đổi kỹ năng",
+  "learned_skill_gone": "Đã gỡ kỹ năng",
+  "learned_skills.other": "{{count}} kỹ năng"
+}

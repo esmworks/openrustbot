@@ -1,0 +1,16 @@
+{
+  "fallbacks_account": "Tài khoản",
+  "fallbacks_account_gone": "Tài khoản đã gỡ",
+  "fallbacks_add": "Thêm dự phòng",
+  "fallbacks_any_account": "Tài khoản rảnh đầu tiên",
+  "fallbacks_empty": "Chưa có dự phòng. Nếu không có, bot chờ hạn mức được gỡ hoặc dùng mô hình dự phòng của máy chủ.",
+  "fallbacks_from": "Chọn",
+  "fallbacks_full": "Một bot chỉ có thể có tối đa chừng đó.",
+  "fallbacks_hint": "Bot này làm tiếp ở đâu khi không tài khoản nào của nó trả lời được: thử lần lượt từ trên xuống, sau đó là mô hình dự phòng của máy chủ nếu có. Việc đã làm dở không bao giờ bị làm lại từ đầu trên mô hình khác.",
+  "fallbacks_none_row": "Không có",
+  "fallbacks_remove": "Gỡ",
+  "fallbacks_some.other": "{{count}} mô hình",
+  "fallbacks_title": "Mô hình dự phòng",
+  "fallbacks_up": "Chuyển lên",
+  "settings_access_bot_fallbacks": "Đã đổi mô hình dự phòng của một bot"
+}

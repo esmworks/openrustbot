@@ -1,0 +1,17 @@
+{
+  "fallbacks_account": "Compte",
+  "fallbacks_account_gone": "Compte supprimé",
+  "fallbacks_add": "Ajouter un modèle de secours",
+  "fallbacks_any_account": "Premier compte libre",
+  "fallbacks_empty": "Aucun modèle de secours pour l’instant. Sans cela, le bot attend la levée de sa limite ou utilise le modèle de secours du serveur.",
+  "fallbacks_from": "Choisir",
+  "fallbacks_full": "Un bot ne peut pas en avoir davantage.",
+  "fallbacks_hint": "Où ce bot poursuit quand aucun de ses comptes ne peut répondre : ils sont essayés de haut en bas, puis le modèle de secours du serveur s’il en a un. Un travail à moitié fait n’est jamais recommencé sur un autre modèle.",
+  "fallbacks_none_row": "Aucun",
+  "fallbacks_remove": "Retirer",
+  "fallbacks_some.one": "{{count}} modèle",
+  "fallbacks_some.other": "{{count}} modèles",
+  "fallbacks_title": "Modèles de secours",
+  "fallbacks_up": "Monter",
+  "settings_access_bot_fallbacks": "Modèles de secours d’un bot modifiés"
+}

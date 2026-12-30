@@ -1,0 +1,17 @@
+{
+  "fallbacks_account": "अकाउंट",
+  "fallbacks_account_gone": "हटाया गया अकाउंट",
+  "fallbacks_add": "फ़ॉलबैक जोड़ें",
+  "fallbacks_any_account": "पहला खाली अकाउंट",
+  "fallbacks_empty": "अभी कोई फ़ॉलबैक नहीं। इसके बिना बॉट सीमा हटने का इंतज़ार करता है या सर्वर का फ़ॉलबैक मॉडल इस्तेमाल करता है।",
+  "fallbacks_from": "चुनें",
+  "fallbacks_full": "एक बॉट में इससे ज़्यादा नहीं हो सकते।",
+  "fallbacks_hint": "जब इस बॉट का कोई अकाउंट जवाब न दे सके तो यह कहाँ जाए: ऊपर से एक-एक करके आज़माए जाते हैं, और उनके बाद सर्वर का अपना फ़ॉलबैक मॉडल, अगर हो। आधा हो चुका काम कभी दूसरे मॉडल पर शुरू से नहीं किया जाता।",
+  "fallbacks_none_row": "कोई नहीं",
+  "fallbacks_remove": "हटाएँ",
+  "fallbacks_some.one": "{{count}} मॉडल",
+  "fallbacks_some.other": "{{count}} मॉडल",
+  "fallbacks_title": "फ़ॉलबैक मॉडल",
+  "fallbacks_up": "ऊपर ले जाएँ",
+  "settings_access_bot_fallbacks": "बॉट के फ़ॉलबैक मॉडल बदले गए"
+}

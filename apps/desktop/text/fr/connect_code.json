@@ -1,0 +1,18 @@
+{
+  "connect_code_again": "Réessayer",
+  "connect_code_done": "Connexion à {{name}} établie.",
+  "connect_code_gone": "Cette connexion n’est plus en cours.",
+  "connect_code_how": "Vous recevez un code court à saisir sur {{name}}, depuis n’importe quel appareil. Les bots peuvent ensuite utiliser ses outils en votre nom.",
+  "connect_code_offer": "Se connecter avec un code",
+  "connect_code_open": "Copier le code et ouvrir la page",
+  "connect_code_repositories": "Pour ne donner aux bots que certains dépôts, créez une GitHub App au lieu d’une app OAuth, installez-la sur ces dépôts et saisissez ici son ID client.",
+  "connect_code_secret": "Sans le secret, vous vous connectez avec un code court à saisir sur le service, depuis n’importe quel appareil. Donnez aussi le secret si vous préférez vous connecter via le navigateur.",
+  "connect_code_secret_local": "Sans le secret, vous vous connectez avec un code court à saisir sur le service, depuis n’importe quel appareil. Ce serveur n’a pas d’adresse publique, la connexion via le navigateur, qui exige le secret, ne fonctionne donc que sur l’ordinateur du serveur.",
+  "connect_code_step_app": "Créez une app dans votre compte {{name}}. Les bots se connectent par elle en votre nom.",
+  "connect_code_step_device": "Cochez « Enable Device Flow », enregistrez et copiez ici l’ID client de l’app :",
+  "connect_code_step_fields": "Donnez-lui un nom et une page d’accueil de votre choix, et cette adresse de rappel :",
+  "connect_code_step_open": "Ouvrir {{name}}",
+  "connect_code_title": "Se connecter à {{name}}",
+  "connect_code_until": "En attente de votre saisie. Le code est valable jusqu’à {{time}}.",
+  "connect_code_words": "Ouvrez {{url}} sur n’importe quel appareil et saisissez-y ce code."
+}

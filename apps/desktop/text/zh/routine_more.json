@@ -242,5 +242,8 @@
   "shell_routine_failing": "此机器人的一个例程失败了",
   "skills_routine": "做成例程",
   "skills_routine_prompt": "按照你的 {{skill}} 技能所教的方法完成该任务，然后告诉我你做了什么。",
-  "today_routine_idea_rhythm": "{{said}}，通常{{schedule}}"
+  "today_routine_idea_rhythm": "{{said}}，通常{{schedule}}",
+  "settings_access_skill_shared": "已把一个技能给所有机器人",
+  "settings_access_skill_changed": "所有机器人的一个技能已更改",
+  "settings_access_skill_unshared": "已从所有机器人收回一个技能"
 }

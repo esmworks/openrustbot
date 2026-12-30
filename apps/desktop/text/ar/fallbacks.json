@@ -1,0 +1,21 @@
+{
+  "fallbacks_account": "الحساب",
+  "fallbacks_account_gone": "حساب محذوف",
+  "fallbacks_add": "إضافة احتياطي",
+  "fallbacks_any_account": "أول حساب متاح",
+  "fallbacks_empty": "لا نموذج احتياطيًا بعد. بدونه ينتظر البوت رفع حده أو يستخدم نموذج الخادم الاحتياطي.",
+  "fallbacks_from": "اختيار",
+  "fallbacks_full": "هذا أقصى ما يمكن أن يكون للبوت.",
+  "fallbacks_hint": "أين يتابع هذا البوت حين لا يستطيع أي من حساباته الإجابة: تُجرَّب من الأعلى، وبعدها نموذج الخادم الاحتياطي إن وُجد. العمل المنجز جزئيًا لا يُبدأ من جديد على نموذج آخر أبدًا.",
+  "fallbacks_none_row": "لا شيء",
+  "fallbacks_remove": "إزالة",
+  "fallbacks_some.few": "{{count}} نماذج",
+  "fallbacks_some.many": "{{count}} نموذجًا",
+  "fallbacks_some.one": "{{count}} نموذج",
+  "fallbacks_some.other": "{{count}} نموذج",
+  "fallbacks_some.two": "{{count}} نموذجان",
+  "fallbacks_some.zero": "{{count}} نموذج",
+  "fallbacks_title": "النماذج الاحتياطية",
+  "fallbacks_up": "نقل لأعلى",
+  "settings_access_bot_fallbacks": "تغيّرت النماذج الاحتياطية لبوت"
+}

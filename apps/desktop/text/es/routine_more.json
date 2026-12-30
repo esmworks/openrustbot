@@ -254,5 +254,8 @@
   "shell_routine_failing": "Falló una rutina de este bot",
   "skills_routine": "Convertir en rutina",
   "skills_routine_prompt": "Haz la tarea que enseña tu habilidad {{skill}}, como indica, y dime qué hiciste.",
-  "today_routine_idea_rhythm": "{{said}}, normalmente {{schedule}}"
+  "today_routine_idea_rhythm": "{{said}}, normalmente {{schedule}}",
+  "settings_access_skill_shared": "Una habilidad dada a todos los bots",
+  "settings_access_skill_changed": "Una habilidad de todos los bots cambiada",
+  "settings_access_skill_unshared": "Una habilidad retirada a todos los bots"
 }

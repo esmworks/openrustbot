@@ -1,0 +1,19 @@
+{
+  "fallbacks_account": "Konto",
+  "fallbacks_account_gone": "Usunięte konto",
+  "fallbacks_add": "Dodaj model zapasowy",
+  "fallbacks_any_account": "Pierwsze wolne konto",
+  "fallbacks_empty": "Brak modeli zapasowych. Bez nich bot czeka na odnowienie limitu albo używa modelu zapasowego serwera.",
+  "fallbacks_from": "Wybierz",
+  "fallbacks_full": "Więcej bot mieć nie może.",
+  "fallbacks_hint": "Na czym ten bot działa dalej, gdy żadne z jego kont nie może odpowiedzieć: są próbowane od góry, a po nich model zapasowy serwera, jeśli jest. Praca wykonana w połowie nigdy nie jest zaczynana od nowa na innym modelu.",
+  "fallbacks_none_row": "Brak",
+  "fallbacks_remove": "Usuń",
+  "fallbacks_some.few": "{{count}} modele",
+  "fallbacks_some.many": "{{count}} modeli",
+  "fallbacks_some.one": "{{count}} model",
+  "fallbacks_some.other": "{{count}} modelu",
+  "fallbacks_title": "Modele zapasowe",
+  "fallbacks_up": "Przenieś w górę",
+  "settings_access_bot_fallbacks": "Zmieniono modele zapasowe bota"
+}

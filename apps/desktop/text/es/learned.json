@@ -1,0 +1,22 @@
+{
+  "features_hint": "Lo que este servidor puede hacer más allá de su trabajo habitual. Todo está desactivado hasta que lo actives, para todos los del servidor. Al desactivar algo se detiene de inmediato y conserva lo que creó.",
+  "features_learning": "Aprendizaje",
+  "features_section": "Funciones",
+  "features_skill_proposals": "Proponer habilidades para el trabajo repetido",
+  "features_skill_proposals_hint": "Una vez por semana el modelo pequeño de cada bot repasa lo que su propietario le pidió en las últimas semanas y propone una habilidad para el trabajo que se repite. No se añade nada hasta que el propietario acepte. Un repaso cuesta un poco del uso del bot; se omite a quien haya desactivado la actualización de notas a partir de las conversaciones.",
+  "features_words": "extra capacidad experimental interruptor propuesta",
+  "learned_after": "Después:",
+  "learned_all_changes": "Mostrar los {{count}} cambios",
+  "learned_before": "Antes:",
+  "learned_by_outside": "cambiada en la carpeta del bot",
+  "learned_by_shared": "dada a todos los bots",
+  "learned_notes.one": "{{count}} nota",
+  "learned_notes.other": "{{count}} notas",
+  "learned_proposals": "Habilidades que proponen tus bots",
+  "learned_proposals_hint": "Una habilidad se añade al bot solo cuando la aceptas.",
+  "learned_skill_added": "Habilidad añadida",
+  "learned_skill_changed": "Habilidad cambiada",
+  "learned_skill_gone": "Habilidad retirada",
+  "learned_skills.one": "{{count}} habilidad",
+  "learned_skills.other": "{{count}} habilidades"
+}

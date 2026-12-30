@@ -1,0 +1,17 @@
+{
+  "fallbacks_account": "Cuenta",
+  "fallbacks_account_gone": "Cuenta quitada",
+  "fallbacks_add": "Añadir modelo de reserva",
+  "fallbacks_any_account": "Primera cuenta libre",
+  "fallbacks_empty": "Aún no hay ninguno de reserva. Sin él, el bot espera a que se levante su límite o usa el modelo de reserva del servidor.",
+  "fallbacks_from": "Elegir",
+  "fallbacks_full": "Un bot no puede tener más.",
+  "fallbacks_hint": "Dónde sigue este bot cuando ninguna de sus cuentas puede responder: se prueban de arriba abajo y después el modelo de reserva del servidor, si tiene uno. El trabajo a medias nunca se vuelve a empezar en otro modelo.",
+  "fallbacks_none_row": "Ninguno",
+  "fallbacks_remove": "Quitar",
+  "fallbacks_some.one": "{{count}} modelo",
+  "fallbacks_some.other": "{{count}} modelos",
+  "fallbacks_title": "Modelos de reserva",
+  "fallbacks_up": "Subir",
+  "settings_access_bot_fallbacks": "Modelos de reserva de un bot cambiados"
+}

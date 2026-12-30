@@ -1,0 +1,18 @@
+{
+  "connect_code_again": "Riprova",
+  "connect_code_done": "{{name}} è collegato.",
+  "connect_code_gone": "Questo accesso non è più in corso.",
+  "connect_code_how": "Ricevi un breve codice da inserire su {{name}}, da qualsiasi dispositivo. I bot potranno poi usare i suoi strumenti a tuo nome.",
+  "connect_code_offer": "Accedi con un codice",
+  "connect_code_open": "Copia codice e apri pagina",
+  "connect_code_repositories": "Per dare ai bot solo alcuni repository, crea una GitHub App invece di un’app OAuth, installala su quelli e inserisci qui il suo client ID.",
+  "connect_code_secret": "Senza il segreto accedi con un breve codice che inserisci nel servizio, da qualsiasi dispositivo. Inserisci anche il segreto se invece vuoi accedere tramite il browser.",
+  "connect_code_secret_local": "Senza il segreto accedi con un breve codice che inserisci nel servizio, da qualsiasi dispositivo. Questo server non ha un indirizzo pubblico, quindi l’accesso tramite browser, che richiede il segreto, funziona solo sul computer del server.",
+  "connect_code_step_app": "Crea un’app nel tuo account {{name}}. I bot accedono tramite essa a tuo nome.",
+  "connect_code_step_device": "Spunta “Enable Device Flow”, salva e copia qui il client ID dell’app:",
+  "connect_code_step_fields": "Dalle un nome e una home page qualsiasi e questo indirizzo di callback:",
+  "connect_code_step_open": "Apri {{name}}",
+  "connect_code_title": "Accedi a {{name}}",
+  "connect_code_until": "In attesa che tu lo inserisca. Il codice vale fino alle {{time}}.",
+  "connect_code_words": "Apri {{url}} su qualsiasi dispositivo e inserisci lì questo codice."
+}

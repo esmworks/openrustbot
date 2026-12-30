@@ -1,0 +1,18 @@
+{
+  "connect_code_again": "Erneut versuchen",
+  "connect_code_done": "{{name}} ist verbunden.",
+  "connect_code_gone": "Diese Anmeldung läuft nicht mehr.",
+  "connect_code_how": "Du erhältst einen kurzen Code, den du bei {{name}} eingibst, von jedem Gerät aus. Danach können die Bots dessen Werkzeuge in deinem Namen nutzen.",
+  "connect_code_offer": "Mit Code anmelden",
+  "connect_code_open": "Code kopieren und Seite öffnen",
+  "connect_code_repositories": "Um den Bots nur einige Repositorys zu geben, erstelle statt einer OAuth-App eine GitHub App, installiere sie auf diesen und gib hier ihre Client-ID ein.",
+  "connect_code_secret": "Ohne das Geheimnis meldest du dich mit einem kurzen Code an, den du beim Dienst eingibst, von jedem Gerät aus. Gib auch das Geheimnis an, wenn du dich stattdessen über den Browser anmelden willst.",
+  "connect_code_secret_local": "Ohne das Geheimnis meldest du dich mit einem kurzen Code an, den du beim Dienst eingibst, von jedem Gerät aus. Dieser Server hat keine öffentliche Adresse, daher funktioniert die Anmeldung über den Browser, die das Geheimnis braucht, nur auf dem Computer des Servers selbst.",
+  "connect_code_step_app": "Erstelle eine App in deinem {{name}}-Konto. Die Bots melden sich darüber in deinem Namen an.",
+  "connect_code_step_device": "Hake „Enable Device Flow“ an, speichere und kopiere die Client-ID der App hierher:",
+  "connect_code_step_fields": "Gib ihr einen beliebigen Namen und eine Homepage sowie diese Callback-Adresse:",
+  "connect_code_step_open": "{{name}} öffnen",
+  "connect_code_title": "Bei {{name}} anmelden",
+  "connect_code_until": "Wartet, bis du ihn eingibst. Der Code gilt bis {{time}}.",
+  "connect_code_words": "Öffne {{url}} auf einem beliebigen Gerät und gib dort diesen Code ein."
+}

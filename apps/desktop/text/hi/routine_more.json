@@ -254,5 +254,8 @@
   "shell_routine_failing": "इस बॉट का एक रूटीन विफल हुआ",
   "skills_routine": "इसका रूटीन बनाएँ",
   "skills_routine_prompt": "आपका {{skill}} कौशल जो काम सिखाता है, उसे उसके कहे अनुसार करें और बताएँ कि आपने क्या किया।",
-  "today_routine_idea_rhythm": "{{said}}, आम तौर पर {{schedule}}"
+  "today_routine_idea_rhythm": "{{said}}, आम तौर पर {{schedule}}",
+  "settings_access_skill_shared": "एक कौशल हर बॉट को दिया गया",
+  "settings_access_skill_changed": "हर बॉट का एक कौशल बदला गया",
+  "settings_access_skill_unshared": "एक कौशल हर बॉट से वापस लिया गया"
 }

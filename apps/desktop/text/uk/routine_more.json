@@ -278,5 +278,8 @@
   "shell_routine_failing": "Збій рутини цього бота",
   "skills_routine": "Зробити з цього рутину",
   "skills_routine_prompt": "Виконай завдання, якого навчає твоя навичка {{skill}}, так, як там сказано, і розкажи мені, що вийшло.",
-  "today_routine_idea_rhythm": "{{said}}, зазвичай {{schedule}}"
+  "today_routine_idea_rhythm": "{{said}}, зазвичай {{schedule}}",
+  "settings_access_skill_shared": "Навичку надано всім ботам",
+  "settings_access_skill_changed": "Навичку всіх ботів змінено",
+  "settings_access_skill_unshared": "Навичку відкликано в усіх ботів"
 }

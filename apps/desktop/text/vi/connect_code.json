@@ -1,0 +1,18 @@
+{
+  "connect_code_again": "Thử lại",
+  "connect_code_done": "Đã kết nối {{name}}.",
+  "connect_code_gone": "Lần đăng nhập này không còn diễn ra nữa.",
+  "connect_code_how": "Bạn nhận một mã ngắn để nhập tại {{name}}, từ bất kỳ thiết bị nào. Sau đó các bot có thể dùng công cụ của nó với tư cách của bạn.",
+  "connect_code_offer": "Đăng nhập bằng mã",
+  "connect_code_open": "Sao chép mã và mở trang",
+  "connect_code_repositories": "Để chỉ cho bot vào một số kho mã, hãy tạo GitHub App thay vì ứng dụng OAuth, cài nó vào các kho đó rồi nhập client ID của nó ở đây.",
+  "connect_code_secret": "Không có khóa bí mật, bạn đăng nhập bằng một mã ngắn nhập tại dịch vụ, từ bất kỳ thiết bị nào. Nếu muốn đăng nhập qua trình duyệt, hãy cung cấp cả khóa bí mật.",
+  "connect_code_secret_local": "Không có khóa bí mật, bạn đăng nhập bằng một mã ngắn nhập tại dịch vụ, từ bất kỳ thiết bị nào. Máy chủ này không có địa chỉ công khai, nên đăng nhập qua trình duyệt (cần khóa bí mật) chỉ hoạt động trên chính máy tính của máy chủ.",
+  "connect_code_step_app": "Tạo một ứng dụng trong tài khoản {{name}} của bạn. Các bot đăng nhập qua nó với tư cách của bạn.",
+  "connect_code_step_device": "Đánh dấu “Enable Device Flow”, lưu lại rồi sao chép client ID của ứng dụng vào đây:",
+  "connect_code_step_fields": "Đặt tên và trang chủ bất kỳ, cùng địa chỉ callback này:",
+  "connect_code_step_open": "Mở {{name}}",
+  "connect_code_title": "Đăng nhập {{name}}",
+  "connect_code_until": "Đang chờ bạn nhập. Mã có hiệu lực đến {{time}}.",
+  "connect_code_words": "Mở {{url}} trên bất kỳ thiết bị nào và nhập mã này ở đó."
+}

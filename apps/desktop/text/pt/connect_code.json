@@ -1,0 +1,18 @@
+{
+  "connect_code_again": "Tentar de novo",
+  "connect_code_done": "{{name}} está conectado.",
+  "connect_code_gone": "Este login não está mais em andamento.",
+  "connect_code_how": "Você recebe um código curto para digitar em {{name}}, de qualquer dispositivo. Depois os bots podem usar as ferramentas dele como você.",
+  "connect_code_offer": "Entrar com um código",
+  "connect_code_open": "Copiar código e abrir página",
+  "connect_code_repositories": "Para dar aos bots só alguns repositórios, crie um GitHub App em vez de um app OAuth, instale-o neles e informe aqui o client ID.",
+  "connect_code_secret": "Sem o segredo, você entra com um código curto que digita no serviço, de qualquer dispositivo. Informe o segredo também se preferir entrar pelo navegador.",
+  "connect_code_secret_local": "Sem o segredo, você entra com um código curto que digita no serviço, de qualquer dispositivo. Este servidor não tem endereço público, então entrar pelo navegador, o que exige o segredo, só funciona no próprio computador do servidor.",
+  "connect_code_step_app": "Crie um app na sua conta {{name}}. Os bots entram por ele como você.",
+  "connect_code_step_device": "Marque “Enable Device Flow”, salve e copie o client ID do app aqui:",
+  "connect_code_step_fields": "Dê a ele qualquer nome e página inicial, e este endereço de callback:",
+  "connect_code_step_open": "Abrir {{name}}",
+  "connect_code_title": "Entrar em {{name}}",
+  "connect_code_until": "Aguardando você digitar. O código vale até {{time}}.",
+  "connect_code_words": "Abra {{url}} em qualquer dispositivo e digite este código lá."
+}

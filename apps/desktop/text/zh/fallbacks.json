@@ -1,0 +1,16 @@
+{
+  "fallbacks_account": "账号",
+  "fallbacks_account_gone": "已移除的账号",
+  "fallbacks_add": "添加备用模型",
+  "fallbacks_any_account": "第一个空闲账号",
+  "fallbacks_empty": "还没有备用模型。没有时，机器人会等限额解除，或使用服务器的备用模型。",
+  "fallbacks_from": "选择",
+  "fallbacks_full": "机器人最多只能有这么多。",
+  "fallbacks_hint": "当这个机器人的账号都无法回答时改用什么：从上到下依次尝试，之后再用服务器自己的备用模型（如果有）。做到一半的工作绝不会在另一个模型上从头开始。",
+  "fallbacks_none_row": "无",
+  "fallbacks_remove": "移除",
+  "fallbacks_some.other": "{{count}} 个模型",
+  "fallbacks_title": "备用模型",
+  "fallbacks_up": "上移",
+  "settings_access_bot_fallbacks": "机器人的备用模型已更改"
+}

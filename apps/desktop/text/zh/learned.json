@@ -1,0 +1,20 @@
+{
+  "features_hint": "这台服务器在日常工作之外能做的事。每一项在你开启前都是关闭的，开启后对服务器上的所有人生效。关闭某项会立即停止它，并保留它已生成的内容。",
+  "features_learning": "学习",
+  "features_section": "功能",
+  "features_skill_proposals": "为重复的工作提议技能",
+  "features_skill_proposals_hint": "每个机器人的小模型每周查看一次所有者最近几周让它做过什么，并为反复出现的工作提议一个技能。在所有者接受之前不会添加任何内容。每次查看会消耗一点机器人的用量；关闭了根据对话更新笔记的人不在查看范围内。",
+  "features_words": "附加 功能 能力 实验 开关 建议",
+  "learned_after": "之后：",
+  "learned_all_changes": "显示全部 {{count}} 处更改",
+  "learned_before": "之前：",
+  "learned_by_outside": "在机器人文件夹中被修改",
+  "learned_by_shared": "已给所有机器人",
+  "learned_notes.other": "{{count}} 条笔记",
+  "learned_proposals": "机器人提议的技能",
+  "learned_proposals_hint": "只有你接受后，技能才会添加到机器人。",
+  "learned_skill_added": "已添加技能",
+  "learned_skill_changed": "技能已更改",
+  "learned_skill_gone": "技能已移除",
+  "learned_skills.other": "{{count}} 个技能"
+}

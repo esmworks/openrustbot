@@ -1,0 +1,20 @@
+{
+  "features_hint": "Yang bisa dilakukan server ini di luar pekerjaan biasanya. Masing-masing nonaktif sampai Anda menyalakannya, untuk semua orang di server. Mematikannya langsung menghentikannya dan menyimpan yang sudah dibuatnya.",
+  "features_learning": "Pembelajaran",
+  "features_section": "Fitur",
+  "features_skill_proposals": "Mengusulkan keterampilan untuk pekerjaan berulang",
+  "features_skill_proposals_hint": "Seminggu sekali model kecil tiap bot meninjau apa yang diminta pemiliknya dalam beberapa minggu terakhir dan mengusulkan keterampilan untuk pekerjaan yang terus berulang. Tidak ada yang ditambahkan sampai pemilik menerimanya. Peninjauan memakai sedikit pemakaian bot; orang yang mematikan pembaruan catatan dari percakapan dilewati.",
+  "features_words": "tambahan fitur kemampuan eksperimen sakelar usulan",
+  "learned_after": "Sesudah:",
+  "learned_all_changes": "Tampilkan semua {{count}} perubahan",
+  "learned_before": "Sebelum:",
+  "learned_by_outside": "diubah di folder bot",
+  "learned_by_shared": "diberikan kepada semua bot",
+  "learned_notes.other": "{{count}} catatan",
+  "learned_proposals": "Keterampilan usulan bot Anda",
+  "learned_proposals_hint": "Keterampilan ditambahkan ke bot hanya jika Anda menerimanya.",
+  "learned_skill_added": "Keterampilan ditambahkan",
+  "learned_skill_changed": "Keterampilan diubah",
+  "learned_skill_gone": "Keterampilan dicabut",
+  "learned_skills.other": "{{count}} keterampilan"
+}

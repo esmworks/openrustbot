@@ -1,0 +1,18 @@
+{
+  "connect_code_again": "Reintentar",
+  "connect_code_done": "Conectado con {{name}}.",
+  "connect_code_gone": "Este inicio de sesión ya no está en curso.",
+  "connect_code_how": "Recibes un código corto para introducirlo en {{name}}, desde cualquier dispositivo. Después los bots pueden usar sus herramientas en tu nombre.",
+  "connect_code_offer": "Iniciar sesión con un código",
+  "connect_code_open": "Copiar código y abrir la página",
+  "connect_code_repositories": "Para dar a los bots solo algunos repositorios, crea una GitHub App en lugar de una app OAuth, instálala en ellos e introduce aquí su Client ID.",
+  "connect_code_secret": "Sin el secreto inicias sesión con un código corto que introduces en el servicio, desde cualquier dispositivo. Da también el secreto si prefieres iniciar sesión desde el navegador.",
+  "connect_code_secret_local": "Sin el secreto inicias sesión con un código corto que introduces en el servicio, desde cualquier dispositivo. Este servidor no tiene dirección pública, así que iniciar sesión desde el navegador, que necesita el secreto, solo funciona en el propio ordenador del servidor.",
+  "connect_code_step_app": "Crea una app en tu cuenta de {{name}}. Los bots inician sesión a través de ella en tu nombre.",
+  "connect_code_step_device": "Marca «Enable Device Flow», guarda y copia aquí el Client ID de la app:",
+  "connect_code_step_fields": "Ponle cualquier nombre y página principal, y esta dirección de retorno:",
+  "connect_code_step_open": "Abrir {{name}}",
+  "connect_code_title": "Iniciar sesión en {{name}}",
+  "connect_code_until": "Esperando a que lo introduzcas. El código vale hasta las {{time}}.",
+  "connect_code_words": "Abre {{url}} en cualquier dispositivo e introduce allí este código."
+}

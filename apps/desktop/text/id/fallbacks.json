@@ -1,0 +1,16 @@
+{
+  "fallbacks_account": "Akun",
+  "fallbacks_account_gone": "Akun yang dihapus",
+  "fallbacks_add": "Tambah cadangan",
+  "fallbacks_any_account": "Akun kosong pertama",
+  "fallbacks_empty": "Belum ada cadangan. Tanpa itu, bot menunggu batasnya terbuka atau memakai model cadangan server.",
+  "fallbacks_from": "Pilih",
+  "fallbacks_full": "Sebuah bot hanya bisa punya sebanyak itu.",
+  "fallbacks_hint": "Ke mana bot ini beralih saat tidak satu pun akunnya bisa menjawab: dicoba dari atas, lalu model cadangan server jika ada. Pekerjaan yang sudah setengah jalan tidak pernah diulang dari awal di model lain.",
+  "fallbacks_none_row": "Tidak ada",
+  "fallbacks_remove": "Hapus",
+  "fallbacks_some.other": "{{count}} model",
+  "fallbacks_title": "Model cadangan",
+  "fallbacks_up": "Naikkan",
+  "settings_access_bot_fallbacks": "Model cadangan sebuah bot diubah"
+}

@@ -1,0 +1,22 @@
+{
+  "features_hint": "Was dieser Server über seine übliche Arbeit hinaus kann. Alles ist aus, bis du es einschaltest, für alle auf dem Server. Schaltest du etwas aus, hört es sofort auf und behält, was es erstellt hat.",
+  "features_learning": "Lernen",
+  "features_section": "Funktionen",
+  "features_skill_proposals": "Skills für wiederkehrende Arbeit vorschlagen",
+  "features_skill_proposals_hint": "Einmal pro Woche sieht sich das kleine Modell jedes Bots an, worum sein Besitzer ihn in den letzten Wochen gebeten hat, und schlägt einen Skill für Arbeit vor, die immer wiederkommt. Nichts wird hinzugefügt, bis der Besitzer annimmt. Eine Durchsicht verbraucht etwas von der Nutzung des Bots; wer das Aktualisieren von Notizen aus Gesprächen ausgeschaltet hat, wird ausgelassen.",
+  "features_words": "zusätzlich fähigkeit experimentell schalter vorschlag",
+  "learned_after": "Nachher:",
+  "learned_all_changes": "Alle {{count}} Änderungen anzeigen",
+  "learned_before": "Vorher:",
+  "learned_by_outside": "im Ordner des Bots geändert",
+  "learned_by_shared": "an jeden Bot gegeben",
+  "learned_notes.one": "{{count}} Notiz",
+  "learned_notes.other": "{{count}} Notizen",
+  "learned_proposals": "Von deinen Bots vorgeschlagene Skills",
+  "learned_proposals_hint": "Ein Skill wird dem Bot erst hinzugefügt, wenn du ihn annimmst.",
+  "learned_skill_added": "Skill hinzugefügt",
+  "learned_skill_changed": "Skill geändert",
+  "learned_skill_gone": "Skill entfernt",
+  "learned_skills.one": "{{count}} Skill",
+  "learned_skills.other": "{{count}} Skills"
+}

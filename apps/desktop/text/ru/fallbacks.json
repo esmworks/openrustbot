@@ -1,0 +1,19 @@
+{
+  "fallbacks_account": "Аккаунт",
+  "fallbacks_account_gone": "Удалённый аккаунт",
+  "fallbacks_add": "Добавить запасную",
+  "fallbacks_any_account": "Первый свободный аккаунт",
+  "fallbacks_empty": "Запасных пока нет. Без них бот ждёт, пока снимется лимит, или использует запасную модель сервера.",
+  "fallbacks_from": "Выбрать",
+  "fallbacks_full": "Больше запасных у бота быть не может.",
+  "fallbacks_hint": "Где этот бот продолжит, когда ни один из его аккаунтов не может ответить: они пробуются сверху вниз, а после них запасная модель сервера, если она есть. Наполовину сделанная работа никогда не начинается заново на другой модели.",
+  "fallbacks_none_row": "Нет",
+  "fallbacks_remove": "Убрать",
+  "fallbacks_some.few": "{{count}} модели",
+  "fallbacks_some.many": "{{count}} моделей",
+  "fallbacks_some.one": "{{count}} модель",
+  "fallbacks_some.other": "{{count}} модели",
+  "fallbacks_title": "Запасные модели",
+  "fallbacks_up": "Выше",
+  "settings_access_bot_fallbacks": "Запасные модели бота изменены"
+}

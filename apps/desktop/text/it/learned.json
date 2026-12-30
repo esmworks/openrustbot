@@ -1,0 +1,22 @@
+{
+  "features_hint": "Cosa può fare questo server oltre al solito lavoro. Ogni funzionalità è disattivata finché non la attivi, per tutti sul server. Disattivandola si ferma subito e resta ciò che ha creato.",
+  "features_learning": "Apprendimento",
+  "features_section": "Funzionalità",
+  "features_skill_proposals": "Proponi competenze per i lavori ripetuti",
+  "features_skill_proposals_hint": "Una volta a settimana il modello piccolo di ogni bot esamina ciò che il proprietario gli ha chiesto nelle ultime settimane e propone una competenza per il lavoro che si ripresenta. Nulla viene aggiunto finché il proprietario non accetta. Un esame consuma un po’ dell’utilizzo del bot; chi ha disattivato l’aggiornamento delle note dalle conversazioni è escluso.",
+  "features_words": "capacità aggiuntiva sperimentale interruttore proposta",
+  "learned_after": "Dopo:",
+  "learned_all_changes": "Mostra tutte le modifiche ({{count}})",
+  "learned_before": "Prima:",
+  "learned_by_outside": "modificata nella cartella del bot",
+  "learned_by_shared": "data a tutti i bot",
+  "learned_notes.one": "{{count}} nota",
+  "learned_notes.other": "{{count}} note",
+  "learned_proposals": "Competenze proposte dai tuoi bot",
+  "learned_proposals_hint": "Una competenza viene aggiunta al bot solo quando la accetti.",
+  "learned_skill_added": "Competenza aggiunta",
+  "learned_skill_changed": "Competenza modificata",
+  "learned_skill_gone": "Competenza tolta",
+  "learned_skills.one": "{{count}} competenza",
+  "learned_skills.other": "{{count}} competenze"
+}

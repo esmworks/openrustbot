@@ -1,0 +1,22 @@
+{
+  "features_hint": "Ce que ce serveur peut faire au-delà de son travail habituel. Tout est désactivé tant que vous ne l’activez pas, pour tous les utilisateurs du serveur. En désactiver un l’arrête aussitôt et conserve ce qu’il a créé.",
+  "features_learning": "Apprentissage",
+  "features_section": "Fonctionnalités",
+  "features_skill_proposals": "Proposer des compétences pour le travail répétitif",
+  "features_skill_proposals_hint": "Une fois par semaine, le petit modèle de chaque bot examine ce que son propriétaire lui a demandé ces dernières semaines et propose une compétence pour le travail qui revient sans cesse. Rien n’est ajouté avant que le propriétaire accepte. Un examen consomme un peu de l’utilisation du bot ; une personne qui a désactivé la mise à jour des notes à partir des conversations est ignorée.",
+  "features_words": "supplémentaire capacité expérimental interrupteur proposition",
+  "learned_after": "Après :",
+  "learned_all_changes": "Afficher les {{count}} changements",
+  "learned_before": "Avant :",
+  "learned_by_outside": "modifiée dans le dossier du bot",
+  "learned_by_shared": "donnée à tous les bots",
+  "learned_notes.one": "{{count}} note",
+  "learned_notes.other": "{{count}} notes",
+  "learned_proposals": "Compétences proposées par vos bots",
+  "learned_proposals_hint": "Une compétence n’est ajoutée au bot que si vous l’acceptez.",
+  "learned_skill_added": "Compétence ajoutée",
+  "learned_skill_changed": "Compétence modifiée",
+  "learned_skill_gone": "Compétence retirée",
+  "learned_skills.one": "{{count}} compétence",
+  "learned_skills.other": "{{count}} compétences"
+}

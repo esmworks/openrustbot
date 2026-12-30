@@ -278,5 +278,8 @@
   "shell_routine_failing": "Rutyna tego bota się nie powiodła",
   "skills_routine": "Zrób z tego rutynę",
   "skills_routine_prompt": "Wykonaj zadanie, którego uczy twoja umiejętność {{skill}}, tak jak opisuje, i powiedz mi, co zostało zrobione.",
-  "today_routine_idea_rhythm": "{{said}}, zwykle {{schedule}}"
+  "today_routine_idea_rhythm": "{{said}}, zwykle {{schedule}}",
+  "settings_access_skill_shared": "Dano umiejętność wszystkim botom",
+  "settings_access_skill_changed": "Zmieniono umiejętność wszystkich botów",
+  "settings_access_skill_unshared": "Odebrano umiejętność wszystkim botom"
 }

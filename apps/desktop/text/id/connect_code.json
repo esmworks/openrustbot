@@ -1,0 +1,18 @@
+{
+  "connect_code_again": "Coba lagi",
+  "connect_code_done": "{{name}} terhubung.",
+  "connect_code_gone": "Proses masuk ini sudah tidak berjalan.",
+  "connect_code_how": "Anda mendapat kode pendek untuk dimasukkan di {{name}}, dari perangkat mana pun. Setelah itu bot bisa memakai alatnya sebagai Anda.",
+  "connect_code_offer": "Masuk dengan kode",
+  "connect_code_open": "Salin kode dan buka halaman",
+  "connect_code_repositories": "Untuk memberi bot hanya sebagian repositori, buat GitHub App alih-alih aplikasi OAuth, pasang di repositori itu, lalu masukkan client ID-nya di sini.",
+  "connect_code_secret": "Tanpa rahasia, Anda masuk dengan kode pendek yang dimasukkan di layanan, dari perangkat mana pun. Berikan juga rahasianya jika ingin masuk lewat browser.",
+  "connect_code_secret_local": "Tanpa rahasia, Anda masuk dengan kode pendek yang dimasukkan di layanan, dari perangkat mana pun. Server ini tidak punya alamat publik, jadi masuk lewat browser, yang memerlukan rahasia, hanya bisa di komputer server itu sendiri.",
+  "connect_code_step_app": "Buat aplikasi di akun {{name}} Anda. Bot masuk lewat aplikasi itu sebagai Anda.",
+  "connect_code_step_device": "Centang “Enable Device Flow”, simpan, lalu salin client ID aplikasi ke sini:",
+  "connect_code_step_fields": "Beri nama dan halaman utama apa saja, serta alamat callback ini:",
+  "connect_code_step_open": "Buka {{name}}",
+  "connect_code_title": "Masuk ke {{name}}",
+  "connect_code_until": "Menunggu Anda memasukkannya. Kode berlaku sampai {{time}}.",
+  "connect_code_words": "Buka {{url}} di perangkat mana pun dan masukkan kode ini di sana."
+}

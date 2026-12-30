@@ -302,5 +302,8 @@
   "shell_routine_failing": "فشل روتين لهذا البوت",
   "skills_routine": "حوّلها إلى روتين",
   "skills_routine_prompt": "نفّذ المهمة التي تعلّمها مهارتك {{skill}}، كما تنص، وأخبرني بما فعلت.",
-  "today_routine_idea_rhythm": "{{said}}، عادةً {{schedule}}"
+  "today_routine_idea_rhythm": "{{said}}، عادةً {{schedule}}",
+  "settings_access_skill_shared": "مُنحت مهارة لكل البوتات",
+  "settings_access_skill_changed": "تغيّرت مهارة لدى كل البوتات",
+  "settings_access_skill_unshared": "سُحبت مهارة من كل البوتات"
 }

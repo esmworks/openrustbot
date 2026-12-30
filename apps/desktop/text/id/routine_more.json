@@ -242,5 +242,8 @@
   "shell_routine_failing": "Salah satu rutin bot ini gagal",
   "skills_routine": "Jadikan rutin",
   "skills_routine_prompt": "Kerjakan tugas yang diajarkan keterampilan {{skill}} Anda, sesuai petunjuknya, lalu beri tahu saya apa yang Anda lakukan.",
-  "today_routine_idea_rhythm": "{{said}}, biasanya {{schedule}}"
+  "today_routine_idea_rhythm": "{{said}}, biasanya {{schedule}}",
+  "settings_access_skill_shared": "Sebuah keterampilan diberikan kepada semua bot",
+  "settings_access_skill_changed": "Sebuah keterampilan milik semua bot diubah",
+  "settings_access_skill_unshared": "Sebuah keterampilan diambil kembali dari semua bot"
 }

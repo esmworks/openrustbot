@@ -278,5 +278,8 @@
   "shell_routine_failing": "Сбой рутины этого бота",
   "skills_routine": "Сделать из этого рутину",
   "skills_routine_prompt": "Выполни задачу, которой учит твой навык {{skill}}, так, как там сказано, и расскажи мне, что получилось.",
-  "today_routine_idea_rhythm": "{{said}}, обычно {{schedule}}"
+  "today_routine_idea_rhythm": "{{said}}, обычно {{schedule}}",
+  "settings_access_skill_shared": "Навык выдан всем ботам",
+  "settings_access_skill_changed": "Навык всех ботов изменён",
+  "settings_access_skill_unshared": "Навык отозван у всех ботов"
 }

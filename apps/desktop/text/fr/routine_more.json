@@ -254,5 +254,8 @@
   "shell_routine_failing": "Une routine de ce bot a échoué",
   "skills_routine": "En faire une routine",
   "skills_routine_prompt": "Fais la tâche que ta compétence {{skill}} enseigne, comme elle le dit, et dis-moi ce que tu as fait.",
-  "today_routine_idea_rhythm": "{{said}}, en général {{schedule}}"
+  "today_routine_idea_rhythm": "{{said}}, en général {{schedule}}",
+  "settings_access_skill_shared": "Une compétence donnée à tous les bots",
+  "settings_access_skill_changed": "Une compétence de tous les bots modifiée",
+  "settings_access_skill_unshared": "Une compétence retirée à tous les bots"
 }

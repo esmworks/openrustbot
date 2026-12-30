@@ -1,0 +1,19 @@
+{
+  "fallbacks_account": "Обліковий запис",
+  "fallbacks_account_gone": "Вилучений обліковий запис",
+  "fallbacks_add": "Додати запасну",
+  "fallbacks_any_account": "Перший вільний обліковий запис",
+  "fallbacks_empty": "Запасних поки немає. Без них бот чекає, доки зніметься ліміт, або використовує запасну модель сервера.",
+  "fallbacks_from": "Вибрати",
+  "fallbacks_full": "Більше запасних у бота бути не може.",
+  "fallbacks_hint": "Де цей бот продовжить, коли жоден з його облікових записів не може відповісти: їх пробують згори донизу, а після них запасну модель сервера, якщо вона є. Наполовину зроблена робота ніколи не починається спочатку на іншій моделі.",
+  "fallbacks_none_row": "Немає",
+  "fallbacks_remove": "Прибрати",
+  "fallbacks_some.few": "{{count}} моделі",
+  "fallbacks_some.many": "{{count}} моделей",
+  "fallbacks_some.one": "{{count}} модель",
+  "fallbacks_some.other": "{{count}} моделі",
+  "fallbacks_title": "Запасні моделі",
+  "fallbacks_up": "Вище",
+  "settings_access_bot_fallbacks": "Запасні моделі бота змінено"
+}

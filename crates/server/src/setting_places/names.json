@@ -511,8 +511,21 @@
    "zh": "机器人浏览"
   },
   "features_section": {
+   "ar": "ميزات إضافية",
+   "de": "Funktionen",
    "en": "Features",
-   "tr": "Ek özellikler"
+   "es": "Funciones",
+   "fr": "Fonctionnalités",
+   "hi": "सुविधाएँ",
+   "id": "Fitur",
+   "it": "Funzionalità",
+   "pl": "Funkcje",
+   "pt": "Recursos",
+   "ru": "Дополнительные функции",
+   "tr": "Ek özellikler",
+   "uk": "Додаткові функції",
+   "vi": "Tính năng",
+   "zh": "功能"
   },
   "general_island": {
    "ar": "إظهار أعلى الشاشة",
@@ -872,8 +885,21 @@
    "zh": "密码管理器"
   },
   "proactive_level": {
+   "ar": "دون أن يُطلب منها",
+   "de": "Ohne gefragt zu werden",
    "en": "Without being asked, they",
-   "tr": "Sormadan ne yapsınlar"
+   "es": "Sin que se lo pidan, ellos",
+   "fr": "Sans qu’on le leur demande, ils",
+   "hi": "बिना कहे वे",
+   "id": "Tanpa diminta, mereka",
+   "it": "Senza che tu glielo chieda,",
+   "pl": "Gdy nikt nie prosi, boty",
+   "pt": "Sem ninguém pedir, eles",
+   "ru": "Без просьбы они",
+   "tr": "Sormadan ne yapsınlar",
+   "uk": "Без прохання вони",
+   "vi": "Khi không được yêu cầu, chúng",
+   "zh": "没人开口时，它们"
   },
   "problems_section": {
    "ar": "المشكلات",
@@ -2000,8 +2026,21 @@
    "zh": "备用模型"
   },
   "Features": {
+   "ar": "ميزات إضافية",
+   "de": "Funktionen",
    "en": "Features",
-   "tr": "Ek özellikler"
+   "es": "Funciones",
+   "fr": "Fonctionnalités",
+   "hi": "सुविधाएँ",
+   "id": "Fitur",
+   "it": "Funzionalità",
+   "pl": "Funkcje",
+   "pt": "Recursos",
+   "ru": "Дополнительные функции",
+   "tr": "Ek özellikler",
+   "uk": "Додаткові функції",
+   "vi": "Tính năng",
+   "zh": "功能"
   },
   "Follow-ups": {
    "ar": "المتابعات",
@@ -2667,8 +2706,21 @@
    "zh": "当你在电脑前时"
   },
   "Without being asked, they": {
+   "ar": "دون أن يُطلب منها",
+   "de": "Ohne gefragt zu werden",
    "en": "Without being asked, they",
-   "tr": "Sormadan ne yapsınlar"
+   "es": "Sin que se lo pidan, ellos",
+   "fr": "Sans qu’on le leur demande, ils",
+   "hi": "बिना कहे वे",
+   "id": "Tanpa diminta, mereka",
+   "it": "Senza che tu glielo chieda,",
+   "pl": "Gdy nikt nie prosi, boty",
+   "pt": "Sem ninguém pedir, eles",
+   "ru": "Без просьбы они",
+   "tr": "Sormadan ne yapsınlar",
+   "uk": "Без прохання вони",
+   "vi": "Khi không được yêu cầu, chúng",
+   "zh": "没人开口时，它们"
   },
   "Your keys": {
    "ar": "مفاتيحك",

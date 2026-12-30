@@ -254,5 +254,8 @@
   "shell_routine_failing": "Eine Routine dieses Bots ist fehlgeschlagen",
   "skills_routine": "Eine Routine daraus machen",
   "skills_routine_prompt": "Erledige die Aufgabe, die dein Skill {{skill}} lehrt, so wie er es sagt, und sag mir, was du getan hast.",
-  "today_routine_idea_rhythm": "{{said}}, meist {{schedule}}"
+  "today_routine_idea_rhythm": "{{said}}, meist {{schedule}}",
+  "settings_access_skill_shared": "Einen Skill an jeden Bot gegeben",
+  "settings_access_skill_changed": "Einen Skill aller Bots geändert",
+  "settings_access_skill_unshared": "Einen Skill von allen Bots zurückgenommen"
 }

@@ -242,5 +242,8 @@
   "shell_routine_failing": "Một quy trình của bot này đã thất bại",
   "skills_routine": "Tạo quy trình từ kỹ năng này",
   "skills_routine_prompt": "Hãy làm công việc mà kỹ năng {{skill}} của bạn hướng dẫn, đúng như nó viết, rồi cho tôi biết bạn đã làm gì.",
-  "today_routine_idea_rhythm": "{{said}}, thường là {{schedule}}"
+  "today_routine_idea_rhythm": "{{said}}, thường là {{schedule}}",
+  "settings_access_skill_shared": "Đã trao một kỹ năng cho mọi bot",
+  "settings_access_skill_changed": "Đã đổi một kỹ năng của mọi bot",
+  "settings_access_skill_unshared": "Đã thu hồi một kỹ năng khỏi mọi bot"
 }

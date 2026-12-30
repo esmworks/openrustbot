@@ -1,0 +1,18 @@
+{
+  "connect_code_again": "重试",
+  "connect_code_done": "{{name}} 已连接。",
+  "connect_code_gone": "这次登录已不在进行中。",
+  "connect_code_how": "你会得到一个短代码，可在任意设备上在 {{name}} 输入。之后机器人能以你的身份使用它的工具。",
+  "connect_code_offer": "用代码登录",
+  "connect_code_open": "复制代码并打开页面",
+  "connect_code_repositories": "若只想让机器人访问部分仓库，请创建 GitHub App 而不是 OAuth 应用，将它安装到那些仓库上，然后在此输入它的客户端 ID。",
+  "connect_code_secret": "没有密钥时，你可在任意设备上用在该服务输入的短代码登录。如果想改用浏览器登录，请同时提供密钥。",
+  "connect_code_secret_local": "没有密钥时，你可在任意设备上用在该服务输入的短代码登录。此服务器没有公网地址，因此需要密钥的浏览器登录只能在服务器本机上进行。",
+  "connect_code_step_app": "在你的 {{name}} 账号中创建一个应用。机器人会通过它以你的身份登录。",
+  "connect_code_step_device": "勾选“Enable Device Flow”，保存，然后把应用的客户端 ID 复制到这里：",
+  "connect_code_step_fields": "任意填写名称和主页，并填入这个回调地址：",
+  "connect_code_step_open": "打开 {{name}}",
+  "connect_code_title": "登录 {{name}}",
+  "connect_code_until": "正在等你输入。该代码在 {{time}} 前有效。",
+  "connect_code_words": "在任意设备上打开 {{url}} 并输入此代码。"
+}

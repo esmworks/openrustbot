@@ -1,0 +1,17 @@
+{
+  "fallbacks_account": "Konto",
+  "fallbacks_account_gone": "Entferntes Konto",
+  "fallbacks_add": "Ausweichmodell hinzufügen",
+  "fallbacks_any_account": "Erstes freies Konto",
+  "fallbacks_empty": "Noch kein Ausweichmodell. Ohne eines wartet der Bot, bis sein Limit aufgehoben ist, oder nutzt das Ausweichmodell des Servers.",
+  "fallbacks_from": "Wählen",
+  "fallbacks_full": "Mehr kann ein Bot nicht haben.",
+  "fallbacks_hint": "Womit dieser Bot weitermacht, wenn keines seiner Konten antworten kann: Sie werden von oben nach unten probiert, danach das Ausweichmodell des Servers, falls er eines hat. Halb erledigte Arbeit wird nie auf einem anderen Modell neu begonnen.",
+  "fallbacks_none_row": "Keine",
+  "fallbacks_remove": "Entfernen",
+  "fallbacks_some.one": "{{count}} Modell",
+  "fallbacks_some.other": "{{count}} Modelle",
+  "fallbacks_title": "Ausweichmodelle",
+  "fallbacks_up": "Nach oben",
+  "settings_access_bot_fallbacks": "Ausweichmodelle eines Bots geändert"
+}

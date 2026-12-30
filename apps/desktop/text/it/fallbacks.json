@@ -1,0 +1,17 @@
+{
+  "fallbacks_account": "Account",
+  "fallbacks_account_gone": "Account rimosso",
+  "fallbacks_add": "Aggiungi una riserva",
+  "fallbacks_any_account": "Primo account libero",
+  "fallbacks_empty": "Ancora nessuna riserva. Senza, il bot aspetta che il limite si ripristini o usa il modello di riserva del server.",
+  "fallbacks_from": "Scegli",
+  "fallbacks_full": "È il massimo che un bot può avere.",
+  "fallbacks_hint": "Dove continua questo bot quando nessuno dei suoi account può rispondere: vengono provati dall’alto, e dopo di loro il modello di riserva del server, se ce n’è uno. Il lavoro già fatto a metà non viene mai ricominciato su un altro modello.",
+  "fallbacks_none_row": "Nessuno",
+  "fallbacks_remove": "Rimuovi",
+  "fallbacks_some.one": "{{count}} modello",
+  "fallbacks_some.other": "{{count}} modelli",
+  "fallbacks_title": "Modelli di riserva",
+  "fallbacks_up": "Sposta su",
+  "settings_access_bot_fallbacks": "Modelli di riserva di un bot modificati"
+}
