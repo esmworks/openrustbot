@@ -382,16 +382,23 @@ pub struct Stream {
     note: Option<InventedNote>,
     /// The message the last text belongs to, when the agent names it.
     message: Option<String>,
+    /// The agent calls a command that ended with another exit code than 0 failed, so one it calls completed ended well.
+    fails_by_exit: bool,
 }
 
 impl Stream {
+    /// The steps of an agent that calls a command failed when its exit code says so.
+    pub fn failing_by_exit() -> Self {
+        Stream { fails_by_exit: true, ..Stream::default() }
+    }
+
     /// The text of an agent whose model makes up system notes.
     pub fn without_invented_notes() -> Self {
         Stream { note: Some(InventedNote::default()), ..Stream::default() }
     }
 
     pub fn reset(&mut self) {
-        *self = if self.note.is_some() { Stream::without_invented_notes() } else { Stream::default() };
+        *self = Stream { note: self.note.is_some().then(InventedNote::default), fails_by_exit: self.fails_by_exit, ..Stream::default() };
     }
 
     /// The answer so far is over: gives the text held back that turned out to be the agent's own.
@@ -466,6 +473,9 @@ impl Stream {
                     if status == "failed" && let Some(error) = crate::step_error::of_acp_update(u) {
                         queue.push_back(Event::ToolError { id: id.clone(), error });
                     }
+                    if status == "completed" && !self.ended_well(&id, u) {
+                        queue.push_back(Event::CommandUnsure { id: id.clone() });
+                    }
                     queue.push_back(Event::ToolEnded { id, failed: status == "failed" });
                 }
             }
@@ -476,6 +486,9 @@ impl Stream {
                     if status == "failed" && let Some(error) = crate::step_error::of_acp_update(u) {
                         queue.push_back(Event::ToolError { id: id.clone(), error });
                     }
+                    if status == "completed" && !self.ended_well(&id, u) {
+                        queue.push_back(Event::CommandUnsure { id: id.clone() });
+                    }
                     queue.push_back(Event::ToolEnded { id, failed: status == "failed" });
                 }
             }
@@ -485,6 +498,11 @@ impl Stream {
 }
 
 impl Stream {
+    /// Whether a step told as completed is no command, or one known to have ended with exit code 0.
+    fn ended_well(&self, id: &str, u: &Value) -> bool {
+        self.fails_by_exit || self.names.get(id).is_none_or(|name| name != "bash") || crate::step_input::exit_of_acp(u) == Some(0)
+    }
+
     /// What a step's call or update tells beyond its name: what it does, in the agent's words (often only once its
     /// input is complete, in an update), and a skill it reads.
     fn step_said(&mut self, id: &str, u: &Value, queue: &mut VecDeque<Event>) {
@@ -498,7 +516,7 @@ impl Stream {
             self.titles.insert(id.to_owned(), title.clone());
             queue.push_back(Event::ToolTitled { id: id.to_owned(), title });
         }
-        queue.extend(crate::step_input::of_acp(id, u));
+        queue.extend(crate::step_input::of_acp(id, u, name == "bash"));
         // Only a step that reads counts: a shell command that shows the file, or a read of it, not an edit or a search.
         let input = u.get("rawInput").unwrap_or(&Value::Null);
         let mut found: Vec<(String, String)> = match name.as_str() {
@@ -868,7 +886,7 @@ mod tests {
         // An edit of a skill is no use of it.
         stream.update(&json!({ "sessionUpdate": "tool_call", "toolCallId": "e", "kind": "edit", "title": "Edit", "locations": [{ "path": "/w/skills/mail/SKILL.md" }] }), &mut queue);
         // What it was asked is told with each update; whoever counts repeats keeps the last of a step.
-        let events: Vec<_> = queue.drain(..).filter(|e| !matches!(e, Event::ToolAsked { .. })).collect();
+        let events: Vec<_> = queue.drain(..).filter(|e| !matches!(e, Event::ToolAsked { .. } | Event::CommandUnsure { .. })).collect();
         assert_eq!(
             events,
             [

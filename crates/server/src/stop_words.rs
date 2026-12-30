@@ -18,6 +18,7 @@ pub(crate) async fn stopped(app: &App, chat: &ChatRow, nonce: &str, text: &str, 
     if with_files || nonce.starts_with(crate::ask_api::NONCE_PREFIX) || !is_stop(text) || app.hub.running_turn(&chat.id).await.is_none() {
         return false;
     }
+    crate::person_goal::stopped(app, &chat.id).await;
     app.runners.send(chat, crate::runner::Command::Stop).await;
     crate::routine_command::stop_in_chat(app, &chat.id).await;
     true

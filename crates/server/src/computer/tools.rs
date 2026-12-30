@@ -87,7 +87,9 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -> anyho
                 .as_u64()
                 .unwrap_or(RUN_DEFAULT)
                 .clamp(1, RUN_MAX);
-            computers.run_command(app, bot, command, seconds).await
+            let (text, ended_well) = computers.run_command(app, bot, command, seconds).await?;
+            app.goals.ran_here(app, &caller.chat, command, ended_well);
+            Ok(text)
         }
         "computer_write_file" => {
             let path = absolute(args["path"].as_str().context("path is needed")?)?;

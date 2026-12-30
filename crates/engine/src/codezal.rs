@@ -251,7 +251,7 @@ impl Codezal {
             running: false,
             stop_requested: false,
             waiting: None,
-            stream: Stream::default(),
+            stream: Stream::failing_by_exit(),
             spend: Spend::default(),
             person: false,
             lost: false,

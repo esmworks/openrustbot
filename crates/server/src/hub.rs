@@ -225,8 +225,10 @@ impl Hub {
             | ServerMsg::Delta { chat, .. }
             | ServerMsg::Thought { chat, .. }
             | ServerMsg::Tool { chat, .. }
+            | ServerMsg::TurnPlaced { chat, .. }
             | ServerMsg::TurnSnapshot { chat, .. }
             | ServerMsg::Background { chat, .. }
+            | ServerMsg::Goal { chat, .. }
             | ServerMsg::Waiting { chat, .. }
             | ServerMsg::Writing { chat, .. }
             | ServerMsg::SummingUp { chat, .. }

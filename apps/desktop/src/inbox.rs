@@ -305,6 +305,7 @@ impl Host {
                     // A routine's trial answers in a chat of its own: its card shows how it ended.
                     if let ServerMsg::Message { message, .. } = &event {
                         self.trial_chat_moved(&message.chat);
+                        self.webhook_trial_moved(message);
                     }
                     // A message's emoji, a pin, a deletion, a turn starting or the bot reading a message changes what a
                     // message's buttons show.
@@ -396,6 +397,7 @@ impl Host {
                     }
                 }
                 Incoming::Failed(e) => self.note_here(e),
+                Incoming::GoalSet { chat, refused } => self.goal_set(&chat, refused),
                 Incoming::TalkChat(made) => self.talk_chat_made(made.map(|c| *c)),
                 Incoming::DockChat { bot, made, words } => self.dock_chat_made(bot, made.map(|c| *c), words),
                 Incoming::AnswerFailed(e) => {
@@ -450,6 +452,8 @@ pub(crate) enum Incoming {
     Update(Update),
     /// A line shown in the chat: why a command failed, or what a link the person asked about leads to.
     Failed(String),
+    /// The server answered a goal set for a chat, with why when it refused it.
+    GoalSet { chat: String, refused: Option<String> },
     /// The chat made to talk to a bot in from the strip, or why it was not.
     TalkChat(Result<Box<protocol::Chat>, String>),
     /// The chat made for the first words written to a bot on the dock, and those words.

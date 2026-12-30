@@ -71,6 +71,29 @@ with a routine or a task, read it in a turn of its own afterwards. Until then a 
 message, and "Send now" stops the work under way so the bot reads it at once. A routine or task is stopped only after
 you confirm it. A step cut this way may be half done.
 
+To send something again, or a little changed, press ↑ in the empty message box of the computer app: it brings back what
+you last wrote in this chat, further presses what you wrote before it, and ↓ goes back.
+
+## A goal to go on toward
+
+A bot ends its turn when it thinks it is done, or has said how far it got. For work with a clear end, such as making the
+tests pass, write `/goal` in the message box of the computer app. It asks for the goal in your words, the command that
+shows it is reached, how many turns the bot may take (10 unless you say otherwise, 50 at most) and, if you like, how many
+dollars it may spend. The bot then goes on by itself, turn after turn.
+
+The goal is reached when the command ends with exit code 0. The bot runs it, exactly as you wrote it, in its own folder or
+computer and with the permissions it has there; the server sees how it ended, and the bot saying it is done changes
+nothing. Joined to another command, or left in the background, it does not count. An agent that does not tell the server
+how a command ended (some that connect over ACP) cannot reach a goal and stops when its turns are used up.
+
+A line over the message box shows the turn it is on and what the command last said, with a way to stop. The Stop button
+and the word "stop" end the goal too, from the phone and the chat apps as well. You can write to the bot meanwhile: it
+answers you and goes on. If a turn fails, for a usage limit or a lost sign-in, the goal waits until you write again. A card
+the bot needs your yes for waits for you as in any turn. Only the last turn sends a notice to your phone. The goal goes on
+after the server starts again.
+
+Goals are set in your own chats with a bot, not in groups or shared chats.
+
 ## Work left in the background
 
 A Claude bot can start a command or a sub-agent that goes on after its answer. While one runs, a line over the message

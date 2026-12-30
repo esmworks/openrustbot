@@ -1,5 +1,7 @@
 //! The work that goes on beside a chat: what its bot left running in the background, as the server tells it, and ending
-//! that or a thread.
+//! that or a thread. The goal it goes on toward has a file of its own.
+
+mod goal;
 
 use crate::{Api, ChatStore};
 use protocol::BackgroundWork;

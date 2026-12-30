@@ -5,6 +5,7 @@
   "slash_chat_file": "बातचीत",
   "slash_cmd_export": "बातचीत को Markdown फ़ाइल के रूप में सहेजें",
   "slash_cmd_find": "इस बातचीत में खोजें",
+  "slash_cmd_goal": "लक्ष्य रखें: कमांड सफल होने तक जारी रखें",
   "slash_cmd_memory": "स्मृति खोलें",
   "slash_cmd_new": "नई बातचीत",
   "slash_cmd_panel": "बॉट पैनल दिखाएँ या छिपाएँ",

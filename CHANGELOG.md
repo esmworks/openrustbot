@@ -10,6 +10,17 @@ start.
 
 ### Added
 
+- A goal you set for a chat keeps its bot going by itself until a command ends well: write `/goal` in the message box of
+  the computer app and give the goal, the command that shows it is reached (`cargo test`, say), how many turns it may
+  take and, if you like, how much it may spend. The bot runs the command itself at the end of each turn, and the server
+  goes by how it ended, not by the bot's word. The chat shows how far it is; Stop ends it, on the phone too, and only its
+  last turn sends a notice. Needs this version on the server and in the computer app.
+- A bot's web address can be tried before a service calls it: on the bot's page, an opened address has "Try an example".
+  It begins with a call made from the address's filter, or takes one pasted from the service, and shows whether the filter
+  lets it through and what the bot would do with it, without doing it. Needs this version on the server and in the
+  computer app.
+- ↑ in the empty message box of the computer app brings back what you last wrote in the chat, and further presses what
+  you wrote before it, to send again or change a little. ↓ goes back.
 - The phone app does what the computer's chat does. A chat can be searched, exported, started over, snoozed, archived
   and deleted, and shows its action log. A message can be read aloud, shown as Markdown, forked into a new chat, saved
   as a skill, or gone back to; its link can be previewed. Messages waiting for the bot show over the field, each to
@@ -71,6 +82,9 @@ start.
 - Chats on OpenCode that answer at once no longer wait on, or fail at, one another's writes where OpenCode runs without
   an account or on providers' keys: each has a database of its own. Signed in to an OpenCode account they still share
   one, as copies of that sign-in would sign each other out (#149).
+- A picture a bot sends and a message written while it works stay where they came in its answer, on the computer and the
+  phone. Before, pictures stood above all of the bot's words, and the whole answer moved under the person's last
+  message. Answers saved before this keep the old order.
 - The phone's dark theme was called "look.dark" in English.
 - On the phone, a group chat goes by its own name and faces instead of its first bot's.
 - On the phone, a page moves to what went wrong when a save fails, instead of leaving it out of sight below.

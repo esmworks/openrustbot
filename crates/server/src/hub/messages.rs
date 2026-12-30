@@ -311,8 +311,23 @@ impl Hub {
         let mut tx = sqlx::Connection::begin(&mut inner.conn).await?;
         after_last(&mut tx, message).await?;
         let (rev, event) = write_message(&mut tx, message, false).await?;
+        // The turn's own message is saved when it ends, after all that came meanwhile: only its parts can say what it
+        // had written by now. In the same transaction, so a restart does not lose the place.
+        let mut placed = None;
+        if let Some(l) = inner.live.get_mut(&message.chat) {
+            let mut parts = l.parts.clone();
+            if protocol::turn_parts::place(&mut parts, &message.id) {
+                sqlx::query("UPDATE turns SET parts = ? WHERE id = ?").bind(serde_json::to_string(&parts)?).bind(&l.turn).execute(&mut *tx).await?;
+                placed = Some((l, parts));
+            }
+        }
         tx.commit().await?;
         let _ = self.tx.send(Arc::new(event));
+        if let Some((l, parts)) = placed {
+            l.parts = parts;
+            l.saved_at = Instant::now();
+            let _ = self.tx.send(Arc::new(ServerMsg::TurnPlaced { chat: message.chat.clone(), turn: l.turn.clone(), message: message.id.clone() }));
+        }
         Ok(rev)
     }
 }

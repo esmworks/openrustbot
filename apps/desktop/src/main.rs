@@ -20,7 +20,7 @@
 //! Headless check: `--snap out.png --settle --send "text"` sends one message and captures once the answer
 //! is saved; `--chat <title>` shows that chat first, `--attach <file>` sends that file with the message, `--finder`
 //! presses ⌘K (`--finder-text <words>` writes them in it and waits for the messages found), `--open settings`, `--open settings:<section>` (`settings:claude`, `codex`, `antigravity` or `opencode` that subscription's page under Providers, `memory-advanced` the Memory page with its advanced part open) or `--open bot:<name>` shows that screen (`bot-advanced:<name>` with its advanced settings unfolded), `--open chats`
-//! the menu of the open bot's chats (`chats:icon` and `chats:snooze` with that part open), `--open log` the open chat's action log, `--open exchanges` its lines of messages between two bots opened, `--open side:<title>` that chat beside the one on screen, `--open models` (or `models:<provider>`) the model menu, `--open plan` the plan's usage under its button, `--open file:<id>:<name>` a file sent in the open chat, a picture or a video over the window and another in the pane beside it (`--select <words>` selecting them on its pages, `--zoom <percent>` shown at that size), `models:effort` with
+//! the menu of the open bot's chats (`chats:icon` and `chats:snooze` with that part open), `--open log` the open chat's action log, `--open exchanges` its lines of messages between two bots opened, `--open goal` the form for its goal, `--open side:<title>` that chat beside the one on screen, `--open models` (or `models:<provider>`) the model menu, `--open plan` the plan's usage under its button, `--open file:<id>:<name>` a file sent in the open chat, a picture or a video over the window and another in the pane beside it (`--select <words>` selecting them on its pages, `--zoom <percent>` shown at that size), `models:effort` with
 //! its effort's choices open. `--servers <file>` gives the list of servers (a headless run has none without it);
 //! `--open group-new`, `group-edit` and `group-members` show the page that makes a group chat, the one that changes
 //! who is in the open one, and its members beside it; `--open computer` the open bot's computer filling the window, `--open browser` its browser;
@@ -124,6 +124,7 @@ mod links;
 mod new_messages;
 mod reads;
 mod next_message;
+mod sent_again;
 mod updates;
 mod notices;
 mod accounts;
@@ -167,6 +168,7 @@ mod drafts;
 mod find;
 mod talk;
 mod bot_index;
+mod goal_bar;
 mod group;
 mod media_viewer;
 mod meetings;
@@ -218,6 +220,7 @@ mod servers;
 mod openrustbot;
 mod openrustbot_here;
 mod tunnel;
+mod turn_pieces;
 mod shell;
 mod skills;
 mod spaces;
@@ -235,6 +238,7 @@ mod whatsapp_chats;
 mod usage;
 mod os_notice;
 mod web_pane;
+mod webhook_try;
 mod host_chat;
 mod inbox;
 mod local_server;
@@ -347,6 +351,8 @@ struct Host {
     /// The suggested next message and its chat, and the bot's reply it was last asked after (`next_message`).
     next: Option<(String, String)>,
     next_asked: Option<String>,
+    /// The person's earlier words that ↑ put in the message box (`sent_again`).
+    recalled: Option<sent_again::Recalled>,
     dock: Dock,
     view: ViewState,
     /// Choices kept on this computer: chat width, send key, sidebar density, zoom.
@@ -521,6 +527,8 @@ struct Host {
     actions: actions::Actions,
     /// The open bot's web addresses.
     webhooks: bot_webhooks::Page,
+    /// The goal being written for a chat (`/goal`).
+    goal_form: Option<goal_bar::Form>,
     /// What the open bot's page read beside the bot itself.
     bot_rules: botpage::RulePages,
 }
@@ -628,6 +636,7 @@ impl Host {
             typing_told: Default::default(),
             next: None,
             next_asked: None,
+            recalled: None,
             dock: Dock::default(),
             view: ViewState::default(),
             prefs,
@@ -731,6 +740,7 @@ impl Host {
             place_open: false,
             actions: actions::Actions::default(),
             webhooks: bot_webhooks::Page::default(),
+            goal_form: None,
             bot_rules: botpage::RulePages::default(),
         }
     }
@@ -759,7 +769,7 @@ impl Host {
             return None;
         }
         let last = self.store.messages(chat).last().filter(|m| matches!(m.author, Author::Bot { .. }))?;
-        if last.turn.as_deref().unwrap_or(&last.id) != turn {
+        if last.turn.as_deref().unwrap_or(&last.id) != turn_pieces::turn(turn) {
             return None;
         }
         match last.status {

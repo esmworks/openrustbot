@@ -40,6 +40,7 @@ pub mod memory_tidy;
 pub mod note_history;
 pub mod doctor;
 pub mod problems;
+pub mod person_goal;
 pub mod person_hours;
 pub mod person_rules;
 pub mod memory_flags;
@@ -261,6 +262,7 @@ mod quiet_hold;
 pub mod reactions;
 mod runner_agent;
 mod runner_command;
+mod runner_ends;
 mod runner_leave;
 mod runner_recap;
 mod runner_titled;
@@ -321,6 +323,7 @@ mod call;
 mod call_gemini;
 mod call_openai;
 pub mod web_fetch;
+pub mod webhook_try;
 pub mod prices;
 pub mod telegram;
 mod telegram_html;
@@ -493,6 +496,8 @@ pub struct App {
     pub plan: plan::Plan,
     /// The work agents left running in the background.
     pub left_running: left_running::LeftRunning,
+    /// The goals people set, which their bots go on toward.
+    pub goals: person_goal::Goals,
     /// The people's messages the bots have yet to read.
     pub waiting_messages: waiting_messages::WaitingMessages,
     /// The sign-ins of the agent CLIs to the people's subscriptions under way.
@@ -612,6 +617,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         jars: Default::default(),
         plan: Default::default(),
         left_running: Default::default(),
+        goals: Default::default(),
         waiting_messages: Default::default(),
         sign_ins: Default::default(),
         leafbot_imports: Default::default(),
@@ -697,6 +703,7 @@ pub async fn serve_on(
     tokio::spawn(restart_turns::resume(app.clone()));
     tokio::spawn(plan_gate::rearm(app.clone()));
     tokio::spawn(outage_retry::rearm(app.clone()));
+    tokio::spawn(person_goal::rearm(app.clone()));
     let limits = limit_watch::spawn(app.clone());
     tokio::spawn(vault_notes::seal_plain(app.clone()));
     let scheduler = routines::spawn_scheduler(app.clone());

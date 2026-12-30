@@ -202,6 +202,31 @@
             "turn": {
               "type": "string"
             },
+            "message": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "turn.placed"
+            }
+          },
+          "required": [
+            "type",
+            "chat",
+            "turn",
+            "message"
+          ],
+          "description": "A message was saved while the turn ran, and stands after what the turn wrote until then: its place is put in the\nturn's parts by [`turn_parts::place`]. Follows the message; carries no `rev`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "chat": {
+              "type": "string"
+            },
+            "turn": {
+              "type": "string"
+            },
             "bot": {
               "type": "string"
             },
@@ -718,6 +743,33 @@
             "chat": {
               "type": "string"
             },
+            "goal": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ChatGoal"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "goal"
+            }
+          },
+          "required": [
+            "type",
+            "chat"
+          ],
+          "description": "The goal a chat's bot goes on toward by itself, whole each time it changes and none once it ended; carries no\n`rev`. A client that connects is sent every chat's, after `hello`, which clears what it kept."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "chat": {
+              "type": "string"
+            },
             "messages": {
               "type": "array",
               "items": {
@@ -1136,6 +1188,23 @@
             "id"
           ],
           "description": "Where a card of the turn shows; the `card` event carries it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "message"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "description": "Where a message saved while the turn ran stands in it, by its id: the parts before were there when it came, the\nparts after came later. A client draws the message at that place; one it does not have changes nothing."
         },
         {
           "type": "object",
@@ -4708,6 +4777,60 @@
       ],
       "description": "Work a bot left running after its turn: a command, or a sub-agent. `POST /api/chats/{chat}/background/{id}/stop`\nends it."
     },
+    "ChatGoal": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "How many turns the bot has gone on with for it, of `turns` at most. The person's own messages count for none."
+        },
+        "turns": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "maxUsd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "What its chat may spend from when the goal was set."
+        },
+        "endedWell": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Whether the command ended well when the bot ran it last; none while it has not."
+        },
+        "waits": {
+          "type": "boolean",
+          "description": "The last turn failed, so the bot goes on only after the next turn the person starts."
+        },
+        "setAt": {
+          "type": "integer",
+          "format": "int64",
+          "description": "When it was set, in milliseconds since the epoch."
+        }
+      },
+      "required": [
+        "text",
+        "command",
+        "turn",
+        "turns",
+        "setAt"
+      ],
+      "description": "The goal a chat's bot works toward. It is reached once `command`, run by the bot, ends with exit code 0."
+    },
     "WaitingMessage": {
       "type": "object",
       "properties": {
@@ -4964,6 +5087,38 @@
         "text"
       ],
       "description": "`POST /api/chats/{chat}/messages`."
+    },
+    "SetChatGoal": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "turns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The most turns the bot goes on for by itself, 1 to 50; 10 when not given."
+        },
+        "maxUsd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "required": [
+        "text",
+        "command"
+      ],
+      "description": "`POST /api/chats/{chat}/goal`: sets the chat's goal, in place of the one it had; answers with the [`ChatGoal`].\n`DELETE` ends it."
     },
     "Rewound": {
       "type": "object",
@@ -15008,6 +15163,51 @@
         }
       },
       "description": "`POST /api/bots/{bot}/webhooks/{webhook}/renew`: a new address, or with `secret` a new secret; the one before stops\nat once."
+    },
+    "TryBotWebhook": {
+      "type": "object",
+      "properties": {
+        "body": {
+          "type": "string",
+          "description": "What the call says, as its sender would write it."
+        },
+        "event": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The kind of event, where the sender names it in a header rather than in the body (GitHub, GitLab, Shopify,\nSentry).",
+          "default": null
+        }
+      },
+      "required": [
+        "body"
+      ],
+      "description": "`GET /api/bots/{bot}/webhooks/{webhook}/try`: an example call its filter lets through, to begin with; and\n`POST` to the same: what the address would do with this call. Nothing is changed by one, and it is no call of the\naddress's history."
+    },
+    "TriedBotWebhook": {
+      "type": "object",
+      "properties": {
+        "passes": {
+          "type": "boolean",
+          "description": "Whether the address's filter lets the call through."
+        },
+        "trial": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RoutineTrial"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The rehearsal it started: the routine with these words, each step that would change something only written down.\nNone for a call that was turned away, or that the routine only posts in its chat.",
+          "default": null
+        }
+      },
+      "required": [
+        "passes"
+      ]
     },
     "WebhookCalls": {
       "type": "object",

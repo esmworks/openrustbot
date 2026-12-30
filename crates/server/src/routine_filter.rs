@@ -99,6 +99,29 @@ pub fn check(filter: &str, known: impl Fn(&str) -> bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Fields and what they may hold for an item to pass the filter, to build an example from: a condition that says what a
+/// field is not needs none. Conditions that no item meets together give an example that does not pass either.
+pub fn example(filter: &str) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for c in parse(filter).unwrap_or_default() {
+        let limit = protocol::written_number(&c.value);
+        let value = match c.op {
+            Op::IsNot => continue,
+            Op::Is | Op::Holds | Op::AtLeast | Op::AtMost => c.value,
+            Op::Present => "example".to_owned(),
+            Op::Above => limit.map_or(c.value, |n| (n + 1.0).to_string()),
+            Op::Below => limit.map_or(c.value, |n| (n - 1.0).to_string()),
+        };
+        match out.iter_mut().find(|(field, _)| *field == c.field) {
+            // Two texts it must hold stand one after the other.
+            Some((_, had)) if c.op == Op::Holds => *had = format!("{had} {value}"),
+            Some(_) => {}
+            None => out.push((c.field, value)),
+        }
+    }
+    out
+}
+
 /// Whether every condition holds, `values` giving what a field holds (nothing for a field the item lacks).
 pub fn holds(conditions: &[Condition], values: impl Fn(&str) -> Vec<String>) -> bool {
     conditions.iter().all(|c| {

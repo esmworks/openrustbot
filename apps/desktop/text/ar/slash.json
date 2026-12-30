@@ -5,6 +5,7 @@
   "slash_chat_file": "محادثة",
   "slash_cmd_export": "حفظ المحادثة في ملف Markdown",
   "slash_cmd_find": "بحث في هذه المحادثة",
+  "slash_cmd_goal": "ضع هدفًا: المواصلة حتى ينتهي أمر بنجاح",
   "slash_cmd_memory": "فتح الذاكرة",
   "slash_cmd_new": "محادثة جديدة",
   "slash_cmd_panel": "إظهار لوحة البوت أو إخفاؤها",

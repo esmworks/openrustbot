@@ -5,6 +5,7 @@
   "slash_chat_file": "Chat",
   "slash_cmd_export": "Save the chat as a Markdown file",
   "slash_cmd_find": "Find in this chat",
+  "slash_cmd_goal": "Set a goal: go on until a command ends well",
   "slash_cmd_memory": "Open memory",
   "slash_cmd_new": "New chat",
   "slash_cmd_panel": "Show or hide the bot panel",

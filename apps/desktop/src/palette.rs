@@ -422,7 +422,7 @@ enum Swap {
     NewLine,
 }
 
-fn shortcut_lines() -> [(&'static str, &'static [&'static str], Swap); 10] {
+fn shortcut_lines() -> [(&'static str, &'static [&'static str], Swap); 11] {
     [
         (t!("palette_key_search"), &["⌘", "K"], Swap::No),
         (t!("palette_key_stop"), &["⌘", "."], Swap::No),
@@ -433,6 +433,7 @@ fn shortcut_lines() -> [(&'static str, &'static [&'static str], Swap); 10] {
         (t!("palette_key_list"), &["⌘", "/"], Swap::No),
         (t!("palette_key_send"), &["↵"], Swap::Send),
         (t!("palette_key_newline"), &["⇧", "↵"], Swap::NewLine),
+        (t!("palette_key_again"), &["↑"], Swap::No),
         (t!("palette_key_close"), &["Esc"], Swap::No),
     ]
 }

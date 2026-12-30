@@ -896,6 +896,10 @@ fn tool_results(v: &Value) -> Vec<Output> {
         if failed && let Some(error) = crate::step_error::of_result_content(&c["content"]) {
             out.push(Output::Event(Event::ToolError { id: id.clone(), error }));
         }
+        // A command that took too long goes on in the background, and its call is told as done.
+        if !failed && v.pointer("/tool_use_result/backgroundTaskId").is_some_and(Value::is_string) {
+            out.push(Output::Event(Event::CommandUnsure { id: id.clone() }));
+        }
         out.push(Output::Event(Event::ToolEnded { id, failed }));
     }
     out

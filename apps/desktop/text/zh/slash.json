@@ -5,6 +5,7 @@
   "slash_chat_file": "会话",
   "slash_cmd_export": "将会话保存为 Markdown 文件",
   "slash_cmd_find": "在此会话中查找",
+  "slash_cmd_goal": "设定目标：持续进行，直到某个命令成功结束",
   "slash_cmd_memory": "打开记忆",
   "slash_cmd_new": "新建会话",
   "slash_cmd_panel": "显示或隐藏机器人面板",

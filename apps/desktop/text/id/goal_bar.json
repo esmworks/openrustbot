@@ -1,0 +1,15 @@
+{
+  "goal_command": "Tercapai saat perintah ini berakhir dengan baik",
+  "goal_command_hint": "Bot menjalankannya persis seperti tertulis di akhir setiap giliran dan terus bekerja sendiri sampai kode keluarnya 0.",
+  "goal_command_not_yet": "Perintah belum berakhir dengan baik",
+  "goal_command_well": "Perintah berakhir dengan baik",
+  "goal_start": "Mulai",
+  "goal_stop_label": "Hentikan tujuan",
+  "goal_text": "Tujuan",
+  "goal_text_example": "Semua tes lulus",
+  "goal_turn": "Giliran {{turn}} dari {{turns}}",
+  "goal_turns": "Giliran paling banyak",
+  "goal_usd": "Dolar paling banyak",
+  "goal_usd_none": "Tanpa batas",
+  "goal_waits": "Giliran terakhir gagal; tulis ke bot agar ia lanjut"
+}

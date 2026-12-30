@@ -69,6 +69,10 @@ pub enum ServerMsg {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
     },
+    /// A message was saved while the turn ran, and stands after what the turn wrote until then: its place is put in the
+    /// turn's parts by [`turn_parts::place`]. Follows the message; carries no `rev`.
+    #[serde(rename = "turn.placed")]
+    TurnPlaced { chat: String, turn: String, message: String },
     /// To a client that connects while a turn runs: the parts written so far, in order.
     #[serde(rename = "turn.snapshot")]
     TurnSnapshot { chat: String, turn: String, bot: String, parts: Vec<Part> },
@@ -145,6 +149,14 @@ pub enum ServerMsg {
     /// carries no `rev`. A client that connects is sent every chat's, after `hello`, which clears what it kept.
     #[serde(rename = "background")]
     Background { chat: String, work: Vec<BackgroundWork> },
+    /// The goal a chat's bot goes on toward by itself, whole each time it changes and none once it ended; carries no
+    /// `rev`. A client that connects is sent every chat's, after `hello`, which clears what it kept.
+    #[serde(rename = "goal")]
+    Goal {
+        chat: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        goal: Option<ChatGoal>,
+    },
     /// The messages people wrote in a chat that its bot has yet to read, whole each time they change and empty once none
     /// waits; carries no `rev`. `other_work` says that the turn they wait behind does work of its own (a routine's run, a
     /// task, another bot's question), which reading one now would cut. A client that connects is sent every chat's,
@@ -205,12 +217,14 @@ impl ServerMsg {
             | ServerMsg::Delta { .. }
             | ServerMsg::Thought { .. }
             | ServerMsg::Tool { .. }
+            | ServerMsg::TurnPlaced { .. }
             | ServerMsg::TurnSnapshot { .. }
             | ServerMsg::PeopleChanged
             | ServerMsg::NoticeChoicesChanged { .. }
             | ServerMsg::Computer { .. }
             | ServerMsg::Plan { .. }
             | ServerMsg::Background { .. }
+            | ServerMsg::Goal { .. }
             | ServerMsg::Waiting { .. }
             | ServerMsg::Writing { .. }
             | ServerMsg::SummingUp { .. }
@@ -291,6 +305,7 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<PutSecondRules>();
     generator.subschema_for::<SecondAnswer>();
     generator.subschema_for::<SendMessage>();
+    generator.subschema_for::<SetChatGoal>();
     generator.subschema_for::<Rewound>();
     generator.subschema_for::<MailSettings>();
     generator.subschema_for::<MailRelay>();
@@ -483,6 +498,8 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<MadeBotWebhook>();
     generator.subschema_for::<NewBotWebhook>();
     generator.subschema_for::<RenewBotWebhook>();
+    generator.subschema_for::<TryBotWebhook>();
+    generator.subschema_for::<TriedBotWebhook>();
     generator.subschema_for::<WebhookCalls>();
     generator.subschema_for::<VaultImport>();
     generator.subschema_for::<VaultImportResult>();
@@ -548,6 +565,7 @@ pub fn schema() -> serde_json::Value {
 // and the generated Swift name them the same.
 mod secrets;
 mod chat;
+mod goal;
 mod sessions;
 mod bots;
 mod bot_tools;
@@ -584,6 +602,7 @@ mod vault;
 mod leafbot_import;
 mod push;
 pub use chat::*;
+pub use goal::*;
 pub use sessions::*;
 pub use bots::*;
 pub use bot_tools::*;
@@ -630,6 +649,7 @@ pub mod items;
 mod card_words;
 pub mod library;
 pub mod today;
+pub mod turn_parts;
 pub mod models;
 pub mod notes;
 pub mod plan;
@@ -674,7 +694,7 @@ pub use proactive::{PROACTIVE_TURNS, ProactiveDay, ProactiveKind, ProactiveTurn,
 pub use notes::{EditMemorySettings, EditNote, MemorySettings, NewNote, Note, NoteChange, NoteHistory, NoteSource, Notes};
 pub use library::{LIBRARY_FOLDER_LEVELS, LIBRARY_FOLDER_NAME_MAX, LIBRARY_FOLDERS_MAX, Library, LibraryFolder, LibraryFolderChange, LibraryItem, LibraryKind};
 pub use second_factor::{AccessKey, ConfirmSecondFactor, KeyDevice, RecoveryCodes, SecondFactor, SecondFactorOn, SecondFactorSetup, WithCode};
-pub use bot_webhooks::{BotWebhook, BotWebhooks, EditBotWebhook, MadeBotWebhook, NewBotWebhook, RenewBotWebhook, WebhookCall, WebhookCalls, WebhookOutcome};
+pub use bot_webhooks::{BotWebhook, BotWebhooks, EditBotWebhook, MadeBotWebhook, NewBotWebhook, RenewBotWebhook, TriedBotWebhook, TryBotWebhook, WebhookCall, WebhookCalls, WebhookOutcome};
 pub use fallbacks::{FALLBACKS_MAX, FallbackTarget, Fallbacks};
 pub use bot_admin::{ADMIN_DAYS, AdminRight, BotAdmin, SetBotAdmin};
 pub use bot_links::{BotChange, BotChanges, BotPart, LinkBot, LinkedBot, LinkedBots, MatchBot};

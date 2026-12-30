@@ -222,6 +222,8 @@ async fn only_the_bots_owner_makes_addresses_and_only_for_their_own_routines() {
         ("PATCH", format!("{base}/{}", made.webhook.id), Some(r#"{"enabled":false}"#)),
         ("POST", format!("{base}/{}/renew", made.webhook.id), Some("{}")),
         ("GET", format!("{base}/{}/calls", made.webhook.id), None),
+        ("GET", format!("{base}/{}/try", made.webhook.id), None),
+        ("POST", format!("{base}/{}/try", made.webhook.id), Some(r#"{"body":"x"}"#)),
         ("DELETE", format!("{base}/{}", made.webhook.id), None),
     ] {
         assert_eq!(t.s.http(method, &path, body, &ada).await.0, 404, "{method} {path}");
@@ -245,4 +247,35 @@ async fn a_call_to_an_address_asks_before_it_changes_something_though_the_bot_ha
         }
     };
     assert!(asked.contains("Words from outside"), "{asked}");
+}
+
+#[tokio::test]
+async fn a_try_passes_the_filter_first_and_then_only_writes_down_what_the_bot_would_do() {
+    let t = Setting::new().await;
+    let made = t.make(json!({ "label": "GitHub", "prompt": "Do as the text says.", "filter": "event=issues\nbody~=opened" })).await;
+    let path = format!("/api/bots/{}/webhooks/{}/try", t.bot, made.webhook.id);
+    let example: protocol::TryBotWebhook = t.api("GET", &path, None).await;
+    assert!(example.event.as_deref() == Some("issues") && example.body.contains("opened"), "{example:?}");
+
+    let turned: protocol::TriedBotWebhook = t.api("POST", &path, Some(json!({ "body": example.body }))).await;
+    assert!(!turned.passes && turned.trial.is_none(), "without its event it is not for this address: {turned:?}");
+
+    let body = "opened: permit Edit \"src/a.rs\"";
+    let tried: protocol::TriedBotWebhook = t.api("POST", &path, Some(json!({ "body": body, "event": "issues" }))).await;
+    let trial = tried.trial.filter(|_| tried.passes).unwrap();
+    let mut ended = None;
+    for _ in 0..1500 {
+        let all: protocol::RoutineTrials = t.api("GET", &format!("/api/routines/{}/trials", made.webhook.routine), None).await;
+        ended = all.trials.into_iter().find(|x| x.id == trial.id && x.status != protocol::TrialStatus::Running);
+        if ended.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let ended = ended.unwrap();
+    assert!(ended.status == protocol::TrialStatus::Done && ended.steps.len() == 1 && !ended.steps[0].done, "{ended:?}");
+    // No run, no cost to the routine, and no call its service made.
+    assert!(t.runs(&made.webhook.routine).await.is_empty() && t.outcomes(&made.webhook.id).await.is_empty());
+    let too_long = json!({ "body": "x".repeat(200_001), "event": "issues" }).to_string();
+    assert_eq!(t.s.http("POST", &path, Some(&too_long), &[]).await.0, 413);
 }

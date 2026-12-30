@@ -50,6 +50,7 @@ pub(crate) fn routes() -> axum::Router<AppState> {
         .route("/api/bots/{bot}/webhooks/{webhook}", patch(edit).delete(remove))
         .route("/api/bots/{bot}/webhooks/{webhook}/renew", post(renew))
         .route("/api/bots/{bot}/webhooks/{webhook}/calls", get(calls))
+        .merge(crate::webhook_try::routes())
 }
 
 fn gone() -> Failure {
@@ -114,7 +115,7 @@ async fn of_bot(app: &App, bot: &str) -> anyhow::Result<Vec<BotWebhook>> {
         .collect())
 }
 
-async fn one(app: &App, bot: &str, id: &str) -> Result<BotWebhook, Failure> {
+pub(crate) async fn one(app: &App, bot: &str, id: &str) -> Result<BotWebhook, Failure> {
     of_bot(app, bot).await?.into_iter().find(|w| w.id == id).ok_or_else(gone)
 }
 
@@ -141,7 +142,7 @@ fn checked_secret(given: &str) -> Result<String, Failure> {
 }
 
 /// `routine` when it is `me`'s and of `bot`: an address feeds no one else's work.
-async fn target(app: &App, me: &Person, bot: &str, routine: &str) -> Result<protocol::Routine, Failure> {
+pub(crate) async fn target(app: &App, me: &Person, bot: &str, routine: &str) -> Result<protocol::Routine, Failure> {
     match crate::routines::get(app, routine).await? {
         Some((owner, r)) if owner == me.id && r.bot == bot => Ok(r),
         _ => Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchRoutine.into())),

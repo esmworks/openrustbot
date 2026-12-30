@@ -943,6 +943,7 @@ pub(crate) fn open_for_snapshot(s: &mut Host, what: &str) {
             crate::vault_logins::open_form(s, None);
         }
         "discover" => crate::discover::open_for_snapshot(s, arg),
+        "goal" => s.open_goal_form(),
         "search" => s.bot_search = Some(TextEdit::new(arg)),
         "unread" => s.only_unread = true,
         "shortcuts" => s.shortcuts_open = true,

@@ -622,6 +622,7 @@ pub(crate) async fn handle(app: &Arc<App>, bot: &str, kind: Kind, heard: &Heard)
     }
     if crate::stop_words::stops_chat_app(app, text, link.chat.as_deref()).await {
         if let Some(chat) = &link.chat {
+            crate::person_goal::stopped(app, chat).await;
             app.runners.stop(chat).await;
         }
         say(Key::ChatAppStopped.into(), heard.channel.clone()).await;

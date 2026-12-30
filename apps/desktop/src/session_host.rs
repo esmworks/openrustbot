@@ -52,7 +52,8 @@ pub(crate) fn parts(parts: &[protocol::Part], store: &ChatStore, ended: Option<i
             // every bubble only made the chat busy.
             protocol::Part::Proof { .. } => None,
             // Shown over the composer while the message is the chat's last (`replies_bar`).
-            protocol::Part::Replies { .. } | protocol::Part::Unknown => None,
+            // The message that came there is a row of its own (`turn_pieces`).
+            protocol::Part::Message { .. } | protocol::Part::Replies { .. } | protocol::Part::Unknown => None,
         })
         .collect()
 }
@@ -185,6 +186,7 @@ impl TimelineHost for Host {
         }
         let (Some(chat), Some(id)) = (at.session.as_deref(), at.message.as_deref()) else { return };
         // A bot's reply is named by its turn.
+        let id = turn_pieces::turn(id);
         let words: Vec<&str> = self
             .store
             .messages(chat)
@@ -528,7 +530,7 @@ impl ComposerHost for Host {
         }
     }
     fn composer_on_key(&mut self, ev: &KeyEvent, tx: &mut Tx) -> bool {
-        self.slash_key(ev, tx) || self.next_key(ev, tx) || self.send_key(ev, tx) || on_key(self, ev, tx)
+        self.slash_key(ev, tx) || self.next_key(ev, tx) || self.recall_key(ev, tx) || self.send_key(ev, tx) || on_key(self, ev, tx)
     }
     fn composer_on_change(&mut self, _tx: &mut Tx) {
         self.slash_pick = 0;

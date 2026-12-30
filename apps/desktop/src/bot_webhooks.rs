@@ -28,7 +28,7 @@ const SIGN_KEY: &str = "webhook-sign";
 #[derive(Default)]
 pub struct Page {
     /// The bot the rest is of.
-    bot: String,
+    pub(crate) bot: String,
     /// None until read, and on a server that has none.
     list: Option<Vec<BotWebhook>>,
     /// The line that is open, its calls and whether all are shown.
@@ -38,6 +38,14 @@ pub struct Page {
     form: Option<Form>,
     /// What was made just now, shown until put away.
     made: Option<MadeBotWebhook>,
+    /// The open address being tried with an example call.
+    pub(crate) trying: Option<crate::webhook_try::Trying>,
+}
+
+impl Page {
+    pub(crate) fn is_open(&self, webhook: &str) -> bool {
+        self.opened.as_deref() == Some(webhook)
+    }
 }
 
 struct Form {
@@ -101,6 +109,12 @@ pub(crate) enum Read {
     /// An address changed.
     One(BotWebhook),
     Made(MadeBotWebhook),
+    /// A call to begin a try of the address with; the address and the routine it runs.
+    Example(String, String, protocol::TryBotWebhook),
+    /// What came of a try of the address, or why it was refused.
+    Tried(String, Result<protocol::TriedBotWebhook, String>),
+    /// How the rehearsal of a try went on.
+    TriedTo(protocol::RoutineTrial),
 }
 
 fn outcome(o: WebhookOutcome) -> &'static str {
@@ -217,7 +231,7 @@ fn address(s: &Host, p: &Pal, w: &BotWebhook) -> El {
     if let Some(f) = page.form.as_ref().filter(|f| f.id.as_deref() == Some(w.id.as_str())) {
         return form(s, p, f);
     }
-    let open = page.opened.as_deref() == Some(w.id.as_str());
+    let open = page.is_open(&w.id);
     let turned = icon(&shell::CHEVRON_DOWN, 16.0).color(p.muted).rotate(if open { std::f32::consts::PI } else { 0.0 });
     let id = w.id.clone();
     let head = item(p, &format!("webhook-{}-head", w.id), None, w.label.clone(), Some(summary(w, s.now_ms)), vec![turned])
@@ -245,6 +259,9 @@ fn address(s: &Host, p: &Pal, w: &BotWebhook) -> El {
     if shown < page.calls.len() {
         out = out.child(rule("webhook-rule-all", p)).child(note_rows::more(p, "webhook-calls-all", t!("webhooks_all_calls", count = page.calls.len()), |s| s.webhooks.calls_all = true));
     }
+    if let Some(t) = page.trying.as_ref().filter(|t| t.is_for(&w.id)) {
+        out = out.child(rule("webhook-rule-try", p)).child(crate::webhook_try::part(p, t));
+    }
     out.child(rule("webhook-rule-actions", p)).child(actions(p, w))
 }
 
@@ -264,6 +281,7 @@ fn actions(p: &Pal, w: &BotWebhook) -> El {
         .py(12.0)
         .gap(8.0)
         .flex_wrap()
+        .child(crate::webhook_try::open_button(p, w))
         .child(button(p, "webhook-edit", t!("logins_edit"), Variant::Neutral, None, true).on_press(move |s: &mut Host| s.webhooks.form = Some(Form::new(Some(&one)))))
         .child(ask(&w.id, "webhook-renew", t!("webhooks_renew"), t!("webhooks_renew"), stops(), |id| YesFor::RenewBotWebhook(id, false)))
         .child(ask(&w.id, "webhook-renew-secret", t!("webhooks_renew_secret"), t!("webhooks_renew_secret"), stops(), |id| YesFor::RenewBotWebhook(id, true)))
@@ -345,7 +363,7 @@ fn form(s: &Host, p: &Pal, f: &Form) -> El {
 }
 
 impl Host {
-    fn webhook_job(&self, work: impl std::future::Future<Output = anyhow::Result<Read>> + Send + 'static) {
+    pub(crate) fn webhook_job(&self, work: impl std::future::Future<Output = anyhow::Result<Read>> + Send + 'static) {
         let bot = self.webhooks.bot.clone();
         self.spawn(async move {
             Some(match work.await {
@@ -383,12 +401,16 @@ impl Host {
             Read::One(one) => {
                 put(&mut w.list, one);
                 w.form = None;
+                if let Some(t) = &mut w.trying {
+                    t.forget_result();
+                }
             }
             Read::Made(made) => {
                 put(&mut w.list, made.webhook.clone());
                 w.form = None;
                 w.made = Some(made);
             }
+            read @ (Read::Example(..) | Read::Tried(..) | Read::TriedTo(_)) => self.webhook_try_read(read),
         }
     }
 
@@ -398,6 +420,7 @@ impl Host {
         w.opened = (!shut).then(|| id.to_owned());
         w.calls = vec![];
         w.calls_all = false;
+        w.trying = None;
         if !shut {
             let (api, bot, id) = (self.api.clone(), self.webhooks.bot.clone(), id.to_owned());
             self.webhook_job(async move { Ok(Read::Calls(id.clone(), api.bot_webhook_calls(&bot, &id).await?.calls)) });

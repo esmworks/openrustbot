@@ -57,7 +57,8 @@ printf '%s' "$1 left" >&2"#
 pub(super) const JOB_ENDED: &str = r#"f=/root/.orb-jobs/$1; if [ ! -f "$f.start" ] || [ -f "$f.exit" ]; then echo ended; fi"#;
 
 impl Computers {
-    pub(super) async fn run_command(&self, app: &App, bot: &str, command: &str, seconds: u64) -> anyhow::Result<String> {
+    /// What the bot is told, and whether the command is known to have ended with exit code 0.
+    pub(super) async fn run_command(&self, app: &App, bot: &str, command: &str, seconds: u64) -> anyhow::Result<(String, bool)> {
         let id = screen_tools::job_id();
         let marker = format!("ORB_RUN={}", crate::new_id());
         let limit = Duration::from_secs(seconds) + GRACE;
@@ -67,17 +68,17 @@ impl Computers {
             .await?;
         if out.timed_out {
             self.kill_marked(bot, &marker).await;
-            return Ok(describe(&out, seconds));
+            return Ok((describe(&out, seconds), out.ok()));
         }
         let mark = format!("{id} left");
         if !out.stderr.bytes.ends_with(mark.as_bytes()) {
-            return Ok(describe(&out, seconds));
+            return Ok((describe(&out, seconds), out.ok()));
         }
         out.stderr.bytes.truncate(out.stderr.bytes.len() - mark.len());
         self.keep_awake(bot, &id, Duration::from_secs(LEFT_MAX));
         let mut text = left(&id, seconds, self.with_desk(bot, |d| d.desktop == Some(true)));
         streams(&mut text, &out);
-        Ok(text)
+        Ok((text, false))
     }
 }
 

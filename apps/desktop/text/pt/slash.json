@@ -5,6 +5,7 @@
   "slash_chat_file": "Conversa",
   "slash_cmd_export": "Salvar a conversa como um arquivo Markdown",
   "slash_cmd_find": "Buscar nesta conversa",
+  "slash_cmd_goal": "Definir um objetivo: continuar até um comando terminar bem",
   "slash_cmd_memory": "Abrir a memória",
   "slash_cmd_new": "Nova conversa",
   "slash_cmd_panel": "Mostrar ou ocultar o painel do bot",

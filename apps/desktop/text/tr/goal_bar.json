@@ -1,0 +1,15 @@
+{
+  "goal_command": "Bu komut başarıyla bitince ulaşılmış sayılır",
+  "goal_command_hint": "Bot her turun sonunda komutu aynen çalıştırır ve komut 0 çıkış koduyla bitene kadar kendiliğinden sürdürür.",
+  "goal_command_not_yet": "Komut henüz başarıyla bitmedi",
+  "goal_command_well": "Komut başarıyla bitti",
+  "goal_start": "Başlat",
+  "goal_stop_label": "Hedefi durdur",
+  "goal_text": "Hedef",
+  "goal_text_example": "Testler geçiyor",
+  "goal_turn": "Tur {{turn}}/{{turns}}",
+  "goal_turns": "En çok tur",
+  "goal_usd": "En çok dolar",
+  "goal_usd_none": "Sınır yok",
+  "goal_waits": "Son tur başarısız oldu; sürmesi için bota yaz"
+}

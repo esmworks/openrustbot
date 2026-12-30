@@ -5,6 +5,7 @@
   "slash_chat_file": "Cuộc trò chuyện",
   "slash_cmd_export": "Lưu cuộc trò chuyện thành tệp Markdown",
   "slash_cmd_find": "Tìm trong cuộc trò chuyện này",
+  "slash_cmd_goal": "Đặt mục tiêu: làm tiếp cho đến khi một lệnh kết thúc tốt",
   "slash_cmd_memory": "Mở bộ nhớ",
   "slash_cmd_new": "Cuộc trò chuyện mới",
   "slash_cmd_panel": "Hiện hoặc ẩn bảng của bot",

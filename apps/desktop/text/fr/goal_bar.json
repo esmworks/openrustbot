@@ -1,0 +1,15 @@
+{
+  "goal_command": "Atteint quand cette commande se termine bien",
+  "goal_command_hint": "Le bot l’exécute telle quelle à la fin de chaque tour et continue seul jusqu’à ce qu’elle finisse avec le code 0.",
+  "goal_command_not_yet": "La commande ne s’est pas encore bien terminée",
+  "goal_command_well": "La commande s’est bien terminée",
+  "goal_start": "Commencer",
+  "goal_stop_label": "Arrêter l’objectif",
+  "goal_text": "Objectif",
+  "goal_text_example": "Les tests passent",
+  "goal_turn": "Tour {{turn}} sur {{turns}}",
+  "goal_turns": "Tours au plus",
+  "goal_usd": "Dollars au plus",
+  "goal_usd_none": "Sans limite",
+  "goal_waits": "Le dernier tour a échoué ; écris au bot et il continuera"
+}

@@ -14,4 +14,5 @@ pub(crate) fn forget(app: &App, chat: &str) {
     crate::beside_chat::chat_gone(chat);
     crate::site_connections::chat_gone(chat);
     crate::turn_goal::chat_gone(chat);
+    app.goals.forget(chat);
 }

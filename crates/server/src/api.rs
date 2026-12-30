@@ -265,6 +265,7 @@ pub fn router(app: AppState) -> Router {
         .merge(crate::password_managers::routes())
         .merge(crate::vault_access::routes())
         .merge(crate::bot_webhooks::routes())
+        .merge(crate::person_goal::routes())
         .merge(crate::delegation::routes())
         .merge(crate::bot_admin::routes())
         .merge(crate::templates::routes())

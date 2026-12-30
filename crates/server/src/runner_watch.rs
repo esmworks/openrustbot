@@ -111,7 +111,7 @@ pub(crate) async fn supervised(app: Arc<App>, chat: String, run: std::pin::Pin<B
         && let Err(e) = app.hub.end_turn(&chat, &End::Failed("Something went wrong in the server, and the turn was stopped.".into())).await
     {
         tracing::error!(chat, "cannot end the turn of a runner that failed: {e:#}");
-        crate::runner::save_ends_later(&app);
+        crate::runner_ends::save_ends_later(&app);
     }
 }
 
@@ -210,7 +210,7 @@ impl FailStreak {
                 self.repeats.started(id, name);
                 self.open.insert(id.clone(), OpenCall { step: name.clone(), started_at: self.failed, asked: None });
             }
-            Event::ToolAsked { id, digest } => {
+            Event::ToolAsked { id, digest, .. } => {
                 self.repeats.asked(id, *digest);
                 if let Some(call) = self.open.get_mut(id) {
                     call.asked = Some(*digest);
@@ -351,7 +351,7 @@ mod tests {
             let id = "a".to_owned();
             streak.see(&Event::ToolStarted { id: id.clone(), name: "mcp__crm__run_tool".into() });
             streak.see(&Event::ToolTitled { id: id.clone(), title: runs.into() });
-            streak.see(&Event::ToolAsked { id: id.clone(), digest });
+            streak.see(&Event::ToolAsked { id: id.clone(), digest, command: None });
             matches!(streak.see(&Event::ToolEnded { id, failed: true }), Some(Streak::Stop(_)))
         }).map(|at| at + 1)
     }

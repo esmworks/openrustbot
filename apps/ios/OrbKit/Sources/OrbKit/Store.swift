@@ -43,8 +43,16 @@ public final class ChatStore {
         didSet {
             let now = Set(lives.keys)
             if now != running { running = now }
+            let before = lives.compactMapValues { live -> LiveTurn? in
+                live.parts.lastIndex { if case .message = $0 { true } else { false } }
+                    .map { LiveTurn(turn: live.turn, bot: live.bot, parts: Array(live.parts[...$0])) }
+            }
+            if before != earlier { earlier = before }
         }
     }
+    /// What each chat's running turn wrote before the last message that came while it ran, which is drawn among the
+    /// saved messages; kept apart as `running` is, since it seldom changes.
+    private(set) var earlier: [String: LiveTurn] = [:]
     /// The chats a turn is being written in.
     private var running: Set<String> = []
     /// The open chat's saved messages, oldest first.
@@ -413,11 +421,7 @@ public final class ChatStore {
             guard var l = lives[d.chat], l.turn == d.turn else { return }
             l.summingUp = false
             l.closeThought()
-            if case .text(let p)? = l.parts.last {
-                l.parts[l.parts.count - 1] = .text(PartText(text: p.text + d.text))
-            } else {
-                l.parts.append(.text(PartText(text: d.text)))
-            }
+            TurnPieces.add(d.text, to: &l.parts)
             lives[d.chat] = l
         case .tool(let t):
             guard var l = lives[t.chat], l.turn == t.turn else { return }
@@ -434,6 +438,10 @@ public final class ChatStore {
                 l.parts.append(.tool(PartTool(id: t.id, name: t.name, status: t.status, title: t.title, error: t.error)))
             }
             lives[t.chat] = l
+        case .turnPlaced(let p):
+            guard var l = lives[p.chat], l.turn == p.turn else { return }
+            TurnPieces.place(p.message, in: &l.parts)
+            lives[p.chat] = l
         case .turnSnapshot(let s):
             lives[s.chat] = LiveTurn(turn: s.turn, bot: s.bot, parts: s.parts)
         case .bot(let b):
@@ -538,6 +546,9 @@ public final class ChatStore {
             heardTyping(t)
         case .chatsRead(let r):
             heardReads(r)
+        case .goal:
+            // Goals are set and shown on the computer; here their lines in the chat tell of them, and Stop ends one.
+            break
         case .unknown:
             break
         }

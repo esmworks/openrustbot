@@ -51,6 +51,10 @@ impl Codex {
             if failed && let Some(error) = crate::step_error::of_codex_item(item) {
                 told.push(Event::ToolError { id: id.clone(), error });
             }
+            // Not told as failed, it ended well only when its exit code says so.
+            if kind == "commandExecution" && !failed && item["exitCode"].as_i64() != Some(0) {
+                told.push(Event::CommandUnsure { id: id.clone() });
+            }
             told.push(Event::ToolEnded { id, failed });
         }
         if self.answer.being_written() {
@@ -115,6 +119,20 @@ mod tests {
 
     fn ended(id: &str) -> Event {
         Event::ToolEnded { id: id.into(), failed: false }
+    }
+
+    #[test]
+    fn a_command_ended_well_only_when_its_exit_code_is_told_to_be_0() {
+        let unsure = |ended: Value| {
+            let mut c = running();
+            let mut command = json!({ "type": "commandExecution", "id": "c1", "command": "make test" });
+            command.as_object_mut().unwrap().extend(ended.as_object().unwrap().clone());
+            item(&mut c, "completed", command);
+            told(&mut c).contains(&Event::CommandUnsure { id: "c1".into() })
+        };
+        assert!(!unsure(json!({ "status": "completed", "exitCode": 0 })));
+        assert!(unsure(json!({ "status": "completed", "exitCode": 1 })));
+        assert!(unsure(json!({ "status": "completed" })));
     }
 
     #[test]

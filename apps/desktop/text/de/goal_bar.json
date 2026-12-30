@@ -1,0 +1,15 @@
+{
+  "goal_command": "Erreicht, wenn dieser Befehl erfolgreich endet",
+  "goal_command_hint": "Der Bot führt ihn am Ende jeder Runde genau so aus und macht von selbst weiter, bis er mit Exit-Code 0 endet.",
+  "goal_command_not_yet": "Der Befehl endete noch nicht erfolgreich",
+  "goal_command_well": "Der Befehl endete erfolgreich",
+  "goal_start": "Starten",
+  "goal_stop_label": "Ziel stoppen",
+  "goal_text": "Ziel",
+  "goal_text_example": "Die Tests laufen durch",
+  "goal_turn": "Runde {{turn}} von {{turns}}",
+  "goal_turns": "Höchstens Runden",
+  "goal_usd": "Höchstens Dollar",
+  "goal_usd_none": "Keine Grenze",
+  "goal_waits": "Die letzte Runde schlug fehl; schreib dem Bot, dann macht er weiter"
+}

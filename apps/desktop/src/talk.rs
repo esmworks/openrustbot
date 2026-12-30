@@ -9,7 +9,7 @@ use opencode_kit::model::{Assistant, Message, Notice, NoticeKind, Transcript, se
 use protocol::{Author, MessageStatus};
 
 use crate::text::t;
-use crate::{Host, bubble_text, chat_marks, chat_media, find, has_words, now_ms, parts, shell};
+use crate::{Host, bubble_text, chat_marks, chat_media, find, has_words, now_ms, parts, shell, turn_pieces};
 
 /// The rows before the running turn are built again at least this often, for the day lines' words.
 const HOUR: i64 = 3_600_000;
@@ -50,6 +50,8 @@ pub(crate) struct Inputs {
     all: bool,
     actions: u64,
     live_words: bool,
+    /// The running turn's pieces before its last, which stand among the saved messages.
+    live_earlier: u64,
     me: Option<String>,
 }
 
@@ -78,6 +80,7 @@ impl Host {
             all,
             actions: turns.version,
             live_words: live_words(&self.store, &chat),
+            live_earlier: turn_pieces::earlier(&self.store, &chat),
             me: me.clone(),
         };
         let kept = self.talk_kept.as_ref().filter(|k| only_live && k.inputs == inputs && self.talk.session == chat);
@@ -105,6 +108,7 @@ impl Host {
             all,
             actions: turns.version,
             live_words: live_words(&self.store, &side.chat),
+            live_earlier: turn_pieces::earlier(&self.store, &side.chat),
             me: me.clone(),
         };
         let kept = self.side_kept.as_ref().filter(|k| only_live && k.inputs == inputs && side.talk.session == side.chat);
@@ -121,12 +125,12 @@ impl Host {
 }
 
 fn live_words(store: &ChatStore, chat: &str) -> bool {
-    store.live(chat).is_some_and(|l| has_words(&l.parts))
+    has_words(turn_pieces::running(store, chat).1)
 }
 
 /// The store as a `session-view` transcript. A person's message becomes a user message; a bot message and
 /// the live turn become an assistant message keyed by the turn, so the streamed turn and its saved message
-/// are one row.
+/// are one row. A turn that messages came in the middle of is drawn in pieces around them (`turn_pieces`).
 ///
 /// The timeline takes everything between two prompts as one turn, names no bot and reports only the turn's
 /// last error. A line between two bot messages ends the first one's steps, so its error shows; such a line
@@ -140,7 +144,8 @@ pub(crate) fn transcript(store: &ChatStore, chat: &str, notes: &[String], me: Op
 
 /// `transcript`, with where its running turn's rows start.
 fn build(store: &ChatStore, chat: &str, notes: &[String], me: Option<&str>, marks: Option<&Marks>, open: &dyn Fn(&str) -> bool) -> (Transcript, Tail) {
-    let saved: Vec<&protocol::ChatMessage> = store.messages(chat).iter().chain(store.pending(chat)).collect();
+    let laid = turn_pieces::laid(store, chat);
+    let saved: Vec<&protocol::ChatMessage> = laid.iter().map(|m| &**m).chain(store.pending(chat)).collect();
     let row = store.chats().iter().find(|c| c.id == chat);
     // A chat not listed yet names every bot once more than one has spoken in it.
     let mut bots: Vec<&str> = saved.iter().filter_map(|m| match &m.author {
@@ -157,10 +162,12 @@ fn build(store: &ChatStore, chat: &str, notes: &[String], me: Option<&str>, mark
     // The routine runs whose line is drawn, so a run's later steps draw no line of their own.
     let mut runs_shown = Vec::new();
     let live_words = live_words(store, chat);
+    // Over a turn's piece when the message after it is the first new one, so not a second time over that message.
+    let mut first_new = marks.and_then(|m| m.first_new.as_deref());
     for (at, m) in saved.iter().enumerate() {
         if let Some(marks) = marks {
             // Over the day too, which belongs to the message under it.
-            if marks.first_new.as_deref() == Some(m.id.as_str()) {
+            if first_new.take_if(|id| *id == m.id).is_some() {
                 let words = format!("{}new", session_view::HOST_PART);
                 messages.push(Message::Notice(Notice { id: crate::new_messages::LINE.into(), kind: NoticeKind::Text(words) }));
             }
@@ -187,20 +194,29 @@ fn build(store: &ChatStore, chat: &str, notes: &[String], me: Option<&str>, mark
                     _ => (None, Some(m.created_at)),
                 };
                 let id = m.turn.clone().unwrap_or_else(|| m.id.clone());
+                let turn = turn_pieces::turn(&id);
+                let drawn = chat_media::with_named(chat, parts(&m.parts, store, Some(m.created_at), open(turn)));
+                // A piece of a turn may hold only folded steps, as between two pictures: it draws nothing. A turn that
+                // draws nothing at all keeps its last row, for the button that opens its steps.
+                let goes_on = saved.get(at + 1).is_some_and(|next| next.id == m.id);
+                let shown = || messages.iter().any(|x| matches!(x, Message::Assistant(a) if turn_pieces::turn(&a.id) == turn));
+                if drawn.is_empty() && error.is_none() && (goes_on || (turn != id && shown())) {
+                    continue;
+                }
                 label(&mut messages, row, many_bots, &id, bot, name, after);
                 let mut turn = Assistant {
                     id: id.clone(),
                     created: m.created_at,
                     completed: completed.into(),
                     agent: Some(name.as_str().into()),
-                    parts: chat_media::with_named(chat, parts(&m.parts, store, Some(m.created_at), open(&id))).into(),
+                    parts: drawn.into(),
                     ..Default::default()
                 };
                 turn.set_error(error);
                 messages.push(Message::Assistant(turn));
                 if has_words(&m.parts) && answered_after(saved.get(at + 1..).unwrap_or_default(), live_words) {
                     let words = format!("{}{chat}:{id}", session_view::HOST_FOOTER);
-                    messages.push(Message::Notice(Notice { id: format!("reply-{}", m.id), kind: NoticeKind::Text(words) }));
+                    messages.push(Message::Notice(Notice { id: format!("reply-{id}"), kind: NoticeKind::Text(words) }));
                 }
                 after = Some(m.status);
             }
@@ -232,12 +248,14 @@ fn live_rows(store: &ChatStore, chat: &str, tail: &Tail, notes: &[String], open:
     if let Some(live) = store.live(chat) {
         let row = store.chats().iter().find(|c| c.id == chat);
         let name = store.bots().iter().find(|b| b.id == live.bot).map_or(live.bot.as_str(), |b| b.name.as_str());
-        label(&mut rows, row, tail.many_bots, &live.turn, &live.bot, name, tail.after);
+        let (before, last) = turn_pieces::running(store, chat);
+        let id = turn_pieces::row(&live.turn, before.len());
+        label(&mut rows, row, tail.many_bots, &id, &live.bot, name, tail.after);
         rows.push(Message::Assistant(Assistant {
-            id: live.turn.clone(),
+            id,
             created: now_ms(),
             agent: Some(live.bot.as_str().into()),
-            parts: parts(&live.parts, store, None, open(&live.turn)).into(),
+            parts: parts(last, store, None, open(&live.turn)).into(),
             ..Default::default()
         }));
     }
@@ -304,6 +322,83 @@ mod tests {
             reply_to: None,
             event: None,
         }
+    }
+
+    fn wrote(id: &str, author: Author, at: i64, parts: Vec<protocol::Part>) -> ServerMsg {
+        let turn = (id == "answer").then(|| "t".to_owned());
+        ServerMsg::Message { rev: at as u64, message: protocol::ChatMessage { created_at: at, turn, parts, ..said(id, author, MessageStatus::Done) }, about: None, hushed: false }
+    }
+
+    /// The chat as read from top to bottom: whose each row is and its words, a piece by its row.
+    fn read(store: &ChatStore, marks: Option<&Marks>) -> Vec<String> {
+        use opencode_kit::model::Part;
+        let words = |p: &Part| match p {
+            Part::Text { text } => text.with_str(|t| if t.starts_with(session_view::HOST_PART) { "(file)".to_owned() } else { t.to_owned() }),
+            _ => "?".to_owned(),
+        };
+        let rows = build(store, "c", &[], Some("me"), marks, &|_| false).0.messages;
+        rows.iter()
+            .filter_map(|m| match m {
+                Message::User { id, .. } => Some(format!("me {id}")),
+                Message::Assistant(a) => Some(format!("{}: {}", a.id, a.parts.iter().map(words).collect::<Vec<_>>().join(" | "))),
+                Message::Notice(n) if n.id == crate::new_messages::LINE => Some("new".into()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn what_comes_while_a_bot_works_stands_where_it_came_while_it_runs_and_after() {
+        crate::text::for_tests();
+        let mut store = ChatStore::default();
+        let me = || Author::Person { id: "me".into(), name: "Ben".into() };
+        let bot = || Author::Bot { id: "b".into(), name: "Claude".into() };
+        let words = |t: &str| protocol::Part::Text { text: t.into() };
+        let place = |m: &str| ServerMsg::TurnPlaced { chat: "c".into(), turn: "t".into(), message: m.into() };
+        let step = |id: &str| ServerMsg::Tool { chat: "c".into(), turn: "t".into(), id: id.into(), name: "Bash".into(), status: protocol::ToolStatus::Running, title: None, error: None };
+        let picture = || vec![protocol::Part::File { id: "f".into(), name: "a.png".into(), mime: "image/png".into(), size: 1 }];
+        store.apply(wrote("ask", me(), 1, vec![words("go")]));
+        store.apply(ServerMsg::TurnStarted { chat: "c".into(), turn: "t".into(), bot: "b".into() });
+        store.apply(delta("Starting."));
+        store.apply(step("s1"));
+        for (at, id) in [(2, "p1"), (3, "p2")] {
+            store.apply(wrote(id, bot(), at, picture()));
+            store.apply(place(id));
+            store.apply(step("s2"));
+        }
+        store.apply(delta("Look at"));
+        store.apply(wrote("also", me(), 4, vec![words("and this")]));
+        store.apply(place("also"));
+        let earlier = turn_pieces::earlier(&store, "c");
+        store.apply(delta(" these."));
+        assert_ne!(turn_pieces::earlier(&store, "c"), earlier, "the sentence goes on over the person's words, among the rows kept");
+        store.apply(delta("\n\nDoing that too."));
+        let expected = ["me ask", "t: Starting.", "p1: (file)", "p2: (file)", "t~2: Look at these.", "me also", "t~3: Doing that too."];
+        assert_eq!(read(&store, None), expected);
+
+        // Saved, the turn reads the same, and so it does for an app that was not there while it ran.
+        let parts = store.live("c").unwrap().parts.clone();
+        store.apply(wrote("answer", bot(), 5, parts));
+        assert!(store.live("c").is_none());
+        assert_eq!(read(&store, None), expected);
+        // The line of what is new stands over the words that came before the first new picture.
+        let marks = Marks { now: 2 * HOUR, first_new: Some("p1".into()) };
+        assert_eq!(read(&store, Some(&marks))[..4], ["me ask", "new", "t: Starting.", "p1: (file)"]);
+        // A deleted message leaves its turn whole there.
+        store.apply(ServerMsg::MessagesDeleted { rev: 9, chat: "c".into(), ids: vec!["also".into()] });
+        assert_eq!(read(&store, None)[4..], ["t~2: Look at these. | Doing that too."]);
+    }
+
+    #[test]
+    fn words_written_after_the_answers_last_leave_no_empty_reply_under_them() {
+        crate::text::for_tests();
+        let mut store = ChatStore::default();
+        let me = Author::Person { id: "me".into(), name: "Ben".into() };
+        let bot = Author::Bot { id: "b".into(), name: "Claude".into() };
+        store.apply(wrote("late", me, 1, vec![protocol::Part::Text { text: "one more".into() }]));
+        let parts = vec![protocol::Part::Text { text: "Done.".into() }, protocol::Part::Message { id: "late".into() }];
+        store.apply(wrote("answer", bot, 2, parts));
+        assert_eq!(read(&store, None), ["t: Done.", "me late"]);
     }
 
     /// The rows as drawn, but for the running turn's start, which is the time it is built at, and its parts' build

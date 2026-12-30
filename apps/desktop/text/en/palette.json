@@ -11,6 +11,7 @@
   "palette_key_list": "Show this list",
   "palette_key_new_bot": "Make a new bot",
   "palette_key_newline": "New line",
+  "palette_key_again": "Bring back what you last sent",
   "palette_key_nth": "Open the bot at that place in the list",
   "palette_key_search": "Search bots, chats and messages",
   "palette_key_send": "Send the message",

@@ -78,8 +78,8 @@ pub(super) async fn stream(app: AppState, caller: Caller, mut socket: WebSocket)
             socket.send(WsMessage::Text(text(&msg)?.into())).await?;
         }
     }
-    // Nor do the messages the bots have yet to read.
-    for msg in app.waiting_messages.all() {
+    // Nor do the goals the bots go on toward and the messages they have yet to read.
+    for msg in app.goals.all().into_iter().chain(app.waiting_messages.all()) {
         if shows(&msg) {
             socket.send(WsMessage::Text(text(&msg)?.into())).await?;
         }

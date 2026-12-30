@@ -93,10 +93,7 @@ impl Hub {
         let Inner { conn, live, .. } = &mut *inner;
         let Some(l) = live.get_mut(chat) else { return Ok(()) };
         close_thought(&mut l.parts, now_ms());
-        match l.parts.last_mut() {
-            Some(Part::Text { text: t }) => t.push_str(text),
-            _ => l.parts.push(Part::Text { text: text.into() }),
-        }
+        protocol::turn_parts::add_words(&mut l.parts, text);
         if shown {
             l.summing_up = false;
             let _ = self.tx.send(Arc::new(ServerMsg::Delta { chat: chat.into(), turn: l.turn.clone(), text: text.into() }));
@@ -209,7 +206,7 @@ impl Hub {
         inner.live.get(chat).is_some_and(|l| {
             l.parts.iter().all(|p| match p {
                 Part::Text { text } => text.trim().is_empty(),
-                Part::Thought { .. } => true,
+                Part::Thought { .. } | Part::Message { .. } => true,
                 _ => false,
             })
         })
