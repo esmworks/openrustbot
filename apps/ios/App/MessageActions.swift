@@ -10,7 +10,13 @@ extension MessageRow {
         }
         // The server takes a reply to a bot's message only: it is the bot that is shown which words are answered.
         if case .bot(let by) = message.author {
-            Button("Reply", glyph: .reply) { reply(message) }
+            if var answered = saved {
+                Button("Reply", glyph: .reply) {
+                    // Named by the words pressed, when the row is a piece of the answer.
+                    answered.parts = message.parts
+                    reply(answered)
+                }
+            }
             let own = MessageWords.own(message.parts)
             let tables = wordTables(words)
             if !tables.isEmpty {
@@ -34,10 +40,10 @@ extension MessageRow {
             Button("Preview \(MessageWords.host(link))", glyph: .link2) { preview(link) }
         }
         // In someone else's shared chat, what changes the chat or the bot is theirs.
-        if store.othersChat(message.chat) == nil { ownerActions }
+        if let saved, store.othersChat(message.chat) == nil { ownerActions(saved) }
     }
 
-    @ViewBuilder var ownerActions: some View {
+    @ViewBuilder func ownerActions(_ message: ChatMessage) -> some View {
         if case .bot = message.author {
             Menu {
                 ForEach(Self.reactions, id: \.self) { emoji in
@@ -58,19 +64,19 @@ extension MessageRow {
             }
         }
         switch message.author {
-        case .bot: botActions
+        case .bot: botActions(message)
         case .person(let who) where who.id == me: ownActions
         default: EmptyView()
         }
     }
 
-    @ViewBuilder private var botActions: some View {
+    @ViewBuilder private func botActions(_ message: ChatMessage) -> some View {
         let archived = store.bots.first { b in store.chats.first { $0.id == message.chat }?.bot == b.id }?.archived == true
         if !archived {
-            Button("Start a new chat branch from here", glyph: .gitBranch) { fork() }
+            Button("Start a new chat branch from here", glyph: .gitBranch) { fork(message) }
             // Only an answer that took steps holds any to repeat.
             if message.parts.contains(where: { if case .tool = $0 { true } else { false } }) {
-                Button("Save as a skill", glyph: .sparkles) { saveSkill() }
+                Button("Save as a skill", glyph: .sparkles) { saveSkill(message) }
             }
         }
         Button("Delete", glyph: .trash, role: .destructive) { ask(.deleteMessage(message.id)) }
@@ -103,13 +109,13 @@ extension MessageRow {
         }
     }
 
-    private func fork() {
+    private func fork(_ message: ChatMessage) {
         Task {
             do { openChat(try await api.fork(message: message.id)) } catch { failed(error.localizedDescription) }
         }
     }
 
-    private func saveSkill() {
+    private func saveSkill(_ message: ChatMessage) {
         Task {
             do {
                 try await api.saveAsSkill(message: message.id)

@@ -231,9 +231,18 @@ impl Hub {
         .fetch_all(&mut inner.conn)
         .await?;
         let mut copies = Vec::new();
+        let new_ids: HashMap<&String, String> = ids.iter().map(|old| (old, new_id())).collect();
         for old in &ids {
             let mut m = load_message(&mut inner.conn, old).await?;
-            m.id = new_id();
+            m.id = new_ids.get(old).cloned().unwrap_or_else(new_id);
+            // What came during a turn keeps its place in the copy of the turn's message.
+            for part in &mut m.parts {
+                if let Part::Message { id } = part
+                    && let Some(new) = new_ids.get(&*id)
+                {
+                    id.clone_from(new);
+                }
+            }
             m.client_nonce = None;
             m.reply_to = None;
             copies.push(m);

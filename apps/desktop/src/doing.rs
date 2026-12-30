@@ -150,7 +150,7 @@ fn pick(asking: bool, working: bool, writing: bool, glad: bool) -> Doing {
 /// Whether a running turn is writing its answer now: its last part is words, not a call or a thought, and it does not
 /// sum the conversation up after them.
 fn writes(live: &LiveTurn) -> bool {
-    !live.summing_up && matches!(live.parts.last(), Some(Part::Text { text }) if !text.trim().is_empty())
+    !live.summing_up && matches!(live.parts.iter().rev().find(|p| !matches!(p, Part::Message { .. })), Some(Part::Text { text }) if !text.trim().is_empty())
 }
 
 /// "12 sn", "1 dk 5 sn".

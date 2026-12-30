@@ -395,14 +395,16 @@ impl ChatStore {
             ServerMsg::TurnSnapshot { chat, turn, bot, parts } => {
                 self.live.insert(chat, LiveTurn { turn, bot, parts, writing: None, summing_up: false });
             }
+            ServerMsg::TurnPlaced { chat, turn, message } => {
+                if let Some(live) = self.live.get_mut(&chat).filter(|l| l.turn == turn) {
+                    protocol::turn_parts::place(&mut live.parts, &message);
+                }
+            }
             ServerMsg::Delta { chat, turn, text } => {
                 if let Some(live) = self.live.get_mut(&chat).filter(|l| l.turn == turn) {
                     live.summing_up = false;
                     close_thought(&mut live.parts);
-                    match live.parts.last_mut() {
-                        Some(Part::Text { text: t }) => t.push_str(&text),
-                        _ => live.parts.push(Part::Text { text }),
-                    }
+                    protocol::turn_parts::add_words(&mut live.parts, &text);
                 }
             }
             ServerMsg::Thought { chat, turn, text, at } => {

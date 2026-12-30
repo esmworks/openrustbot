@@ -33,7 +33,8 @@ pub(crate) fn is_quiet_answer(parts: &[Part]) -> bool {
 /// Whether [`QUIET`], written after `parts`, makes the whole answer a quiet one. Right after words of the same piece it
 /// does not: those were said to the person.
 pub(crate) fn quiet_after(parts: &[Part]) -> bool {
-    let same_piece = matches!(parts.last(), Some(Part::Text { text }) if !text.trim().is_empty());
+    let last = parts.iter().rev().find(|p| !matches!(p, Part::Message { .. }));
+    let same_piece = matches!(last, Some(Part::Text { text }) if !text.trim().is_empty());
     !same_piece && !parts.iter().any(gives)
 }
 

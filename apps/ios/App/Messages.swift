@@ -19,6 +19,8 @@ struct MessageRow: View {
     var pinned: String? = nil
     /// Whether the person owns the server, and so may report an answer that failed.
     var ownsServer = false
+    /// Whether the button that opens the turn's steps stands over this row: a turn drawn in pieces has it once.
+    var folds = false
     /// Answers the message: the composer shows it, and the next message names it.
     var reply: (ChatMessage) -> Void = { _ in }
     /// Says what went wrong with an action on the message.
@@ -40,6 +42,14 @@ struct MessageRow: View {
 
     /// A reply shown as it was written, with its Markdown marks.
     @State var raw = false
+
+    /// The whole saved message the row draws, which actions are for: the row may be a piece of it. None while its turn
+    /// runs.
+    var saved: ChatMessage? {
+        guard case .bot = message.author else { return message }
+        guard let id = TurnPieces.saved(row: message.id) else { return nil }
+        return store.messages(of: message.chat).first { $0.id == id } ?? (id == message.id ? message : nil)
+    }
 
     var body: some View {
         content
@@ -83,7 +93,7 @@ struct MessageRow: View {
                     let member = group?.bots.first { $0.id == who.id }
                     WhoLine(id: who.id, name: bot?.name ?? who.name, avatar: bot?.avatar ?? member?.avatar, color: bot?.color ?? member?.color)
                 }
-                PartsView(chat: message.chat, turn: message.turn ?? message.id, parts: message.parts, writing: false, store: store, api: api, opened: $opened, showAll: showAll, raw: raw)
+                PartsView(chat: message.chat, turn: message.turn ?? message.id, parts: message.parts, writing: false, store: store, api: api, opened: $opened, showAll: showAll, raw: raw, folds: folds)
                 if reader?.reading == message.id {
                     Button("Stop reading", glyph: .square) { reader?.stop() }.buttonStyle(SoftButton())
                 }
@@ -165,6 +175,9 @@ struct PartsView: View {
     var raw = false
     /// The bot whose turn runs, whose face stands beside what it is doing.
     var bot: Bot? = nil
+    /// The whole turn that runs, when `parts` are only what it wrote last: the step it is at may have begun before.
+    var whole: [Part]? = nil
+    var folds = false
 
     var open: Bool { showAll || opened.contains(turn) }
 
@@ -175,7 +188,7 @@ struct PartsView: View {
         // The parts stand close, as one sender's messages do in a chat.
         VStack(alignment: .leading, spacing: 4) {
             // A running turn shows only what it is doing; its steps open once it has answered.
-            if !showAll, !writing, Focus.hides(parts, running: writing) {
+            if !showAll, !writing, folds {
                 let title: LocalizedStringKey = open ? "Answer only" : "Whole conversation"
                 Button {
                     if open { opened.remove(turn) } else { opened.insert(turn) }
@@ -235,6 +248,9 @@ struct PartsView: View {
                         // written on this one, a password least of all.
                         CardView(card: card, api: api, store: store).id(card.id)
                     }
+                case .message:
+                    // The message that came there is a row of its own (`TurnPieces`).
+                    EmptyView()
                 case .replies, .unknown:
                     // A bot's quick answers show over the field while its message is the chat's last (`QuickAnswers`).
                     EmptyView()
@@ -245,7 +261,7 @@ struct PartsView: View {
                 }
             }
             if writing {
-                WorkingLine(bot: bot, doing: summingUp ? Doing.summingUp : Doing.of(parts))
+                WorkingLine(bot: bot, doing: summingUp ? Doing.summingUp : Doing.of(whole ?? parts))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

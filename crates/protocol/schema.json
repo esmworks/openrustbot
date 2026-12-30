@@ -202,6 +202,31 @@
             "turn": {
               "type": "string"
             },
+            "message": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "turn.placed"
+            }
+          },
+          "required": [
+            "type",
+            "chat",
+            "turn",
+            "message"
+          ],
+          "description": "A message was saved while the turn ran, and stands after what the turn wrote until then: its place is put in the\nturn's parts by [`turn_parts::place`]. Follows the message; carries no `rev`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "chat": {
+              "type": "string"
+            },
+            "turn": {
+              "type": "string"
+            },
             "bot": {
               "type": "string"
             },
@@ -1163,6 +1188,23 @@
             "id"
           ],
           "description": "Where a card of the turn shows; the `card` event carries it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "message"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "description": "Where a message saved while the turn ran stands in it, by its id: the parts before were there when it came, the\nparts after came later. A client draws the message at that place; one it does not have changes nothing."
         },
         {
           "type": "object",

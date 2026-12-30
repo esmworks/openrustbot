@@ -79,6 +79,9 @@ start.
 
 ### Fixed
 
+- A picture a bot sends and a message written while it works stay where they came in its answer, on the computer and the
+  phone. Before, pictures stood above all of the bot's words, and the whole answer moved under the person's last
+  message. Answers saved before this keep the old order.
 - The phone's dark theme was called "look.dark" in English.
 - On the phone, a group chat goes by its own name and faces instead of its first bot's.
 - On the phone, a page moves to what went wrong when a save fails, instead of leaving it out of sight below.

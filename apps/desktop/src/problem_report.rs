@@ -54,6 +54,7 @@ impl Host {
     /// The open chat's failed answer of `turn`, by its message and why it failed, when this person can report it.
     pub(crate) fn reportable(&self, turn: &str) -> Option<(String, String)> {
         let chat = self.chat.as_deref().filter(|_| self.owns_server())?;
+        let turn = crate::turn_pieces::turn(turn);
         let m = self.store.messages(chat).iter().find(|m| {
             m.status == MessageStatus::Failed && matches!(m.author, Author::Bot { .. }) && m.turn.as_deref().unwrap_or(&m.id) == turn
         })?;
