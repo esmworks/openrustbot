@@ -92,6 +92,9 @@ start.
   refusal for a lasting rule, noted it down, and went on refusing after the sharing had ended.
 - The box of the chat beside grows with its text, up to eight lines. It kept to one line, and a longer message pushed
   the send button out of the window. Enter there also follows the choice of key that sends.
+- A power cut while the server makes its secret key no longer leaves a damaged file that keeps it from starting. A key
+  file damaged some other way is named, with what to do about it; an access key filled with zeros was taken for
+  a good one.
 
 ## 0.79.0 — 2026-12-29
 

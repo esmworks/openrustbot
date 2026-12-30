@@ -46,6 +46,13 @@ fn new_key() -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Whether a key read from the file can open the server: long enough not to be guessed, and only characters a request's
+/// header carries. A power loss can leave the file at its length but filled with zeros, which no client can send. The
+/// shape [`new_key`] gives is not asked for, so a key the owner wrote there themselves goes on working.
+fn usable(key: &str) -> bool {
+    key.len() >= 32 && key.bytes().all(|b| matches!(b, b' '..=b'~'))
+}
+
 /// Writes a key's file whole or not at all, so a crash in between leaves the one before.
 fn write(data_dir: &Path, name: &str, key: &str) -> std::io::Result<()> {
     let temp = data_dir.join(format!(".{name}.new"));
@@ -69,7 +76,11 @@ impl Keys {
                 match std::fs::read_to_string(&path) {
                     Ok(key) => {
                         let key = key.trim().to_owned();
-                        anyhow::ensure!(key.len() >= 32, "{} is too short", path.display());
+                        anyhow::ensure!(
+                            usable(&key),
+                            "{} holds no usable access key (it is empty, cut short or damaged); restore the file from a backup, or delete it and the server makes a new key, which devices that sign in with the old one then need",
+                            path.display()
+                        );
                         key
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -144,6 +155,22 @@ mod tests {
             let mode = std::fs::metadata(dir.path().join(ACCESS_FILE)).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+    }
+
+    #[test]
+    fn a_damaged_key_file_is_refused_and_kept_while_a_key_the_owner_wrote_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(ACCESS_FILE);
+        let half_zeros = [[b'a'; 32], [0; 32]].concat();
+        for damaged in [&[][..], &[0; 64], &half_zeros, b"0123456789abcdef"] {
+            std::fs::write(&path, damaged).unwrap();
+            let said = format!("{:#}", Keys::open(dir.path(), None).err().unwrap());
+            assert!(said.contains(&path.display().to_string()) && said.contains("no usable access key"), "{said}");
+            assert_eq!(std::fs::read(&path).unwrap(), damaged, "the file is left as it was found");
+        }
+        let own = "a key the owner chose, longer than 32";
+        std::fs::write(&path, format!("{own}\n")).unwrap();
+        assert_eq!(Keys::open(dir.path(), None).unwrap().access_key(), own);
     }
 
     #[test]
