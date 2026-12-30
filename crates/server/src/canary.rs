@@ -186,6 +186,17 @@ pub async fn scrub_reply(app: &App, chat: &str, bot: &str) {
     }
 }
 
+/// `text` that `bot` wrote without its token, in every form it is carried in, for what is kept beside the chat.
+pub async fn taken_out(app: &App, bot: &str, text: &str) -> String {
+    match token(app, bot).await {
+        Ok(t) => scrub_carried(&t, text),
+        Err(e) => {
+            tracing::warn!(bot, "cannot work out a bot's private line: {e:#}");
+            scrub(text)
+        }
+    }
+}
+
 /// Whether a step's input or title, or a reply, of `bot` carries its token.
 pub async fn leaks(app: &App, bot: &str, text: &str) -> bool {
     match token(app, bot).await {

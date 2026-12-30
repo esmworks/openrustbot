@@ -209,6 +209,8 @@ pub mod push;
 pub mod push_away;
 mod push_kinds;
 pub mod relay_host;
+mod held_words;
+mod routine_advice;
 pub mod routine_trials;
 pub mod reviewer;
 pub mod routine_holds;

@@ -1213,10 +1213,23 @@ async fn a_rehearsal_writes_down_what_it_would_change_and_advice_comes_from_the_
     // Advice reads the runs and proposes the whole of new instructions. (Another routine: the script would act on
     // the `permit` in the first one's runs, which it reads.)
     let (plain, _) = run_with(&s, &bot, "Look", json!([])).await;
+    let mut feed = s.connect(None).await;
     let t = start_trial(&s, &plain.id, json!({ "kind": "advice" })).await;
     let advice = t.advice.clone().unwrap_or_else(|| panic!("{t:?}"));
     assert_eq!(advice.prompt, "Report only what changed since the last run.");
     assert!(!advice.why.is_empty());
+    // Its chat, which the person can open, tells the advice in words: the JSON the server reads is not shown there,
+    // not even while the bot writes it.
+    let mut written = String::new();
+    let said = loop {
+        match feed.next().await {
+            protocol::ServerMsg::Delta { chat, text, .. } if chat == t.chat => written.push_str(&text),
+            protocol::ServerMsg::Message { message, .. } if message.chat == t.chat && matches!(message.author, protocol::Author::Bot { .. }) => break common::text_of(&message),
+            _ => {}
+        }
+    };
+    assert!(said.starts_with(&advice.why) && said.contains("**New instructions**\n\nReport only what changed since the last run.\n\n"), "{said}");
+    assert!(!said.contains('{') && !written.contains('{'), "{written}");
 
     // None of it is a run of the routine or counts in what its runs cost.
     assert_eq!(runs(&s, &r.id).await.len(), 1);

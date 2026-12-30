@@ -86,6 +86,8 @@ start.
 
 ### Fixed
 
+- The chat of a routine's trials shows a suggestion for its instructions as text: why, then the new instructions. It
+  showed the raw data the server reads, with braces and "\n" between the lines.
 - A service that refuses a sign-in while answering as if it went well, as GitHub does, is now shown with its reason. It
   was reported as having sent no access token.
 - A bot kept from the person's other bots because its chat is shared tries again when the person asks again. It took the

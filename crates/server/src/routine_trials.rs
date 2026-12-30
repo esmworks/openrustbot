@@ -5,7 +5,7 @@
 
 use crate::App;
 use crate::notes::Error;
-use crate::routines::{PROMPT_MAX, checked_prompt, fill, run_words, runs, status_name};
+use crate::routines::{checked_prompt, fill, run_words, runs, status_name};
 use crate::{new_id, now_ms};
 use i18n::{Key, Text};
 use protocol::{Routine, RoutineSettings, RunStatus};
@@ -337,28 +337,6 @@ fn steps_words(routine: &Routine, inside: &dyn Fn(&str, &str) -> String) -> Stri
     if steps.is_empty() { String::new() } else { format!("Its bot steps, after the instructions:\n<steps>\n{steps}</steps>\n\n") }
 }
 
-/// The advice in the bot's answer: one JSON object with `why` and a corrected `prompt` (or null to keep it).
-fn parse_advice(text: &str, current: &str, steps: &[protocol::RoutineStep]) -> Option<protocol::RoutineAdvice> {
-    let v = crate::one_shot::json_in(text)?;
-    let why = v.get("why")?.as_str()?.trim().to_owned();
-    let prompt = v.get("prompt").and_then(serde_json::Value::as_str).map(str::trim).filter(|p| !p.is_empty() && p.chars().count() <= PROMPT_MAX).unwrap_or(current).to_owned();
-    // Only the routine's own bot steps, and only where the words change.
-    let steps = v
-        .get("steps")
-        .and_then(serde_json::Value::as_object)
-        .map(|o| {
-            o.iter()
-                .filter_map(|(id, p)| {
-                    let p = p.as_str()?.trim();
-                    let step = steps.iter().find(|s| &s.id == id && s.kind == protocol::StepKind::Agent)?;
-                    (!p.is_empty() && p.chars().count() <= PROMPT_MAX && p != step.prompt.trim()).then(|| protocol::StepAdvice { id: id.clone(), prompt: p.to_owned() })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    (!why.is_empty()).then_some(protocol::RoutineAdvice { why, prompt, steps })
-}
-
 /// After a trial's turn: what the bot answered is kept, or why there is nothing.
 pub async fn trial_finished(app: &App, id: &str, message: Option<&protocol::ChatMessage>) {
     let ended = match message {
@@ -395,11 +373,9 @@ async fn start_next(app: &App, id: &str) {
 async fn end_trial(app: &App, id: &str, ended: Result<String, String>) {
     let result = async {
         let Some(t) = trial(app, id).await? else { return anyhow::Ok(()) };
-        let (current, steps): (String, String) =
-            sqlx::query_as("SELECT prompt, steps FROM routines WHERE id = ?").bind(&t.routine).fetch_optional(&app.hub.read).await?.unwrap_or_default();
-        let steps: Vec<protocol::RoutineStep> = serde_json::from_str(&steps).unwrap_or_default();
         let (status, answer, advice, error) = match ended {
-            Ok(text) if t.kind == protocol::TrialKind::Advice => match parse_advice(&text, &current, &steps) {
+            // Read and kept as the turn ended (`routine_advice`).
+            Ok(text) if t.kind == protocol::TrialKind::Advice => match t.advice {
                 Some(a) => ("done", None, Some(serde_json::to_string(&a)?), None),
                 None => ("failed", Some(text.chars().take(TRIAL_ANSWER_MAX).collect::<String>()), None, Some("The bot answered without advice.".to_owned())),
             },
@@ -454,26 +430,4 @@ pub async fn close_leftover_trials(hub: &crate::hub::Hub) -> anyhow::Result<u64>
         .execute(&mut *hub.writer().await)
         .await?;
     Ok(done.rows_affected())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::parse_advice;
-    use protocol::{RoutineStep, StepKind};
-
-    #[test]
-    fn advice_corrects_only_the_routines_own_bot_steps_where_their_words_change() {
-        let steps = vec![
-            RoutineStep { id: "draft".into(), kind: StepKind::Agent, prompt: "Taslak yaz".into(), ..Default::default() },
-            RoutineStep { id: "tell".into(), kind: StepKind::Notify, text: "Bitti".into(), ..Default::default() },
-        ];
-        let answer = r#"Here: {"why":"Too long.","prompt":null,"steps":{"draft":"Kısa bir taslak yaz","tell":"x","gone":"y"}}"#;
-        let a = parse_advice(answer, "Bak", &steps).unwrap();
-        assert_eq!(a.prompt, "Bak", "null keeps the instructions");
-        assert_eq!(a.steps.len(), 1);
-        assert_eq!((a.steps[0].id.as_str(), a.steps[0].prompt.as_str()), ("draft", "Kısa bir taslak yaz"));
-        let same = parse_advice(r#"{"why":"Fine.","prompt":null,"steps":{"draft":"Taslak yaz"}}"#, "Bak", &steps).unwrap();
-        assert!(same.steps.is_empty(), "the same words are no change");
-        assert!(parse_advice(r#"{"why":"Fine."}"#, "Bak", &steps).unwrap().steps.is_empty(), "an answer without steps still reads");
-    }
 }
