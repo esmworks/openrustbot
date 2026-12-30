@@ -49,7 +49,7 @@ pub fn tools() -> Vec<Tool> {
                     "bot": {"type": "string", "description": "Your own name for yourself, or another bot's name or id from bots_list."},
                     "name": {"type": "string", "maxLength": 80},
                     "description": {"type": "string", "maxLength": 500},
-                    "instructions": {"type": "string", "maxLength": 20000, "description": "The whole new instructions; they replace the old."},
+                    "instructions": {"type": "string", "maxLength": protocol::INSTRUCTIONS_MAX, "description": "The whole new instructions; they replace the old."},
                     "engine": {"type": "string", "enum": ["claude", "codezal", "codex"]},
                     "model": {"type": "string", "description": "A model from models_list; for codezal, provider/model."},
                     "effort": {"type": "string", "enum": protocol::EFFORTS},

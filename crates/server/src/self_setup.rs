@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 pub const NAME: &str = "set_up_self";
 
 /// How long the instructions it writes may be: as long as a person's would be on the bot's page.
-const MOST_INSTRUCTIONS: usize = 20_000;
+const MOST_INSTRUCTIONS: usize = protocol::INSTRUCTIONS_MAX;
 /// How long its one line on what it does may be.
 const MOST_DESCRIPTION: usize = 300;
 

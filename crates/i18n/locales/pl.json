@@ -41,7 +41,7 @@
   "file_empty": "Plik jest pusty.",
   "from_web_page": "Żądania ze stron internetowych nie są przyjmowane.",
   "group_name_length": "Nazwa grupy ma mieć od 1 do {max} znaków.",
-  "instructions_length": "Instrukcje mają najwyżej 20000 znaków.",
+  "instructions_length": "Instrukcje mają najwyżej {max} znaków.",
   "internal": "Coś poszło nie tak na serwerze.",
   "interval_range": "Odstęp to od {min} min do tygodnia.",
   "key_needed": "Potrzebny jest prawidłowy klucz dostępu.",

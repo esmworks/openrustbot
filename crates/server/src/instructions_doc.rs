@@ -21,7 +21,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// The longest instructions, as a bot's page takes them.
-pub const TEXT_MAX: usize = 20_000;
+pub const TEXT_MAX: usize = protocol::INSTRUCTIONS_MAX;
 /// How long a reading holds before the document is read again.
 const EVERY_MS: i64 = 23 * 3_600_000;
 

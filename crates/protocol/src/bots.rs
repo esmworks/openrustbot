@@ -9,6 +9,8 @@ use crate::{BrowserProfile, EFFORTS, OWN_BROWSER_PROFILE, SHARED_BROWSER_PROFILE
 
 /// The most of a plan a bot may leave unused before it moves to a backup account, in percent.
 pub const BACKUP_AT_LEFT_MAX: u8 = 50;
+/// The most characters a bot's instructions may hold.
+pub const INSTRUCTIONS_MAX: usize = 32_000;
 
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]

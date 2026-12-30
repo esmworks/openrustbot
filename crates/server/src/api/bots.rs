@@ -33,8 +33,8 @@ pub(crate) fn check_bot_fields(
     if long(description, 500) {
         return Err(bad(Key::DescriptionLength));
     }
-    if long(instructions, 20_000) {
-        return Err(bad(Key::InstructionsLength));
+    if long(instructions, protocol::INSTRUCTIONS_MAX) {
+        return Err(bad(Text::with(Key::InstructionsLength, [("max", protocol::INSTRUCTIONS_MAX.to_string())])));
     }
     if long(model, 100) || model.as_ref().is_some_and(|m| m.chars().any(char::is_whitespace)) {
         return Err(bad(Key::ModelName));
@@ -556,4 +556,21 @@ pub(super) async fn set_bot_shares(
     let fields: Vec<String> = shares.iter().map(|(p, level)| format!("{}:{}", if p == "*" { "everyone" } else { p }, serde_json::to_value(level).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default())).collect();
     crate::access_log::record(&app, Some(&who_is(&me)), "bot.sharing", &bot, Some(&updated.name), &fields).await;
     Ok(Json(updated))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn instructions_allow_thirty_two_thousand_characters_and_no_more() {
+        let at_max = Some("x".repeat(protocol::INSTRUCTIONS_MAX));
+        assert!(check_bot_fields(&None, &None, &None, &at_max, &None).is_ok());
+        let too_long = Some("x".repeat(protocol::INSTRUCTIONS_MAX + 1));
+        let refused = check_bot_fields(&None, &None, &None, &too_long, &None).expect_err("one over is refused");
+        assert_eq!(
+            refused.2.render(i18n::Locale::En),
+            format!("Instructions are at most {} characters.", protocol::INSTRUCTIONS_MAX)
+        );
+    }
 }

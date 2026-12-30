@@ -41,7 +41,7 @@
   "file_empty": "Il file è vuoto.",
   "from_web_page": "Le richieste dalle pagine web non sono accettate.",
   "group_name_length": "Il nome di un gruppo deve avere da 1 a {max} caratteri.",
-  "instructions_length": "Le istruzioni sono lunghe al massimo 20000 caratteri.",
+  "instructions_length": "Le istruzioni sono lunghe al massimo {max} caratteri.",
   "internal": "Qualcosa è andato storto sul server.",
   "interval_range": "Un intervallo va da {min} minuti a una settimana.",
   "key_needed": "Serve una chiave di accesso valida.",

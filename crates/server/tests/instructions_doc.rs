@@ -75,7 +75,7 @@ async fn a_documents_changed_text_waits_for_a_yes_before_the_bot_follows_it() {
     let (_, read) = post(&s, &bot, "check", None).await;
     assert_eq!(read.instructions_doc.unwrap().pending.as_deref(), Some("Orta yaz."));
 
-    *doc.lock().unwrap() = "x".repeat(20_001);
+    *doc.lock().unwrap() = "x".repeat(protocol::INSTRUCTIONS_MAX + 1);
     let (_, read) = post(&s, &bot, "check", None).await;
     let doc_state = read.instructions_doc.unwrap();
     assert!(doc_state.error.unwrap().contains("longer than"), "too long to be instructions");

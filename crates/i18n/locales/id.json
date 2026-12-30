@@ -41,7 +41,7 @@
   "file_empty": "File kosong.",
   "from_web_page": "Permintaan dari halaman web tidak diterima.",
   "group_name_length": "Nama grup harus 1 sampai {max} karakter.",
-  "instructions_length": "Instruksi paling banyak 20000 karakter.",
+  "instructions_length": "Instruksi paling banyak {max} karakter.",
   "internal": "Terjadi kesalahan di server.",
   "interval_range": "Interval antara {min} menit sampai satu minggu.",
   "key_needed": "Diperlukan kunci akses yang valid.",
