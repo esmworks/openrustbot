@@ -32,6 +32,7 @@ struct OrbApp: App {
                 }
             }
             .environment(phone)
+            .preferredColorScheme(Look.now.scheme)
             .onOpenURL { url in
                 // The share extension, with a share it left for the app to send: its chat opens, and the share
                 // shows there once the server has it.
@@ -43,6 +44,11 @@ struct OrbApp: App {
                 // A notice's or a Live Activity's chat.
                 if let chat = OrbKit.chat(fromLink: url) {
                     Notices.shared.opened = chat
+                    return
+                }
+                // An MCP server to connect: only its form is filled, on the open server.
+                if let link = ServerLink(url) {
+                    phone.serverLink = link
                     return
                 }
                 // A connect code of the openrustbot.com account, from a QR code on the website. Anyone can make a

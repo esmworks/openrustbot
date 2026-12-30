@@ -21,6 +21,56 @@ start.
   computer app.
 - ↑ in the empty message box of the computer app brings back what you last wrote in the chat, and further presses what
   you wrote before it, to send again or change a little. ↓ goes back.
+- The phone app does what the computer's chat does. A chat can be searched, exported, started over, snoozed, archived
+  and deleted, and shows its action log. A message can be read aloud, shown as Markdown, forked into a new chat, saved
+  as a skill, or gone back to; its link can be previewed. Messages waiting for the bot show over the field, each to
+  send now, edit or delete. `/` lists the commands and the bot's skills, and a next message can be suggested.
+- Group chats, folders and team spaces are made and changed on the phone too: a group's bots, people and connections; a
+  space's members, requests and who sees it; where a bot is kept. With a team on the server the list switches between
+  the person's own bots and the team's, a bot waiting for an answer moves to the top, and archived bots are restored or
+  deleted in Settings › Spaces and folders.
+- The phone's vault keeps all the computer's does: contact details, payment cards, password managers, API documents,
+  trap keys, sign-ins brought in from a passwords file, and whether the database is encrypted. WhatsApp accounts are
+  linked on the phone, with a code to type when WhatsApp is on that same phone; what bots read of them is chosen there,
+  and the messages bots wrote are sent or deleted.
+- The phone's settings hold what the computer's do: sign-ins to Claude, ChatGPT, Gemini and OpenCode with added
+  accounts, new bots' model and every bot's at once, the models for speech, pictures and videos, rules for all bots,
+  mail without asking, the bots' own mail addresses, server health and problems, keys other programs ask with, a QR
+  code that connects another device, people's invites, roles and limits with the log of access changes, usage by day,
+  plan, routine and person with a CSV, the profile photo, and the import of a Leaf Bot backup. The app's theme, shade
+  of dark, accent colour and text size are chosen there.
+- Routines are set up on the phone as fully as on the computer: starting from a template, runs on a table's rows, on
+  Slack, Teams, Telegram and WhatsApp messages and on calls from known apps, checks on a connection's tool, a table or a
+  number's average, hours an interval keeps to, and the WhatsApp numbers a routine writes to by itself. A run waiting
+  for approval is answered there with what it brought in view, all routines are paused and resumed together, and the
+  days ahead show when each runs, also as an address the phone's calendar follows.
+- The phone has the meetings: a transcript pasted or read from a file becomes minutes a bot writes, and their action
+  items become tasks. Its day page also shows the promises to keep, what the person keeps asking by hand and could be a
+  routine, who is new on the server, the steps waiting for a second yes and what the bots found they don't know.
+- A bot's page on the phone has its library with folders, the reviews of its conversations, the rows of its tables to
+  add, change and share as CSV, its voice for reading aloud, a face from an emoji or a description, every permission
+  mode with its rules, and the steps two people have to allow. A team is made from the person's bots, kept and shared
+  as a file, and skills are given to every new bot.
+- A bot is taken to another of the person's servers from the phone, as a new bot or as one already there, which changes
+  only after what would change was read. On the phone's openrustbot.com page a bot can be asked to set up a new server.
+- A bot's computer and its browser are used from the phone. The computer is seen live, woken and taken over with taps,
+  drags and the phone's keyboard; the browser is taken over with its tabs and address, a site is forgotten, and a part
+  of the page is pointed at for the bot to read about. The bot's answer shows over the page it works on.
+- On the phone, the short answers a bot offers under its reply are buttons over the field, and with the whole
+  conversation always open what a bot thinks shows as it thinks it. Connections and the profile follow what was changed
+  on another device.
+- On the phone, the pictures and videos a bot makes or names show under its reply and open one after another, and a
+  file a person sent opens from their own message. The cells of a workbook are changed there and the changed copy goes
+  back with the next message. With a speech-to-text model chosen, a message can be dictated and read before it is sent.
+- Connections are set up on the phone as on the computer: further accounts with names of their own, one's own OAuth app
+  or the one another account uses, request headers, a company's certificate, a ready routine once a service is
+  connected, and links that fill in a server's form.
+- The phone shows a picture of the person's own behind the bot list and the chats, dimmed and blurred as they like, and
+  its icon comes in the computer app's colours.
+- On the phone a table in a reply is sorted by pressing a column's name and copied as Markdown or CSV, a page a bot
+  made opens over the chat and is saved among the apps from its card, and a form's days, numbers and switches are
+  picked rather than typed. Notes can be written, pinned, searched and read whole there, with how full the pinned ones
+  are; a bot's page lists its skills, which can be deleted together; and tasks can be searched.
 
 ### Changed
 
@@ -29,6 +79,11 @@ start.
 
 ### Fixed
 
+- The phone's dark theme was called "look.dark" in English.
+- On the phone, a group chat goes by its own name and faces instead of its first bot's.
+- On the phone, a page moves to what went wrong when a save fails, instead of leaving it out of sight below.
+- On the phone, a name changed in the profile shows under the bot list at once, and a bot that runs is no longer said to
+  have stopped its work in its settings.
 - The iPhone app no longer stays unable to connect once a server holds a very long reply. The phone refused any change
   over 1 MiB, asked for it again at every try and never got past it.
 - On Windows over Remote Desktop, the app draws with the faster graphics card instead of the one built into the

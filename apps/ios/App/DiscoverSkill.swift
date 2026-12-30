@@ -12,6 +12,8 @@ struct SkillSheet: View {
     let entry: CatalogSkill?
     /// Each bot's skills as the page read them.
     @State var have: [String: [Skill]]
+    /// The skills new bots are given; none until read, or from a server that gives none.
+    @Binding var forNew: [NewBotSkill]?
     /// Reads a bot's skills again once one is given or taken.
     let changed: (String) async -> Void
     @State private var text: SkillText?
@@ -85,6 +87,12 @@ struct SkillSheet: View {
                     // A server that cannot give a skill to every bot has said nothing.
                     if shared != nil, let giver = bots.first(where: { has($0) && kept($0)?.unreadable != true }) {
                         SkillForAll(api: api, name: name, giver: giver, manages: manages, shared: Binding(get: { shared ?? [] }, set: { shared = $0 })) { await reread() }
+                    }
+                    if let given = forNew {
+                        let giver = bots.first { has($0) && kept($0)?.unreadable != true }
+                        if giver != nil || given.contains(where: { $0.name == name }) {
+                            SkillForNewBots(api: api, name: name, giver: giver, given: Binding { forNew ?? [] } set: { forNew = $0 })
+                        }
                     }
                     if let steps {
                         PageSection(title: String(localized: "Steps")) {

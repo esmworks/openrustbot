@@ -4,6 +4,9 @@ import SwiftUI
 /// What is read with no AI before a run at its time: a time is skipped, and no AI spent, unless every check lets it
 /// go. It writes into the settings the routine's page holds.
 struct RoutineChecksPage: View {
+    let api: Api
+    /// The bot the routine belongs to, whose tables and connections a check may read.
+    let bot: String
     @Binding var settings: RoutineSettings
     /// Whether the routine runs at times of its own; one only started by hand has none to check before.
     let timed: Bool
@@ -18,6 +21,9 @@ struct RoutineChecksPage: View {
     static let max = 5
 
     @State private var opened: Opened?
+    /// None until they are read.
+    @State private var tables: [BotTable]?
+    @State private var tools: [WatchChoice]?
 
     var checks: [RoutineCheck] { settings.checks ?? [] }
 
@@ -31,6 +37,7 @@ struct RoutineChecksPage: View {
             PageSection(title: String(localized: "Watched page"), footer: String(localized: "At its time the page is read: unchanged, the time is skipped; changed, the bot is given what it read.")) {
                 TextRow(title: "https://", text: optional(\.watchUrl), keyboard: .URL, capitalization: .never)
             }
+            toolSection
             PageSection(title: String(localized: "Only when this page reads"), footer: String(localized: "When it cannot be read, or lacks the words, the time is skipped. For an address that answers JSON, conditions on its fields instead, one a line: price<100.")) {
                 TextRow(title: "https://", text: optional(\.checkUrl), keyboard: .URL, capitalization: .never)
                 RowDivider()
@@ -43,16 +50,29 @@ struct RoutineChecksPage: View {
                 ToggleRow(label: String(localized: "A mail to the bot's address"), isOn: arrived("mail"))
                 RowDivider()
                 ToggleRow(label: String(localized: "A WhatsApp message"), isOn: arrived("whatsapp"))
+                RowDivider()
+                ToggleRow(label: String(localized: "Only when a card has waited 12 hours"), isOn: arrived("waiting"))
+                PageHint(String(localized: "Runs at its time only if a question or approval of your bots has gone unanswered for 12 hours since its last run."))
+                RowDivider()
+                ToggleRow(label: String(localized: "Only when a bot's turn failed"), isOn: arrived("failed"))
+                PageHint(String(localized: "Runs at its time only if a turn of one of your bots failed since its last run."))
+                RowDivider()
+                ToggleRow(label: String(localized: "Only when a task is stuck"), isOn: arrived("stuck"))
+                PageHint(String(localized: "Runs at its time only if a task has sat in work or blocked for a day, unchanged, since its last run."))
             }
+            tableSection
             listSection
-            heldSection
             PageSection(title: String(localized: "When a check holds a time back"), footer: String(localized: "Looked at again this many minutes later (5 to 180), for up to 12 hours; empty skips the time.")) {
-                NumberRow(label: String(localized: "Look again after minutes"), placeholder: "", value: Binding {
+                NumberRow(label: String(localized: "Look again after minutes"), placeholder: "5–180", value: Binding {
                     settings.checkAgainMinutes.map { String($0) } ?? ""
                 } set: { settings.checkAgainMinutes = UInt32($0.filter(\.isNumber)) })
                 RowDivider()
                 TextBlock(title: String(localized: "What to write in its chat then (optional)"), text: optional(\.otherwise))
             }
+        }
+        .task {
+            tables = try? await api.tables(bot: bot)
+            if let c = try? await api.connections() { tools = WatchChoice.of(c.connections, bot: bot) }
         }
         .navigationDestination(item: $opened) { opened in
             RoutineCheckEditor(checks: Binding { settings.checks ?? [] } set: { settings.checks = $0.isEmpty ? nil : $0 },
@@ -87,26 +107,53 @@ struct RoutineChecksPage: View {
         }
     }
 
-    /// The checks this app writes; the others are set on the desktop, where their tool or table is picked.
-    static let kinds: [CheckKind] = [.page, .file, .mail, .whatsapp, .number]
+    /// The checks a person writes; those that read a tool or a table in the list are a bot's to write.
+    static let kinds: [CheckKind] = [.page, .file, .mail, .whatsapp, .number, .command]
 
-    /// A tool watched or a table checked, set on the desktop: shown, and taken off here.
-    @ViewBuilder
-    var heldSection: some View {
-        if let tool = settings.watchTool {
-            PageSection(title: String(localized: "Watched tool")) {
-                HStack {
-                    PageRow(label: "\(tool.connection) · \(tool.tool)")
-                    Button(String(localized: "Remove"), role: .destructive) { settings.watchTool = nil }.font(.system(size: 15)).padding(.trailing, 16)
+    /// A connection's tool called at each of its times with no AI: the run goes only when the answer changed.
+    var toolSection: some View {
+        PageSection(title: String(localized: "Only when a connected app gives something new (optional)"),
+                    footer: tools?.isEmpty == true && settings.watchTool == nil
+                        ? String(localized: "None of this bot's connections has a tool that only reads.")
+                        : String(localized: "At each of its times a tool of your connection is called with no AI; the routine runs only if its answer changed, and is given the new answer.")) {
+            MenuRow(label: String(localized: "Tool"), value: settings.watchTool.map(toolName) ?? String(localized: "watch.nothing", defaultValue: "Nothing")) {
+                MenuChoice(title: String(localized: "watch.nothing", defaultValue: "Nothing"), picked: settings.watchTool == nil) { settings.watchTool = nil }
+                ForEach(Array((tools ?? []).enumerated()), id: \.offset) { _, t in
+                    MenuChoice(title: t.label, picked: settings.watchTool?.connection == t.connection && settings.watchTool?.tool == t.tool) {
+                        settings.watchTool = WatchedTool(connection: t.connection, tool: t.tool, arguments: settings.watchTool?.arguments)
+                    }
                 }
             }
+            if settings.watchTool != nil {
+                RowDivider()
+                TextRow(title: String(localized: "What it is called with"), text: Binding {
+                    settings.watchTool?.arguments ?? ""
+                } set: { settings.watchTool?.arguments = $0.isEmpty ? nil : $0 }, capitalization: .never)
+                .autocorrectionDisabled()
+                PageHint(String(localized: "Optional, as JSON, such as {\"query\": \"is:unread\"}."))
+            }
         }
-        if let table = settings.checkTable {
-            PageSection(title: String(localized: "Only when a table has a row")) {
-                HStack {
-                    PageRow(label: table.filter ?? String(localized: "Any row"))
-                    Button(String(localized: "Remove"), role: .destructive) { settings.checkTable = nil }.font(.system(size: 15)).padding(.trailing, 16)
-                }
+    }
+
+    func toolName(_ t: WatchedTool) -> String {
+        (tools ?? []).first { $0.connection == t.connection && $0.tool == t.tool }?.label ?? "\(t.connection) › \(t.tool)"
+    }
+
+    /// A table read before the run with no AI.
+    var tableSection: some View {
+        PageSection(title: String(localized: "Only when a table has a row"), footer: settings.checkTable == nil
+            ? String(localized: "At its time, a table is read with no AI; unless a row passes the filter, the time is skipped and no AI is spent.")
+            : String(localized: "One condition a line, over the table's columns (Count<5, Status=new); empty: any row.")) {
+            ToggleRow(label: String(localized: "Check a table first"), isOn: Binding {
+                settings.checkTable != nil
+            } set: { settings.checkTable = $0 ? TableTrigger(table: tables?.count == 1 ? tables?.first?.id ?? "" : "") : nil })
+            if let check = settings.checkTable {
+                RowDivider()
+                TablePick(tables: tables, table: check.table) { settings.checkTable?.table = $0 }
+                RowDivider()
+                TextBlock(title: String(localized: "Rows that let it run"), text: Binding {
+                    settings.checkTable?.filter ?? ""
+                } set: { settings.checkTable?.filter = $0.isEmpty ? nil : $0 })
             }
         }
     }
@@ -180,7 +227,7 @@ struct RoutineCheckEditor: View {
                     RowDivider()
                     NumberRow(label: String(localized: "At least this many files"), placeholder: "1", value: number(\.min))
                     RowDivider()
-                    NumberRow(label: String(localized: "Changed within hours"), placeholder: "", value: number(\.hours))
+                    NumberRow(label: String(localized: "Changed within hours"), placeholder: "24", value: number(\.hours))
                 }
             case .mail, .whatsapp:
                 PageSection(footer: kind == .mail
@@ -188,13 +235,19 @@ struct RoutineCheckEditor: View {
                     : String(localized: "One condition a line. Fields: from, chat, text. Hours empty: since the routine's last run.")) {
                     TextBlock(title: kind == .mail ? "from~=@example.com" : "text~=offer", text: text(\.filter))
                     RowDivider()
-                    NumberRow(label: String(localized: "Within hours"), placeholder: "", value: number(\.hours))
+                    NumberRow(label: String(localized: "Within hours"), placeholder: "24", value: number(\.hours))
                 }
             case .number:
                 numberSection
+            case .command:
+                PageSection(title: String(localized: "Command, run in the bot's computer"), footer: String(localized: "It holds when the command ends with code 0. What it prints reaches the run as {{output}}.")) {
+                    TextBlock(title: "test -s inbox/new.csv", text: text(\.command))
+                    RowDivider()
+                    TextRow(title: String(localized: "Words its output holds (optional)"), text: text(\.contains))
+                }
             default:
-                PageSection {
-                    PageRow(label: String(localized: "This check is set on the desktop, where its tool or table is picked."))
+                PageSection(title: String(localized: "Conditions"), footer: String(localized: "The bot wrote what this check reads; here its conditions are changed.")) {
+                    TextBlock(title: String(localized: "Or conditions, one a line"), text: text(\.filter))
                 }
             }
             if kind != .number {
@@ -227,6 +280,14 @@ struct RoutineCheckEditor: View {
             DecimalRow(title: String(localized: "Holds above"), value: ruleNumber(\.above))
             RowDivider()
             DecimalRow(title: String(localized: "Holds below"), value: ruleNumber(\.below))
+            RowDivider()
+            DecimalRow(title: String(localized: "Percent away from its average"), value: ruleNumber(\.away))
+            if check.wrappedValue.number?.away != nil {
+                RowDivider()
+                NumberRow(label: String(localized: "Average of the last readings"), placeholder: "10", value: Binding {
+                    check.wrappedValue.number?.readings.map { String($0) } ?? ""
+                } set: { check.wrappedValue.number?.readings = UInt32($0.filter(\.isNumber)) })
+            }
         }
     }
 

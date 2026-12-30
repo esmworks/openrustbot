@@ -42,7 +42,7 @@ struct StartersPart: View {
                             .scrollClipDisabled()
                         }
                     }
-                    TeamsSection(api: api, store: store, catalog: catalog, openChat: openChat)
+                    TeamsSection(api: api, store: store, catalog: catalog, bots: ownBots(store, me: me), openChat: openChat)
                     ForEach(catalog.starterGroups ?? [], id: \.key) { group in
                         let items = group.items.compactMap { id in starters.first { $0.id == id } }
                         if !items.isEmpty {

@@ -38,6 +38,11 @@
    "settings_title",
    "settings_section_general",
    "general_speech"
+  ],
+  "phone": [
+   "Settings",
+   "General",
+   "Reading aloud"
   ]
  },
  {
@@ -46,6 +51,11 @@
    "settings_title",
    "settings_section_general",
    "general_next_message"
+  ],
+  "phone": [
+   "Settings",
+   "General",
+   "Suggest my next message"
   ]
  },
  {
@@ -75,6 +85,11 @@
    "settings_title",
    "settings_section_general",
    "general_mail_title"
+  ],
+  "phone": [
+   "Settings",
+   "General",
+   "Mail without asking"
   ]
  },
  {
@@ -83,6 +98,11 @@
    "settings_title",
    "settings_section_general",
    "person_rules_ask_title"
+  ],
+  "phone": [
+   "Settings",
+   "General",
+   "Always ask, on all your bots"
   ]
  },
  {
@@ -112,6 +132,11 @@
    "settings_title",
    "settings_section_general",
    "mail_relay_title"
+  ],
+  "phone": [
+   "Settings",
+   "General",
+   "Bot mail addresses"
   ]
  },
  {
@@ -121,7 +146,11 @@
    "look_section",
    "look_theme"
   ],
-  "note": "The phone app follows the phone's own appearance."
+  "phone": [
+   "Settings",
+   "Appearance",
+   "Theme"
+  ]
  },
  {
   "about": "accent colour of the app",
@@ -129,14 +158,24 @@
    "settings_title",
    "look_section",
    "accent_label"
+  ],
+  "phone": [
+   "Settings",
+   "Appearance",
+   "Accent colour"
   ]
  },
  {
-  "about": "app icon in the Dock",
+  "about": "app icon, in the Dock or on the phone's home screen",
   "desktop": [
    "settings_title",
    "look_section",
    "look_icon"
+  ],
+  "phone": [
+   "Settings",
+   "Appearance",
+   "App icon"
   ]
  },
  {
@@ -145,6 +184,11 @@
    "settings_title",
    "look_section",
    "general_size"
+  ],
+  "phone": [
+   "Settings",
+   "Appearance",
+   "Text size"
   ]
  },
  {
@@ -153,6 +197,11 @@
    "settings_title",
    "look_section",
    "general_wallpaper"
+  ],
+  "phone": [
+   "Settings",
+   "Appearance",
+   "Background"
   ]
  },
  {
@@ -177,6 +226,11 @@
    "settings_title",
    "look_section",
    "settings_turns"
+  ],
+  "phone": [
+   "Settings",
+   "Appearance",
+   "How the bot works"
   ]
  },
  {
@@ -201,6 +255,11 @@
    "settings_title",
    "settings_section_providers",
    "settings_section_subscriptions"
+  ],
+  "phone": [
+   "Settings",
+   "Providers",
+   "Subscriptions"
   ]
  },
  {
@@ -222,6 +281,11 @@
    "settings_title",
    "settings_section_providers",
    "defaults_new_bots"
+  ],
+  "phone": [
+   "Settings",
+   "Providers",
+   "New bots"
   ]
  },
  {
@@ -247,7 +311,7 @@
   "phone": [
    "Settings",
    "Providers",
-   "Claude advisor model"
+   "Advisor model (Claude bots)"
   ]
  },
  {
@@ -260,7 +324,7 @@
   "phone": [
    "Settings",
    "Providers",
-   "Advisor model for codezal bots"
+   "Advisor model (other providers)"
   ]
  },
  {
@@ -295,6 +359,11 @@
    "settings_title",
    "settings_section_providers",
    "bot_models_title"
+  ],
+  "phone": [
+   "Settings",
+   "Providers",
+   "Your bots' models"
   ]
  },
  {
@@ -307,7 +376,7 @@
   "phone": [
    "Settings",
    "AI services",
-   "Voice"
+   "Speech to text"
   ]
  },
  {
@@ -316,6 +385,11 @@
    "settings_title",
    "settings_section_services",
    "services_speech"
+  ],
+  "phone": [
+   "Settings",
+   "AI services",
+   "Text to speech"
   ]
  },
  {
@@ -337,6 +411,11 @@
    "settings_title",
    "settings_section_services",
    "services_image"
+  ],
+  "phone": [
+   "Settings",
+   "AI services",
+   "Pictures"
   ]
  },
  {
@@ -345,6 +424,11 @@
    "settings_title",
    "settings_section_services",
    "services_video"
+  ],
+  "phone": [
+   "Settings",
+   "AI services",
+   "Videos"
   ]
  },
  {
@@ -356,7 +440,7 @@
   ],
   "phone": [
    "Settings",
-   "Memory",
+   "AI services",
    "Search by meaning"
   ]
  },
@@ -454,6 +538,11 @@
    "settings_title",
    "settings_section_vault",
    "pm_title"
+  ],
+  "phone": [
+   "Settings",
+   "Vault",
+   "Password managers"
   ]
  },
  {
@@ -462,6 +551,11 @@
    "settings_title",
    "settings_section_vault",
    "contacts_title"
+  ],
+  "phone": [
+   "Settings",
+   "Vault",
+   "Contact details"
   ]
  },
  {
@@ -470,6 +564,11 @@
    "settings_title",
    "settings_section_vault",
    "pay_title"
+  ],
+  "phone": [
+   "Settings",
+   "Vault",
+   "Payment cards"
   ]
  },
  {
@@ -491,6 +590,11 @@
    "settings_title",
    "settings_section_vault",
    "seal_title"
+  ],
+  "phone": [
+   "Settings",
+   "Vault",
+   "Encrypt conversations in the database"
   ]
  },
  {
@@ -510,6 +614,10 @@
   "desktop": [
    "settings_title",
    "settings_section_groups"
+  ],
+  "phone": [
+   "Settings",
+   "Spaces and folders"
   ]
  },
  {
@@ -529,6 +637,10 @@
   "desktop": [
    "settings_title",
    "whatsapp_title"
+  ],
+  "phone": [
+   "Settings",
+   "WhatsApp"
   ]
  },
  {
@@ -547,8 +659,7 @@
   "phone": [
    "Settings",
    "People"
-  ],
-  "note": "People are invited and their roles changed on the desktop."
+  ]
  },
  {
   "about": "notifications of this computer",
@@ -638,6 +749,10 @@
   "desktop": [
    "settings_title",
    "problems_section"
+  ],
+  "phone": [
+   "Settings",
+   "Problems"
   ]
  },
  {
@@ -663,7 +778,7 @@
   "phone": [
    "Settings",
    "Connection",
-   "Add a server"
+   "Connect another device"
   ]
  },
  {
@@ -693,6 +808,11 @@
    "settings_title",
    "settings_section_connection",
    "ask_keys_title"
+  ],
+  "phone": [
+   "Settings",
+   "Connection",
+   "Ask keys"
   ]
  },
  {
@@ -700,7 +820,13 @@
   "desktop": [
    "settings_title",
    "settings_section_import"
-  ]
+  ],
+  "phone": [
+   "Settings",
+   "General",
+   "Import from Leaf Bot"
+  ],
+  "note": "The phone brings in only a Leaf Bot backup, for the server's owner; bots of another assistant come in on the computer it runs on."
  },
  {
   "about": "version of the app, updates, licenses",
@@ -771,6 +897,11 @@
    "@bot",
    "ui_bot_settings",
    "bot_form_voice"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Voice"
   ]
  },
  {
@@ -818,6 +949,11 @@
    "@bot",
    "ui_bot_settings",
    "bot_mail_title"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Mail address"
   ]
  },
  {
@@ -926,6 +1062,12 @@
    "ui_bot_settings",
    "botpage_advanced",
    "botpage_computer_own"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Advanced settings",
+   "Its own computer"
   ]
  },
  {

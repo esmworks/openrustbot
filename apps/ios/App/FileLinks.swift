@@ -37,7 +37,7 @@ struct FileLinks: ViewModifier {
             case nil: return .discarded
             }
         })
-        .filePreview($shown)
+        .filePreview($shown, api: api)
     }
 
     /// Fetches the file and shows it.

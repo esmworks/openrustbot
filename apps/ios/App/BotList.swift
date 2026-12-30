@@ -7,6 +7,7 @@ struct BotList: View {
     let store: ChatStore
     let api: Api
     let me: Person?
+    let people: [PersonInfo]
     let server: String
     /// The server answered and the list is its own.
     let ready: Bool
@@ -18,13 +19,22 @@ struct BotList: View {
     /// Opens one of the pages beyond the chats: the day, the board, a search of the messages, a new bot.
     let show: (MainView.Route) -> Void
     @State private var searching = false
-    @State private var query = ""
+    @State var query = ""
     @FocusState private var searchFocused: Bool
     @Environment(Phone.self) private var phone
     /// The bots whose answers send no notices, as the server last said.
     @State private var muted: Set<String> = []
     /// The sections folded shut, by group id, kept on the phone across launches.
     @AppStorage("list.folded") private var foldedIds = ""
+    /// The people whose list was left on the team's side, by id: the choice is each person's own on a shared phone.
+    @AppStorage("list.team") var teamPeople = ""
+    /// Only bots and group chats with something unread are listed.
+    @State var onlyUnread = false
+    @State var asking: Ask?
+    @State var naming: NameAsk?
+    @State var picking: Picking?
+    /// What went wrong with something done from the list.
+    @State var failed: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -37,10 +47,15 @@ struct BotList: View {
             }
             BottomBar(name: me?.name, server: server, connected: ready && store.connected, open: showSettings, show: show)
         }
-        .background(Palette.sidebar)
+        .background { Ground(plain: Palette.sidebar, frosts: true) }
         .task(id: ready) { if ready { await readMutes() } }
         .onChange(of: store.noticeChoicesChanges) { if ready { Task { await readMutes() } } }
         .onChange(of: muted) { Muted.shared.bots = muted }
+        .asks($asking) { failed = $0 }
+        .names($naming) { failed = $0 }
+        .sheet(item: $picking) { p in
+            if let space = store.groups.first(where: { $0.id == p.id }) { SpacePick(store: store, api: api, sides: sides, space: space) }
+        }
     }
 
     var folded: Set<String> { Set(foldedIds.split(separator: ",").map(String.init)) }
@@ -52,9 +67,10 @@ struct BotList: View {
     }
 
     /// A section's heading, which folds the section away and opens it again; a search opens every section.
-    @ViewBuilder func section(_ id: String, _ title: String, @ViewBuilder rows: () -> some View) -> some View {
+    /// A folder's or a space's offers its menu on a long press.
+    @ViewBuilder func section(_ id: String, _ title: String, group: OrbKit.Group? = nil, @ViewBuilder rows: () -> some View) -> some View {
         let shut = folded.contains(id) && query.isEmpty
-        Button { withMotion(.easeInOut(duration: 0.2)) { fold(id) } } label: {
+        let heading = Button { withMotion(.easeInOut(duration: 0.2)) { fold(id) } } label: {
             HStack(spacing: 6) {
                 (shut ? Glyph.chevronRight : .chevronDown).image(16)
                     .frame(width: 16)
@@ -69,6 +85,11 @@ struct BotList: View {
         }
         .buttonStyle(.plain)
         .accessibilityValue(shut ? Text("Folded") : Text("Open"))
+        if let group {
+            heading.contextMenu { groupMenu(group) }
+        } else {
+            heading
+        }
         if !shut { rows() }
     }
 
@@ -105,8 +126,10 @@ struct BotList: View {
         ForEach(phone.elsewhere(bot.id, on: phone.current?.id ?? "")) { there in
             Button(String(localized: "Open on \(phone.name(of: there.server))"), glyph: .server) { phone.open(there, for: bot) }
         }
+        moreMenu(bot)
         // Open to everyone the bot is shown to, as on the desktop: someone who may not change it reads it there.
         Button(String(localized: "Bot settings"), glyph: .settings2) { show(.editBot(bot.id)) }
+        lastMenu(bot)
     }
 
     func mute(_ bot: Bot, for seconds: TimeInterval) { mute(bot, until: Date().addingTimeInterval(seconds)) }
@@ -152,8 +175,7 @@ struct BotList: View {
                 }
             }
             .disabled(!ready)
-            IconButton(symbol: .plus, label: "New bot", filled: true) { show(.editBot(nil)) }
-                .disabled(!ready)
+            plus.disabled(!ready)
         }
         .padding(.leading, 16)
         .padding(.trailing, 8)
@@ -196,71 +218,121 @@ struct BotList: View {
     }
 
     var list: some View {
-        ScrollView {
+        let sides = sides, side = shownSide
+        let on = { (s: ListSide) in side == nil || side == s }
+        let waiting = waitingBots
+        let live = store.inOrder(store.bots.filter { listed($0) && on(sides.side(of: $0)) })
+        // A bot that waits for an answer leaves its place for the top of the list, and a pinned one for the faces.
+        let asks = live.filter { waiting.contains($0.id) }
+        let pinned = live.filter { store.isPinned($0.id) && !waiting.contains($0.id) }
+        let placed = Dictionary(grouping: live.filter { !store.isPinned($0.id) && !waiting.contains($0.id) }) { sides.section(of: $0) }
+        let groups = store.groups.filter { $0.kind != nil && on(.team) && sides.lists($0) } + store.groups.filter { $0.kind == nil && on(.me) }
+        let groupChats = store.groupChats.filter { on(sides.side(of: $0)) && matches($0.title) && (!onlyUnread || store.unread.contains($0.id)) }
+        return ScrollView {
             LazyVStack(spacing: 0) {
-                if let problem {
+                if let problem = failed ?? problem {
                     Text(problem).font(.system(size: 15)).foregroundStyle(Palette.destructive).padding(12)
                 }
+                sideSwitch
                 let typed = query.trimmingCharacters(in: .whitespaces)
-                if !typed.isEmpty {
-                    Button { show(.search(typed)) } label: {
-                        Label(String(localized: "Search the messages for “\(typed)”"), glyph: .search, size: 19)
-                            .font(.system(size: 16))
-                            .foregroundStyle(Palette.foreground)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .padding(.horizontal, 12)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(Pressed(shape: RoundedRectangle(cornerRadius: 12)))
+                if !typed.isEmpty { messageSearch(typed) }
+                if onlyUnread { unreadBar }
+                if !asks.isEmpty {
+                    section("_waiting", String(localized: "Waiting for you")) { rows(asks) }
                 }
-                if pinned.count == 1, let bot = pinned.first {
-                    // One main bot stands alone at the top, so it sits in the middle rather than in a grid's first cell.
-                    pinnedTile(bot)
-                        .frame(width: 128)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
-                } else if !pinned.isEmpty {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 4)], spacing: 4) {
-                        ForEach(pinned, id: \.id) { bot in pinnedTile(bot) }
-                    }
-                    .padding(.vertical, 4)
-                }
-                let groupChats = store.groupChats.filter { matches($0.title) }
+                faces(pinned)
                 if !groupChats.isEmpty {
                     section("_groupchats", String(localized: "Group chats")) {
                         ForEach(groupChats, id: \.id) { chat in
                             GroupChatRow(chat: chat, latest: store.caughtUp ? store.latest[chat.id] : nil, unread: store.unread.contains(chat.id), typing: typingWords(store.typing[chat.id]), me: me?.id) { openChat(chat.id) }
+                                .contextMenu { groupChatMenu(chat) }
                         }
                     }
                 }
-                ForEach(store.groups, id: \.id) { group in
-                    let bots = mine.filter { $0.group == group.id }
-                    if !bots.isEmpty {
-                        section(group.id, group.name) { rows(bots) }
+                ForEach(groups, id: \.id) { group in
+                    let bots = placed[group.id] ?? []
+                    // An empty folder stays, so there is a place to move bots to; a search or the unread ones hide it.
+                    if !bots.isEmpty || (query.isEmpty && !onlyUnread) {
+                        section(group.id, group.name, group: group) {
+                            rows(bots)
+                            if bots.isEmpty { emptyGroup(group, sides) }
+                        }
                     }
                 }
-                let loose = mine.filter { b in b.group == nil || !store.groups.contains { $0.id == b.group } }
+                let loose = placed[ListSides.own] ?? [], shared = placed[ListSides.shared] ?? []
                 if !loose.isEmpty {
-                    if store.groups.contains(where: { g in mine.contains { $0.group == g.id } }) {
-                        section("_other", String(localized: "Other")) { rows(loose) }
-                    } else {
+                    if groups.isEmpty && shared.isEmpty {
                         rows(loose)
+                    } else {
+                        section("_other", String(localized: "Private")) { rows(loose) }
                     }
                 }
-                let shared = store.inOrder(store.bots.filter { !isMine($0) && listed($0) })
                 if !shared.isEmpty {
                     section("_shared", String(localized: "Shared with you")) { rows(shared) }
                 }
-                if store.bots.isEmpty && store.groupChats.isEmpty {
+                if !store.bots.contains(where: { $0.archived != true }) && store.groupChats.isEmpty {
                     empty(String(localized: "No bots yet."))
-                } else if !query.isEmpty && pinned.isEmpty && mine.isEmpty && shared.isEmpty && groupChats.isEmpty {
-                    empty(String(localized: "No bot matches the search."))
+                } else if live.isEmpty && groupChats.isEmpty {
+                    if !query.isEmpty {
+                        empty(String(localized: "No bot matches the search."))
+                    } else if onlyUnread {
+                        empty(String(localized: "Nothing unread."))
+                    }
                 }
             }
             .padding(.horizontal, 8)
             .padding(.bottom, 8)
         }
         .scrollDismissesKeyboard(.immediately)
+    }
+
+    func messageSearch(_ typed: String) -> some View {
+        Button { show(.search(typed)) } label: {
+            Label(String(localized: "Search the messages for “\(typed)”"), glyph: .search, size: 19)
+                .font(.system(size: 16))
+                .foregroundStyle(Palette.foreground)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 12)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(Pressed(shape: RoundedRectangle(cornerRadius: 12)))
+    }
+
+    /// Says that the list is narrowed, as a list with bots missing from it would otherwise look broken.
+    var unreadBar: some View {
+        Button { onlyUnread = false } label: {
+            HStack(spacing: 8) {
+                Glyph.circleDot.image(16)
+                Text("Show only unread").frame(maxWidth: .infinity, alignment: .leading)
+                Glyph.x.image(16)
+            }
+            .font(.system(size: 15, weight: .medium))
+            .foregroundStyle(Palette.foreground)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(Palette.muted, in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Show all bots"))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+    }
+
+    /// The bots the person pinned, as large faces above the sections, in their order; the sections leave them out.
+    @ViewBuilder func faces(_ pinned: [Bot]) -> some View {
+        if pinned.count == 1, let bot = pinned.first {
+            // One main bot stands alone at the top, so it sits in the middle rather than in a grid's first cell.
+            pinnedTile(bot)
+                .frame(width: 128)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+        } else if !pinned.isEmpty {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 4)], spacing: 4) {
+                ForEach(pinned, id: \.id) { bot in pinnedTile(bot) }
+            }
+            .padding(.vertical, 4)
+        }
     }
 
     func empty(_ text: String) -> some View {
@@ -275,14 +347,6 @@ struct BotList: View {
             .padding(.top, 12)
     }
 
-    /// The bots the person pinned, as large faces above the sections, in their order; the sections leave them out.
-    var pinned: [Bot] {
-        store.inOrder(store.bots.filter { $0.archived != true && store.isPinned($0.id) && matches($0.name) })
-    }
-
-    var mine: [Bot] { store.inOrder(store.bots.filter { isMine($0) && listed($0) }) }
-
-    /// A bot that has a row in the sections: not archived, not pinned and matching the search.
     func pinnedTile(_ bot: Bot) -> some View {
         let chats = listedChats(store, bot: bot.id)
         return PinnedTile(
@@ -293,9 +357,8 @@ struct BotList: View {
         .contextMenu { menu(bot) }
     }
 
-    func listed(_ bot: Bot) -> Bool { bot.archived != true && !store.isPinned(bot.id) && matches(bot.name) }
-
-    func isMine(_ bot: Bot) -> Bool { bot.owner == nil || bot.owner == me?.id }
+    /// A bot the list shows: not archived, and one the search and the unread switch leave.
+    func listed(_ bot: Bot) -> Bool { bot.archived != true && matches(bot.name) && (!onlyUnread || isUnread(bot)) }
 
     func matches(_ name: String) -> Bool {
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -429,10 +492,7 @@ struct GroupChatRow: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 12) {
-                Glyph.users.image(22)
-                    .foregroundStyle(Palette.foreground)
-                    .frame(width: 48, height: 48)
-                    .background(Palette.muted, in: Circle())
+                ClusterFace(bots: chat.group?.bots ?? [], size: 48)
                     .overlay(alignment: .bottomTrailing) {
                         if chat.runningTurn != nil {
                             Circle().fill(Palette.success).frame(width: 13, height: 13)
@@ -552,6 +612,7 @@ struct BottomBar: View {
             .accessibilityLabel(Text(name ?? server))
             IconButton(symbol: .sun, label: "Today") { show(.today) }
             IconButton(symbol: .listTodo, label: "Tasks") { show(.tasks) }
+            IconButton(symbol: .users, label: "Meetings") { show(.meetings) }
             IconButton(symbol: .layoutGrid, label: "Apps") { show(.apps) }
             IconButton(symbol: .settings, label: "Settings", filled: true, action: open)
         }
@@ -569,11 +630,13 @@ struct BottomBar: View {
 }
 
 /// A bot's chats that its row stands for, the one with the latest word first; among chats with none, the newest
-/// made, as the server lists them. Archived chats are out of it.
+/// made, as the server lists them. Chats in the archive or put out of the list until a time are out of it, unless the
+/// bot wrote there since: nothing new is out of sight.
 @MainActor func listedChats(_ store: ChatStore, bot: String) -> [Chat] {
     let at = { (c: Chat) in store.latest[c.id]?.createdAt ?? 0 }
+    let now = Int64(Date().timeIntervalSince1970 * 1000)
     return store.chats(of: bot).enumerated()
-        .filter { $0.element.archived != true }
+        .filter { !ChatPlace.away($0.element, now: now) || store.unread.contains($0.element.id) }
         .sorted { a, b in at(a.element) != at(b.element) ? at(a.element) > at(b.element) : a.offset < b.offset }
         .map(\.element)
 }

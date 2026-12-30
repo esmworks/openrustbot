@@ -24,7 +24,8 @@ git-branch globe history image info key-round layout-grid list-todo log-out mess
 pause pencil pin pin-off play plug plus rotate-cw scroll-text search server settings settings-2 shield-check
 sliders-horizontal sparkles square square-pen sticky-note sun table terminal trash trending-down trending-up
 triangle-alert user-round users wifi-off x copy reply mic smile-plus phone phone-off
-cpu brain folder link-2 audio-lines chart-column lock
+cpu brain folder link-2 audio-lines chart-column lock download volume-2 ellipsis mail-open circle-dot
+keyboard eraser mouse-pointer monitor
 """.split()
 
 # Lucide icons the desktop does not draw yet, as lucide-react 0.542.0 ships them.
@@ -48,6 +49,14 @@ EXTRA = {
     ' 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 .244.473"/>',
     "flag": '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4'
     '.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/>',
+    "keyboard": '<path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/>'
+    '<path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
+    "eraser": '<path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0'
+    ' 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/>',
+    "mouse-pointer": '<path d="M12.586 12.586 19 19"/><path d="M3.688 3.037a.497.497 0 0 0-.651.651l6.5 15.999a.501.501 0'
+    ' 0 0 .947-.062l1.569-6.083a2 2 0 0 1 1.448-1.479l6.124-1.579a.5.5 0 0 0 .063-.947z"/>',
+    "monitor": '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/>'
+    '<line x1="12" x2="12" y1="17" y2="21"/>',
     "log-out": '<path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>',
     "table": '<path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/>'
     '<path d="M3 15h18"/>',

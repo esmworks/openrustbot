@@ -276,6 +276,11 @@ public struct Api: Sendable {
     }
 
     func raw(_ method: String, _ path: String, body: Data?, contentType: String = "application/json", query: [URLQueryItem] = []) async throws -> Data {
+        try await answer(method, path, body: body, contentType: contentType, query: query).0
+    }
+
+    /// The server's answer with its headers.
+    func answer(_ method: String, _ path: String, body: Data?, contentType: String = "application/json", query: [URLQueryItem] = []) async throws -> (Data, URLResponse) {
         let endpoint = try await route.resolve()
         var url = endpoint.base.appending(path: path)
         if !query.isEmpty, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
@@ -302,7 +307,7 @@ public struct Api: Sendable {
             let said = try? JSONDecoder().decode(ApiError.self, from: data)
             throw ServerError(message: said?.message ?? "The server answered \(status).", status: status, code: said?.code)
         }
-        return data
+        return (data, response)
     }
 }
 

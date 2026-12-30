@@ -61,3 +61,45 @@ extension Api {
         _ = try await raw("POST", "/api/memory-flags/\(flag)/dismiss", body: nil)
     }
 }
+
+/// The other models the server calls, the person's picture, and what a notice's test and a sheet of the spending give.
+extension Api {
+    public func mediaSettings() async throws -> MediaSettings {
+        try await get("/api/media")
+    }
+
+    public func editMediaSettings(_ change: EditMediaSettings) async throws -> MediaSettings {
+        try await call("PATCH", "/api/media", body: change)
+    }
+
+    /// The models the person's key for a provider can use.
+    public func providerModels(_ provider: String) async throws -> ModelList {
+        try await get("/api/providers/\(provider)/models")
+    }
+
+    public func profilePhoto() async throws -> String? {
+        let kept: ProfilePhoto = try await get("/api/profile/photo")
+        return kept.photo
+    }
+
+    /// Keeps a picture (a data URL) as the person's, or takes it away.
+    public func setProfilePhoto(_ photo: String?) async throws -> MyProfile {
+        try await call("PUT", "/api/profile/photo", body: ProfilePhoto(photo: photo))
+    }
+
+    /// The days' spending as a sheet's text.
+    public func usageCsv(days: UInt32) async throws -> Data {
+        try await raw("GET", "/api/usage/csv", body: nil, query: [URLQueryItem(name: "days", value: String(days))])
+    }
+
+    /// Sends a notice to every phone that gets them, and gives how many it went to.
+    public func testPush() async throws -> Int {
+        struct Went: Decodable { let sent: Int? }
+        let data = try await raw("POST", "/api/push/test", body: nil)
+        return try JSONDecoder().decode(Went.self, from: data).sent ?? 0
+    }
+
+    public func setPushLevel(_ device: String, _ level: PushLevel) async throws {
+        _ = try await raw("PATCH", "/api/push/devices/\(device)", body: JSONEncoder().encode(EditPushDevice(level: level)))
+    }
+}

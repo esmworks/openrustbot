@@ -2,69 +2,12 @@ import OrbKit
 import SwiftUI
 import UIKit
 
-/// What was spent in the last 30 days, today and this month against the limits, and for those who look after the
-/// server, the limits themselves.
-struct UsageSettings: View {
-    let store: ChatStore
-    let api: Api
-    let manages: Bool
-    @State private var report: UsageReport?
-    @State private var problem: String?
-
-    var body: some View {
-        PageSection(footer: report.map { $0.everyone ? String(localized: "Everyone's spending on this server.") : String(localized: "Your own spending.") }) {
-            if let report {
-                PageRow(label: String(localized: "Today"), value: spent(report.today))
-                RowDivider()
-                PageRow(label: String(localized: "This month"), value: spent(report.month))
-                RowDivider()
-                PageRow(label: String(localized: "Last 30 days"), value: dollars(report.total.costUsd),
-                        detail: String(localized: "\(Int(report.total.turns)) turns"))
-                if let plans = report.plans, plans.monthUsd > 0 {
-                    RowDivider()
-                    PageRow(label: String(localized: "Worth of the plans this month"), value: dollars(plans.monthUsd),
-                            detail: plans.feeUsd.map { String(localized: "At API prices; the plans cost \(dollars($0))") } ?? String(localized: "At API prices"))
-                }
-            } else {
-                PageRow(label: problem ?? String(localized: "Loading…"))
-            }
-        }
-        .task {
-            do { report = try await api.usage(days: 30) } catch { problem = error.localizedDescription }
-        }
-        if manages {
-            SpendingLimitCard(api: api)
-        }
-        if let bots = report?.bots, !bots.isEmpty {
-            PageSection(title: String(localized: "By bot")) {
-                ForEach(Array(bots.prefix(10).enumerated()), id: \.element.bot) { i, b in
-                    if i > 0 { RowDivider() }
-                    PageRow(label: store.bots.first { $0.id == b.bot }?.name ?? String(localized: "Deleted bot"), value: dollars(b.costUsd))
-                }
-            }
-        }
-        if let models = report?.models, !models.isEmpty {
-            PageSection(title: String(localized: "By model")) {
-                ForEach(Array(models.prefix(10).enumerated()), id: \.offset) { i, m in
-                    if i > 0 { RowDivider() }
-                    PageRow(label: m.model, value: dollars(m.costUsd), detail: m.engine)
-                }
-            }
-        }
-    }
-
-    /// What was spent, and of how much when there is a limit.
-    func spent(_ s: Spend) -> String {
-        guard let limit = s.limitUsd, limit > 0 else { return dollars(s.costUsd) }
-        return String(localized: "\(dollars(s.costUsd)) of \(dollars(limit))")
-    }
-}
-
 /// How this phone reaches the server: its address, the other servers the phone knows, the openrustbot.com account,
 /// the devices signed in to the server, and removing the server from the phone.
 struct ConnectionSettings: View {
     let server: SavedServer
     let api: Api
+    let store: ChatStore
     let me: Person?
     let open: (MainView.Route) -> Void
     let signOut: () -> Void
@@ -119,9 +62,11 @@ struct ConnectionSettings: View {
             }
         }
         .task { await loadSessions() }
+        PairCard(api: api)
         SecondFactorSection(api: api)
+        AskKeysSection(api: api, address: server.credentials?.url, bots: store.bots)
         PageSection(footer: server.relayed == nil
-            ? String(localized: "To connect again, show a new QR code on the desktop.")
+            ? String(localized: "To connect again, show a new QR code on another device.")
             : String(localized: "The server stays on your openrustbot.com account; you can open it here again.")) {
             PageRow(label: String(localized: "Remove this server from the phone"), symbol: .logOut, destructive: true) {
                 asking = true

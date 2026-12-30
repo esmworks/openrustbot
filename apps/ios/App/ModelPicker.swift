@@ -25,7 +25,7 @@ struct ModelPicker: View {
         VStack(spacing: 0) {
             if let list, !list.models.isEmpty {
                 MenuRow(label: String(localized: "Model"), value: shown) {
-                    MenuChoice(title: String(localized: "Default"), picked: model.isEmpty) { model = "" }
+                    MenuChoice(title: byDefault, picked: model.isEmpty) { model = "" }
                     // Claude lists its default with an empty id, to say which efforts it takes; "Default" stands for it.
                     ForEach(list.models.filter { !$0.id.isEmpty }, id: \.id) { choice in
                         MenuChoice(title: choice.name, picked: model == choice.id) { model = choice.id }
@@ -62,9 +62,15 @@ struct ModelPicker: View {
         .onChange(of: list) { _, _ in dropUnusedEffort() }
     }
 
+    /// The default, with the model it stands for now when the server says.
+    var byDefault: String {
+        guard let named = list?.models.first(where: \.id.isEmpty)?.standsFor else { return String(localized: "Default") }
+        return String(localized: "Default (\(named))")
+    }
+
     /// The model's name for the row: the listed name, else the id as it was written.
     var shown: String {
-        if model.isEmpty { return String(localized: "Default") }
+        if model.isEmpty { return byDefault }
         return list?.models.first { $0.id == model }?.name ?? model
     }
 

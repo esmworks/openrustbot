@@ -242,7 +242,12 @@ mod tests {
     #[test]
     fn the_way_is_told_in_the_persons_language_for_both_apps() {
         let said = answer("dark theme", "tr");
-        assert!(said.contains("Desktop: Ayarlar › Görünüm › Tema\nPhone: not on the phone"), "{said}");
+        assert!(said.contains("Desktop: Ayarlar › Görünüm › Tema\nPhone: Ayarlar › Görünüm › Tema"), "{said}");
+        let said = answer("app icon", "en");
+        assert!(said.contains("Phone: Settings › Appearance › App icon"), "{said}");
+        // What belongs to the computer alone is said to be missing on the phone, not left out.
+        let said = answer("start the app when the computer starts", "en");
+        assert!(said.contains("Phone: not on the phone"), "{said}");
         let said = answer("mute a bot", "en");
         assert!(said.contains("Desktop: right-click the bot in the sidebar › Mute\nPhone: press and hold the bot in the list › Mute"), "{said}");
         let said = answer("bot's own notes", "en");

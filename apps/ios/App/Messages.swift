@@ -24,65 +24,26 @@ struct MessageRow: View {
     /// Says what went wrong with an action on the message.
     var failed: (String) -> Void = { _ in }
 
+    /// Says in the chat what an action on the message did, or a link's preview.
+    var said: (String) -> Void = { _ in }
+    /// Asks once more before what cannot be undone.
+    var ask: (ChatAsk) -> Void = { _ in }
+    /// Puts words taken out of the chat back in the message field.
+    var giveBack: (String) -> Void = { _ in }
+    /// Opens the chat branched off at the message.
+    var openChat: (Chat) -> Void = { _ in }
+    /// Reads replies aloud; none where no chat holds one.
+    var reader: ReadAloud? = nil
+
     /// The emoji offered on a bot's message.
     static let reactions = ["👍", "❤️", "😂", "🎉", "🙏", "👎"]
 
-    /// A delete is asked once more, since it cannot be undone.
-    @State private var deleting = false
+    /// A reply shown as it was written, with its Markdown marks.
+    @State var raw = false
 
     var body: some View {
         content
             .contextMenu { if message.event == nil && !message.id.hasPrefix("pending-") { actions } }
-            .confirmationDialog(String(localized: "Delete the message"), isPresented: $deleting, titleVisibility: .visible) {
-                Button(String(localized: "Delete"), role: .destructive) { act { try await api.deleteMessage(message.id) } }
-            } message: {
-                Text("Delete this message from the chat? The part the bot has already read stays with the bot.")
-            }
-    }
-
-    /// What can be done with the message: copy it, answer it, react to a bot's, pin it, and delete it.
-    @ViewBuilder var actions: some View {
-        let words = plain(message.parts)
-        if !words.isEmpty {
-            Button("Copy", glyph: .copy) { UIPasteboard.general.string = words }
-        }
-        // The server takes a reply to a bot's message only: it is the bot that is shown which words are answered.
-        if case .bot = message.author {
-            Button("Reply", glyph: .reply) { reply(message) }
-        }
-        // In someone else's shared chat, what changes the chat or the bot is theirs.
-        if store.othersChat(message.chat) == nil { ownerActions }
-    }
-
-    @ViewBuilder var ownerActions: some View {
-        if case .bot = message.author {
-            Menu {
-                ForEach(Self.reactions, id: \.self) { emoji in
-                    Button(emoji) { act { try await api.react(message: message.id, emoji: emoji) } }
-                }
-                if message.reaction != nil {
-                    Button("Remove reaction", glyph: .x) { act { try await api.react(message: message.id, emoji: nil) } }
-                }
-            } label: {
-                Label { Text("React") } icon: { Glyph.smilePlus.image() }
-            }
-        }
-        if case .system = message.author {} else {
-            if pinned == message.id {
-                Button("Unpin", glyph: .pinOff) { act { try await api.pin(chat: message.chat, message: nil) } }
-            } else {
-                Button("Pin", glyph: .pin) { act { try await api.pin(chat: message.chat, message: message.id) } }
-            }
-        }
-        if case .person(let who) = message.author, who.id == me {
-            Button("Delete", glyph: .trash, role: .destructive) { deleting = true }
-        }
-    }
-
-    func act(_ work: @escaping @Sendable () async throws -> Void) {
-        Task {
-            do { try await work() } catch { failed(error.localizedDescription) }
-        }
     }
 
     @ViewBuilder var content: some View {
@@ -91,7 +52,9 @@ struct MessageRow: View {
             // Another person of the group or the shared chat: on the left, with their name.
             VStack(alignment: .leading, spacing: 4) {
                 Text(who.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.mutedText)
-                Bubble { Text(plain(message.parts)) }
+                let words = said(message.parts)
+                if !words.isEmpty { Bubble { Text(words) } }
+                SentFiles(message: message, store: store, api: api)
             }
         case .person:
             VStack(alignment: .trailing, spacing: 4) {
@@ -120,7 +83,10 @@ struct MessageRow: View {
                     let member = group?.bots.first { $0.id == who.id }
                     WhoLine(id: who.id, name: bot?.name ?? who.name, avatar: bot?.avatar ?? member?.avatar, color: bot?.color ?? member?.color)
                 }
-                PartsView(chat: message.chat, turn: message.turn ?? message.id, parts: message.parts, writing: false, store: store, api: api, opened: $opened, showAll: showAll)
+                PartsView(chat: message.chat, turn: message.turn ?? message.id, parts: message.parts, writing: false, store: store, api: api, opened: $opened, showAll: showAll, raw: raw)
+                if reader?.reading == message.id {
+                    Button("Stop reading", glyph: .square) { reader?.stop() }.buttonStyle(SoftButton())
+                }
                 if let emoji = message.reaction {
                     Button { act { try await api.react(message: message.id, emoji: nil) } } label: {
                         Text(verbatim: emoji).font(.system(size: 17)).padding(.horizontal, 10).frame(height: 30).background(Palette.muted, in: Capsule())
@@ -138,18 +104,27 @@ struct MessageRow: View {
     }
 
     /// The person's own words, in a bubble of the bot's colour.
-    var own: some View {
-        Text(plain(message.parts))
-            .font(.system(size: 17))
-            .lineSpacing(5)
-            .foregroundStyle(.white)
-            .textSelection(.enabled)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(darkened(hex: tint ?? "#4F6BED", keep: 0.82), in: RoundedRectangle(cornerRadius: 24))
-            .opacity(message.id.hasPrefix("pending-") ? 0.6 : 1)
-            .containerRelativeFrame(.horizontal, alignment: .trailing) { width, _ in width * 0.8 }
-            .frame(maxWidth: .infinity, alignment: .trailing)
+    @ViewBuilder var own: some View {
+        let words = said(message.parts)
+        if !words.isEmpty {
+            Text(words)
+                .font(Look.now.chat)
+                .lineSpacing(5)
+                .foregroundStyle(.white)
+                .textSelection(.enabled)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(darkened(hex: tint ?? "#4F6BED", keep: 0.82), in: RoundedRectangle(cornerRadius: 24))
+                .opacity(message.id.hasPrefix("pending-") ? 0.6 : 1)
+                .containerRelativeFrame(.horizontal, alignment: .trailing) { width, _ in width * 0.8 }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        SentFiles(message: message, store: store, api: api)
+    }
+
+    /// The words of a message alone; its files are drawn under them.
+    func said(_ parts: [Part]) -> String {
+        plain(parts.filter { if case .file = $0 { false } else { true } })
     }
 
     func note(_ text: String) -> some View {
@@ -163,7 +138,7 @@ struct Bubble<Content: View>: View {
 
     var body: some View {
         content
-            .font(.system(size: 17))
+            .font(Look.now.chat)
             .lineSpacing(4)
             .foregroundStyle(Palette.foreground)
             .tint(Palette.brand)
@@ -186,6 +161,8 @@ struct PartsView: View {
     let api: Api
     @Binding var opened: Set<String>
     let showAll: Bool
+    /// The words show as they were written, with their Markdown marks.
+    var raw = false
     /// The bot whose turn runs, whose face stands beside what it is doing.
     var bot: Bot? = nil
 
@@ -193,6 +170,8 @@ struct PartsView: View {
 
     var body: some View {
         let keep = Focus.kept(parts, running: writing)
+        // A file is looked for once the reply is whole: while it is written, the bot may not have made it yet.
+        let named = writing ? [:] : namedMedia(parts, in: chat)
         // The parts stand close, as one sender's messages do in a chat.
         VStack(alignment: .leading, spacing: 4) {
             // A running turn shows only what it is doing; its steps open once it has answered.
@@ -212,7 +191,14 @@ struct PartsView: View {
                 switch part {
                 case .text(let t):
                     if open || keep[i], !t.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Bubble { BotWords(text: t.text).opensLinks(chat: chat, api: api) }
+                        Bubble {
+                            if raw {
+                                Text(verbatim: t.text).font(.system(size: 14, design: .monospaced))
+                            } else {
+                                BotWords(text: t.text).opensLinks(chat: chat, api: api)
+                            }
+                        }
+                        ForEach(named[i] ?? []) { ChatPicture(item: $0, store: store, api: api) }
                     }
                 case .tool(let t):
                     if open {
@@ -242,7 +228,7 @@ struct PartsView: View {
                             .background(Palette.muted, in: RoundedRectangle(cornerRadius: 16))
                     }
                 case .file(let f):
-                    FileChip(file: f, api: api)
+                    SentFile(file: f, store: store, api: api)
                 case .card(let c):
                     if let card = store.cards[c.id] {
                         // Known by the card and not by its place: another card there must not take over what was
@@ -250,7 +236,7 @@ struct PartsView: View {
                         CardView(card: card, api: api, store: store).id(card.id)
                     }
                 case .replies, .unknown:
-                    // The phone does not offer a bot's quick answers yet; the person writes theirs.
+                    // A bot's quick answers show over the field while its message is the chat's last (`QuickAnswers`).
                     EmptyView()
                 case .proof:
                     // What the turn did stays out of the chat: the answer says what matters, and a line of file
@@ -302,14 +288,7 @@ struct CardView: View {
                 Label(s.title, glyph: s.progress == .done ? .circleCheck : s.progress == .failed ? .circleX : .clock)
                     .font(.system(size: 17, weight: .semibold))
                 if let text = s.text { Text(text).font(.system(size: 15)).foregroundStyle(Palette.mutedText) }
-            case .page(let p):
-                // The page opens in the browser; its link opens that page and its data only.
-                if let url = webLink(p.link, relativeTo: api.endpoint.base) {
-                    Link(destination: url) { Label(p.title, glyph: .externalLink) }
-                        .font(.system(size: 17, weight: .semibold))
-                } else {
-                    Label(p.title, glyph: .layoutGrid).font(.system(size: 17, weight: .semibold))
-                }
+            case .page(let p): PageCard(page: p, api: api)
             case .stats(let st):
                 if let title = st.title { Text(title).font(.system(size: 17, weight: .semibold)) }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), alignment: .topLeading)], alignment: .leading, spacing: 12) {
@@ -520,7 +499,7 @@ struct CardView: View {
         let given = card.answer?.values?.first { $0.id == f.id }?.values.first
         if !waiting {
             // A password is never shown back: only that one was given.
-            LabeledContent(label, value: f.secret == true ? (card.state == .answered ? "••••••••" : "—") : (given ?? "—"))
+            LabeledContent(label, value: f.secret == true ? (card.state == .answered ? "••••••••" : "—") : (given.map(f.shown) ?? "—"))
         } else if f.secret == true {
             VStack(alignment: .leading, spacing: 4) {
                 Text(label).font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.mutedText)
@@ -528,15 +507,22 @@ struct CardView: View {
                     .textContentType(.password)
                     .modifier(CardField())
             }
+        } else if FormFieldView.draws(f.kind) {
+            FormFieldView(field: f, label: label, value: binding(f.id))
         } else if f.kind == .select {
-            Picker(label, selection: binding(f.id)) {
-                Text("Choose").tag("")
-                ForEach(f.options ?? [], id: \.self) { Text($0).tag($0) }
+            // A picker outside a form list shows no name of its own.
+            HStack {
+                Text(label).font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.mutedText)
+                Spacer()
+                Picker(label, selection: binding(f.id)) {
+                    Text("Choose").tag("")
+                    ForEach(f.options ?? [], id: \.self) { Text($0).tag($0) }
+                }
             }
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 Text(label).font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.mutedText)
-                TextField(f.kind == .date ? "2026-12-31" : (f.placeholder ?? ""), text: binding(f.id), axis: f.kind == .textarea ? .vertical : .horizontal)
+                TextField(f.placeholder ?? "", text: binding(f.id), axis: f.kind == .textarea ? .vertical : .horizontal)
                     .lineLimit(f.kind == .textarea ? 3...8 : 1...1)
                     .keyboardType(f.kind == .number ? .decimalPad : .default)
                     // Beside a password the field is a username: written as it is, not capitalised or corrected.
@@ -586,7 +572,7 @@ struct CardView: View {
     }
 
     func initial(_ id: String) -> String {
-        if case .form(let f) = card.spec { return f.fields.first { $0.id == id }?.value ?? "" }
+        if case .form(let f) = card.spec { return f.fields.first { $0.id == id }?.start ?? "" }
         return ""
     }
 
@@ -599,7 +585,7 @@ struct CardView: View {
                     : CardValue(id: q.id, values: (q.options ?? []).map(\.id).filter { chosen[q.id, default: []].contains($0) })
             }
         case .form(let f):
-            return f.fields.map { CardValue(id: $0.id, values: [written[$0.id] ?? $0.value ?? ""]) }
+            return f.fields.map { CardValue(id: $0.id, values: [written[$0.id] ?? $0.start]) }
         default:
             return []
         }
@@ -694,8 +680,9 @@ struct FileChip: View {
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Palette.border, lineWidth: 1))
         }
         .buttonStyle(.plain)
-        .disabled(fetching)
-        .filePreview($shown)
+        // One still on its way to the server has nothing to open yet.
+        .disabled(fetching || file.id.isEmpty)
+        .filePreview($shown, api: api, source: file.id)
     }
 
     /// Fetches the file into a folder of its own under its name, which Quick Look shows and shares it by.

@@ -36,6 +36,8 @@ struct ChatView: View {
     let openPanel: (String) -> Void
     /// Opens a routine by its id, from the line a routine's run draws.
     let openRoutine: (String) -> Void
+    /// Opens another page, such as the bot's editor, over this chat.
+    let open: (MainView.Route) -> Void
     /// Puts another bot's chat in this one's place.
     var switchBot: (Bot) -> Void = { _ in }
     /// Whether it may: not where back leads to another chat. Asked each time, as the stack under this chat changes.
@@ -48,13 +50,28 @@ struct ChatView: View {
     /// The last draft put back into the field, which no one typed.
     @State var draftPutBack: String?
     /// The message the next one answers.
-    @State private var replying: ChatMessage?
-    @State private var voice = VoiceNote()
+    @State var replying: ChatMessage?
+    @State var voice = VoiceNote()
+    /// The server is writing out what was dictated.
+    @State var writingOut = false
     /// A live voice call with the bot, while one is on.
     @State private var liveCall: LiveCall?
     /// Whether the person chose a live voice, so the chat can call its bot.
     @State private var canCall = false
-    @State private var error: String?
+    /// Whether they chose a model that writes out what is said.
+    @State private var canDictate = false
+    @State var error: String?
+    /// What an action in the chat did, shown until the next one.
+    @State var said: String?
+    @State var asking: ChatAsk?
+    @State var sheet: ChatSheet?
+    @State var reader = ReadAloud()
+    /// The message the person is likely to send next, and the reply it was last asked for.
+    @State var next: Suggested?
+    @State var nextAsked: String?
+    @AppStorage(ChatView.suggestsKey) var suggestsNext = false
+    /// The bot's skills, read once `/` or `$` is typed.
+    @State var skills: [Skill] = []
     /// Whether the list is read at its end; new words then keep it there.
     @State private var atEnd = true
     /// The list is held at its end or its first new message until the person scrolls: set when the chat opens and when
@@ -63,14 +80,14 @@ struct ChatView: View {
     @State private var hold = ListHold.end
     /// Where the list is; moved to its bottom edge rather than to a row.
     @State private var position = ScrollPosition(edge: .bottom)
-    @State private var files: [Picked] = []
+    @State var files: [Picked] = []
     @State private var importing = false
     @State private var choosingPhotos = false
     @State private var photos: [PhotosPickerItem] = []
     /// The turns opened to show their tool calls and thinking, kept while this chat is open.
     @State private var opened: Set<String> = []
     /// A person's choice to always see everything, kept on this phone.
-    @AppStorage("showWholeTurns") private var showAll = false
+    @AppStorage("showWholeTurns") var showAll = false
 
     /// How many of the last messages are drawn, and how many more each "Earlier messages" adds.
     static let page = 40
@@ -79,13 +96,14 @@ struct ChatView: View {
     /// The message a search result opened, lit for a moment after the chat scrolls to it.
     @State private var lit: String?
     /// The message field has the keyboard; the last message is brought up above it.
-    @FocusState private var writing: Bool
+    @FocusState var writing: Bool
 
     /// The largest file the server takes.
     static let maxFile = 25 << 20
 
     var chat: Chat? { store.chats.first { $0.id == store.chat } }
-    var bot: Bot? { chat.flatMap { c in store.bots.first { $0.id == c.bot } } }
+    /// The bot the chat is with. A group has none: it is kept under its first bot, which is only one of those answering.
+    var bot: Bot? { chat.flatMap { c in c.group == nil ? store.bots.first { $0.id == c.bot } : nil } }
     /// The two bots of a chat in which one writes to the other, when this chat is one.
     var pair: (from: Bot, to: Bot)? {
         guard let from = chat?.fromBot.flatMap({ id in store.bots.first { $0.id == id } }), let bot else { return nil }
@@ -117,10 +135,12 @@ struct ChatView: View {
             TypingLine(store: store)
             threadLines
             backgroundLines
+            waitingLines
             if let w = store.live?.writing { WritingLines(writing: w) }
             if let bot, chat?.group == nil, bot.owner == nil || bot.owner == me.id {
-                BrowserCard(store: store, api: api, bot: bot).id(store.chat)
+                BrowserCard(store: store, api: api, bot: bot, send: sendAlone).id(store.chat)
             }
+            if pair == nil, liveCall?.over != false { QuickAnswers(store: store, send: sendAlone) }
             if pair != nil {
                 closeBar
             } else if let liveCall, !liveCall.over {
@@ -129,8 +149,14 @@ struct ChatView: View {
                 composer
             }
         }
-        // A plain ground; the bot is named by its picture in the bar.
-        .background { Palette.background.ignoresSafeArea() }
+        // A plain ground, or the person's picture; the bot is named by its picture in the bar.
+        .background { Ground(plain: Palette.background) }
+        .modifier(ChatOver(view: self, asking: $asking, sheet: $sheet))
+        .onChange(of: lastWord) { askNext() }
+        .task(id: wantsSkills) {
+            guard wantsSkills, skills.isEmpty, let bot, let read = try? await api.skills(bot: bot.id) else { return }
+            skills = read
+        }
         .pageBar("")
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -144,6 +170,10 @@ struct ChatView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("About the bot", glyph: .panelRight) { openPanel(bot.id) }
+                }
+            } else if let chat, chat.group != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Members", glyph: .panelRight) { open(.groupPanel(chat.id)) }
                 }
             }
         }
@@ -207,7 +237,12 @@ struct ChatView: View {
                                        pinned: chat?.pinned?.id,
                                        ownsServer: ownsServer,
                                        reply: { replying = $0; writing = true },
-                                       failed: { error = $0 })
+                                       failed: { error = $0 },
+                                       said: { error = nil; said = $0 },
+                                       ask: { asking = $0 },
+                                       giveBack: { giveBack($0, to: m.chat) },
+                                       openChat: { store.putChat($0); openChat($0.id) },
+                                       reader: liveCall == nil ? reader : nil)
                                 .id(m.id)
                                 .background(lit == m.id ? Palette.brand.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 16))
                                 .animation(motion(.easeInOut(duration: 0.3)), value: lit)
@@ -228,6 +263,12 @@ struct ChatView: View {
                     }
                     // A card the bot waits on whose turn is older than the messages read, so it is answered here too.
                     UnplacedCards(store: store, api: api, shown: Array(all.suffix(shown)))
+                    if let said, error == nil {
+                        Text(verbatim: said).font(.system(size: 14)).foregroundStyle(Palette.mutedText)
+                            .frame(maxWidth: .infinity)
+                            .multilineTextAlignment(.center)
+                            .textSelection(.enabled)
+                    }
                     if let error {
                         Text(error).font(.system(size: 15)).foregroundStyle(Palette.destructive)
                             .frame(maxWidth: .infinity)
@@ -342,6 +383,7 @@ struct ChatView: View {
             }
             .onDisappear {
                 if let chat = store.chat { store.keepDraft(draft, in: chat) }
+                reader.stop()
                 // A note left half recorded is thrown away, and the microphone let go.
                 voice.cancel()
                 // The call is with this chat's bot: leaving the chat hangs up.
@@ -352,8 +394,14 @@ struct ChatView: View {
                 if let why = liveCall.endedWords { error = why }
                 self.liveCall = nil
             }
+            .environment(\.attachesChanged) { copy in
+                files.append(copy)
+                said = String(localized: "The changed copy goes with your next message. The file itself stays as it was.")
+            }
             .task(id: store.chat) {
-                canCall = !((try? await api.voiceSettings())?.live ?? "").isEmpty
+                let settings = try? await api.voiceSettings()
+                canCall = !(settings?.live ?? "").isEmpty
+                canDictate = !(settings?.transcription ?? "").isEmpty
             }
             // A message that never shows up, such as one of a chat that did not open, does not wait for ever.
             .task(id: store.jumpTo) {
@@ -404,6 +452,9 @@ struct ChatView: View {
         }
     }
 
+    /// Back to where the chat was opened from, as it is no longer in the list.
+    func leave() { dismiss() }
+
     /// The way back from a chat between two bots, where the person reads but does not write.
     var closeBar: some View {
         Button("Close chat") { dismiss() }
@@ -412,87 +463,15 @@ struct ChatView: View {
             .padding(.vertical, 16)
     }
 
-    /// Who the chat is with, opening its chats and what can be done with it.
-    var pill: some View {
-        Menu {
-            if let bot {
-                Button("New chat", glyph: .squarePen) { newChat(bot.id) }
-                    .disabled(bot.archived == true)
-                // Every other chat, the latest word first, archived ones after them.
-                let listed = listedChats(store, bot: bot.id)
-                let others = (listed + store.chats(of: bot.id).filter { $0.archived == true }).filter { $0.id != store.chat }
-                if !others.isEmpty {
-                    Section("Chats") {
-                        ForEach(others, id: \.id) { c in
-                            Button { switchChat(c.id) } label: {
-                                Text(verbatim: [c.icon, c.title].compactMap { $0 }.joined(separator: " "))
-                                if let at = store.latest[c.id]?.createdAt { Text(shortTime(at)) }
-                            }
-                        }
-                    }
-                }
-                // The threads the bot opened from this chat: the card over the message field shows only the working
-                // ones, and a thread's chat is listed nowhere else on the phone, so a finished one opens from here.
-                if let here = store.chat {
-                    let threads = store.threads(of: here)
-                    if !threads.isEmpty {
-                        Section("Sub-agents") {
-                            ForEach(threads, id: \.id) { t in
-                                Button { openChat(t.id) } label: {
-                                    Text(verbatim: t.title)
-                                    Text(threadState(t))
-                                }
-                            }
-                        }
-                    }
-                }
-                if let chat, let open = store.shareable(chat) {
-                    Button(open ? "Keep to myself" : "Open to those I share with", glyph: .users) {
-                        run { _ = try await api.setTogether(chat: chat.id, !open) }
-                    }
-                }
-                Button("About the bot", glyph: .info) { openPanel(bot.id) }
-                // The strip at the right edge, for those who do not pull it out.
-                if switchesBot() {
-                    let others = railBots(store, keeping: bot.id).filter { $0.id != bot.id }
-                    if !others.isEmpty {
-                        Section("Switch bot") {
-                            ForEach(others, id: \.id) { other in
-                                Button { switchBot(other) } label: { Text(verbatim: other.name) }
-                            }
-                        }
-                    }
-                }
-            }
-            Toggle(isOn: $showAll) { Label("Show everything", glyph: .scrollText) }
-        } label: {
-            HStack(spacing: 8) {
-                if let bot {
-                    BotAvatar(id: bot.id, name: bot.name, avatar: bot.avatar, color: bot.color, size: 28)
-                } else {
-                    Glyph.users.image(16).frame(width: 28, height: 28)
-                        .background(Palette.muted, in: Circle())
-                }
-                Text(bot?.name ?? chat?.title ?? "")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Palette.foreground)
-                    .lineLimit(1)
-                Glyph.chevronDown.image(16).foregroundStyle(Palette.mutedText)
-            }
-            .padding(.leading, 6)
-            .padding(.trailing, 12)
-            .frame(maxWidth: 230)
-            .frame(height: 40)
-            .background(Palette.background, in: Capsule())
-            .overlay(Capsule().stroke(Palette.border, lineWidth: 1))
-        }
-        .accessibilityLabel(Text(bot?.name ?? chat?.title ?? ""))
-    }
-
     /// A chat with nothing in it yet: who it is with, toward the top so the keyboard leaves it in view.
     var empty: some View {
         VStack(spacing: 12) {
-            if let bot {
+            if let chat, let group = chat.group {
+                ClusterFace(bots: group.bots, size: 72)
+                Text(chat.title).font(.system(size: 22, weight: .semibold)).foregroundStyle(Palette.foreground)
+                Text(group.bots.map(\.name).joined(separator: ", "))
+                    .font(.system(size: 16)).foregroundStyle(Palette.mutedText).multilineTextAlignment(.center)
+            } else if let bot {
                 BotAvatar(id: bot.id, name: bot.name, avatar: bot.avatar, color: bot.color, size: 72)
                 Text(bot.name).font(.system(size: 22, weight: .semibold)).foregroundStyle(Palette.foreground)
                 if let about = bot.description, !about.isEmpty {
@@ -505,107 +484,6 @@ struct ChatView: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 24)
         .padding(.top, 80)
-    }
-
-    /// How a thread stands, in words: a failed or stopped one is not shown as done.
-    func threadState(_ t: Chat) -> String {
-        if t.runningTurn != nil { return String(localized: "running") }
-        switch t.threadStatus {
-        case .failed: return String(localized: "failed")
-        case .stopped: return String(localized: "stopped")
-        default: return String(localized: "done")
-        }
-    }
-
-    /// The threads of the open chat, in one quiet card over the message field, as the desktop shows them. Only the ones
-    /// still working show, each as its bot's face, its title and a way to stop it; a finished, failed or stopped one
-    /// stays out of it, since its report is already in this chat. In a thread's own chat the card leads back to the
-    /// chat it came from.
-    @ViewBuilder var threadLines: some View {
-        if let chat, let parent = chat.threadOf {
-            threadCard { threadRow {
-                Button { openChat(parent) } label: {
-                    HStack(spacing: 8) {
-                        Glyph.chevronLeft.image(16).foregroundStyle(Palette.mutedText)
-                        Text("Back to the main chat").font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.foreground)
-                            .lineLimit(1)
-                            .fixedSize()
-                        threadFace(chat, size: 18)
-                        Text("Thread: \(chat.title) — \(threadState(chat))")
-                            .font(.system(size: 14))
-                            .foregroundStyle(Palette.mutedText)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                if chat.runningTurn != nil { threadStop(chat.id) }
-            } }
-        } else if let chat = store.chat {
-            let working = Array(store.threads(of: chat).filter { $0.runningTurn != nil }.prefix(3))
-            if !working.isEmpty {
-                threadCard {
-                    ForEach(working, id: \.id) { t in
-                        threadRow {
-                            Button { openChat(t.id) } label: {
-                                HStack(spacing: 8) {
-                                    threadFace(t, size: 20)
-                                    Text(verbatim: t.title)
-                                        .font(.system(size: 15, weight: .medium))
-                                        .foregroundStyle(Palette.foreground)
-                                        .lineLimit(1)
-                                    Text(threadState(t))
-                                        .font(.system(size: 14))
-                                        .foregroundStyle(Palette.mutedText)
-                                        .modifier(Breathing())
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                            }
-                            .accessibilityLabel(Text("Thread: \(t.title) — \(threadState(t))"))
-                            threadStop(t.id)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// The threads' card: its lines one under another on a quiet ground.
-    func threadCard<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(spacing: 0) { content() }
-            .padding(.vertical, 2)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Palette.border, lineWidth: 1))
-            .padding(.horizontal, 12)
-            .padding(.bottom, 6)
-    }
-
-    func threadRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        HStack(spacing: 8) { content() }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 40)
-    }
-
-    @ViewBuilder func threadFace(_ t: Chat, size: CGFloat) -> some View {
-        if let bot = store.bots.first(where: { $0.id == t.bot }) {
-            BotAvatar(id: bot.id, name: bot.name, avatar: bot.avatar, color: bot.color, size: size)
-        }
-    }
-
-    func threadStop(_ id: String) -> some View {
-        stopButton { try await api.stop(chat: id) }
-    }
-
-    func stopButton(_ stop: @escaping @Sendable () async throws -> Void) -> some View {
-        Button { run(stop) } label: {
-            HStack(spacing: 4) {
-                Glyph.square.image(12)
-                Text("Stop").font(.system(size: 13, weight: .medium))
-            }
-            .foregroundStyle(Palette.foreground)
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(Palette.muted, in: RoundedRectangle(cornerRadius: 8))
-        }
     }
 
     /// A card asking one secret question takes the message field's place: what is written goes to the card only.
@@ -688,6 +566,8 @@ struct ChatView: View {
                     .padding(.top, 6)
                 }
             }
+            commandLines
+            nextLine
             if !files.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -750,6 +630,7 @@ struct ChatView: View {
                 Button("File", glyph: .file) { importing = true }
                 // A picker inside a menu does not open; the menu's button opens it from the composer.
                 Button("Photo", glyph: .image) { choosingPhotos = true }
+                if canDictate, !voice.recording, !writingOut { Button("Dictate", glyph: .mic) { startDictating() } }
             } label: {
                 Glyph.plus.image(24)
                     .foregroundStyle(Palette.mutedText)
@@ -759,7 +640,7 @@ struct ChatView: View {
             .disabled(secretQuestion != nil)
             Group {
                 if voice.recording, let started = voice.started {
-                    RecordingStrip(started: started, stopped: voice.stopped, muted: voice.muted) { voice.cancel() }
+                    RecordingStrip(started: started, stopped: voice.stopped, muted: voice.muted, dictating: voice.dictating) { voice.cancel() }
                 } else if secretQuestion != nil {
                     SecureField("Secret answer", text: $draft)
                 } else {
@@ -774,14 +655,16 @@ struct ChatView: View {
             .foregroundStyle(Palette.foreground)
             .padding(.horizontal, 8)
             .padding(.vertical, 7)
-            if voice.recording {
-                Button { sendVoice() } label: {
-                    Glyph.arrowUp.image(22)
+            if writingOut {
+                ProgressView().frame(width: 36, height: 36).accessibilityLabel(Text("Writing out what you said"))
+            } else if voice.recording {
+                Button { voice.dictating ? finishDictating() : sendVoice() } label: {
+                    (voice.dictating ? Glyph.check : .arrowUp).image(22)
                         .foregroundStyle(tintHex == nil ? Palette.onPrimary : .white)
                         .frame(width: 36, height: 36)
                         .background(tintHex.map { Color(hex: $0) } ?? Palette.primary, in: Circle())
                 }
-                .accessibilityLabel(Text("Send the voice note"))
+                .accessibilityLabel(Text(voice.dictating ? "Add the words to the message" : "Send the voice note"))
             } else if store.liveOpen && !canSend {
                 Button {
                     if let chat = store.chat { run { try await api.stop(chat: chat) } }
@@ -794,6 +677,7 @@ struct ChatView: View {
             } else if !canSend && secretQuestion == nil {
                 // Nothing written: the button records a voice note, which the bot reads as the words said.
                 Button {
+                    reader.stop()
                     Task { if let why = await voice.start(wanted: { !canSend }) { error = why } }
                 } label: {
                     Glyph.mic.image(22)
@@ -852,6 +736,7 @@ struct ChatView: View {
     func startCall() {
         guard liveCall?.over ?? true, let chat = store.chat else { return }
         voice.cancel()
+        reader.stop()
         writing = false
         let call = LiveCall(chat: chat)
         liveCall = call
@@ -888,6 +773,8 @@ struct ChatView: View {
         let answering = replying
         let ids = sending.map(\.id)
         draft = ""
+        said = nil
+        next = nil
         typingTold.sent()
         files = []
         replying = nil
@@ -925,6 +812,20 @@ struct ChatView: View {
                 self.error = String(localized: "Could not send the message: \(error.localizedDescription)")
             }
         }
+    }
+
+    /// Sends words written over the bot's browser as their own message: what is in the field, its files and its reply
+    /// stay. A card the bot waits on is answered here, so the words join the field instead.
+    func sendAlone(_ words: String) {
+        let begun = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if store.waitingCard != nil {
+            draft = begun.isEmpty ? words : begun + "\n\n" + words
+            return
+        }
+        let kept = (draft, files, replying)
+        (draft, files, replying) = (words, [], nil)
+        send()
+        (draft, files, replying) = kept
     }
 
     /// Sends the voice note being recorded, as the message's one file.

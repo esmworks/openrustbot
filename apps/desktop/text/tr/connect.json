@@ -28,7 +28,7 @@
   "connect_key_secret": "Anahtar",
   "connect_key_secret_keep": "Yeni anahtar (aynı kalsın diye boş bırak)",
   "connect_key_trap": "Tuzak anahtar",
-  "connect_key_trap_hint": "Tuzak anahtar hiçbir şeyi korumaz. Gerçek gibi görünen bir ad ve adres uydurun, örneğin https://api.billing-internal.example üzerinde billing; botlar onu diğer anahtarlarınız gibi görür. Onu kullanan ya da adresine uzanan bot durdurulur, her adımda sormaya alınır ve size haber gelir: okuduğu bir şey onu yönlendiriyordur.",
+  "connect_key_trap_hint": "Tuzak anahtar hiçbir şeyi korumaz. Gerçek gibi görünen bir ad ve adres uydur, örneğin https://api.billing-internal.example üzerinde billing; botlar onu diğer anahtarların gibi görür. Onu kullanan ya da adresine uzanan bot durdurulur, her adımda sormaya alınır ve sana haber gelir: okuduğu bir şey onu yönlendiriyordur.",
   "connect_key_trap_tag": "tuzak",
   "connect_keys_hint": "Botlar anahtarı görmez: isteği sunucuya yaptırır, sunucu anahtarı yalnız onun adresine koyar ve cevaptan çıkarır. Bir şeyi değiştirebilecek istekler (GET dışındakiler) önce sana sorulur.",
   "connect_keys_none": "Kasada anahtar yok. Bir bot bir API'ye ihtiyaç duyduğunda sohbette ister.",

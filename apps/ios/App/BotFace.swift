@@ -3,21 +3,46 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-/// The face as it will look, above the ways to give it one: a photo, a figure, or a drawn shape and its colour. A photo
-/// picked here waits for Save like everything on the page, and is then given to the bot, which the server keeps once.
-/// The desktop's drawing a picture from a description is left to the desktop.
+/// The face as it will look, above the ways to give it one: a photo, a figure, a drawn shape and its colour, an emoji, or
+/// a picture drawn from a description. A photo or a drawing waits for Save like everything on the page, and is then
+/// given to the bot, which the server keeps once.
 struct FaceCard: View {
+    enum Way { case figure, shape, emoji, describe }
+
+    /// The way a bot's saved face was picked.
+    static func way(of avatar: String?) -> Way {
+        guard let avatar, !avatar.isEmpty else { return .figure }
+        if avatar.hasPrefix("object:") { return mascot(String(avatar.dropFirst("object:".count))) == nil ? .shape : .figure }
+        return isEmoji(avatar) ? .emoji : .figure
+    }
+
+    /// A face written as itself, not the address of a picture.
+    static func isEmoji(_ avatar: String) -> Bool { avatar.count <= 2 && !avatar.isEmpty }
+
+    /// The emoji offered: helpers and animals, growing things, light and weather, work, home and food, making and caring.
+    static let emoji = [
+        "🤖", "🦊", "🐱", "🐶", "🦉", "🐝", "🐢", "🐙", "🦄", "🐼", "🐨", "🦁", "🐸", "🐧",
+        "🌱", "🌿", "🍀", "🌸", "🌻", "🌳", "🍄", "⭐", "🌙", "☀️", "⚡", "🔥", "💡", "🌈",
+        "📚", "📈", "💼", "🛒", "✈️", "🏠", "☕", "🎨", "🎵", "🎯", "🧠", "🔧", "🩺", "💬",
+    ]
+
     /// The bot's id once it exists, for the colour a bot without one is given.
     let bot: String
     let name: String
     @Binding var avatar: String
     @Binding var color: String
-    /// Whether the drawn shapes are shown to pick from, rather than the figures.
-    @Binding var shapesShown: Bool
+    /// The way to a face shown now.
+    @Binding var way: Way
+    let api: Api
     /// A photo picked here and not saved yet, as the `data:` URL it is sent as; it wins over the face picked.
     @Binding var photo: String?
     @State private var item: PhotosPickerItem?
     @State private var problem: String?
+    @State private var described = ""
+    /// A drawing is on its way: one at a time, as each is paid for.
+    @State private var drawing = false
+    /// The picture shown now was drawn here.
+    @State private var drawn = false
 
     var body: some View {
         PageSection {
@@ -38,19 +63,86 @@ struct FaceCard: View {
                 Text(problem).font(.system(size: 13)).foregroundStyle(Palette.mutedText)
                     .frame(maxWidth: .infinity).padding(.top, 4)
             }
-            Picker(String(localized: "Avatar"), selection: $shapesShown) {
-                Text("Avatar").tag(false)
-                Text("Shape").tag(true)
+            Picker(String(localized: "Avatar"), selection: $way) {
+                Text("Avatar").tag(Way.figure)
+                Text("Shape").tag(Way.shape)
+                Text("Emoji").tag(Way.emoji)
+                Text("Describe").tag(Way.describe)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .padding(12)
-            grid(shapesShown ? faces.map(\.id) : mascots.map(\.id))
-            // A figure keeps its own colour, so the colours are offered with the shapes only.
-            if shapesShown {
+            switch way {
+            case .figure: grid(mascots.map(\.id))
+            case .shape:
+                grid(faces.map(\.id))
+                // A figure keeps its own colour, so the colours are offered with the shapes only.
                 RowDivider()
                 swatches.padding(.vertical, 6)
+            case .emoji:
+                emojiGrid
+                RowDivider()
+                TextRow(title: String(localized: "Or write one"), text: Binding { photo == nil && Self.isEmoji(avatar) ? avatar : "" } set: { typed in
+                    // The last one written stays, so another can be typed over it without deleting first.
+                    guard let last = typed.typed.last.map(String.init) else { return }
+                    photo = nil
+                    avatar = last
+                })
+            case .describe: describing
             }
+        }
+    }
+
+    var emojiGrid: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 44, maximum: 60), spacing: 6)], spacing: 6) {
+            ForEach(Self.emoji, id: \.self) { one in
+                let on = photo == nil && avatar == one
+                Button { photo = nil; avatar = one } label: {
+                    Text(verbatim: one).font(.system(size: 28))
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(on ? Palette.accent : .clear, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? Palette.outline : .clear, lineWidth: 2))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: one))
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 12)
+    }
+
+    /// A picture made from the person's words, shown above until Save.
+    @ViewBuilder var describing: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TextField(String(localized: "E.g. an orange fox with round glasses, flat colours"), text: $described, axis: .vertical)
+                .font(.system(size: 17)).foregroundStyle(Palette.foreground).lineLimit(2...5)
+            Button(action: draw) {
+                if drawing { Text("Drawing…") } else if drawn, photo != nil { Text("Draw again") } else { Text("Draw") }
+            }
+            .buttonStyle(SoftButton())
+            .disabled(drawing || described.typed.isEmpty)
+            Text(drawn && photo != nil ? "Saving makes this picture the bot's face." : "Drawn with your own key saved under AI services (OpenAI, xAI or Google Gemini); each drawing is paid for.")
+                .font(.system(size: 13)).foregroundStyle(Palette.mutedText)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    func draw() {
+        guard !drawing else { return }
+        drawing = true
+        problem = nil
+        Task {
+            do {
+                let made = try await api.drawBotPicture(described.typed)
+                if !made.isEmpty { photo = made; drawn = true }
+            } catch {
+                problem = error.localizedDescription
+            }
+            drawing = false
         }
     }
 

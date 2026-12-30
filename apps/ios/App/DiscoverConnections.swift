@@ -23,7 +23,11 @@ struct ConnectionsPart: View {
     @State private var connecting: CatalogConnection?
     @State private var busy: String?
     @State private var byCode: Connection?
+    /// What a link filled the form of a server by its address with.
+    @State private var filled: (name: String, url: String)?
+    @State private var refused = false
     @Environment(\.openURL) private var openURL
+    @Environment(Phone.self) private var phone
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -35,17 +39,31 @@ struct ConnectionsPart: View {
             if let list { sections(list) } else if problem == nil { PartNote(text: String(localized: "Loading…")) }
         }
         .task { await load() }
+        .onChange(of: phone.serverLink, initial: true) {
+            guard let link = phone.serverLink else { return }
+            phone.serverLink = nil
+            switch link {
+            case .fills(let name, let url):
+                filled = (name, url)
+                custom = true
+            case .refused: refused = true
+            }
+        }
+        .alert("This link cannot be used: a link may add only an MCP server at a web address, without a command or a key of its own.", isPresented: $refused) {
+            Button("Close", role: .cancel) {}
+        }
         // A sign-in finishes in the browser; the list is read again when the person comes back.
         .onChange(of: scenePhase) { if scenePhase == .active { Task { await load() } } }
+        .onChange(of: store.connectionsChanges) { Task { await load() } }
         .sheet(item: $managing) { service in
-            ManageConnection(api: api, store: store, me: me, service: service, redirect: list?.redirectUrl ?? "") { Task { await load() } }
+            ManageConnection(api: api, store: store, me: me, service: service, list: list) { Task { await load() } }
         }
         .sheet(item: $byCode) { account in CodeSignInSheet(api: api, connection: account) { Task { await load() } } }
         .sheet(item: $connecting) { entry in
-            ConnectSheet(api: api, entry: entry, redirect: list?.redirectUrl ?? "") { Task { await load() } }
+            ConnectSheet(api: api, entry: entry, list: list) { Task { await load() } }
         }
-        .sheet(isPresented: $custom) {
-            ConnectSheet(api: api, entry: nil, redirect: list?.redirectUrl ?? "") { Task { await load() } }
+        .sheet(isPresented: $custom, onDismiss: { filled = nil }) {
+            ConnectSheet(api: api, entry: nil, list: list, fromLink: filled != nil, name: filled?.name ?? "", url: filled?.url ?? "") { Task { await load() } }
         }
     }
 
@@ -153,8 +171,7 @@ struct ConnectionsPart: View {
     /// Connects a service at once when it asks nothing of the person (no key, no app of their own): made, then
     /// signed in in the browser for OAuth. Anything else opens the sheet that asks for it.
     func start(_ entry: CatalogConnection) {
-        let lent = entry.family.map { f in list?.connections.contains { c in list?.catalog.first { $0.id == c.catalog }?.family == f && c.ownClient == true } ?? false } ?? false
-        guard entry.auth != .token, !entry.needsClient || lent else {
+        guard entry.auth != .token, !entry.needsClient else {
             connecting = entry
             return
         }

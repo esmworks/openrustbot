@@ -17,7 +17,7 @@ struct RoutineEditor: View {
 
     /// The pages a routine's parts are written and read on.
     enum Part: Hashable, Identifiable {
-        case steps, settings, checks, trials, health, versions
+        case steps, settings, checks, trials, health, versions, templates
         var id: Self { self }
     }
 
@@ -34,14 +34,16 @@ struct RoutineEditor: View {
     @State private var busy = false
     @State private var problem: String?
     @State private var note: String?
+    /// What just came into the page, said at its top: a template or a version changes what is there.
+    @State private var said: String?
     @State private var asking = false
     @State private var runningWith = false
     /// The routine as the page opened it, which the fields started from. The routine given to the page follows the
     /// feed while it is open (a run, a change from another device): what differs from it was not all written here.
     @State private var openedAs: Routine?
 
-    init(store: ChatStore, api: Api, bot: String, routine: Routine?, openChat: @escaping (String) -> Void,
-         openRoutine: @escaping (String) -> Void = { _ in }) {
+    init(store: ChatStore, api: Api, bot: String, routine: Routine?, start: (words: String, schedule: Schedule?)? = nil,
+         openChat: @escaping (String) -> Void, openRoutine: @escaping (String) -> Void = { _ in }) {
         self.store = store
         self.api = api
         self.bot = bot
@@ -49,11 +51,12 @@ struct RoutineEditor: View {
         self.openChat = openChat
         self.openRoutine = openRoutine
         _openedAs = State(initialValue: routine)
-        _name = State(initialValue: routine?.name ?? "")
-        _prompt = State(initialValue: routine?.prompt ?? "")
+        // A new one can start from words the person keeps sending: they are what it does, and their beginning its name.
+        _name = State(initialValue: routine?.name ?? start.map { String($0.words.split(whereSeparator: \.isWhitespace).prefix(6).joined(separator: " ").prefix(60)) } ?? "")
+        _prompt = State(initialValue: routine?.prompt ?? start?.words ?? "")
         // A new routine starts on, as the desktop's does.
         _enabled = State(initialValue: routine?.enabled ?? true)
-        _draft = State(initialValue: routine.map { ScheduleDraft($0.schedule) } ?? ScheduleDraft())
+        _draft = State(initialValue: (routine?.schedule ?? start?.schedule).map { ScheduleDraft($0) } ?? ScheduleDraft())
         _steps = State(initialValue: routine?.steps ?? [])
         _settings = State(initialValue: routine?.settings ?? RoutineSettings())
     }
@@ -74,7 +77,7 @@ struct RoutineEditor: View {
         if enabled != routine.enabled { c.enabled = enabled }
         if draft != ScheduleDraft(routine.schedule), let schedule = draft.schedule { c.schedule = schedule }
         if steps != (routine.steps ?? []) { c.steps = steps }
-        if settings != (routine.settings ?? RoutineSettings()) { c.settings = settings }
+        if settings.tidied != (routine.settings ?? RoutineSettings()) { c.settings = settings.tidied }
         return c
     }
 
@@ -88,6 +91,18 @@ struct RoutineEditor: View {
 
     var body: some View {
         Page(title: routine == nil ? String(localized: "New routine") : String(localized: "Edit routine")) {
+            if let routine, let run = runs?.first, run.status == .waiting {
+                RoutineWaitingSection(api: api, routine: routine, run: run) { said in
+                    self.said = said
+                    await loadRuns()
+                }
+            }
+            if let said { Text(said).font(.system(size: 15)).foregroundStyle(Palette.mutedText).padding(.horizontal, 16) }
+            if routine == nil {
+                PageSection {
+                    PageRow(label: String(localized: "Start from a template"), detail: String(localized: "It fills the page; change anything before you save."), symbol: .layoutGrid) { part = .templates }
+                }
+            }
             PageSection {
                 TextRow(title: String(localized: "Name"), text: $name)
                 RowDivider()
@@ -107,7 +122,7 @@ struct RoutineEditor: View {
                                    retry: { retry(routine, $0) }, openChat: openChat)
                 testSection
             }
-            if let problem { ProblemLine(text: problem) }
+            if let problem { ProblemLine(text: problem, comes: true) }
             if let note { Text(note).font(.system(size: 15)).foregroundStyle(Palette.mutedText).padding(.horizontal, 16) }
             if let routine {
                 PageSection {
@@ -197,12 +212,14 @@ struct RoutineEditor: View {
     @ViewBuilder
     func destination(_ part: Part) -> some View {
         switch part {
+        case .templates:
+            RoutineTemplatesPage { fill($0) }
         case .steps:
             RoutineStepsPage(steps: $steps, bot: bot, bots: store.bots)
         case .settings:
-            RoutineSettingsPage(api: api, routine: routine, engine: engine, settings: $settings)
+            RoutineSettingsPage(api: api, routine: routine, bot: bot, engine: engine, settings: $settings)
         case .checks:
-            RoutineChecksPage(settings: $settings, timed: draft.kind != .manual)
+            RoutineChecksPage(api: api, bot: bot, settings: $settings, timed: draft.kind != .manual)
         case .trials:
             if let routine {
                 RoutineTrialsPage(api: api, routine: routine, steps: steps, engine: engine,
@@ -220,6 +237,18 @@ struct RoutineEditor: View {
         }
     }
 
+    /// A template goes into the new routine's page, to be changed and saved as the person likes.
+    func fill(_ t: RoutineTemplate) {
+        name = t.name
+        prompt = t.prompt
+        draft = ScheduleDraft(t.schedule)
+        steps = t.steps
+        settings = t.settings
+        part = nil
+        said = t.id == "urgent" ? String(localized: "The template is on the page. It reads mail sent to the bot's own address; nothing is saved yet.")
+            : String(localized: "The template is on the page; nothing is saved yet.")
+    }
+
     /// A saved version's instructions go into the page, and with `whole` its steps, model and checks too; a save
     /// keeps them.
     func restore(_ version: RoutineVersion, whole: Bool) {
@@ -231,7 +260,7 @@ struct RoutineEditor: View {
             if let checks = version.checks { settings.checks = checks }
         }
         part = nil
-        note = String(localized: "The version is written into the page. Save to keep it.")
+        said = String(localized: "The version is written into the page. Save to keep it.")
     }
 
     /// A bot's advice goes into the page, to be saved or not. A step taken out since it was asked is left out of it.
@@ -241,7 +270,7 @@ struct RoutineEditor: View {
             if let i = steps.firstIndex(where: { $0.id == a.id }) { steps[i].prompt = a.prompt }
         }
         part = nil
-        note = String(localized: "The suggestion is in the instructions; save to keep it.")
+        said = String(localized: "The suggestion is in the instructions; save to keep it.")
     }
 
     // MARK: Runs
@@ -294,6 +323,7 @@ struct RoutineEditor: View {
         busy = true
         problem = nil
         note = nil
+        said = nil
         Task {
             defer { busy = false }
             do { try await work() } catch { problem = error.localizedDescription }
@@ -301,6 +331,10 @@ struct RoutineEditor: View {
     }
 
     func save() {
+        if let wrong = settings.tidied.problem {
+            problem = wrong.words
+            return
+        }
         act {
             if let routine {
                 _ = try await api.editRoutine(routine.id, change)
@@ -308,7 +342,7 @@ struct RoutineEditor: View {
                 _ = try await api.newRoutine(
                     bot: bot,
                     NewRoutine(name: trimmedName, prompt: trimmedPrompt, schedule: schedule, timezone: zone, enabled: enabled,
-                               steps: steps.isEmpty ? nil : steps, settings: settings == RoutineSettings() ? nil : settings)
+                               steps: steps.isEmpty ? nil : steps, settings: settings.tidied == RoutineSettings() ? nil : settings.tidied)
                 )
             }
             dismiss()

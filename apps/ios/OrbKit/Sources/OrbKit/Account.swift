@@ -67,6 +67,13 @@ public struct AccountClient: Sendable {
         return list.servers
     }
 
+    /// A one-time code that links a server being installed to the account, under `name`.
+    public func installCode(name: String) async throws -> String {
+        struct Made: Decodable { var code: String }
+        let made: Made = try await call("POST", "/servers/install-codes", body: ["name": name])
+        return made.code
+    }
+
     /// Gives the account this phone's APNs token under its sign-in. A server linked to openrustbot.com sends notices
     /// through the account, which reaches the phone only by a token it was given so; signing out takes it back.
     public func registerPush(token: String, language: String) async throws {

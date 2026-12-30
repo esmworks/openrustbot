@@ -7,11 +7,18 @@ account lets other people in.
 
 ### Pairing a phone
 
-A phone pairs with a QR code the desktop shows (`POST /api/pair`): the code holds the server's address and a one-time
-code that lives two minutes, and the phone trades it for a session of its own. Start the server with `--public-url`
-(or `--allow-host`) so the code carries an address the phone can reach.
+A phone pairs with a QR code the desktop or another phone shows (`POST /api/pair`): the code holds the server's address
+and a one-time code that lives two minutes, and the phone trades it for a session of its own. Start the server with
+`--public-url` (or `--allow-host`) so the code carries an address the phone can reach.
 
 The iPhone app is in `apps/ios`: run `xcodegen` there and open `OrbPhone.xcodeproj`.
+
+The phone does what the computer's app does: chats and groups, bots and their pages, skills, connections, the vault,
+routines, tasks, meetings, the day page, a bot's computer and browser, and the settings of the person and of the server.
+What stays on the computer is what belongs to it: the server an app runs on the same machine and its updates, bots
+using that computer and its browser, the notch, dock and tray, keyboard shortcuts, bringing over what other assistants
+on that computer know, and lending its network or its security key to a bot. A routine's steps show as a list on the
+phone, not as a drawing.
 
 - It scans the QR code, or takes the same `openrustbot://pair?...` link opened or pasted.
 - It keeps its session in the Keychain.

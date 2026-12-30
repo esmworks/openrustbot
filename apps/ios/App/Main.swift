@@ -34,6 +34,8 @@ struct MainView: View {
     @State private var waitedEnough = false
     @State private var suggestions: [SkillSuggestion] = []
     @State private var problem: String?
+    /// The idea a new routine's page is filled from; its schedule does not fit in the path.
+    @State private var idea: RoutineIdea?
 
     enum Route: Hashable {
         case chat(String)
@@ -45,15 +47,28 @@ struct MainView: View {
         /// A search of the messages, starting from what was typed.
         case search(String)
         case vault
+        /// What bots read of one WhatsApp account.
+        case whatsApp(String)
         /// One part of the settings.
         case settingsSection(SettingsSection)
         case account
         /// A bot's editor; none makes a new bot.
         case editBot(String?)
+        /// A group chat's name, members and connections; none makes a new one.
+        case groupForm(String?)
+        /// Who is in a group chat, and what can be done with it.
+        case groupPanel(String)
         /// A routine's editor; with no routine, a new one of the bot.
         case routine(bot: String, id: String?)
+        /// A new routine of the bot, filled from words the person keeps sending it.
+        case routineIdea(bot: String, text: String)
+        /// The meetings and their minutes.
+        case meetings
+        case meeting(String)
         /// Keşfet, on one of its tabs.
         case discover(DiscoverView.Part)
+        /// The files, pictures and pages of a bot.
+        case library(String)
         /// The pages bots made, saved among the person's apps.
         case apps
     }
@@ -74,14 +89,14 @@ struct MainView: View {
     }
 
     /// Where the server is: its address, or the relay tunnel, asked again before each request.
-    @MainActor static func route(for server: SavedServer) -> ServerRoute {
+    @MainActor static func route(for server: SavedServer, through tunnels: Tunnels = .shared) -> ServerRoute {
         if let endpoint = server.credentials?.endpoint { return ServerRoute(endpoint) }
         let id = server.relayed ?? ""
         let device = UIDevice.current.name
         // Nothing listens there; it stands in until the tunnel names the port.
         let first = Endpoint(base: URL(string: "http://127.0.0.1:9")!, key: "")
-        return ServerRoute(first: first, refresh: { try await Tunnels.shared.endpoint(server: id, device: device) },
-                           lost: { Tunnels.shared.dropped($0) })
+        return ServerRoute(first: first, refresh: { try await tunnels.endpoint(server: id, device: device) },
+                           lost: { tunnels.dropped($0) })
     }
 
     /// The opening screen covers the list until the figures are in place and there is a list to show, or a problem to
@@ -105,6 +120,7 @@ struct MainView: View {
                 store: store,
                 api: api,
                 me: me,
+                people: people,
                 server: server.name,
                 ready: ready,
                 suggestions: suggestions.count,
@@ -117,6 +133,8 @@ struct MainView: View {
             .toolbar(.hidden, for: .navigationBar)
             // The chats' destination exists from here on, so a chat tapped before it can open now.
             .onAppear { openTapped() }
+            .onChange(of: phone.serverLink, initial: true) { openLinked() }
+            .onChange(of: me?.id) { openLinked() }
             .navigationDestination(for: Route.self) { route in
                 destination(route)
             }
@@ -155,6 +173,8 @@ struct MainView: View {
         .onChange(of: Notices.shared.token) { Task { await register() } }
         .onChange(of: Notices.shared.opened) { openTapped() }
         .onChange(of: store.skillSuggestionsChanges) { Task { await refreshSuggestions() } }
+        // The person's own name stands under the list, whichever device it was changed on.
+        .onChange(of: store.profileChanges) { Task { await refreshCatalog() } }
         .onChange(of: store.peopleChanges) { Task { if let now = try? await api.people() { people = now } } }
         // What the phone keeps of the server is written when the app leaves the screen, the moment it may be ended.
         .onChange(of: scenePhase) { before, _ in
@@ -203,6 +223,7 @@ struct MainView: View {
                     newChat: newChat(bot:),
                     openPanel: { path.append(.panel($0)) },
                     openRoutine: openRoutine,
+                    open: { path.append($0) },
                     switchBot: { (bot: Bot) in switchBot(bot) },
                     switchesBot: { switchesBot }
                 )
@@ -223,10 +244,11 @@ struct MainView: View {
             }
         case .panel(let id):
             if let me, let bot = store.bots.first(where: { $0.id == id }) {
-                BotPanel(bot: bot, api: api, me: me, people: people, routines: store.routines.filter { $0.bot == id },
+                BotPanel(bot: bot, store: store, api: api, me: me, people: people, routines: store.routines.filter { $0.bot == id },
                          openChat: { path.append(.chat($0)) },
                          edit: { path.append(.editBot(id)) },
                          openRoutine: { path.append(.routine(bot: id, id: $0)) },
+                         openLibrary: { path.append(.library(id)) },
                          openSource: { source in
                              path.append(.chat(source.chat))
                              store.jumpTo = source.message
@@ -241,7 +263,13 @@ struct MainView: View {
                 phone.signOut(server, from: api)
             }
         case .today:
-            TodayView(store: store, api: api, openChat: { path.append(.chat($0)) }, openRoutine: openRoutine)
+            TodayView(store: store, api: api, openChat: { path.append(.chat($0)) }, openRoutine: openRoutine,
+                      openSettings: { path.append(.settingsSection($0)) },
+                      makeRoutine: { idea = $0; path.append(.routineIdea(bot: $0.bot, text: $0.text)) })
+        case .meetings:
+            MeetingsView(store: store, api: api, me: me, open: { path.append(.meeting($0)) })
+        case .meeting(let id):
+            MeetingPage(store: store, api: api, id: id, openChat: { path.append(.chat($0)) }, deleted: { if case .meeting? = path.last { path.removeLast() } })
         case .tasks:
             TasksView(store: store, api: api, openChat: { path.append(.chat($0)) })
         case .search(let typed):
@@ -251,17 +279,36 @@ struct MainView: View {
             }, initial: typed)
         case .vault:
             VaultView(api: api)
+        case .whatsApp(let link):
+            WhatsAppReading(api: api, link: link)
         case .account:
-            OpenRustBotAccountView()
+            OpenRustBotAccountView(helper: ServerByBotSection.helper(among: store.bots, me: me?.id)) { bot, task in askInChat(bot, task) }
         case .editBot(let id):
             BotEditor(store: store, api: api, bot: id.flatMap { b in store.bots.first { $0.id == b } }, me: me, people: people) { _ in }
+        case .groupForm(let id):
+            if let me {
+                GroupForm(store: store, api: api, me: me, people: people, chat: id.flatMap { c in store.chats.first { $0.id == c } }) { made in
+                    // The new chat takes the form's place, so back leads to the list.
+                    if case .groupForm? = path.last { path.removeLast() }
+                    path.append(.chat(made.id))
+                }
+            }
+        case .groupPanel(let id):
+            if let me, let chat = store.chats.first(where: { $0.id == id }) {
+                GroupPanel(chat: chat, api: api, me: me, edit: { path.append(.groupForm(id)) }, left: { path.removeAll() })
+            }
         case .discover(let part):
             if let me {
                 DiscoverView(store: store, api: api, me: me, manages: manages, suggestions: suggestions, reload: { await refreshSuggestions() },
                              openChat: { path.append(.chat($0)) }, part: part)
             }
+        case .library(let id):
+            if let bot = store.bots.first(where: { $0.id == id }) { LibraryView(api: api, bot: bot) }
         case .apps:
             AppsView(store: store, api: api)
+        case .routineIdea(let bot, let text):
+            RoutineEditor(store: store, api: api, bot: bot, routine: nil, start: (text, idea?.text == text ? idea?.schedule : nil),
+                          openChat: { path.append(.chat($0)) }, openRoutine: { swapRoutine($0) })
         case .routine(let bot, let id):
             RoutineEditor(store: store, api: api, bot: bot, routine: id.flatMap { r in store.routines.first { $0.id == r } },
                           openChat: { path.append(.chat($0)) }, openRoutine: { swapRoutine($0) })
@@ -408,6 +455,12 @@ struct MainView: View {
         if let list = try? await api.skillSuggestions() { suggestions = list }
     }
 
+    /// Opens the connections for a server a link asks to connect; the page there takes the link up.
+    func openLinked() {
+        guard me != nil, phone.serverLink != nil, path.last != .discover(.connections) else { return }
+        path = [.discover(.connections)]
+    }
+
     /// A tapped notice's chat, once the bot list is up; until then it waits.
     func openTapped() {
         guard me != nil, let chat = Notices.shared.opened else { return }
@@ -429,6 +482,13 @@ struct MainView: View {
         }
     }
 
+    /// Opens the bot's chat with `task` written in its field; nothing goes until the person sends it.
+    func askInChat(_ bot: Bot, _ task: String) {
+        guard let chat = latestChat(of: bot.id) ?? store.chats(of: bot.id).first?.id else { return open(bot: bot) }
+        store.addToDraft(task, in: chat)
+        path.append(.chat(chat))
+    }
+
     /// The chat whose words the bot's row shows.
     func latestChat(of bot: String) -> String? {
         listedChats(store, bot: bot).first?.id ?? store.chats(of: bot).first?.id
@@ -441,9 +501,9 @@ struct MainView: View {
         return chat.fromBot == nil
     }
 
-    /// The bot of the chat the path ends with.
+    /// The bot of the chat the path ends with; a group chat has no one bot.
     var shownBot: String? {
-        shownChat.flatMap { id in store.chats.first { $0.id == id }?.bot }
+        shownChat.flatMap { id in store.chats.first { $0.id == id && $0.group == nil }?.bot }
     }
 
     /// Another bot's chat in the open one's place, so back still leads to the list.
