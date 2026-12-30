@@ -887,6 +887,11 @@
    "@bot",
    "ui_bot_settings",
    "bot_form_voice"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Voice"
   ]
  },
  {
@@ -1047,6 +1052,12 @@
    "ui_bot_settings",
    "botpage_advanced",
    "botpage_computer_own"
+  ],
+  "phone": [
+   "@bot",
+   "Bot settings",
+   "Advanced settings",
+   "Its own computer"
   ]
  },
  {

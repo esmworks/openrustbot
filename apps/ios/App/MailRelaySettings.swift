@@ -92,7 +92,7 @@ struct BotMailSection: View {
                     HStack(spacing: 8) {
                         TextField(String(localized: "mail.name", defaultValue: "name"), text: $name)
                             .font(.system(size: 17)).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Text(verbatim: "@\(domain)").font(.system(size: 17)).foregroundStyle(Palette.mutedText)
+                        Text(verbatim: "@\(domain)").font(.system(size: 17)).foregroundStyle(Palette.mutedText).lineLimit(1).minimumScaleFactor(0.6)
                         Button("Save") {
                             attempt({ why = $0 }) {
                                 self.mailbox = try await api.setMailName(bot: bot, name.typed)

@@ -2246,6 +2246,23 @@
    "vi": "Chỉ dẫn",
    "zh": "指令"
   },
+  "Its own computer": {
+   "ar": "حاسوب خاص به",
+   "de": "Eigener Computer",
+   "en": "Its own computer",
+   "es": "Su propio ordenador",
+   "fr": "Son propre ordinateur",
+   "hi": "अपना अलग कंप्यूटर",
+   "id": "Komputer sendiri",
+   "it": "Il suo computer",
+   "pl": "Własny komputer",
+   "pt": "Computador próprio",
+   "ru": "Свой компьютер",
+   "tr": "Kendi bilgisayarı",
+   "uk": "Власний комп’ютер",
+   "vi": "Máy tính riêng",
+   "zh": "专属电脑"
+  },
   "Language": {
    "ar": "اللغة",
    "de": "Sprache",
@@ -3061,6 +3078,23 @@
    "uk": "Відео",
    "vi": "Video",
    "zh": "视频"
+  },
+  "Voice": {
+   "ar": "الصوت",
+   "de": "Stimme",
+   "en": "Voice",
+   "es": "Voz",
+   "fr": "Voix",
+   "hi": "आवाज़",
+   "id": "Suara",
+   "it": "Voce",
+   "pl": "Głos",
+   "pt": "Voz",
+   "ru": "Голос",
+   "tr": "Ses",
+   "uk": "Голос",
+   "vi": "Giọng nói",
+   "zh": "语音"
   },
   "Website sign-ins": {
    "ar": "تسجيلات الدخول إلى المواقع",

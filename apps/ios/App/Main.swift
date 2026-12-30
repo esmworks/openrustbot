@@ -67,6 +67,8 @@ struct MainView: View {
         case meeting(String)
         /// Keşfet, on one of its tabs.
         case discover(DiscoverView.Part)
+        /// The files, pictures and pages of a bot.
+        case library(String)
         /// The pages bots made, saved among the person's apps.
         case apps
     }
@@ -242,6 +244,7 @@ struct MainView: View {
                          openChat: { path.append(.chat($0)) },
                          edit: { path.append(.editBot(id)) },
                          openRoutine: { path.append(.routine(bot: id, id: $0)) },
+                         openLibrary: { path.append(.library(id)) },
                          openSource: { source in
                              path.append(.chat(source.chat))
                              store.jumpTo = source.message
@@ -295,6 +298,8 @@ struct MainView: View {
                 DiscoverView(store: store, api: api, me: me, manages: manages, suggestions: suggestions, reload: { await refreshSuggestions() },
                              openChat: { path.append(.chat($0)) }, part: part)
             }
+        case .library(let id):
+            if let bot = store.bots.first(where: { $0.id == id }) { LibraryView(api: api, bot: bot) }
         case .apps:
             AppsView(store: store, api: api)
         case .routineIdea(let bot, let text):

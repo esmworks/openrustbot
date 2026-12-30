@@ -180,7 +180,7 @@ struct TablesSection: View {
         VStack(alignment: .leading, spacing: 0) {
             if let list {
                 PageSection(title: String(localized: "Tables"),
-                            footer: String(localized: "What the bot keeps in order is here as tables. The bot adds and changes the rows.")) {
+                            footer: String(localized: "What the bot keeps in order is here as tables. The bot adds and changes the rows; you can put a row right by pressing it, add and delete rows and share a table as CSV. Only you can delete a whole table.")) {
                     if list.isEmpty { PageRow(label: String(localized: "No tables yet.")) }
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, t in
                         if i > 0 { RowDivider() }
@@ -193,91 +193,10 @@ struct TablesSection: View {
         }
         // Read quietly, as the follow-ups are: someone the server shows no tables to has no section.
         .task(id: bot) { list = try? await api.tables(bot: bot) }
-        .sheet(item: $opened) { t in
+        .sheet(item: $opened, onDismiss: { Task { list = (try? await api.tables(bot: bot)) ?? list } }) { t in
             TableSheet(api: api, table: t) { list = list?.filter { $0.id != t.id } }
         }
     }
 }
 
 extension BotTable: @retroactive Identifiable {}
-
-/// A table's rows, the newest first, each as its columns and their values, with a search over their words. The
-/// desktop puts a cell right where it is in a grid; here the rows are read, and the whole table can be deleted.
-struct TableSheet: View {
-    let api: Api
-    let table: BotTable
-    let deleted: () -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var rows: TableRows?
-    @State private var query = ""
-    @State private var problem: String?
-    @State private var deleting = false
-
-    var body: some View {
-        NavigationStack {
-            Page(title: table.name) {
-                if let rows {
-                    if let found = rows.found {
-                        Text("\(found) rows found").font(.system(size: 15)).foregroundStyle(Palette.mutedText).padding(.horizontal, 16)
-                    } else if rows.rows.count < Int(table.rows) {
-                        Text("Showing the first \(rows.rows.count) rows; the table has \(table.rows) rows.")
-                            .font(.system(size: 15)).foregroundStyle(Palette.mutedText).padding(.horizontal, 16)
-                    }
-                    if rows.rows.isEmpty {
-                        Text("The table has no rows.").font(.system(size: 16)).foregroundStyle(Palette.mutedText).padding(.horizontal, 16)
-                    }
-                    ForEach(rows.rows, id: \.id) { row in
-                        PageSection {
-                            ForEach(Array(table.columns.enumerated()), id: \.offset) { i, column in
-                                if i > 0 { RowDivider() }
-                                PageRow(label: column.name, value: i < row.cells.count ? shown(row.cells[i], column.kind) : "")
-                            }
-                        }
-                    }
-                } else if problem == nil {
-                    ProgressView().frame(maxWidth: .infinity)
-                }
-                if let problem { ProblemLine(text: problem, comes: true) }
-            }
-            .searchable(text: $query, prompt: String(localized: "Search the table"))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(String(localized: "Close")) { dismiss() } }
-                ToolbarItem(placement: .destructiveAction) {
-                    Button(String(localized: "Delete"), role: .destructive) { deleting = true }
-                }
-            }
-            .confirmationDialog(String(localized: "Delete table"), isPresented: $deleting, titleVisibility: .visible) {
-                Button(String(localized: "Delete"), role: .destructive) { delete() }
-            } message: {
-                Text("Delete the table \"\(table.name)\" and its \(table.rows) rows? Apps that show this table will no longer find it. This cannot be undone.")
-            }
-            .task(id: query) {
-                // Typing waits a moment, so each letter is not its own search.
-                if !query.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
-                guard !Task.isCancelled else { return }
-                do { rows = try await api.tableRows(table.id, query: query) } catch { problem = error.localizedDescription }
-            }
-        }
-    }
-
-    /// A checkbox's value reads as yes or no; the rest as written.
-    func shown(_ cell: String, _ kind: ColumnKind) -> String {
-        switch (kind, cell) {
-        case (.checkbox, "true"): String(localized: "Yes")
-        case (.checkbox, _): String(localized: "No")
-        default: cell
-        }
-    }
-
-    func delete() {
-        Task {
-            do {
-                try await api.deleteTable(table.id)
-                deleted()
-                dismiss()
-            } catch {
-                problem = error.localizedDescription
-            }
-        }
-    }
-}

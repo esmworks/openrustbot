@@ -9,7 +9,7 @@ extension MessageRow {
             Button("Copy", glyph: .copy) { UIPasteboard.general.string = words }
         }
         // The server takes a reply to a bot's message only: it is the bot that is shown which words are answered.
-        if case .bot = message.author {
+        if case .bot(let by) = message.author {
             Button("Reply", glyph: .reply) { reply(message) }
             let own = MessageWords.own(message.parts)
             if !own.isEmpty {
@@ -17,7 +17,7 @@ extension MessageRow {
                 if let reader {
                     let reading = reader.reading == message.id
                     Button(reading ? "Stop reading" : "Read aloud", glyph: reading ? .square : .volume2) {
-                        reader.toggle(message.id, words: own, api: api, failed: failed)
+                        reader.toggle(message.id, words: own, chosen: store.bots.first { $0.id == by.id }?.voice, api: api, failed: failed)
                     }
                 }
             }

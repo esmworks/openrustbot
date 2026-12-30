@@ -11,6 +11,13 @@ struct AccountsSection: View {
     /// The account it runs on; empty for the server's own sign-in.
     @Binding var account: String
     @Binding var backups: [String]
+    /// How much of its plan is left, in percent, when the bot moves to a backup; 0 for the limit itself.
+    @Binding var left: Int64
+    private static let shares: [Int64] = [0, 2, 5, 10, 20, 30]
+
+    func words(_ share: Int64) -> String {
+        share == 0 ? String(localized: "At the limit") : String(localized: "With \(Int(share))% left")
+    }
 
     /// Each account with the name it is listed by; two of one name are told apart by a number.
     var choices: [(id: String, name: String)] {
@@ -62,6 +69,15 @@ struct AccountsSection: View {
                         }
                     } label: {
                         PageRow(label: String(localized: "Add a backup account"), symbol: .plus)
+                    }
+                }
+            }
+            if !backups.isEmpty {
+                PageSection(footer: String(localized: "Moving a little before the limit keeps work from stopping halfway. The bot goes back to its own account once that plan starts over.")) {
+                    MenuRow(label: String(localized: "When to move"), value: words(left)) {
+                        ForEach(Self.shares.contains(left) ? Self.shares : (Self.shares + [left]).sorted(), id: \.self) { share in
+                            MenuChoice(title: words(share), picked: share == left) { left = share }
+                        }
                     }
                 }
             }

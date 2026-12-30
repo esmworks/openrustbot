@@ -15,8 +15,9 @@ final class ReadAloud {
     private var fetching: Task<Void, Never>?
     private var interruptions: NSObjectProtocol?
 
-    /// Reads `words` for `message`, or stops when that one is being read. `failed` says why it could not.
-    func toggle(_ message: String, words: String, api: Api, failed: @escaping (String) -> Void) {
+    /// Reads `words` for `message` in `chosen`, the bot's own voice, or stops when that one is being read. `failed` says
+    /// why it could not.
+    func toggle(_ message: String, words: String, chosen: String?, api: Api, failed: @escaping (String) -> Void) {
         let again = reading == message
         stop()
         guard !again else { return }
@@ -27,7 +28,7 @@ final class ReadAloud {
                 let settings = try? await api.voiceSettings()
                 let audio = (settings?.speech ?? "").isEmpty ? nil : try await api.speak(said)
                 guard !Task.isCancelled, reading == message else { return }
-                try start(said, audio: audio)
+                try start(said, chosen: chosen, audio: audio)
             } catch {
                 guard !Task.isCancelled, reading == message else { return }
                 stop()
@@ -36,7 +37,7 @@ final class ReadAloud {
         }
     }
 
-    private func start(_ words: String, audio: Data?) throws {
+    private func start(_ words: String, chosen: String?, audio: Data?) throws {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playback, mode: .spokenAudio)
         try session.setActive(true)
@@ -59,8 +60,13 @@ final class ReadAloud {
             let voice = AVSpeechSynthesizer()
             voice.delegate = ended
             let line = AVSpeechUtterance(string: words)
-            // In the language the reply is written in, which need not be the phone's.
-            if let language = NLLanguageRecognizer.dominantLanguage(for: words) { line.voice = AVSpeechSynthesisVoice(language: language.rawValue) }
+            // The bot's own voice when the phone has it; else one in the language the reply is written in, which need not
+            // be the phone's.
+            if let own = chosen.flatMap(PhoneVoices.voice(named:)) {
+                line.voice = own
+            } else if let language = NLLanguageRecognizer.dominantLanguage(for: words) {
+                line.voice = AVSpeechSynthesisVoice(language: language.rawValue)
+            }
             line.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * Pace.now.rate)
             self.voice = voice
             voice.speak(line)

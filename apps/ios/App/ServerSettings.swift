@@ -161,8 +161,9 @@ struct ServerSettingsCard<Fields: View>: View {
 }
 
 /// What was typed that cannot be sent, in words for the person.
-struct SettingsInputError: Error {
+struct SettingsInputError: LocalizedError {
     let words: String
+    var errorDescription: String? { words }
 }
 
 /// The clock the server counts days, months and routines' times in.

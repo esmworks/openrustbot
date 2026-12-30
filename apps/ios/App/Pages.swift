@@ -78,6 +78,8 @@ struct BotPanel: View {
     var edit: (() -> Void)?
     /// Opens a routine's editor, or with none a new routine's; none keeps the rows as they were, to read.
     var openRoutine: ((String?) -> Void)?
+    /// Opens the bot's files, pictures and pages.
+    var openLibrary: (() -> Void)?
     /// Opens the chat a note was learned in, at its message; none keeps the rows to read.
     var openSource: ((NoteSource) -> Void)?
     @State private var notes: [Note] = []
@@ -123,9 +125,15 @@ struct BotPanel: View {
                         .padding(16)
                 }
             }
+            if ownsBot, let openLibrary {
+                PageSection {
+                    PageRow(label: String(localized: "Library"), detail: String(localized: "Its files, pictures and pages in one place."), symbol: .folder, action: openLibrary)
+                }
+            }
             BotVaultRow(api: api, bot: bot)
             if ownsBot { FallbacksRow(api: api, bot: bot) }
             if ownsBot { DelegationRow(api: api, bot: bot) }
+            if ownsBot { ReviewsRow(api: api, bot: bot) }
             if ownsBot { BotAdminRow(api: api, bot: bot) }
             if ownsBot { BotServersSection(api: api, bot: bot) }
             if ownsBot { BotWebhooksRow(api: api, bot: bot, routines: routines) }

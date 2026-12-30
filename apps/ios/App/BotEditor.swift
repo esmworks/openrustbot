@@ -12,7 +12,10 @@ private let firstFigure = "mascot-mint"
 
 /// Whether a bot on `engine` can ask before a step: Claude, the server's default (written as none), Codex,
 /// Codezal and OpenCode can.
-func canAsk(_ engine: String) -> Bool { ["", "claude", "codex", "codezal", "opencode"].contains(engine) }
+func canAsk(_ engine: String) -> Bool { ["", "claude", "codex", "codezal", "opencode", "script"].contains(engine) }
+
+/// Whether the engine makes a plan to approve first: Claude alone.
+func canPlan(_ engine: String) -> Bool { ["", "claude", "script"].contains(engine) }
 
 /// A bot's settings, as the desktop's bot page has them and in its order: its face, name and place, description,
 /// instructions, engine and model, account, who it is shared with and its advanced settings, then its spending limit,
@@ -39,7 +42,7 @@ struct BotEditor: View {
     @State private var avatar: String
     /// A photo picked as the face and not given to the bot yet, as its `data:` URL.
     @State private var photo: String?
-    @State private var shapesShown: Bool
+    @State private var faceWay: FaceCard.Way
     @State private var color: String
     @State private var group: String
     /// A folder named for the bot, made when it is saved.
@@ -57,6 +60,12 @@ struct BotEditor: View {
     /// The mode a new bot is given: empty for full access, `ask` or `auto`.
     @State private var approvalMode = ""
     @State private var reviewer: String
+    /// The voice the phone and the desktop read its replies in, by its name; empty for the device's own.
+    @State private var voice: String
+    /// How much of its plan is left, in percent, when the bot moves to a backup account.
+    @State private var left: Int64
+    /// Whether some bot here has no computer of its own: elsewhere every bot has one.
+    @State private var onMac = false
     @State private var projectDir: String
     @State private var instructionsUrl: String
     @State private var browserProfile: String?
@@ -83,7 +92,7 @@ struct BotEditor: View {
         _instructions = State(initialValue: bot?.instructions ?? "")
         // A new bot starts as the first figure, in its colour, as on the desktop.
         _avatar = State(initialValue: bot?.avatar ?? (bot == nil ? "object:\(firstFigure)" : ""))
-        _shapesShown = State(initialValue: bot?.avatar.map { $0.hasPrefix("object:") && mascot(String($0.dropFirst("object:".count))) == nil } ?? false)
+        _faceWay = State(initialValue: FaceCard.way(of: bot?.avatar))
         _color = State(initialValue: bot?.color ?? (bot == nil ? mascot(firstFigure)?.color ?? botColors[0] : ""))
         _group = State(initialValue: bot?.group ?? "")
         // A new bot starts on the server's default engine, which is written as none.
@@ -94,6 +103,8 @@ struct BotEditor: View {
         _account = State(initialValue: bot?.account ?? "")
         _backups = State(initialValue: bot?.backupAccounts ?? [])
         _reviewer = State(initialValue: bot?.reviewer ?? "")
+        _voice = State(initialValue: bot?.voice ?? "")
+        _left = State(initialValue: bot?.backupAtLeft ?? 0)
         _projectDir = State(initialValue: bot?.projectDir ?? "")
         _instructionsUrl = State(initialValue: bot?.instructionsDoc?.url ?? "")
         _browserProfile = State(initialValue: bot?.browserProfile)
@@ -132,7 +143,7 @@ struct BotEditor: View {
                     .font(.system(size: 15)).foregroundStyle(Palette.mutedText).padding(.horizontal, 16)
             }
             Group {
-                FaceCard(bot: current?.id ?? "", name: trimmedName, avatar: $avatar, color: $color, shapesShown: $shapesShown, photo: $photo)
+                FaceCard(bot: current?.id ?? "", name: trimmedName, avatar: $avatar, color: $color, way: $faceWay, api: api, photo: $photo)
                 PageSection {
                     TextRow(title: String(localized: "Name"), text: $name)
                     if mine {
@@ -148,8 +159,9 @@ struct BotEditor: View {
                 }
                 connection
                 if mine, current != nil, !choosable.isEmpty {
-                    AccountsSection(list: choosable, account: $account, backups: $backups)
+                    AccountsSection(list: choosable, account: $account, backups: $backups, left: $left)
                 }
+                BotVoiceSection(voice: $voice)
             }
             .disabled(!editable)
             // The assistant is the person's alone, so there is nobody to share it with.
@@ -161,12 +173,13 @@ struct BotEditor: View {
                     api: api, bot: current, engine: engine, open: $advancedOpen, approvalMode: $approvalMode,
                     reviewer: $reviewer, projectDir: $projectDir,
                     instructionsUrl: $instructionsUrl, browserProfile: $browserProfile, profiles: $profiles,
-                    updated: { made = $0 }, tell: tell
+                    onMac: onMac, updated: { made = $0 }, tell: tell
                 )
             }
             if let current {
                 BotMailSection(api: api, bot: current.id)
                 LimitsSection(api: api, bot: current.id)
+                if mine { SecondRulesSection(api: api, bot: current.id) }
                 if mine { ChatAppsSection(api: api, bot: current.id) }
                 FollowUpsSection(api: api, bot: current.id)
                 TablesSection(api: api, bot: current.id)
@@ -220,6 +233,8 @@ struct BotEditor: View {
             Button("OK") { newFolder = folderName.trimmingCharacters(in: .whitespacesAndNewlines) }
         }
         .task {
+            // Read once: a bot given the last computer missing would otherwise take its own switch away.
+            if current != nil { onMac = store.bots.contains { $0.computer != true } }
             agents = (try? await api.agents()) ?? []
             guard mine else { return }
             // Someone the server does not let see the accounts or the profiles has none to pick from; no failure.
@@ -338,7 +353,7 @@ struct BotEditor: View {
         let same = current.map { ($0.engine ?? "claude") == id } ?? false
         account = same ? current?.account ?? "" : ""
         backups = same ? current?.backupAccounts ?? [] : []
-        if !canAsk(id) { approvalMode = "" }
+        if !canAsk(id) || (approvalMode == "plan" && !canPlan(id)) { approvalMode = "" }
     }
 
     // MARK: Pause and archive
@@ -403,6 +418,7 @@ struct BotEditor: View {
         if engineChanged || model != (was.model ?? "") { c.model = model }
         if effort != (was.effort ?? "") { c.effort = effort }
         if paused != (was.paused ?? false) { c.paused = paused }
+        if voice != (was.voice ?? "") { c.voice = voice }
         if mine {
             if group != (was.group ?? "") { c.group = group }
             if reviewer != (was.reviewer ?? "") { c.reviewer = reviewer }
@@ -410,6 +426,11 @@ struct BotEditor: View {
             if dir != (was.projectDir ?? "") { c.projectDir = dir }
             if account != (was.account ?? "") { c.account = account }
             if backups != (was.backupAccounts ?? []) { c.backupAccounts = backups }
+            // One whose backups are all taken off keeps no share; one that had none is left as it is.
+            if !backups.isEmpty || was.backupAccounts?.isEmpty == false {
+                let share = backups.isEmpty ? 0 : left
+                if share != (was.backupAtLeft ?? 0) { c.backupAtLeft = share }
+            }
             if browserProfile != was.browserProfile { c.browserProfile = browserProfile ?? "" }
         }
         return c
@@ -509,7 +530,8 @@ struct BotEditor: View {
         let asking = UpdateBot(approval: !approvalMode.isEmpty && canAsk(engine) ? approvalMode : nil)
         let rest = UpdateBot(
             effort: effort.isEmpty ? nil : effort,
-            reviewer: reviewer.isEmpty ? nil : reviewer
+            reviewer: reviewer.isEmpty ? nil : reviewer,
+            voice: voice.isEmpty ? nil : voice
         )
         return [asking, rest].filter { $0 != UpdateBot() }
     }

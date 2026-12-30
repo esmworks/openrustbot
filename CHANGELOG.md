@@ -36,6 +36,10 @@ start.
 - The phone has the meetings: a transcript pasted or read from a file becomes minutes a bot writes, and their action
   items become tasks. Its day page also shows the promises to keep, what the person keeps asking by hand and could be a
   routine, who is new on the server, the steps waiting for a second yes and what the bots found they don't know.
+- A bot's page on the phone has its library with folders, the reviews of its conversations, the rows of its tables to
+  add, change and share as CSV, its voice for reading aloud, a face from an emoji or a description, every permission
+  mode with its rules, and the steps two people have to allow. A team is made from the person's bots, kept and shared
+  as a file, and skills are given to every new bot.
 
 ### Changed
 

@@ -19,6 +19,8 @@ struct SkillsPart: View {
     @State private var catalog: Catalog?
     /// Each bot's skills, by bot, as last read.
     @State private var have: [String: [Skill]] = [:]
+    /// The skills new bots are given; none until read, or from a server that gives none.
+    @State private var forNew: [NewBotSkill]?
     @State private var problem: String?
     @State private var note: String?
     @State private var find = ""
@@ -42,7 +44,7 @@ struct SkillsPart: View {
         }
         .task { await load() }
         .sheet(item: $looking) { key in
-            SkillSheet(api: api, bots: bots, manages: manages, name: key.id, entry: catalog?.skills?.first { $0.name == key.id }, have: have) { bot in
+            SkillSheet(api: api, bots: bots, manages: manages, name: key.id, entry: catalog?.skills?.first { $0.name == key.id }, have: have, forNew: $forNew) { bot in
                 await readSkills(of: bot)
             }
         }
@@ -143,7 +145,17 @@ struct SkillsPart: View {
         return seen.values.map { (skill: $0.0, on: $0.1) }.sorted { $0.skill.name < $1.skill.name }
     }
 
+    /// Skills new bots are given that no bot has any more, listed so they can be stopped.
+    var leftForNew: [String] {
+        guard let forNew, bots.allSatisfy({ have[$0.id] != nil }) else { return [] }
+        let known = Set(ownSkills.map(\.skill.name))
+        return forNew.map(\.name).filter { !known.contains($0) && matches($0) }.sorted()
+    }
+
     @ViewBuilder var yours: some View {
+        ForEach(leftForNew, id: \.self) { name in
+            SkillCard(title: skillTitle(name), description: String(localized: "New bots get it too"), look: .own) { EmptyView() } open: { looking = SkillKey(id: name) }
+        }
         let list = ownSkills.filter { matches($0.skill.name, $0.skill.description) }
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
@@ -151,7 +163,8 @@ struct SkillsPart: View {
                 ForEach(list, id: \.skill.name) { item in
                     let entry = catalog?.skills?.first { $0.name == item.skill.name }
                     SkillCard(title: entry?.title ?? skillTitle(item.skill.name), description: item.skill.description, look: entry.map { look(of: $0.name) } ?? .own) {
-                        StateLine(text: String(localized: "On for \(item.on) of \(bots.count) bots"))
+                        let on = String(localized: "On for \(item.on) of \(bots.count) bots")
+                        StateLine(text: forNew?.contains { $0.name == item.skill.name } == true ? "\(on) · \(String(localized: "New bots get it too"))" : on)
                     } open: { looking = SkillKey(id: item.skill.name) }
                 }
             }
@@ -210,6 +223,7 @@ struct SkillsPart: View {
         } catch {
             if !Task.isCancelled { problem = error.localizedDescription }
         }
+        forNew = try? await api.newBotSkills()
         await withTaskGroup(of: (String, [Skill]?).self) { group in
             for bot in bots {
                 group.addTask { (bot.id, try? await api.skills(bot: bot.id)) }
