@@ -146,7 +146,7 @@ struct BotPanel: View {
                 PageSection(title: String(localized: "Routines")) {
                     ForEach(Array(made.enumerated()), id: \.element.id) { i, r in
                         if i > 0 { RowDivider() }
-                        PageRow(label: r.name, value: r.enabled ? String(localized: "On") : String(localized: "Off"),
+                        PageRow(label: r.name, value: r.enabled ? String(localized: "On") : String(localized: "Off"), detail: r.schedule.words,
                                 action: routineAction(r.id))
                     }
                     if ownsBot, let openRoutine {

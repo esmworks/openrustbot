@@ -612,6 +612,7 @@ struct BottomBar: View {
             .accessibilityLabel(Text(name ?? server))
             IconButton(symbol: .sun, label: "Today") { show(.today) }
             IconButton(symbol: .listTodo, label: "Tasks") { show(.tasks) }
+            IconButton(symbol: .users, label: "Meetings") { show(.meetings) }
             IconButton(symbol: .layoutGrid, label: "Apps") { show(.apps) }
             IconButton(symbol: .settings, label: "Settings", filled: true, action: open)
         }

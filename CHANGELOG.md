@@ -33,6 +33,9 @@ start.
   number's average, hours an interval keeps to, and the WhatsApp numbers a routine writes to by itself. A run waiting
   for approval is answered there with what it brought in view, all routines are paused and resumed together, and the
   days ahead show when each runs, also as an address the phone's calendar follows.
+- The phone has the meetings: a transcript pasted or read from a file becomes minutes a bot writes, and their action
+  items become tasks. Its day page also shows the promises to keep, what the person keeps asking by hand and could be a
+  routine, who is new on the server, the steps waiting for a second yes and what the bots found they don't know.
 
 ### Changed
 

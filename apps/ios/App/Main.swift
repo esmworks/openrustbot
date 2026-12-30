@@ -34,6 +34,8 @@ struct MainView: View {
     @State private var waitedEnough = false
     @State private var suggestions: [SkillSuggestion] = []
     @State private var problem: String?
+    /// The idea a new routine's page is filled from; its schedule does not fit in the path.
+    @State private var idea: RoutineIdea?
 
     enum Route: Hashable {
         case chat(String)
@@ -58,6 +60,11 @@ struct MainView: View {
         case groupPanel(String)
         /// A routine's editor; with no routine, a new one of the bot.
         case routine(bot: String, id: String?)
+        /// A new routine of the bot, filled from words the person keeps sending it.
+        case routineIdea(bot: String, text: String)
+        /// The meetings and their minutes.
+        case meetings
+        case meeting(String)
         /// Keşfet, on one of its tabs.
         case discover(DiscoverView.Part)
         /// The pages bots made, saved among the person's apps.
@@ -249,7 +256,13 @@ struct MainView: View {
                 phone.signOut(server, from: api)
             }
         case .today:
-            TodayView(store: store, api: api, openChat: { path.append(.chat($0)) }, openRoutine: openRoutine)
+            TodayView(store: store, api: api, openChat: { path.append(.chat($0)) }, openRoutine: openRoutine,
+                      openSettings: { path.append(.settingsSection($0)) },
+                      makeRoutine: { idea = $0; path.append(.routineIdea(bot: $0.bot, text: $0.text)) })
+        case .meetings:
+            MeetingsView(store: store, api: api, me: me, open: { path.append(.meeting($0)) })
+        case .meeting(let id):
+            MeetingPage(store: store, api: api, id: id, openChat: { path.append(.chat($0)) }, deleted: { if case .meeting? = path.last { path.removeLast() } })
         case .tasks:
             TasksView(store: store, api: api, openChat: { path.append(.chat($0)) })
         case .search(let typed):
@@ -284,6 +297,9 @@ struct MainView: View {
             }
         case .apps:
             AppsView(store: store, api: api)
+        case .routineIdea(let bot, let text):
+            RoutineEditor(store: store, api: api, bot: bot, routine: nil, start: (text, idea?.text == text ? idea?.schedule : nil),
+                          openChat: { path.append(.chat($0)) }, openRoutine: { swapRoutine($0) })
         case .routine(let bot, let id):
             RoutineEditor(store: store, api: api, bot: bot, routine: id.flatMap { r in store.routines.first { $0.id == r } },
                           openChat: { path.append(.chat($0)) }, openRoutine: { swapRoutine($0) })

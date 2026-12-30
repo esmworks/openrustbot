@@ -42,8 +42,8 @@ struct RoutineEditor: View {
     /// feed while it is open (a run, a change from another device): what differs from it was not all written here.
     @State private var openedAs: Routine?
 
-    init(store: ChatStore, api: Api, bot: String, routine: Routine?, openChat: @escaping (String) -> Void,
-         openRoutine: @escaping (String) -> Void = { _ in }) {
+    init(store: ChatStore, api: Api, bot: String, routine: Routine?, start: (words: String, schedule: Schedule?)? = nil,
+         openChat: @escaping (String) -> Void, openRoutine: @escaping (String) -> Void = { _ in }) {
         self.store = store
         self.api = api
         self.bot = bot
@@ -51,11 +51,12 @@ struct RoutineEditor: View {
         self.openChat = openChat
         self.openRoutine = openRoutine
         _openedAs = State(initialValue: routine)
-        _name = State(initialValue: routine?.name ?? "")
-        _prompt = State(initialValue: routine?.prompt ?? "")
+        // A new one can start from words the person keeps sending: they are what it does, and their beginning its name.
+        _name = State(initialValue: routine?.name ?? start.map { String($0.words.split(whereSeparator: \.isWhitespace).prefix(6).joined(separator: " ").prefix(60)) } ?? "")
+        _prompt = State(initialValue: routine?.prompt ?? start?.words ?? "")
         // A new routine starts on, as the desktop's does.
         _enabled = State(initialValue: routine?.enabled ?? true)
-        _draft = State(initialValue: routine.map { ScheduleDraft($0.schedule) } ?? ScheduleDraft())
+        _draft = State(initialValue: (routine?.schedule ?? start?.schedule).map { ScheduleDraft($0) } ?? ScheduleDraft())
         _steps = State(initialValue: routine?.steps ?? [])
         _settings = State(initialValue: routine?.settings ?? RoutineSettings())
     }

@@ -7,6 +7,10 @@ struct TodayView: View {
     let api: Api
     let openChat: (String) -> Void
     let openRoutine: (String) -> Void
+    /// Opens a part of the settings.
+    let openSettings: (SettingsSection) -> Void
+    /// Opens a new routine's page filled from what the person keeps asking by hand.
+    let makeRoutine: (RoutineIdea) -> Void
     @State private var today: Today?
     /// The person's routines whose runs show something to mend, the most pressing first.
     @State private var attention: [RoutineAttention] = []
@@ -19,7 +23,9 @@ struct TodayView: View {
         Page(title: String(localized: "Today")) {
             if let today {
                 summary(today)
+                SecondYesSection(waiting: today.second ?? [], api: api, readAgain: load)
                 waitingSection(today)
+                PromisesSection(promises: today.promises ?? [], api: api, openChat: openChat, readAgain: load)
                 looseEndsSection(today)
                 let alerts = today.alerts ?? []
                 AlertsSection(title: String(localized: "What your assistant is following"), alerts: alerts.filter { isWork($0.routine) },
@@ -29,6 +35,11 @@ struct TodayView: View {
                 if let did = today.proactive {
                     ProactiveDaySection(day: did, api: api, botName: botName, openChat: openChat, readAgain: load)
                 }
+                if let flags = today.openFlags, flags > 0 {
+                    PageSection { PageRow(label: String(localized: "Your bots found \(Int(flags)) things they don't know"), symbol: .circleQuestionMark) { openSettings(.memory) } }
+                }
+                RoutineIdeasSection(ideas: today.routineIdeas ?? [], api: api, botName: botName, openChat: openChat, make: makeRoutine)
+                arrivalsSection(today)
                 attentionSection
                 botsSection(today)
                 runsSection(today)
@@ -300,6 +311,22 @@ struct TodayView: View {
         }
     }
 
+    // MARK: New on the server
+
+    @ViewBuilder
+    func arrivalsSection(_ d: Today) -> some View {
+        let arrivals = d.arrivals ?? []
+        if !arrivals.isEmpty {
+            PageSection(title: String(localized: "New on the server")) {
+                ForEach(Array(arrivals.enumerated()), id: \.element.id) { i, person in
+                    if i > 0 { RowDivider() }
+                    let day = Date(timeIntervalSince1970: TimeInterval(person.at) / 1000).formatted(date: .abbreviated, time: .omitted)
+                    PageRow(label: person.name, detail: String(localized: "Joined \(day)"), symbol: .userRound) { openSettings(.people) }
+                }
+            }
+        }
+    }
+
     // MARK: Week
 
     /// The last seven days, only what was not none; no section at all when everything was.
@@ -310,20 +337,25 @@ struct TodayView: View {
             PageSection(title: String(localized: "Last 7 days")) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
                     if i > 0 { RowDivider() }
-                    PageRow(label: line)
+                    PageRow(label: line.words, action: line.opens.map { part in { openSettings(part) } })
                 }
             }
         }
     }
 
-    func weekLines(_ d: Today) -> [String] {
+    /// Each line, with the part of the settings that tells more of it.
+    func weekLines(_ d: Today) -> [(words: String, opens: SettingsSection?)] {
         guard let w = d.week else { return [] }
         let turns = Int(w.turns), done = Int(w.runsDone), failed = Int(w.runsFailed)
-        var lines: [String] = []
-        if turns > 0 { lines.append(String(localized: "Your bots ran \(turns) times")) }
-        if done > 0 { lines.append(String(localized: "\(done) routine runs completed")) }
-        if failed > 0 { lines.append(String(localized: "\(failed) routine runs failed")) }
-        if w.costUsd > 0 { lines.append(String(localized: "\(dollars(w.costUsd)) spent")) }
+        let answered = Int(w.cardsAnswered ?? 0), minutes = Int(w.minutes ?? 0), mails = Int(w.mailsReceived ?? 0)
+        var lines: [(words: String, opens: SettingsSection?)] = []
+        if turns > 0 { lines.append((String(localized: "Your bots ran \(turns) times"), nil)) }
+        if done > 0 { lines.append((String(localized: "\(done) routine runs completed"), .routines)) }
+        if failed > 0 { lines.append((String(localized: "\(failed) routine runs failed"), .routines)) }
+        if answered > 0 { lines.append((String(localized: "\(answered) questions answered"), nil)) }
+        if minutes > 0 { lines.append((String(localized: "\(minutes) meetings' minutes written"), nil)) }
+        if mails > 0 { lines.append((String(localized: "\(mails) mails to your bots"), nil)) }
+        if w.costUsd > 0 { lines.append((String(localized: "\(dollars(w.costUsd)) spent"), .usage)) }
         return lines
     }
 
