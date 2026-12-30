@@ -718,6 +718,33 @@
             "chat": {
               "type": "string"
             },
+            "goal": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ChatGoal"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "goal"
+            }
+          },
+          "required": [
+            "type",
+            "chat"
+          ],
+          "description": "The goal a chat's bot goes on toward by itself, whole each time it changes and none once it ended; carries no\n`rev`. A client that connects is sent every chat's, after `hello`, which clears what it kept."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "chat": {
+              "type": "string"
+            },
             "messages": {
               "type": "array",
               "items": {
@@ -4708,6 +4735,60 @@
       ],
       "description": "Work a bot left running after its turn: a command, or a sub-agent. `POST /api/chats/{chat}/background/{id}/stop`\nends it."
     },
+    "ChatGoal": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "How many turns the bot has gone on with for it, of `turns` at most. The person's own messages count for none."
+        },
+        "turns": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "maxUsd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "What its chat may spend from when the goal was set."
+        },
+        "endedWell": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Whether the command ended well when the bot ran it last; none while it has not."
+        },
+        "waits": {
+          "type": "boolean",
+          "description": "The last turn failed, so the bot goes on only after the next turn the person starts."
+        },
+        "setAt": {
+          "type": "integer",
+          "format": "int64",
+          "description": "When it was set, in milliseconds since the epoch."
+        }
+      },
+      "required": [
+        "text",
+        "command",
+        "turn",
+        "turns",
+        "setAt"
+      ],
+      "description": "The goal a chat's bot works toward. It is reached once `command`, run by the bot, ends with exit code 0."
+    },
     "WaitingMessage": {
       "type": "object",
       "properties": {
@@ -4964,6 +5045,38 @@
         "text"
       ],
       "description": "`POST /api/chats/{chat}/messages`."
+    },
+    "SetChatGoal": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "turns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The most turns the bot goes on for by itself, 1 to 50; 10 when not given."
+        },
+        "maxUsd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "required": [
+        "text",
+        "command"
+      ],
+      "description": "`POST /api/chats/{chat}/goal`: sets the chat's goal, in place of the one it had; answers with the [`ChatGoal`].\n`DELETE` ends it."
     },
     "Sent": {
       "type": "object",

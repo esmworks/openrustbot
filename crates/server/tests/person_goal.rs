@@ -1,0 +1,200 @@
+//! A goal the person sets keeps its bot going, turn after turn, until the command that shows it is reached ends well,
+//! and never past its turns, its money or the person's stop.
+// A test crate: a panic here is a failed test, which is what it should be.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+mod common;
+
+use common::*;
+use protocol::{Author, ChatGoal, MessageStatus, ServerMsg};
+use serde_json::{Value, json};
+use std::time::Duration;
+
+/// Sets a goal whose command is `make test`; the script reads what it does in a turn from the goal's words.
+async fn set(s: &Server, chat: &str, text: &str, more: Value) -> ChatGoal {
+    let mut body = json!({ "text": text, "command": "make test" });
+    body.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    let (status, answer) = s.http("POST", &format!("/api/chats/{chat}/goal"), Some(&body.to_string()), &[]).await;
+    assert_eq!(status, 200, "{answer}");
+    serde_json::from_str(&answer).unwrap()
+}
+
+/// The next word of the feed on the chat's goal for which `is` holds.
+async fn goal(feed: &mut Feed, is: impl Fn(Option<&ChatGoal>) -> bool) -> Option<ChatGoal> {
+    loop {
+        if let ServerMsg::Goal { goal, .. } = feed.next().await
+            && is(goal.as_ref())
+        {
+            return goal;
+        }
+    }
+}
+
+/// The server's own lines in the chat, once one starts with `last`.
+async fn lines(s: &Server, chat: &str, last: &str) -> Vec<String> {
+    for _ in 0..200 {
+        let (events, _) = s.app.hub.subscribe(Some(0)).await.unwrap();
+        let said: Vec<String> = events
+            .iter()
+            .filter_map(|e| match e {
+                ServerMsg::Message { message, .. } if message.chat == chat && matches!(message.author, Author::System) => Some(text_of(message)),
+                _ => None,
+            })
+            .collect();
+        if said.iter().any(|l| l.starts_with(last)) {
+            return said;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("no line that starts with {last:?}");
+}
+
+/// The bot's answers, by status, without those still being written.
+async fn answers(s: &Server, chat: &str) -> Vec<(String, bool)> {
+    told_as_no_news(s, chat).await
+}
+
+#[tokio::test]
+async fn the_bot_goes_on_until_the_command_ends_well_and_only_the_last_turn_is_news() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+    let set = set(&s, &chat, "checks \"make test\" on turn 3", json!({})).await;
+    assert_eq!((set.turn, set.turns), (0, 10));
+    let failed = goal(&mut feed, |g| g.is_some_and(|g| g.ended_well == Some(false))).await.unwrap();
+    assert_eq!(failed.turn, 1);
+    goal(&mut feed, |g| g.is_none()).await;
+    let said = lines(&s, &chat, "Goal reached").await;
+    assert!(said[0].starts_with("Goal: checks"), "{said:?}");
+    let answers = answers(&s, &chat).await;
+    assert_eq!(answers.iter().map(|a| a.1).collect::<Vec<_>>(), [true, true, false], "{answers:?}");
+    assert!(answers[2].0.contains("This is turn 3 of 10") && answers[2].0.contains("did not end well"), "{answers:?}");
+    // Reached, it starts nothing more.
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(told_as_no_news(&s, &chat).await.len(), 3);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn it_ends_when_its_turns_or_its_money_run_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    set(&s, &chat, "checks \"make test\" on turn 9", json!({ "turns": 2 })).await;
+    lines(&s, &chat, "The goal is not reached, and its 2 turns are used up").await;
+    let told = answers(&s, &chat).await;
+    assert_eq!(told.iter().map(|a| a.1).collect::<Vec<_>>(), [true, false], "{told:?}");
+
+    set(&s, &chat, "checks \"make test\" on turn 9 and spend 2.5", json!({ "maxUsd": 2 })).await;
+    lines(&s, &chat, "The goal is not reached, and it has spent $2.50 of its $2.00").await;
+    assert_eq!(answers(&s, &chat).await.len(), 3);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_command_left_in_the_background_or_another_command_does_not_reach_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+    set(&s, &chat, "checks \"make test\" left", json!({ "turns": 1 })).await;
+    assert_eq!(goal(&mut feed, |g| g.is_some_and(|g| g.ended_well.is_some())).await.unwrap().ended_well, Some(false));
+    lines(&s, &chat, "The goal is not reached").await;
+    goal(&mut feed, |g| g.is_none()).await;
+
+    set(&s, &chat, "checks \"make test || true\" on turn 1", json!({ "turns": 1 })).await;
+    let mut last = None;
+    while let Some(now) = goal(&mut feed, |_| true).await {
+        last = Some(now);
+    }
+    assert_eq!(last.unwrap().ended_well, None);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn after_a_turn_that_failed_it_waits_for_the_persons_next_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+    set(&s, &chat, "fail", json!({})).await;
+    assert_eq!(goal(&mut feed, |g| g.is_some_and(|g| g.waits)).await.unwrap().turn, 1);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(answers(&s, &chat).await.len(), 1, "it does not try again by itself");
+    s.send(&chat, "n1", "hello").await;
+    let again = goal(&mut feed, |g| g.is_some_and(|g| g.turn == 2)).await.unwrap();
+    assert!(!again.waits);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_persons_words_are_answered_and_it_goes_on_after_them_until_they_stop_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+    set(&s, &chat, "keep at it", json!({})).await;
+    goal(&mut feed, |g| g.is_some_and(|g| g.turn == 1)).await;
+    s.send(&chat, "n1", "how is it going").await;
+    goal(&mut feed, |g| g.is_some_and(|g| g.turn == 2)).await;
+    assert!(answers(&s, &chat).await.iter().any(|a| a.0.contains("how is it going")));
+    assert_eq!(s.http("POST", &format!("/api/chats/{chat}/stop"), None, &[]).await.0, 204);
+    assert!(goal(&mut feed, |_| true).await.is_none());
+    lines(&s, &chat, "The goal was stopped").await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(s.app.hub.running_turn(&chat).await.is_none(), "nothing goes on after a stop");
+
+    // Ended from its own line in the app, its turn stops too, and the next set starts at the first turn again.
+    set(&s, &chat, "keep at it", json!({})).await;
+    goal(&mut feed, |g| g.is_some_and(|g| g.turn == 1)).await;
+    assert_eq!(s.http("DELETE", &format!("/api/chats/{chat}/goal"), None, &[]).await.0, 204);
+    loop {
+        let (_, m) = feed.until_bot_message().await;
+        if m.status == MessageStatus::Stopped {
+            break;
+        }
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(s.app.hub.running_turn(&chat).await.is_none());
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn it_goes_on_after_the_server_starts_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let mut feed = s.connect(None).await;
+    set(&s, &chat, "checks \"make test\" on turn 2", json!({})).await;
+    goal(&mut feed, |g| g.is_some_and(|g| g.turn == 1)).await;
+    drop(feed);
+    s.shutdown().await;
+
+    let s = Server::start(dir.path()).await;
+    let mut feed = s.connect(None).await;
+    goal(&mut feed, |g| g.is_some_and(|g| g.text.starts_with("checks"))).await;
+    lines(&s, &chat, "Goal reached").await;
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_goal_needs_its_words_a_command_of_one_line_and_a_number_of_turns() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    for body in [
+        json!({ "text": " ", "command": "make test" }),
+        json!({ "text": "The tests pass", "command": "" }),
+        json!({ "text": "The tests pass", "command": "make\nmake test" }),
+        json!({ "text": "The tests pass", "command": "make test", "turns": 0 }),
+        json!({ "text": "The tests pass", "command": "make test", "turns": 51 }),
+        json!({ "text": "The tests pass", "command": "make test", "maxUsd": -1 }),
+    ] {
+        assert_eq!(s.http("POST", &format!("/api/chats/{chat}/goal"), Some(&body.to_string()), &[]).await.0, 400, "{body}");
+    }
+    assert!(s.app.goals.all().is_empty());
+    // One that is not there is ended already.
+    assert_eq!(s.http("DELETE", &format!("/api/chats/{chat}/goal"), None, &[]).await.0, 204);
+    s.shutdown().await;
+}

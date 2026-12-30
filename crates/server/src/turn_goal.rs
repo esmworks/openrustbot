@@ -218,6 +218,8 @@ async fn may_wake(app: &App, chat: &str, turn: &str) -> bool {
     .fetch_optional(&app.hub.read)
     .await;
     row.guest.is_none()
+        // The goal the person set goes on by itself already.
+        && !app.goals.has(chat)
         && matches!(wrote, Ok(None))
         && app.runners.app().is_some()
         && !matches!(crate::routine_trials::look_of_chat(app, chat).await, Ok(Some(_)) | Err(_))

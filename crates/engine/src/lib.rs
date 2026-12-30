@@ -32,6 +32,7 @@ pub mod skill_loads;
 pub mod step_paths;
 mod step_error;
 mod step_input;
+pub use step_input::command_digest;
 mod step_unread;
 pub use claude::unasked::Woke;
 pub use step_error::step_error;
@@ -63,8 +64,13 @@ pub enum Event {
     /// How far a call that writes a file is, now and then while the model still writes it: the file's path, how many
     /// lines there are and the last of them.
     Writing { id: String, path: String, lines: u32, text: String },
-    /// What a tool call was asked, as a digest of its input: the same call made again has the same one.
-    ToolAsked { id: String, digest: u64 },
+    /// What a tool call was asked, as a digest of its input: the same call made again has the same one. A command the
+    /// agent runs and waits for in its own shell has one of the command alone too ([`step_input::command_digest`]).
+    ToolAsked { id: String, digest: u64, command: Option<u64> },
+    /// A command's call is over, or will be told as done, though the command did not end well as far as can be told:
+    /// it goes on in the background, or it ended with another exit code than 0, or with one the agent does not tell.
+    /// Sent before the call's `ToolEnded`.
+    CommandUnsure { id: String },
     /// Why a tool call failed, in its tool's words, sent just before the `ToolEnded` that says it failed.
     ToolError { id: String, error: String },
     ToolEnded { id: String, failed: bool },

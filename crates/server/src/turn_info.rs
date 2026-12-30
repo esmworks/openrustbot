@@ -140,6 +140,11 @@ impl Runners {
         self.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_some_and(|t| t.person)
     }
 
+    /// Whether the person's work started the chat's running turn or, with none running, its last one.
+    pub(crate) fn last_by_person(&self, chat: &str) -> bool {
+        self.last_turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(chat).is_some_and(|t| t.person)
+    }
+
     /// Whether a new message of the person's started the chat's running turn: a person's, and not one going on with the
     /// turn before it, which is still that turn's work.
     pub fn new_work_by_person(&self, chat: &str) -> bool {

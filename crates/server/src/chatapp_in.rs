@@ -50,6 +50,7 @@ pub(crate) async fn in_channel(app: &Arc<App>, link: &Link, heard: &Heard, place
     let text = heard.text.trim();
     if crate::stop_words::stops_chat_app(app, text, bound.as_deref()).await {
         if let Some(chat) = &bound {
+            crate::person_goal::stopped(app, chat).await;
             app.runners.stop(chat).await;
         }
         say(Key::ChatAppStopped.into()).await;

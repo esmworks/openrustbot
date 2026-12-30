@@ -1,0 +1,15 @@
+{
+  "goal_command": "Reached when this command ends well",
+  "goal_command_hint": "The bot runs it exactly as written at the end of each turn, and goes on by itself until it ends with exit code 0.",
+  "goal_command_not_yet": "The command has not ended well yet",
+  "goal_command_well": "The command ended well",
+  "goal_start": "Start",
+  "goal_stop_label": "Stop the goal",
+  "goal_text": "Goal",
+  "goal_text_example": "The tests pass",
+  "goal_turn": "Turn {{turn}} of {{turns}}",
+  "goal_turns": "Turns at most",
+  "goal_usd": "Dollars at most",
+  "goal_usd_none": "No limit",
+  "goal_waits": "The last turn failed; write to the bot and it goes on"
+}

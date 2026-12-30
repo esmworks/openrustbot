@@ -192,9 +192,22 @@ impl Script {
             for i in 0..times {
                 let id = format!("looking-{i}");
                 self.queue.push_back(Event::ToolStarted { id: id.clone(), name: "Bash".into() });
-                self.queue.push_back(Event::ToolAsked { id: id.clone(), digest: 7 });
+                self.queue.push_back(Event::ToolAsked { id: id.clone(), digest: 7, command: None });
                 self.queue.push_back(Event::ToolEnded { id, failed: false });
             }
+        }
+        // `checks "make test" on turn 3`: the command is run in every turn, and ends well in the one whose words say it is
+        // that turn. `checks "make test" left`: it goes on in the background, which looks as if it had ended well.
+        if let Some((command, then)) = text.split_once("checks \"").and_then(|(_, rest)| rest.split_once('"')) {
+            let id = "check-1".to_owned();
+            let on = then.strip_prefix(" on ").and_then(|t| t.lines().next()).unwrap_or_default();
+            let left = then.starts_with(" left");
+            self.queue.push_back(Event::ToolStarted { id: id.clone(), name: "Bash".into() });
+            self.queue.push_back(Event::ToolAsked { id: id.clone(), digest: 8, command: Some(crate::step_input::command_digest(command)) });
+            if left {
+                self.queue.push_back(Event::CommandUnsure { id: id.clone() });
+            }
+            self.queue.push_back(Event::ToolEnded { id, failed: !left && !text.contains(&format!("This is {on} of")) });
         }
         if text.contains("tool") {
             self.queue.push_back(Event::ToolStarted { id: "tool-1".into(), name: "Bash".into() });
@@ -309,7 +322,7 @@ mod tests {
             match s.next_event().await.unwrap() {
                 Event::Text(t) => text.push_str(&t),
                 Event::ToolStarted { .. } => tools += 1,
-                Event::TakenBack(_) | Event::ToolEnded { .. } | Event::ToolTitled { .. } | Event::Writing { .. } | Event::ToolAsked { .. } | Event::ToolError { .. } | Event::Thought(_) | Event::Spent(_) | Event::Trouble(_) | Event::Plan(_) | Event::Notice(_) | Event::SummingUp(_) | Event::SkillLoaded { .. } => {}
+                Event::TakenBack(_) | Event::ToolEnded { .. } | Event::ToolTitled { .. } | Event::Writing { .. } | Event::ToolAsked { .. } | Event::CommandUnsure { .. } | Event::ToolError { .. } | Event::Thought(_) | Event::Spent(_) | Event::Trouble(_) | Event::Plan(_) | Event::Notice(_) | Event::SummingUp(_) | Event::SkillLoaded { .. } => {}
                 Event::Usage(u) => assert_eq!(u.models[0].cost_usd, Some(0.01)),
                 Event::Ended(end) => {
                     assert_eq!(end, End::Done);

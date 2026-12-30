@@ -25,12 +25,14 @@ pub(crate) enum Command {
     Shortcuts,
     /// Asks the bot to propose a skill from this conversation.
     Skill,
+    /// Sets a goal the bot goes on toward until a command ends well.
+    Goal,
     /// Opens Today: what waits, what the bots did, the promises.
     Today,
 }
 
 /// Each command with the name typed after `/` and what it does.
-fn commands() -> [(Command, &'static str, &'static str); 11] {
+fn commands() -> [(Command, &'static str, &'static str); 12] {
     [
         (Command::New, "new", t!("slash_cmd_new")),
         (Command::Find, "find", t!("slash_cmd_find")),
@@ -42,6 +44,7 @@ fn commands() -> [(Command, &'static str, &'static str); 11] {
         (Command::Export, "export", t!("slash_cmd_export")),
         (Command::Shortcuts, "shortcuts", t!("slash_cmd_shortcuts")),
         (Command::Skill, "skill", t!("slash_cmd_skill")),
+        (Command::Goal, "goal", t!("slash_cmd_goal")),
         (Command::Today, "today", t!("slash_cmd_today")),
     ]
 }
@@ -235,6 +238,7 @@ impl Host {
             Command::Stop => busy,
             Command::New | Command::Routine | Command::Settings => bot.is_some(),
             Command::Export => has_messages,
+            Command::Goal => self.may_set_goal(),
             // Asks the bot to write; with nothing said yet, or while it answers, there is nothing to learn from.
             Command::Skill => bot.is_some() && has_messages && !busy,
             _ => true,
@@ -364,6 +368,10 @@ impl Host {
             Command::Panel => self.panel_open = !self.panel_open,
             Command::Export => self.export_chat(),
             Command::Shortcuts => self.shortcuts_open = true,
+            Command::Goal => {
+                self.open_goal_form();
+                tx.focus("goal-new-text-input", false);
+            }
             Command::Today => self.open_tool(crate::today::Tool::Today),
             // A message like any the person writes: it works with a bot whose model never proposes on its own.
             // It is asked in the language shown, so the person reads it as theirs and the skill comes back in it.

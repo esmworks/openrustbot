@@ -1,0 +1,15 @@
+{
+  "goal_command": "Raggiunto quando questo comando termina bene",
+  "goal_command_hint": "Il bot lo esegue così com’è alla fine di ogni turno e va avanti da solo finché non termina con codice di uscita 0.",
+  "goal_command_not_yet": "Il comando non è ancora terminato bene",
+  "goal_command_well": "Il comando è terminato bene",
+  "goal_start": "Avvia",
+  "goal_stop_label": "Ferma l’obiettivo",
+  "goal_text": "Obiettivo",
+  "goal_text_example": "I test passano",
+  "goal_turn": "Turno {{turn}} di {{turns}}",
+  "goal_turns": "Turni al massimo",
+  "goal_usd": "Dollari al massimo",
+  "goal_usd_none": "Nessun limite",
+  "goal_waits": "L’ultimo turno è fallito; scrivi al bot e andrà avanti"
+}

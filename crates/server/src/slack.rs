@@ -189,6 +189,7 @@ async fn pressed(app: &Arc<App>, link: &Link, payload: &Value) {
         }
         let Some(chat) = action.get("value").and_then(Value::as_str) else { continue };
         if crate::chatapp_out::route_of(app, chat).await.is_some_and(|r| r.link.bot == link.bot && r.link.kind == Kind::Slack) {
+            crate::person_goal::stopped(app, chat).await;
             app.runners.stop(chat).await;
         }
     }

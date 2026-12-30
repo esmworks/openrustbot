@@ -339,6 +339,7 @@ pub(super) struct FileQuery {
 
 pub(super) async fn stop(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(chat): Path<String>) -> Result<StatusCode, Failure> {
     let chat = member_chat(&app, &me, &chat).await?;
+    crate::person_goal::stopped(&app, &chat.id).await;
     app.runners.send(&chat, Command::Stop).await;
     // A routine's command step has no turn to stop: it is stopped here.
     crate::routine_command::stop_in_chat(&app, &chat.id).await;

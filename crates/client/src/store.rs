@@ -60,6 +60,8 @@ pub struct ChatStore {
     plans: HashMap<String, protocol::plan::PlanUsage>,
     /// The work each chat's bot left running in the background, as the server last said.
     pub(crate) background: HashMap<String, Vec<protocol::BackgroundWork>>,
+    /// The goal each chat's bot goes on toward, as the server last said.
+    pub(crate) goals: HashMap<String, protocol::ChatGoal>,
     /// The people's messages each chat's bot has yet to read, as the server last said.
     waiting: HashMap<String, waiting::Waiting>,
     /// Who writes in each chat now, besides the person.
@@ -308,6 +310,7 @@ impl ChatStore {
                 | ServerMsg::Computer { .. }
                 | ServerMsg::Plan { .. }
                 | ServerMsg::Background { .. }
+                | ServerMsg::Goal { .. }
                 | ServerMsg::Waiting { .. }
                 | ServerMsg::Writing { .. }
                 | ServerMsg::SummingUp { .. }
@@ -358,6 +361,7 @@ impl ChatStore {
                 self.min_app = Some(min_app).filter(|v| !v.is_empty());
                 self.live.clear();
                 self.background.clear();
+                self.goals.clear();
                 self.waiting.clear();
                 self.typing.clear();
                 // Nothing to catch up on when this copy already has all the server saved.
@@ -459,6 +463,7 @@ impl ChatStore {
                     self.messages.remove(chat);
                     self.live.remove(chat);
                     self.background.remove(chat);
+                    self.goals.remove(chat);
                     self.waiting.remove(chat);
                     self.typing.forget(chat);
                 }
@@ -478,6 +483,7 @@ impl ChatStore {
                 self.plans.insert(account, plan);
             }
             ServerMsg::Background { chat, work } => self.set_background(chat, work),
+            ServerMsg::Goal { chat, goal } => self.set_goal(chat, goal),
             ServerMsg::Waiting { chat, messages, other_work } => self.set_waiting(chat, messages, other_work),
             ServerMsg::SummingUp { chat, turn, on } => self.set_summing_up(&chat, &turn, on),
             ServerMsg::Writing { chat, turn, id, path, lines, text } => self.set_writing(&chat, &turn, writing::Writing { step: id, path, lines, text }),

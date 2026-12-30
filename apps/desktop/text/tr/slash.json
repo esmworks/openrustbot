@@ -5,6 +5,7 @@
   "slash_chat_file": "Sohbet",
   "slash_cmd_export": "Sohbeti Markdown dosyası olarak kaydet",
   "slash_cmd_find": "Bu sohbette bul",
+  "slash_cmd_goal": "Hedef koy: bir komut başarıyla bitene kadar sürdür",
   "slash_cmd_memory": "Hafızayı aç",
   "slash_cmd_new": "Yeni sohbet",
   "slash_cmd_panel": "Bot panelini göster ya da gizle",

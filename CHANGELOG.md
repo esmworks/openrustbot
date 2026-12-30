@@ -10,6 +10,11 @@ start.
 
 ### Added
 
+- A goal you set for a chat keeps its bot going by itself until a command ends well: write `/goal` in the message box of
+  the computer app and give the goal, the command that shows it is reached (`cargo test`, say), how many turns it may
+  take and, if you like, how much it may spend. The bot runs the command itself at the end of each turn, and the server
+  goes by how it ended, not by the bot's word. The chat shows how far it is; Stop ends it, on the phone too, and only its
+  last turn sends a notice. Needs this version on the server and in the computer app.
 - A bot's web address can be tried before a service calls it: on the bot's page, an opened address has "Try an example".
   It begins with a call made from the address's filter, or takes one pasted from the service, and shows whether the filter
   lets it through and what the bot would do with it, without doing it. Needs this version on the server and in the

@@ -227,6 +227,7 @@ impl Hub {
             | ServerMsg::Tool { chat, .. }
             | ServerMsg::TurnSnapshot { chat, .. }
             | ServerMsg::Background { chat, .. }
+            | ServerMsg::Goal { chat, .. }
             | ServerMsg::Waiting { chat, .. }
             | ServerMsg::Writing { chat, .. }
             | ServerMsg::SummingUp { chat, .. }

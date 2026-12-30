@@ -1,0 +1,15 @@
+{
+  "goal_command": "Đạt được khi lệnh này kết thúc tốt",
+  "goal_command_hint": "Bot chạy đúng nguyên lệnh này ở cuối mỗi lượt và tự làm tiếp cho đến khi lệnh kết thúc với mã thoát 0.",
+  "goal_command_not_yet": "Lệnh chưa kết thúc tốt",
+  "goal_command_well": "Lệnh đã kết thúc tốt",
+  "goal_start": "Bắt đầu",
+  "goal_stop_label": "Dừng mục tiêu",
+  "goal_text": "Mục tiêu",
+  "goal_text_example": "Các bài kiểm thử đều đạt",
+  "goal_turn": "Lượt {{turn}}/{{turns}}",
+  "goal_turns": "Số lượt tối đa",
+  "goal_usd": "Số đô la tối đa",
+  "goal_usd_none": "Không giới hạn",
+  "goal_waits": "Lượt vừa rồi thất bại; nhắn cho bot để nó làm tiếp"
+}

@@ -314,6 +314,16 @@ public struct ServerMsgBackground: Codable, Sendable, Equatable {
     }
 }
 
+public struct ServerMsgGoal: Codable, Sendable, Equatable {
+    public var chat: String
+    public var goal: ChatGoal?
+
+    public init(chat: String, goal: ChatGoal? = nil) {
+        self.chat = chat
+        self.goal = goal
+    }
+}
+
 public struct ServerMsgWaiting: Codable, Sendable, Equatable {
     public var chat: String
     public var messages: [WaitingMessage]
@@ -453,6 +463,9 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// The work a chat's bot left running in the background, whole each time it changes and empty once none runs;
     /// carries no `rev`. A client that connects is sent every chat's, after `hello`, which clears what it kept.
     case background(ServerMsgBackground)
+    /// The goal a chat's bot goes on toward by itself, whole each time it changes and none once it ended; carries no
+    /// `rev`. A client that connects is sent every chat's, after `hello`, which clears what it kept.
+    case goal(ServerMsgGoal)
     /// The messages people wrote in a chat that its bot has yet to read, whole each time they change and empty once none
     /// waits; carries no `rev`. `other_work` says that the turn they wait behind does work of its own (a routine's run, a
     /// task, another bot's question), which reading one now would cut. A client that connects is sent every chat's,
@@ -512,6 +525,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case "computer": self = .computer(try ServerMsgComputer(from: decoder))
         case "plan": self = .plan(try ServerMsgPlan(from: decoder))
         case "background": self = .background(try ServerMsgBackground(from: decoder))
+        case "goal": self = .goal(try ServerMsgGoal(from: decoder))
         case "waiting": self = .waiting(try ServerMsgWaiting(from: decoder))
         case "writing": self = .writing(try ServerMsgWriting(from: decoder))
         case "summing_up": self = .summingUp(try ServerMsgSummingUp(from: decoder))
@@ -552,6 +566,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case .computer(let v): try c.encode("computer", forKey: .tag); try v.encode(to: encoder)
         case .plan(let v): try c.encode("plan", forKey: .tag); try v.encode(to: encoder)
         case .background(let v): try c.encode("background", forKey: .tag); try v.encode(to: encoder)
+        case .goal(let v): try c.encode("goal", forKey: .tag); try v.encode(to: encoder)
         case .waiting(let v): try c.encode("waiting", forKey: .tag); try v.encode(to: encoder)
         case .writing(let v): try c.encode("writing", forKey: .tag); try v.encode(to: encoder)
         case .summingUp(let v): try c.encode("summing_up", forKey: .tag); try v.encode(to: encoder)
@@ -3275,6 +3290,34 @@ public struct BackgroundWork: Codable, Sendable, Equatable {
     }
 }
 
+/// The goal a chat's bot works toward. It is reached once `command`, run by the bot, ends with exit code 0.
+public struct ChatGoal: Codable, Sendable, Equatable {
+    public var text: String
+    public var command: String
+    /// How many turns the bot has gone on with for it, of `turns` at most. The person's own messages count for none.
+    public var turn: UInt32
+    public var turns: UInt32
+    /// What its chat may spend from when the goal was set.
+    public var maxUsd: Double?
+    /// Whether the command ended well when the bot ran it last; none while it has not.
+    public var endedWell: Bool?
+    /// The last turn failed, so the bot goes on only after the next turn the person starts.
+    public var waits: Bool?
+    /// When it was set, in milliseconds since the epoch.
+    public var setAt: Int64
+
+    public init(text: String, command: String, turn: UInt32, turns: UInt32, maxUsd: Double? = nil, endedWell: Bool? = nil, waits: Bool? = nil, setAt: Int64) {
+        self.text = text
+        self.command = command
+        self.turn = turn
+        self.turns = turns
+        self.maxUsd = maxUsd
+        self.endedWell = endedWell
+        self.waits = waits
+        self.setAt = setAt
+    }
+}
+
 /// A person's message its bot has yet to read. `POST /api/messages/{id}/now` stops the running turn for it.
 public struct WaitingMessage: Codable, Sendable, Equatable {
     public var id: String
@@ -3454,6 +3497,23 @@ public struct SendMessage: Codable, Sendable, Equatable {
         self.files = files
         self.replyTo = replyTo
         self.beside = beside
+    }
+}
+
+/// `POST /api/chats/{chat}/goal`: sets the chat's goal, in place of the one it had; answers with the [`ChatGoal`].
+/// `DELETE` ends it.
+public struct SetChatGoal: Codable, Sendable, Equatable {
+    public var text: String
+    public var command: String
+    /// The most turns the bot goes on for by itself, 1 to 50; 10 when not given.
+    public var turns: UInt32?
+    public var maxUsd: Double?
+
+    public init(text: String, command: String, turns: UInt32? = nil, maxUsd: Double? = nil) {
+        self.text = text
+        self.command = command
+        self.turns = turns
+        self.maxUsd = maxUsd
     }
 }
 

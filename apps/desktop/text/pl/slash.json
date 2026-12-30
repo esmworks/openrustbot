@@ -5,6 +5,7 @@
   "slash_chat_file": "Rozmowa",
   "slash_cmd_export": "Zapisz rozmowę jako plik Markdown",
   "slash_cmd_find": "Znajdź w tej rozmowie",
+  "slash_cmd_goal": "Ustaw cel: pracuj, aż polecenie zakończy się pomyślnie",
   "slash_cmd_memory": "Otwórz pamięć",
   "slash_cmd_new": "Nowa rozmowa",
   "slash_cmd_panel": "Pokaż lub ukryj panel bota",

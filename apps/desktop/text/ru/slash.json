@@ -5,6 +5,7 @@
   "slash_chat_file": "Чат",
   "slash_cmd_export": "Сохранить чат как файл Markdown",
   "slash_cmd_find": "Искать в этом чате",
+  "slash_cmd_goal": "Поставить цель: продолжать, пока команда не завершится успешно",
   "slash_cmd_memory": "Открыть память",
   "slash_cmd_new": "Новый чат",
   "slash_cmd_panel": "Показать или скрыть панель бота",

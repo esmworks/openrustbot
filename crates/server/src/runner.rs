@@ -4,6 +4,7 @@
 
 use crate::turn_info::{Marks, TurnInfo};
 use crate::turn_trouble::{Recovery, account_now};
+use crate::runner_ends::end_turn;
 use crate::runner_queue::{Queue, Queued};
 use crate::{App, hub::ChatRow};
 pub use crate::runner_command::Command;
@@ -409,10 +410,13 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 }
             }
             let page = matches!(from, Origin::Person) && app.this_mac.turn_takes(&chat.id, &taken, unnamed);
-            // A run whose routine was deleted while it waited here is dropped.
-            if let Origin::Routine(run) = &from
-                && !crate::routines::run_exists(&app, run).await
-            {
+            // A run whose routine was deleted while it waited here is dropped, and so is a turn whose goal ended.
+            let wanted = match &from {
+                Origin::Routine(run) => crate::routines::run_exists(&app, run).await,
+                Origin::Person => crate::person_goal::starts(&app, &chat.id, &mut text).await,
+                _ => true,
+            };
+            if !wanted {
                 continue;
             }
             let run = if let Origin::Routine(run) = &from { Some(run.clone()) } else { None };
@@ -680,6 +684,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 };
                 if let Some(event) = &event {
                     attempt.see(event);
+                    app.goals.see(&app, &chat.id, event);
                     if let Some(why) = crate::runner_watch::act_on(&chat.id, &mut driver, streak.see(event)).await {
                         looped = Some(why);
                     }
@@ -1036,7 +1041,7 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
     let result = match &event {
         Event::Usage(usage) => crate::usage::record(app, row, usage).await,
         // Looked at before they get here: the turn's limit, and the same call made again.
-        Event::Spent(_) | Event::ToolAsked { .. } => Ok(()),
+        Event::Spent(_) | Event::ToolAsked { .. } | Event::CommandUnsure { .. } => Ok(()),
         // Read by the runner before it gets here, which knows the account the turn runs on (`plan::heard`).
         Event::Plan(_) | Event::Trouble(_) => Ok(()),
         Event::Notice(notice) => {
@@ -1108,31 +1113,6 @@ pub(crate) async fn apply(app: &App, row: &ChatRow, event: Event) -> Option<Opti
 
 /// A turn that ended done with no answer.
 const SAID_NOTHING: &str = "The agent ended its turn without an answer. Send a message to try again.";
-
-/// Ends the chat's running turn with `end`: its message, or none when there was no turn or its end could not be saved,
-/// which is then tried again ([`save_ends_later`]).
-async fn end_turn(app: &App, chat: &str, end: &End) -> Option<protocol::ChatMessage> {
-    app.hub.end_turn(chat, end).await.unwrap_or_else(|e| {
-        tracing::error!(chat, "cannot save the end of a turn: {e:#}");
-        save_ends_later(app);
-        None
-    })
-}
-
-/// Tries again, for a while, to save the ends of turns the database refused (a full disk), so the chats stop showing
-/// them as running once it takes writes again; a restart closes what is still left. The server is not kept for it.
-pub(crate) fn save_ends_later(app: &App) {
-    let Some(app) = app.runners.app().map(|a| Arc::downgrade(&a)) else { return };
-    tokio::spawn(async move {
-        for _ in 0..120 {
-            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
-            let Some(app) = app.upgrade() else { return };
-            if app.hub.save_unsaved_ends().await {
-                return;
-            }
-        }
-    });
-}
 
 #[cfg(test)]
 mod tests {

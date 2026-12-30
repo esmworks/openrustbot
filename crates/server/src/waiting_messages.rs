@@ -38,6 +38,10 @@ impl WaitingMessages {
         self.lock().iter().map(|(chat, w)| w.clone().of(chat)).collect()
     }
 
+    pub(crate) fn any(&self, chat: &str) -> bool {
+        self.lock().contains_key(chat)
+    }
+
     /// Takes what waits in `chat` now, behind a turn for `answering`, and tells the apps when it changed.
     pub(crate) fn told(&self, app: &App, chat: &str, queue: &Queue, driver: &Driver, answering: &Origin) {
         let unread = driver.unread().into_iter().map(|id| WaitingMessage { id: id.to_owned(), in_turn: true });

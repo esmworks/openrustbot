@@ -1,0 +1,15 @@
+{
+  "goal_command": "Osiągnięty, gdy to polecenie zakończy się pomyślnie",
+  "goal_command_hint": "Bot uruchamia je dokładnie w tej postaci na końcu każdej tury i pracuje dalej sam, aż zakończy się kodem 0.",
+  "goal_command_not_yet": "Polecenie jeszcze nie zakończyło się pomyślnie",
+  "goal_command_well": "Polecenie zakończyło się pomyślnie",
+  "goal_start": "Zacznij",
+  "goal_stop_label": "Zatrzymaj cel",
+  "goal_text": "Cel",
+  "goal_text_example": "Testy przechodzą",
+  "goal_turn": "Tura {{turn}} z {{turns}}",
+  "goal_turns": "Najwyżej tur",
+  "goal_usd": "Najwyżej dolarów",
+  "goal_usd_none": "Bez limitu",
+  "goal_waits": "Ostatnia tura się nie powiodła; napisz do bota, a ruszy dalej"
+}

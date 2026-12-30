@@ -5,6 +5,7 @@
   "slash_chat_file": "Chat",
   "slash_cmd_export": "Chat als Markdown-Datei speichern",
   "slash_cmd_find": "In diesem Chat suchen",
+  "slash_cmd_goal": "Ziel setzen: weitermachen, bis ein Befehl erfolgreich endet",
   "slash_cmd_memory": "Gedächtnis öffnen",
   "slash_cmd_new": "Neuer Chat",
   "slash_cmd_panel": "Bot-Bereich ein- oder ausblenden",

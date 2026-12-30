@@ -5,6 +5,7 @@
   "slash_chat_file": "Obrolan",
   "slash_cmd_export": "Simpan obrolan sebagai berkas Markdown",
   "slash_cmd_find": "Cari di obrolan ini",
+  "slash_cmd_goal": "Pasang tujuan: lanjut sampai sebuah perintah berakhir dengan baik",
   "slash_cmd_memory": "Buka memori",
   "slash_cmd_new": "Obrolan baru",
   "slash_cmd_panel": "Tampilkan atau sembunyikan panel bot",

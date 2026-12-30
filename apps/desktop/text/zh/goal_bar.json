@@ -1,0 +1,15 @@
+{
+  "goal_command": "此命令成功结束即为达成",
+  "goal_command_hint": "机器人在每一轮结束时原样运行它，并自行继续，直到它以退出码 0 结束。",
+  "goal_command_not_yet": "命令尚未成功结束",
+  "goal_command_well": "命令已成功结束",
+  "goal_start": "开始",
+  "goal_stop_label": "停止目标",
+  "goal_text": "目标",
+  "goal_text_example": "测试全部通过",
+  "goal_turn": "第 {{turn}}/{{turns}} 轮",
+  "goal_turns": "最多轮数",
+  "goal_usd": "最多花费（美元）",
+  "goal_usd_none": "不限",
+  "goal_waits": "上一轮失败了；给机器人写条消息，它就会继续"
+}
