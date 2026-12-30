@@ -1,6 +1,7 @@
-//! A chat's OpenCode runs on its own database: the server copies the sign-in's credentials and, for a chat that
-//! already had one, the session into it before starting the agent; a failure leaves the agent on the sign-in's own
-//! database as before. A script speaks both the helper commands and the protocol.
+//! A chat's OpenCode runs on a database of its own while the sign-in's holds only keys: they and the chat's session are
+//! brought there before the agent starts, keys that change or go do so there too, and where that cannot be done the
+//! agent runs on the sign-in's database. The script stands in for OpenCode and keeps to what it was seen to do: an import
+//! passes over an id that is there and removes none, and a session is found only in the database it is in.
 // A test crate: a panic here is a failed test, which is what it should be.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 #![cfg(unix)]
@@ -12,49 +13,45 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tempfile::TempDir;
 
+/// Its database is a text file: a line of JSON for a credential, `session <id>`, and `turn <session> <words>`.
 const FAKE: &str = r#"
-LOG="$DIR/calls"
-echo "ARGS $* DB=${OPENCODE_DB-}" >> "$LOG"
-case "$1" in
-  auth)
-    case "$2" in
-      export)
-        [ -f "$DIR/fail-export" ] && { echo "no export" >&2; exit 1; }
-        cat "$DIR/credentials.json"; exit 0 ;;
-      import)
-        [ -f "$DIR/fail-import" ] && { echo "no import" >&2; exit 1; }
-        cp "$4" "${OPENCODE_DB}.imported"; : > "$OPENCODE_DB"; exit 0 ;;
-    esac ;;
-  session)
-    case "$2" in
-      export)
-        [ -f "$DIR/fail-session" ] && { echo "no session export" >&2; exit 1; }
-        cat "$DIR/sessions/$3.json" 2>/dev/null || exit 1; exit 0 ;;
-      import)
-        [ -f "$DIR/fail-session-import" ] && { echo "no session import" >&2; exit 1; }
-        cp "$6" "${OPENCODE_DB}.session"; : > "$OPENCODE_DB"; exit 0 ;;
-    esac ;;
+DB="${OPENCODE_DB:-$DIR/sign-in.db}"
+echo "$1 $2 $DB" >> "$DIR/calls"
+[ -f "$DIR/fail-$1-$2" ] && { echo "refused" >&2; exit 1; }
+[ -f "$DB" ] || : > "$DB" || exit 1
+case "$1 $2" in
+  "auth export")
+    echo '['; grep '^{' "$DB" | sed '$!s/$/,/'; echo ']'; exit 0 ;;
+  "auth import")
+    grep '^{' "$4" | sed 's/,$//' | while IFS= read -r line; do
+      id=$(printf '%s' "$line" | sed 's/^{"id":"\([^"]*\)".*/\1/')
+      grep -q "^{\"id\":\"$id\"" "$DB" || printf '%s\n' "$line" >> "$DB"
+    done; exit 0 ;;
+  "session export")
+    grep -q "^session $3\$" "$DB" || { echo "Session not found: $3" >&2; exit 1; }
+    grep -E "^(session|turn) $3( |\$)" "$DB"; exit 0 ;;
+  "session import")
+    grep -q "^$(head -1 "$6")\$" "$DB" || cat "$6" >> "$DB"; exit 0 ;;
 esac
-ACP="$DIR/acp.log"
+session=
 while IFS= read -r line; do
-  printf '%s\n' "$line" >> "$ACP"
   id=$(printf '%s' "$line" | sed -n 's/^{"jsonrpc":"2.0","id":\([0-9]*\),.*/\1/p')
   case "$line" in
     *'"method":"initialize"'*)
       printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"mcpCapabilities":{"http":true},"sessionCapabilities":{"resume":{}}},"authMethods":[],"agentInfo":{"name":"Fake","version":"2.4.4"}}}\n' "$id" ;;
-    *'"method":"session/resume"'*|*'"method":"session/load"'*)
-      printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id" ;;
+    *'"method":"session/resume"'*)
+      session=$(printf '%s' "$line" | sed 's/.*"sessionId":"\([^"]*\)".*/\1/')
+      if grep -q "^session $session\$" "$DB"; then printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id"
+      else printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32602,"message":"session not found"}}\n' "$id"; fi ;;
     *'"method":"session/new"'*)
-      printf '{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"new-session","configOptions":[]}}\n' "$id" ;;
+      session="ses_$$"; echo "session $session" >> "$DB"
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"%s","configOptions":[]}}\n' "$id" "$session" ;;
     *'"method":"session/prompt"'*)
+      printf 'turn %s %s\n' "$session" "$(printf '%s' "$line" | sed 's/.*"text":"\(.*\)"}\].*/\1/')" >> "$DB"
       printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"end_turn"}}\n' "$id" ;;
   esac
 done
 "#;
-
-const CREDENTIALS: &str = r#"[
-  {"id":"cred_1","integrationID":"opencode","label":"OpenCode","active":true,"value":{"type":"key","key":"first-key"}}
-]"#;
 
 struct Rig {
     dir: TempDir,
@@ -63,175 +60,244 @@ struct Rig {
     db: PathBuf,
 }
 
-fn rig(session: bool) -> Rig {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    let bin = root.join("opencode");
-    let script = format!("#!/bin/sh\nDIR='{}'\n{FAKE}", root.display());
-    std::fs::write(&bin, script).unwrap();
-    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
-    std::fs::write(root.join("credentials.json"), CREDENTIALS).unwrap();
-    std::fs::create_dir_all(root.join("sessions")).unwrap();
-    std::fs::write(root.join("sessions/old-session.json"), r#"{"info":{"id":"old-session"},"messages":[]}"#).unwrap();
-    let data = root.join("data");
-    let private = data.join("private").join("chat");
-    let workdir = root.join("work");
-    std::fs::create_dir_all(&private).unwrap();
-    std::fs::create_dir_all(&workdir).unwrap();
-    let db = private.join("opencode").join("opencode.db");
-    let setup = ChatSetup {
-        workdir,
-        private_dir: private.clone(),
-        server_dir: data,
-        session_id: "ours-1".into(),
-        opencode_db: Some(db.clone()),
-        ..Default::default()
-    };
-    if session {
-        std::fs::write(private.join("acp-opencode-session"), "ours-1 old-session \n").unwrap();
-    }
-    let mut config = AgentsConfig::default();
-    config.bins.insert("opencode".into(), bin);
-    config.cancel_grace = Some(Duration::from_millis(400));
-    Rig { dir, config, setup, db }
+fn key(id: &str, key: &str) -> String {
+    format!(r#"{{"id":"{id}","integrationID":"openrouter","label":"k","active":true,"value":{{"type":"key","key":"{key}"}}}}"#)
+}
+
+fn account(id: &str) -> String {
+    format!(r#"{{"id":"{id}","integrationID":"opencode","label":"a","active":true,"value":{{"type":"oauth","refresh":"once","access":"a","expires":1}}}}"#)
 }
 
 impl Rig {
-    fn driver(&self) -> Agent {
-        Agent::new(self.config.clone(), agents::spec("opencode").unwrap(), self.setup.clone())
+    fn new() -> Rig {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let bin = root.join("opencode");
+        std::fs::write(&bin, format!("#!/bin/sh\nDIR='{}'\n{FAKE}", root.display())).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let data = root.join("data");
+        let private = data.join("private").join("chat");
+        std::fs::create_dir_all(&private).unwrap();
+        let db = private.join("opencode").join("opencode.db");
+        let setup = ChatSetup {
+            workdir: root.join("work"),
+            private_dir: private,
+            server_dir: data,
+            session_id: "ours-1".into(),
+            opencode_db: Some(db.clone()),
+            ..Default::default()
+        };
+        let mut config = AgentsConfig::default();
+        config.bins.insert("opencode".into(), bin);
+        config.cancel_grace = Some(Duration::from_millis(400));
+        let rig = Rig { dir, config, setup, db };
+        rig.sign_in(&[&key("cred_1", "first")]);
+        rig
     }
 
-    fn calls(&self) -> Vec<String> {
-        std::fs::read_to_string(self.dir.path().join("calls")).unwrap_or_default().lines().map(str::to_owned).collect()
+    fn sign_in_db(&self) -> PathBuf {
+        self.config.account.as_ref().map_or(self.dir.path().join("sign-in.db"), |a| a.join("opencode.db"))
     }
 
-    fn acp(&self) -> String {
-        std::fs::read_to_string(self.dir.path().join("acp.log")).unwrap_or_default()
+    /// Makes `list` all the credentials the sign-in's database holds; its sessions stay.
+    fn sign_in(&self, list: &[&str]) {
+        let old = std::fs::read_to_string(self.sign_in_db()).unwrap_or_default();
+        let kept = old.lines().filter(|l| !l.starts_with('{'));
+        let text: String = list.iter().copied().chain(kept).map(|l| format!("{l}\n")).collect();
+        std::fs::write(self.sign_in_db(), text).unwrap();
     }
 
-    fn count(&self, what: &str) -> usize {
-        self.calls().iter().filter(|l| l.contains(what)).count()
-    }
-}
-
-async fn turn(agent: &mut Agent) {
-    agent.start_turn("hello").await.unwrap();
-    loop {
-        let event = tokio::time::timeout(Duration::from_secs(20), agent.next_event()).await.expect("a turn ends").unwrap();
-        if let Event::Ended(end) = event {
-            assert_eq!(end, End::Done);
-            return;
+    /// A process of its own answers `text`, told `recap` should the session be lost.
+    async fn turn(&self, text: &str) {
+        let mut agent = Agent::new(self.config.clone(), agents::spec("opencode").unwrap(), self.setup.clone());
+        agent.set_recap(Some("RECAP".into()));
+        agent.start_turn(text).await.unwrap();
+        loop {
+            let event = tokio::time::timeout(Duration::from_secs(20), agent.next_event()).await.expect("a turn ends").unwrap();
+            if let Event::Ended(end) = event {
+                assert_eq!(end, End::Done);
+                break;
+            }
         }
-    }
-}
-
-fn assert_same_file(a: &Path, b: &Path) {
-    assert_eq!(std::fs::read_to_string(a).unwrap(), std::fs::read_to_string(b).unwrap());
-}
-
-#[tokio::test]
-async fn a_new_database_holds_the_sign_in_credentials_and_the_chats_session() {
-    let rig = rig(true);
-    let mut agent = rig.driver();
-    turn(&mut agent).await;
-    agent.close().await;
-
-    let db = rig.db.display().to_string();
-    let calls = rig.calls();
-    assert_eq!(calls.len(), 5, "{calls:#?}");
-    assert!(calls[0].starts_with("ARGS auth export --standalone DB="), "the source is the sign-in's own: {}", calls[0]);
-    assert!(calls[1].starts_with("ARGS auth import --standalone ") && calls[1].ends_with(&format!("DB={db}")), "{}", calls[1]);
-    assert!(calls[2].starts_with("ARGS session export old-session --standalone DB="), "{}", calls[2]);
-    assert!(calls[3].starts_with("ARGS session import --standalone --directory ") && calls[3].ends_with(&format!("DB={db}")), "{}", calls[3]);
-    assert_eq!(calls[4], format!("ARGS acp DB={db}"));
-
-    assert_same_file(&rig.dir.path().join("credentials.json"), &PathBuf::from(format!("{db}.imported")));
-    let imported = std::fs::read_to_string(format!("{db}.session")).unwrap();
-    assert!(imported.contains(r#""id":"old-session""#), "{imported}");
-    let acp = rig.acp();
-    assert!(acp.contains(r#""method":"session/resume""#) && acp.contains(r#""sessionId":"old-session""#), "{acp}");
-    let dir = rig.db.parent().unwrap();
-    assert!(dir.join("ready").is_file() && dir.join("credentials.sha256").is_file());
-    // The scratch folder the copy commands ran in is gone.
-    let left: Vec<_> = std::fs::read_dir(rig.dir.path().join("data/private")).unwrap().map(|e| e.unwrap().file_name()).collect();
-    assert_eq!(left, [std::ffi::OsString::from("chat")]);
-}
-
-#[tokio::test]
-async fn changed_credentials_are_copied_again_but_the_session_is_not() {
-    let rig = rig(true);
-    let mut agent = rig.driver();
-    turn(&mut agent).await;
-    agent.close().await;
-    assert_eq!((rig.count("ARGS auth import"), rig.count("ARGS session import")), (1, 1));
-
-    let changed = r#"[
-      {"id":"cred_1","integrationID":"opencode","label":"OpenCode","active":true,"value":{"type":"key","key":"second-key"}}
-    ]"#;
-    std::fs::write(rig.dir.path().join("credentials.json"), changed).unwrap();
-    let mut agent = rig.driver();
-    turn(&mut agent).await;
-    agent.close().await;
-    assert_eq!((rig.count("ARGS auth import"), rig.count("ARGS session import")), (2, 1));
-    assert_eq!(std::fs::read_to_string(format!("{}.imported", rig.db.display())).unwrap(), changed);
-
-    // Nothing changed since: the credentials are read and compared, but not imported again.
-    let mut agent = rig.driver();
-    turn(&mut agent).await;
-    agent.close().await;
-    assert_eq!((rig.count("ARGS auth export"), rig.count("ARGS auth import"), rig.count("ARGS session import")), (3, 2, 1));
-    assert_eq!(rig.count(&format!("ARGS acp DB={}", rig.db.display())), 3);
-}
-
-#[tokio::test]
-async fn a_chat_without_a_session_only_gets_the_credentials() {
-    let rig = rig(false);
-    let mut agent = rig.driver();
-    turn(&mut agent).await;
-    agent.close().await;
-    let calls = rig.calls();
-    assert!(calls.iter().any(|l| l.starts_with("ARGS auth export")) && calls.iter().any(|l| l.starts_with("ARGS auth import")));
-    assert!(!calls.iter().any(|l| l.starts_with("ARGS session ")), "{calls:#?}");
-    let acp = rig.acp();
-    assert!(acp.contains(r#""method":"session/new""#), "{acp}");
-}
-
-#[tokio::test]
-async fn a_failed_copy_leaves_the_agent_on_the_sign_ins_database() {
-    for (flag, stage) in [("fail-export", "no export"), ("fail-import", "no import"), ("fail-session", "no session export"), ("fail-session-import", "no session import")] {
-        let rig = rig(true);
-        std::fs::write(rig.dir.path().join(flag), "").unwrap();
-        let mut agent = rig.driver();
-        turn(&mut agent).await;
         agent.close().await;
+    }
 
-        assert!(!rig.db.exists(), "{stage}: no half-made database stays");
-        assert!(!rig.db.parent().unwrap().join("ready").exists(), "{stage}");
-        let calls = rig.calls();
-        assert_eq!(calls.last().map(String::as_str), Some("ARGS acp DB="), "{stage}: {calls:#?}");
-        assert!(rig.acp().contains(r#""method":"session/resume""#), "{stage}: the old session is still used in the sign-in's database");
-        // The source session file is untouched, so the next start can try the copy again.
-        assert_eq!(std::fs::read_to_string(rig.setup.private_dir.join("acp-opencode-session")).unwrap(), "ours-1 old-session \n");
+    fn fail(&self, command: &str, fails: bool) {
+        let at = self.dir.path().join(format!("fail-{command}"));
+        if fails { std::fs::write(at, "").unwrap() } else { std::fs::remove_file(at).unwrap() }
+    }
+
+    /// The database the last agent ran on.
+    fn ran_on(&self) -> PathBuf {
+        let calls = std::fs::read_to_string(self.dir.path().join("calls")).unwrap();
+        calls.lines().rev().find_map(|l| l.strip_prefix("acp  ")).unwrap().into()
+    }
+
+    fn clear_calls(&self) {
+        std::fs::write(self.dir.path().join("calls"), "").unwrap();
+    }
+
+    fn calls(&self) -> String {
+        std::fs::read_to_string(self.dir.path().join("calls")).unwrap()
+    }
+}
+
+fn lines(db: &Path, start: &str) -> Vec<String> {
+    std::fs::read_to_string(db).unwrap().lines().filter(|l| l.starts_with(start)).map(str::to_owned).collect()
+}
+
+fn turns(db: &Path) -> Vec<String> {
+    lines(db, "turn ").iter().map(|l| l.splitn(3, ' ').nth(2).unwrap().to_owned()).collect()
+}
+
+#[tokio::test]
+async fn a_chat_with_a_session_goes_on_with_it_in_a_database_of_its_own() {
+    let mut rig = Rig::new();
+    // Before chats had their own.
+    let db = rig.setup.opencode_db.take();
+    rig.turn("one").await;
+    assert_eq!(rig.ran_on(), rig.sign_in_db());
+
+    rig.setup.opencode_db = db;
+    rig.turn("two").await;
+    assert_eq!(rig.ran_on(), rig.db);
+    assert_eq!(turns(&rig.db), ["one", "two"]);
+    assert_eq!(lines(&rig.db, "{"), [key("cred_1", "first")]);
+
+    // Nothing changed: the keys are only looked at.
+    rig.clear_calls();
+    rig.turn("three").await;
+    assert_eq!(rig.calls(), format!("auth export {}\nacp  {}\n", rig.sign_in_db().display(), rig.db.display()));
+    assert_eq!(turns(&rig.db), ["one", "two", "three"]);
+    // The folder the commands ran in is gone, with the keys that were in it.
+    let left: Vec<_> = std::fs::read_dir(rig.setup.server_dir.join("private")).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(left, ["chat"]);
+    assert!(!rig.setup.private_dir.join("opencode-next").exists());
+}
+
+#[tokio::test]
+async fn keys_that_change_or_go_do_so_in_the_chats_database_which_keeps_its_session() {
+    let rig = Rig::new();
+    rig.sign_in(&[&key("cred_1", "first"), &key("cred_2", "other")]);
+    rig.turn("one").await;
+    for keys in [vec![key("cred_1", "second"), key("cred_2", "other")], vec![key("cred_2", "other")], vec![]] {
+        rig.sign_in(&keys.iter().map(String::as_str).collect::<Vec<_>>());
+        rig.turn("more").await;
+        assert_eq!(rig.ran_on(), rig.db);
+        assert_eq!(lines(&rig.db, "{"), keys, "the chat has the keys the sign-in has, and no others");
+    }
+    assert_eq!(turns(&rig.db), ["one", "more", "more", "more"]);
+    assert_eq!(lines(&rig.db, "session ").len(), 1);
+}
+
+#[tokio::test]
+async fn a_sign_in_to_an_account_is_never_copied() {
+    let rig = Rig::new();
+    rig.sign_in(&[&key("cred_1", "first"), &account("cred_2")]);
+    rig.turn("one").await;
+    assert_eq!(rig.ran_on(), rig.sign_in_db());
+    assert!(!rig.calls().contains("import") && !rig.db.exists(), "{}", rig.calls());
+}
+
+#[tokio::test]
+async fn a_chat_that_goes_back_to_the_sign_ins_database_does_not_take_up_the_old_copy_of_its_session() {
+    let mut rig = Rig::new();
+    let db = rig.setup.opencode_db.take();
+    rig.turn("one").await;
+    rig.setup.opencode_db = db;
+    rig.turn("two").await;
+
+    rig.sign_in(&[&key("cred_1", "first"), &account("cred_2")]);
+    rig.turn("three").await;
+    assert_eq!(rig.ran_on(), rig.sign_in_db());
+    let said = turns(&rig.sign_in_db());
+    assert!(said.len() == 2 && said[1].contains("RECAP") && said[1].contains("three"), "a new session is told the exchange: {said:?}");
+    assert_eq!(lines(&rig.sign_in_db(), "session ").len(), 2);
+    assert!(!rig.db.exists(), "the copy of the keys is gone");
+
+    // Signed out again, it takes the session it has now along.
+    rig.sign_in(&[&key("cred_1", "first")]);
+    rig.turn("four").await;
+    assert_eq!(rig.ran_on(), rig.db);
+    assert_eq!(turns(&rig.db).last().unwrap(), "four");
+    assert_eq!(turns(&rig.db).len(), 2);
+}
+
+#[tokio::test]
+async fn a_database_that_is_gone_does_not_bring_the_old_copy_of_the_session_back() {
+    let mut rig = Rig::new();
+    let db = rig.setup.opencode_db.take();
+    rig.turn("one").await;
+    rig.setup.opencode_db = db;
+    rig.turn("two").await;
+    // As after a backup is restored, which leaves the database out.
+    std::fs::remove_dir_all(rig.db.parent().unwrap()).unwrap();
+    rig.turn("three").await;
+    assert_eq!(rig.ran_on(), rig.db);
+    let said = turns(&rig.db);
+    assert!(said.len() == 1 && said[0].contains("RECAP"), "{said:?}");
+}
+
+#[tokio::test]
+async fn a_chat_whose_database_cannot_be_made_goes_on_in_the_sign_ins() {
+    for command in ["auth-export", "auth-import", "session-export", "session-import"] {
+        let mut rig = Rig::new();
+        let db = rig.setup.opencode_db.take();
+        rig.turn("one").await;
+        rig.setup.opencode_db = db;
+        rig.fail(command, true);
+        rig.turn("two").await;
+        assert_eq!(rig.ran_on(), rig.sign_in_db(), "{command}");
+        assert_eq!(turns(&rig.sign_in_db()), ["one", "two"], "{command}: with the session it had");
+        assert!(!rig.db.exists() && !rig.setup.private_dir.join("opencode-next").exists(), "{command}: nothing half made stays");
+
+        rig.fail(command, false);
+        rig.turn("three").await;
+        assert_eq!((rig.ran_on(), turns(&rig.db)), (rig.db.clone(), vec!["one".to_owned(), "two".into(), "three".into()]), "{command}: the next start tries again");
     }
 }
 
 #[tokio::test]
-async fn an_added_accounts_database_is_the_source_and_the_chat_keeps_its_own() {
-    let mut rig = rig(true);
-    let account = rig.dir.path().join("accounts").join("acc-1");
-    std::fs::create_dir_all(&account).unwrap();
-    std::fs::write(rig.setup.private_dir.join("acp-opencode-session"), "ours-1 old-session acc-1\n").unwrap();
-    rig.config.account = Some(account.clone());
-    let mut agent = rig.driver();
-    turn(&mut agent).await;
-    agent.close().await;
+async fn keys_that_cannot_be_brought_over_do_not_leave_the_chat_on_the_old_ones() {
+    let rig = Rig::new();
+    rig.turn("one").await;
+    rig.sign_in(&[]);
+    rig.fail("auth-import", true);
+    rig.turn("two").await;
+    assert_eq!(rig.ran_on(), rig.sign_in_db());
+    assert!(!rig.db.exists());
+    assert!(turns(&rig.sign_in_db())[0].contains("RECAP"));
+}
 
-    let source = account.join("opencode.db").display().to_string();
-    let target = rig.db.display().to_string();
-    let calls = rig.calls();
-    assert!(calls[0].starts_with(&format!("ARGS auth export --standalone DB={source}")), "{}", calls[0]);
-    assert!(calls[1].starts_with("ARGS auth import --standalone ") && calls[1].ends_with(&format!("DB={target}")), "{}", calls[1]);
-    assert!(calls[2].starts_with(&format!("ARGS session export old-session --standalone DB={source}")), "{}", calls[2]);
-    assert!(calls[3].starts_with("ARGS session import --standalone --directory ") && calls[3].ends_with(&format!("DB={target}")), "{}", calls[3]);
-    assert_eq!(calls[4], format!("ARGS acp DB={target}"));
+#[tokio::test]
+async fn an_added_accounts_keys_are_its_own_and_not_the_sign_ins() {
+    let mut rig = Rig::new();
+    rig.turn("one").await;
+    let folder = rig.dir.path().join("acc-1");
+    std::fs::create_dir_all(&folder).unwrap();
+    rig.config.account = Some(folder);
+    rig.sign_in(&[&key("cred_9", "theirs")]);
+    rig.turn("two").await;
+    assert_eq!(rig.ran_on(), rig.db);
+    assert_eq!(lines(&rig.db, "{"), [key("cred_9", "theirs")]);
+    let said = turns(&rig.db);
+    assert!(said.len() == 1 && said[0].contains("RECAP"), "a session stays with its account: {said:?}");
+}
+
+#[tokio::test]
+async fn a_link_the_agent_leaves_among_its_files_is_not_written_through() {
+    let rig = Rig::new();
+    rig.turn("one").await;
+    let outside = rig.setup.server_dir.join("other");
+    std::fs::write(&outside, "precious").unwrap();
+    // All the agent can write to is the database's folder.
+    let dir = rig.db.parent().unwrap();
+    for name in ["opencode.db", "ready", "credentials.sha256", "opencode-database"] {
+        let _ = std::fs::remove_file(dir.join(name));
+        std::os::unix::fs::symlink(&outside, dir.join(name)).unwrap();
+    }
+    rig.sign_in(&[&key("cred_1", "second")]);
+    rig.turn("two").await;
+    assert_eq!(std::fs::read_to_string(&outside).unwrap(), "precious");
+    assert!(rig.ran_on() == rig.db && std::fs::symlink_metadata(&rig.db).unwrap().is_file());
 }

@@ -20,16 +20,11 @@
 //! to the person, which has nowhere to be answered: the server's tools ask with cards.
 
 use super::{Agent, AgentsConfig, Phase, spec, walls};
-use crate::{ChatSetup, Decision, DecisionFuture, End, Event, Gate, PermissionGate, PermissionRequest, write_private};
-use anyhow::Context;
+use crate::{ChatSetup, Decision, DecisionFuture, End, Event, Gate, PermissionGate, PermissionRequest};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
-use tokio::time::timeout;
 
 /// The first version whose questions were checked to hold with these settings.
 const ASKS_SINCE: [u64; 3] = [2, 4, 4];
@@ -82,255 +77,6 @@ pub(super) fn env(asking: Option<&Path>) -> Vec<(&'static str, OsString)> {
 /// account's own. The rest of what it keeps in the home (its logs, what it downloaded) holds no sign-in.
 pub(super) fn account_env(config: &AgentsConfig) -> Option<(&'static str, OsString)> {
     config.account.as_ref().map(|folder| ("OPENCODE_DB", folder.join("opencode.db").into()))
-}
-
-/// How long a command that copies OpenCode's credentials or a session into a chat's database may take.
-const COPY_WAIT: Duration = Duration::from_secs(60);
-/// The digest of the credentials last copied into a chat's OpenCode database.
-const CREDENTIALS: &str = "credentials.sha256";
-/// Written last, once a chat's OpenCode database holds its credentials and its session.
-const READY: &str = "ready";
-/// The prefix of the scratch folders the copy commands run in; a crash leaves one for `doctor` to clear.
-const SYNC_PREFIX: &str = "opencode-sync-";
-
-/// A scratch folder removed when dropped, so a copy command leaves none of its files (credentials included) behind.
-struct Gone(PathBuf);
-
-impl Drop for Gone {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// The folder a helper command runs in, of its own, so two chats starting at once do not share it.
-fn helper_place(server_dir: &Path) -> std::io::Result<PathBuf> {
-    let place = std::path::absolute(server_dir)?.join("private").join(format!("{SYNC_PREFIX}{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(place.join("work"))?;
-    crate::platform::set_mode(&place, 0o700)?;
-    Ok(place)
-}
-
-/// A database other than the one the helper opens for the sign-in: the credentials are copied from `source`, or
-/// written into `target`.
-fn helper_command(
-    config: &AgentsConfig,
-    server_dir: &Path,
-    place: &Path,
-    target: Option<&Path>,
-    args: &[&str],
-) -> anyhow::Result<(tokio::process::Command, PathBuf)> {
-    let spec = spec("opencode").ok_or_else(|| anyhow::anyhow!("there is no such agent"))?;
-    let bin = config.find(spec).ok_or_else(|| anyhow::anyhow!("{} is not installed on the server", spec.name))?;
-    let setup = ChatSetup {
-        workdir: place.join("work"),
-        private_dir: place.to_path_buf(),
-        server_dir: server_dir.to_path_buf(),
-        opencode_db: target.map(Path::to_path_buf),
-        ..Default::default()
-    };
-    std::fs::create_dir_all(&setup.workdir)?;
-    let settings = settings_dir(server_dir)?;
-    let mut cmd = match walls::walls(config, spec.id, &bin, &setup)? {
-        Some((mut walls, home)) => {
-            walls.readable.push(settings.clone());
-            let mut cmd = crate::walls::command(&bin, &walls).map_err(|e| crate::cannot_start(&bin, e))?;
-            passed(&mut cmd);
-            cmd.envs(home);
-            cmd
-        }
-        None => {
-            let mut cmd = crate::platform::command(&bin);
-            passed(&mut cmd);
-            cmd
-        }
-    };
-    cmd.envs(spec.env.iter().copied()).envs(own_settings(&settings)).env("NO_COLOR", "1");
-    match target {
-        Some(db) => {
-            cmd.env("OPENCODE_DB", db);
-        }
-        None => {
-            if let Some((key, value)) = account_env(config) {
-                cmd.env(key, value);
-            }
-        }
-    }
-    cmd.args(args).current_dir(&setup.workdir).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).kill_on_drop(true);
-    crate::platform::own_group(&mut cmd);
-    Ok((cmd, bin))
-}
-
-/// Runs `cmd` to its end, ending its process group if it takes too long.
-async fn finish(mut cmd: tokio::process::Command, what: &str) -> anyhow::Result<std::process::Output> {
-    let child = cmd.spawn().map_err(|e| anyhow::anyhow!("{what}: cannot start OpenCode: {e}"))?;
-    let pid = child.id();
-    match timeout(COPY_WAIT, child.wait_with_output()).await {
-        Ok(result) => result.map_err(|e| anyhow::anyhow!("{what}: {e}")),
-        Err(_) => {
-            if let Some(pid) = pid {
-                crate::platform::end_group(pid);
-            }
-            anyhow::bail!("{what}: OpenCode did not finish in time")
-        }
-    }
-}
-
-/// OpenCode's last words on a failure, short enough to log.
-fn last_words(stderr: &[u8]) -> String {
-    let text = String::from_utf8_lossy(stderr);
-    let line = text.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
-    line.chars().rev().take(300).collect::<Vec<_>>().into_iter().rev().collect()
-}
-
-/// Runs `cmd` and explains a failure, with its output written to `out`.
-async fn run_to_file(mut cmd: tokio::process::Command, out: &Path, what: &str) -> anyhow::Result<()> {
-    let file = std::fs::OpenOptions::new().create_new(true).write(true).open(out).with_context(|| format!("create {}", out.display()))?;
-    crate::platform::set_mode(out, 0o600)?;
-    cmd.stdout(Stdio::from(file));
-    let result = finish(cmd, what).await?;
-    if !result.status.success() {
-        anyhow::bail!("{what}: {}", last_words(&result.stderr));
-    }
-    Ok(())
-}
-
-async fn run_status(cmd: tokio::process::Command, what: &str) -> anyhow::Result<()> {
-    let result = finish(cmd, what).await?;
-    if !result.status.success() {
-        anyhow::bail!("{what}: {}", last_words(&result.stderr));
-    }
-    Ok(())
-}
-
-async fn export_credentials(config: &AgentsConfig, setup: &ChatSetup, place: &Path, out: &Path) -> anyhow::Result<Vec<u8>> {
-    let (cmd, _) = helper_command(config, &setup.server_dir, place, None, &["auth", "export", "--standalone"])?;
-    run_to_file(cmd, out, "read OpenCode's credentials").await?;
-    tokio::fs::read(out).await.with_context(|| format!("read {}", out.display()))
-}
-
-async fn import_credentials(config: &AgentsConfig, setup: &ChatSetup, place: &Path, db: &Path, from: &Path) -> anyhow::Result<()> {
-    let (mut cmd, _) = helper_command(config, &setup.server_dir, place, Some(db), &["auth", "import", "--standalone"])?;
-    cmd.arg(from);
-    run_status(cmd, "copy OpenCode's credentials into the chat's database").await
-}
-
-/// The digest OpenCode's exported credentials are compared by, canonical JSON so a reordered list is no change.
-fn digest(credentials: &[u8]) -> anyhow::Result<String> {
-    let value: Value = serde_json::from_slice(credentials).context("OpenCode's credentials did not read as JSON")?;
-    let canonical = serde_json::to_vec(&value)?;
-    Ok(Sha256::digest(&canonical).iter().map(|b| format!("{b:02x}")).collect())
-}
-
-/// The session id kept for this chat and this account, when there is one to carry over.
-fn kept_session(setup: &ChatSetup, account: Option<&str>) -> Option<String> {
-    let text = std::fs::read_to_string(setup.private_dir.join("acp-opencode-session")).ok()?;
-    let mut fields = text.split_whitespace();
-    let (ours, theirs, theirs_account) = (fields.next()?, fields.next()?, fields.next());
-    (ours == setup.session_id && theirs_account.unwrap_or("") == account.unwrap_or("")).then(|| theirs.to_owned())
-}
-
-/// The environment that puts a chat on its own OpenCode database, once the database is ready.
-pub(super) fn chat_db_env(setup: &ChatSetup) -> Option<(&'static str, OsString)> {
-    let db = setup.opencode_db.as_deref()?;
-    let ready = db.parent()?.join(READY);
-    (db.is_file() && ready.is_file()).then(|| ("OPENCODE_DB", db.as_os_str().to_owned()))
-}
-
-/// The database files and markers of a chat's OpenCode folder; credentials stay out of a partial copy.
-fn clear_db(dir: &Path) {
-    for name in ["opencode.db", "opencode.db-wal", "opencode.db-shm", "opencode.db-journal", READY, CREDENTIALS] {
-        let _ = std::fs::remove_file(dir.join(name));
-    }
-}
-
-/// Makes sure the chat's own OpenCode database holds the sign-in's credentials and, when the chat already had a
-/// session, that session too. False leaves the agent on the sign-in's database, as it was before there was one per chat.
-pub(super) async fn prepare_chat_db(config: &AgentsConfig, setup: &ChatSetup) -> bool {
-    let Some(db) = setup.opencode_db.as_deref() else { return false };
-    let Some(dir) = db.parent() else { return false };
-    if setup.server_dir.as_os_str().is_empty() {
-        return false;
-    }
-    if let Err(e) = std::fs::create_dir_all(dir).and_then(|()| crate::platform::set_mode(dir, 0o700)) {
-        tracing::warn!("cannot make the folder for OpenCode's chat database: {e}");
-        return false;
-    }
-    let ready = dir.join(READY);
-    let credentials = dir.join(CREDENTIALS);
-    let usable = db.is_file() && ready.is_file();
-    let place = match helper_place(&setup.server_dir) {
-        Ok(place) => place,
-        Err(e) => {
-            tracing::warn!("cannot make a scratch folder for OpenCode's chat database: {e}");
-            return usable;
-        }
-    };
-    let _gone = Gone(place.clone());
-    let work = place.join("work");
-    let auth = work.join(format!("auth-{}.json", uuid::Uuid::new_v4()));
-    let exported = match export_credentials(config, setup, &place, &auth).await {
-        Ok(exported) => exported,
-        Err(e) => {
-            tracing::warn!("cannot read OpenCode's credentials: {e:#}");
-            return usable;
-        }
-    };
-    let digest = match digest(&exported) {
-        Ok(digest) => digest,
-        Err(e) => {
-            tracing::warn!("cannot compare OpenCode's credentials: {e:#}");
-            return usable;
-        }
-    };
-    if usable {
-        // The chat has its own database already: only bring in credentials that changed since last time.
-        if std::fs::read_to_string(&credentials).is_ok_and(|old| old.trim() == digest) {
-            return true;
-        }
-        match import_credentials(config, setup, &place, db, &auth).await {
-            Ok(()) => {
-                if let Err(e) = write_private(&credentials, &digest) {
-                    tracing::warn!("cannot note OpenCode's copied credentials: {e}");
-                }
-            }
-            Err(e) => tracing::warn!("cannot bring OpenCode's changed credentials into the chat's database: {e:#}"),
-        }
-        return true;
-    }
-    clear_db(dir);
-    if let Err(e) = import_credentials(config, setup, &place, db, &auth).await {
-        tracing::warn!("cannot make the chat's OpenCode database: {e:#}");
-        clear_db(dir);
-        return false;
-    }
-    if let Some(session) = kept_session(setup, config.account_name().as_deref()) {
-        let file = work.join(format!("session-{}.json", uuid::Uuid::new_v4()));
-        let copied = async {
-            let (cmd, _) = helper_command(config, &setup.server_dir, &place, None, &["session", "export", &session, "--standalone"])?;
-            run_to_file(cmd, &file, "read the chat's OpenCode session").await?;
-            let (mut cmd, _) = helper_command(
-                config,
-                &setup.server_dir,
-                &place,
-                Some(db),
-                &["session", "import", "--standalone", "--directory"],
-            )?;
-            cmd.arg(&setup.workdir).arg(&file);
-            run_status(cmd, "copy the chat's OpenCode session into its database").await
-        }
-        .await;
-        if let Err(e) = copied {
-            tracing::warn!(session, "cannot carry the chat's OpenCode session into its database: {e:#}");
-            clear_db(dir);
-            return false;
-        }
-    }
-    if let Err(e) = write_private(&credentials, &digest).and_then(|()| write_private(&ready, "1")) {
-        tracing::warn!("cannot mark the chat's OpenCode database ready: {e}");
-        clear_db(dir);
-        return false;
-    }
-    true
 }
 
 fn asking_rules() -> Value {
@@ -469,7 +215,44 @@ impl Agent {
 /// what it keeps can be changed by them, and with none of their settings, nor of the folder it runs in.
 pub(crate) fn command(config: &AgentsConfig, server_dir: &Path, args: &[&str]) -> anyhow::Result<(tokio::process::Command, PathBuf)> {
     let place = std::path::absolute(server_dir)?.join("private").join("opencode-sign-in");
-    helper_command(config, server_dir, &place, None, args)
+    command_on(config, server_dir, place, None, &[], args)
+}
+
+/// The same in a `place` of the caller's, on the database `db` (none is the sign-in's own), with `paths` after the
+/// arguments: files and folders it may read, wherever they are.
+pub(super) fn command_on(
+    config: &AgentsConfig,
+    server_dir: &Path,
+    place: PathBuf,
+    db: Option<&Path>,
+    paths: &[&Path],
+    args: &[&str],
+) -> anyhow::Result<(tokio::process::Command, PathBuf)> {
+    let spec = spec("opencode").ok_or_else(|| anyhow::anyhow!("there is no such agent"))?;
+    let bin = config.find(spec).ok_or_else(|| anyhow::anyhow!("{} is not installed on the server", spec.name))?;
+    let setup = ChatSetup { workdir: place.join("work"), private_dir: place, opencode_db: db.map(Path::to_path_buf), ..Default::default() };
+    std::fs::create_dir_all(&setup.workdir)?;
+    let settings = settings_dir(server_dir)?;
+    let mut cmd = match walls::walls(config, spec.id, &bin, &setup)? {
+        Some((mut walls, home)) => {
+            walls.readable.push(settings.clone());
+            walls.readable.extend(paths.iter().map(|p| p.to_path_buf()));
+            let mut cmd = crate::walls::command(&bin, &walls).map_err(|e| crate::cannot_start(&bin, e))?;
+            passed(&mut cmd);
+            cmd.envs(home);
+            cmd
+        }
+        None => {
+            let mut cmd = crate::platform::command(&bin);
+            passed(&mut cmd);
+            cmd
+        }
+    };
+    cmd.envs(spec.env.iter().copied()).envs(own_settings(&settings)).envs(account_env(config)).env("NO_COLOR", "1");
+    cmd.envs(db.map(|db| ("OPENCODE_DB", db)));
+    cmd.args(args).args(paths).current_dir(&setup.workdir).kill_on_drop(true);
+    crate::platform::own_group(&mut cmd);
+    Ok((cmd, bin))
 }
 
 fn passed(cmd: &mut tokio::process::Command) {

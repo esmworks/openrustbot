@@ -41,14 +41,8 @@ pub(super) fn walls(config: &AgentsConfig, id: &str, bin: &Path, setup: &ChatSet
     for dir in &open {
         std::fs::create_dir_all(dir)?;
     }
-    // The chat's own OpenCode database lies in the data folder hidden from its agent; open only its folder.
-    if id == "opencode" && let Some(db) = &setup.opencode_db {
-        if let Some(parent) = db.parent() {
-            std::fs::create_dir_all(parent)?;
-            let _ = crate::platform::set_mode(parent, 0o700);
-            open.push(parent.to_path_buf());
-        }
-    }
+    // Beside the chat's other private files, which stay hidden.
+    open.extend(setup.opencode_db.as_deref().and_then(Path::parent).map(Path::to_path_buf));
     let private = std::path::absolute(&setup.private_dir)?;
     let kept = Kept { persons: setup.whole_computer, ..folders(id) };
     let home = crate::user_home::prepare(&config.hidden, crate::platform::home().as_deref(), &private, kept)?.unwrap_or_default();

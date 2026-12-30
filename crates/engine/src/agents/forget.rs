@@ -16,7 +16,7 @@ const LIMIT: Duration = Duration::from_secs(60);
 /// chat of its has in the server's data `server_dir`, and on the account the sessions were made on (`config`).
 pub async fn sessions(config: AgentsConfig, spec: &'static AgentSpec, place: &Path, server_dir: &Path, sessions: &[String]) -> anyhow::Result<bool> {
     let setup = ChatSetup { workdir: place.join("work"), private_dir: place.to_path_buf(), server_dir: server_dir.to_path_buf(), ..Default::default() };
-    let mut link = Agent::new(config, spec, setup).spawn()?;
+    let mut link = Agent::new(config, spec, setup).spawn(None)?;
     let done = delete(&mut link, sessions, Instant::now() + LIMIT).await;
     link.close().await;
     done

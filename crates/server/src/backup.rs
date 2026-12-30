@@ -372,12 +372,15 @@ fn is_live_db_file(rel: &str) -> bool {
     [DB, "openrustbot.sqlite-wal", "openrustbot.sqlite-shm", "openrustbot.sqlite-journal"].contains(&rel)
 }
 
-/// What OpenCode keeps beside a chat or for a copy command: copied while an agent writes it, a database can be
-/// torn, and a chat without it starts a new session told the exchange the server kept. Its sign-in's database is
-/// elsewhere and stays in the backup.
+/// A chat's own OpenCode database, and the folders keys are copied through on the way to it. Copied while an agent writes
+/// it, a database can be torn, and a chat without it starts a new session told the exchange the server kept. Only the
+/// folders the server makes: a bot's home lies beside them, where it may name its own as it likes.
 fn is_chat_opencode_file(rel: &str) -> bool {
     let mut parts = rel.split('/');
-    parts.next() == Some("private") && parts.any(|p| p == "opencode" || p.starts_with("opencode-"))
+    if parts.next() != Some("private") || parts.next().is_none_or(|chat| chat.starts_with("opencode-sync-")) {
+        return rel.starts_with("private/opencode-sync-");
+    }
+    parts.find(|p| ["home", "opencode", "opencode-next"].contains(p)).is_some_and(|p| p != "home")
 }
 
 /// Every file and link under `dir`, in a stable order, without following links.
@@ -723,12 +726,15 @@ mod tests {
         for rel in [
             "private/chat-1/opencode/opencode.db",
             "private/chat-1/opencode/opencode.db-wal",
+            "private/chat-1/opencode-next/opencode.db",
             "private/chat-1/routine/opencode/opencode.db",
-            "private/chat-1/home/.local/share/opencode",
-            "private/opencode-sign-in/work/x",
+            "private/group-1/bot-1/routine/opencode/opencode.db",
             "private/opencode-sync-1/work/auth.json",
         ] {
             assert!(is_chat_opencode_file(rel), "{rel}");
+        }
+        for kept in ["private/chat-1/home/opencode/main.rs", "private/chat-1/home/opencode-notes.md", "private/group-1/bot-1/home/src/opencode/x", "private/chat-1/opencode-database"] {
+            assert!(!is_chat_opencode_file(kept), "{kept}");
         }
         assert!(!is_chat_opencode_file("private/chat-1/notes.md"));
         assert!(!is_chat_opencode_file("accounts/acc-1/opencode.db"));

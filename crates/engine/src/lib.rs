@@ -228,8 +228,8 @@ pub struct ChatSetup {
     /// The server's own data folder (its database, other chats' folders): where a sandbox lets the agent write, it
     /// writes there only in the folders it works in.
     pub server_dir: PathBuf,
-    /// The database this chat's OpenCode keeps its sessions in; none leaves them in the sign-in's own, as the
-    /// commands for signing in and deleting sessions do.
+    /// Where this chat's OpenCode may keep a database of its own, alone in its folder in `private_dir`; none leaves its
+    /// sessions in the sign-in's.
     pub opencode_db: Option<PathBuf>,
     /// The agent's own session id. The first turn creates it, later processes resume it.
     pub session_id: String,

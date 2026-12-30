@@ -68,6 +68,9 @@ start.
 
 ### Fixed
 
+- Chats on OpenCode that answer at once no longer wait on, or fail at, one another's writes where OpenCode runs without
+  an account or on providers' keys: each has a database of its own. Signed in to an OpenCode account they still share
+  one, as copies of that sign-in would sign each other out (#149).
 - The phone's dark theme was called "look.dark" in English.
 - On the phone, a group chat goes by its own name and faces instead of its first bot's.
 - On the phone, a page moves to what went wrong when a save fails, instead of leaving it out of sight below.

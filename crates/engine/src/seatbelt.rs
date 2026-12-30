@@ -104,7 +104,8 @@ pub fn profile(open: &[PathBuf], work: &[PathBuf], closed: &[PathBuf], locked: &
 }
 
 /// The program and arguments that start `bin args` for `setup`: inside the profile on macOS when the agent is held
-/// by a gate, as they are otherwise. `account` is the folder of the added account the agent runs on, which it writes in.
+/// by a gate, as they are otherwise. `account` is the folder of the added account the agent runs on, which it writes in,
+/// as it does in the folder of the chat's own OpenCode database.
 pub fn wrap(agent: &str, bin: &Path, args: &[&str], setup: &ChatSetup, account: Option<&Path>) -> (PathBuf, Vec<String>) {
     let plain = (bin.to_owned(), args.iter().map(|a| (*a).to_owned()).collect());
     if !cfg!(target_os = "macos") || setup.permissions.is_none() || setup.whole_computer || SANDBOXES_ITSELF.contains(&agent) || !Path::new(SANDBOX_EXEC).exists() {
@@ -115,7 +116,8 @@ pub fn wrap(agent: &str, bin: &Path, args: &[&str], setup: &ChatSetup, account: 
         open.push(PathBuf::from(tmp));
     }
     // Inside the server's data, which is closed; opened as the work folders are.
-    let mut work: Vec<PathBuf> = account.map(Path::to_path_buf).into_iter().collect();
+    let own_db = setup.opencode_db.as_deref().and_then(Path::parent);
+    let mut work: Vec<PathBuf> = account.into_iter().chain(own_db).map(Path::to_path_buf).collect();
     if !setup.read_only {
         work.push(setup.workdir.clone());
         work.extend(setup.extra_dirs.iter().cloned());
@@ -205,6 +207,22 @@ mod tests {
         let (_, args) = wrap("opencode", Path::new("/bin/agent"), &[], &gated, Some(account.path()));
         let name = account.path().file_name().unwrap().to_str().unwrap();
         assert!(args.iter().any(|a| a.contains(name)), "{args:?}");
+    }
+
+    #[test]
+    fn an_agent_that_is_held_writes_its_own_database_but_nothing_else_of_the_chats() {
+        let dir = tempfile::tempdir().unwrap();
+        let private = dir.path().join("server/private/chat");
+        let db = private.join("opencode/opencode.db");
+        std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+        let gate = Some(crate::Gate(std::sync::Arc::new(Never)));
+        let setup = ChatSetup { permissions: gate, private_dir: private.clone(), server_dir: dir.path().join("server"), workdir: dir.path().join("work"), opencode_db: Some(db.clone()), ..Default::default() };
+        let writes = |to: &Path| {
+            let (bin, args) = wrap("opencode", Path::new("/bin/sh"), &["-c", "echo x > \"$0\"", &to.to_string_lossy()], &setup, None);
+            std::process::Command::new(bin).args(args).status().unwrap().success()
+        };
+        assert!(writes(&db));
+        assert!(!writes(&private.join("opencode-database")), "what tells where the session is");
     }
 
     struct Never;

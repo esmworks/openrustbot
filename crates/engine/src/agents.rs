@@ -33,6 +33,7 @@ pub mod forget;
 mod models;
 mod tokens;
 pub(crate) mod opencode;
+mod opencode_db;
 mod walls;
 
 use crate::acp::{self, Launch, Link, Msg, Recv, Spend, Stream};
@@ -350,8 +351,12 @@ impl Agent {
         self.refused = opencode::Refused::default();
         self.forget_exited();
         if self.link.is_none() {
-            opencode::prepare_chat_db(&self.config, &self.setup).await;
-            self.link = Some(self.spawn()?);
+            let place = opencode_db::prepare(&self.config, &self.setup).await;
+            if place.session_lost {
+                self.forget_session();
+                self.lost = true;
+            }
+            self.link = Some(self.spawn(place.db)?);
             // A new process signs in on its own: one that needs it is asked to, whatever an earlier one did.
             self.authenticated = false;
             self.deadline = Some((Instant::now() + SETUP_TIMEOUT, Deadline::Setup));
@@ -937,30 +942,32 @@ impl Agent {
         }
     }
 
-    fn spawn(&self) -> anyhow::Result<Link> {
-        std::fs::create_dir_all(&self.setup.workdir)?;
+    /// Starts the agent's process; `own_db` is the chat's own OpenCode database when it runs on that.
+    fn spawn(&self, own_db: Option<PathBuf>) -> anyhow::Result<Link> {
+        let setup = ChatSetup { opencode_db: own_db, ..self.setup.clone() };
+        std::fs::create_dir_all(&setup.workdir)?;
         if let Some(account) = &self.config.account {
             std::fs::create_dir_all(account)?;
         }
         let bin = self.config.find(self.spec).ok_or_else(|| anyhow::anyhow!("{} is not installed on the server", self.spec.name))?;
-        let (mut walls, home) = walls::walls(&self.config, self.spec.id, &bin, &self.setup)?.unzip();
-        let asking = if self.asks_every_step() { opencode::asking_dir(&self.setup)? } else { None };
+        let (mut walls, home) = walls::walls(&self.config, self.spec.id, &bin, &setup)?.unzip();
+        let asking = if self.asks_every_step() { opencode::asking_dir(&setup)? } else { None };
         match (&mut walls, crate::platform::home()) {
             (Some(walls), _) => walls.readable.extend(asking.clone()),
             (None, Some(home)) if asking.is_some() => walls::make_folders(self.spec.id, &home)?,
             _ => {}
         }
         let mut env = agent_env(&self.config, self.spec, asking.as_deref());
-        env.extend(opencode::chat_db_env(&self.setup));
+        env.extend(setup.opencode_db.clone().map(|db| ("OPENCODE_DB", db.into())));
         env.extend(home.into_iter().flatten());
         let args = agent_args(&self.config, self.spec);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let (bin, args) = crate::seatbelt::wrap(self.spec.id, &bin, &args, &self.setup, self.config.account.as_deref());
+        let (bin, args) = crate::seatbelt::wrap(self.spec.id, &bin, &args, &setup, self.config.account.as_deref());
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let link = Link::spawn(Launch {
             bin: &bin,
             args: &args,
-            cwd: &self.setup.workdir,
+            cwd: &setup.workdir,
             env: &env,
             transcript: self.config.transcript.as_deref(),
             hide: None,

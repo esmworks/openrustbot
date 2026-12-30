@@ -13,17 +13,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 const FAKE: &str = r#"#!/bin/sh
-case "$1" in
-  auth)
-    case "$2" in
-      export) printf '[]\n'; exit 0 ;;
-      import) : > "$OPENCODE_DB"; exit 0 ;;
-    esac ;;
-  session)
-    case "$2" in
-      export) exit 1 ;;
-      import) : > "$OPENCODE_DB"; exit 0 ;;
-    esac ;;
+case "$1 $2" in
+  "auth export") printf '[]\n'; exit 0 ;;
+  "auth import") : > "$OPENCODE_DB"; exit 0 ;;
 esac
 out() { printf '%s\n' "$1"; }
 id_of() { printf '%s' "$1" | sed -n 's/^{"jsonrpc":"2.0","id":\([0-9]*\),.*/\1/p'; }
@@ -90,9 +82,9 @@ async fn an_agent_bot_answers_through_acp_and_its_usage_is_counted() {
         }
     };
     assert_eq!(said, "merhaba");
-    // The chat's OpenCode runs on a database of its own, with the sign-in's credentials copied in.
-    let target = dir.path().join("private").join(&created.chat.id).join("opencode");
-    assert!(target.join("opencode.db").is_file() && target.join("ready").is_file(), "{}", target.display());
+    // Its OpenCode ran on a database of the chat's own.
+    let private = dir.path().join("private").join(&created.chat.id);
+    assert!(private.join("opencode/opencode.db").is_file() && private.join("opencode-database").is_file(), "{}", private.display());
     let (status, body) = s.http("GET", "/api/usage?days=7", None, &[]).await;
     assert_eq!(status, 200, "{body}");
     let r: protocol::UsageReport = serde_json::from_str(&body).unwrap();
