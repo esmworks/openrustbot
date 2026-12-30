@@ -18,6 +18,7 @@ libc = "0.2"
 uuid.workspace = true
 jiff = "1"
 base64 = "0.22"
+sha2 = "0.10"
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -239,7 +239,7 @@ fn pack<W: Write>(data_dir: &Path, db_copy: &Path, sink: W) -> anyhow::Result<(S
         let half_written = Path::new(&rel).starts_with("files") && Path::new(&rel).file_name().is_some_and(|n| n.to_string_lossy().starts_with(crate::files::UPLOAD_PREFIX));
         // Where the server serves now says nothing about the restored one.
         let serving = rel == protocol::LOCAL_SERVER_FILE || rel == protocol::LOCAL_KEY_FILE;
-        if is_live_db_file(&rel) || Path::new(&rel).starts_with(runtimes::DIR) || half_written || serving {
+        if is_live_db_file(&rel) || is_chat_opencode_file(&rel) || Path::new(&rel).starts_with(runtimes::DIR) || half_written || serving {
             continue;
         }
         let kind = match std::fs::symlink_metadata(&entry) {
@@ -370,6 +370,14 @@ fn archive_path(rel: &Path) -> Option<String> {
 /// The database and its WAL files; the snapshot stands in for them.
 fn is_live_db_file(rel: &str) -> bool {
     [DB, "openrustbot.sqlite-wal", "openrustbot.sqlite-shm", "openrustbot.sqlite-journal"].contains(&rel)
+}
+
+/// What OpenCode keeps beside a chat or for a copy command: copied while an agent writes it, a database can be
+/// torn, and a chat without it starts a new session told the exchange the server kept. Its sign-in's database is
+/// elsewhere and stays in the backup.
+fn is_chat_opencode_file(rel: &str) -> bool {
+    let mut parts = rel.split('/');
+    parts.next() == Some("private") && parts.any(|p| p == "opencode" || p.starts_with("opencode-"))
 }
 
 /// Every file and link under `dir`, in a stable order, without following links.
@@ -709,6 +717,22 @@ fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chats_opencode_databases_and_copy_scratch_are_left_out_of_a_backup() {
+        for rel in [
+            "private/chat-1/opencode/opencode.db",
+            "private/chat-1/opencode/opencode.db-wal",
+            "private/chat-1/routine/opencode/opencode.db",
+            "private/chat-1/home/.local/share/opencode",
+            "private/opencode-sign-in/work/x",
+            "private/opencode-sync-1/work/auth.json",
+        ] {
+            assert!(is_chat_opencode_file(rel), "{rel}");
+        }
+        assert!(!is_chat_opencode_file("private/chat-1/notes.md"));
+        assert!(!is_chat_opencode_file("accounts/acc-1/opencode.db"));
+    }
 
     #[test]
     fn archive_paths_are_joined_with_slashes_on_every_system() {

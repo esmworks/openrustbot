@@ -350,6 +350,7 @@ impl Agent {
         self.refused = opencode::Refused::default();
         self.forget_exited();
         if self.link.is_none() {
+            opencode::prepare_chat_db(&self.config, &self.setup).await;
             self.link = Some(self.spawn()?);
             // A new process signs in on its own: one that needs it is asked to, whatever an earlier one did.
             self.authenticated = false;
@@ -950,6 +951,7 @@ impl Agent {
             _ => {}
         }
         let mut env = agent_env(&self.config, self.spec, asking.as_deref());
+        env.extend(opencode::chat_db_env(&self.setup));
         env.extend(home.into_iter().flatten());
         let args = agent_args(&self.config, self.spec);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
