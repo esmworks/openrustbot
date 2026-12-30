@@ -1906,6 +1906,23 @@
    "vi": "Luôn hỏi, trên mọi bot của bạn",
    "zh": "在你的所有机器人上始终询问"
   },
+  "App icon": {
+   "ar": "أيقونة التطبيق",
+   "de": "App-Symbol",
+   "en": "App icon",
+   "es": "Icono de la aplicación",
+   "fr": "Icône de l’application",
+   "hi": "ऐप का आइकन",
+   "id": "Ikon aplikasi",
+   "it": "Icona dell’app",
+   "pl": "Ikona aplikacji",
+   "pt": "Ícone do aplicativo",
+   "ru": "Значок приложения",
+   "tr": "Uygulama simgesi",
+   "uk": "Значок застосунку",
+   "vi": "Biểu tượng ứng dụng",
+   "zh": "应用图标"
+  },
   "Appearance": {
    "ar": "المظهر",
    "de": "Erscheinungsbild",
@@ -1956,6 +1973,23 @@
    "uk": "Ключі для запитань",
    "vi": "Khóa hỏi",
    "zh": "提问密钥"
+  },
+  "Background": {
+   "ar": "الخلفية",
+   "de": "Hintergrund",
+   "en": "Background",
+   "es": "Fondo",
+   "fr": "Fond",
+   "hi": "बैकग्राउंड",
+   "id": "Latar belakang",
+   "it": "Sfondo",
+   "pl": "Tło",
+   "pt": "Plano de fundo",
+   "ru": "Фон",
+   "tr": "Arka plan",
+   "uk": "Тло",
+   "vi": "Hình nền",
+   "zh": "背景"
   },
   "Bot mail addresses": {
    "ar": "عناوين بريد البوتات",

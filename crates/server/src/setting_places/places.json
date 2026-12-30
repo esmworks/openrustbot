@@ -166,11 +166,16 @@
   ]
  },
  {
-  "about": "app icon in the Dock",
+  "about": "app icon, in the Dock or on the phone's home screen",
   "desktop": [
    "settings_title",
    "look_section",
    "look_icon"
+  ],
+  "phone": [
+   "Settings",
+   "Appearance",
+   "App icon"
   ]
  },
  {
@@ -192,6 +197,11 @@
    "settings_title",
    "look_section",
    "general_wallpaper"
+  ],
+  "phone": [
+   "Settings",
+   "Appearance",
+   "Background"
   ]
  },
  {
