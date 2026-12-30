@@ -40,7 +40,8 @@ pub(crate) enum Verdict {
     No,
 }
 
-/// Whether `rule` lets work go to `to`, which has `labels`; any way at all when `way` is none.
+/// Whether `rule` lets work go to `to`, which has `labels`; any way at all when `way` is none. The bot that takes over
+/// can be handed work whether or not it is listed, since the bot is told to ([`told`]); its own line may still ask first.
 pub(crate) fn verdict(rule: &Delegation, to: &str, labels: &[String], way: Option<DelegateWay>) -> Verdict {
     if !rule.limited {
         return Verdict::Yes;
@@ -48,6 +49,7 @@ pub(crate) fn verdict(rule: &Delegation, to: &str, labels: &[String], way: Optio
     let names = |t: &DelegateTo| t.bot.as_deref() == Some(to) || t.label.as_ref().is_some_and(|l| labels.iter().any(|have| same(have, l)));
     let open: Vec<&DelegateTo> = rule.to.iter().filter(|t| names(t) && (t.ways.is_empty() || way.is_none_or(|w| t.ways.contains(&w)))).collect();
     match open.as_slice() {
+        [] if way.is_none_or(|w| w == DelegateWay::Send) && rule.escalate.as_ref().is_some_and(|e| e.bot == to) => Verdict::Yes,
         [] => Verdict::No,
         // A bot named for itself and by its label is asked about only when neither lets it go without.
         some if some.iter().all(|t| t.ask_first) => Verdict::AskFirst,
@@ -339,6 +341,7 @@ pub fn routes() -> axum::Router<Arc<App>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use protocol::Escalation;
 
     fn to(bot: Option<&str>, label: Option<&str>, ways: &[DelegateWay], ask_first: bool) -> DelegateTo {
         DelegateTo { bot: bot.map(Into::into), label: label.map(Into::into), ways: ways.to_vec(), ask_first }
@@ -363,5 +366,17 @@ mod tests {
         assert_eq!(verdict(&rule, "b", &review, None), Verdict::Yes, "some way is open");
         assert_eq!(verdict(&rule, "a", &[], Some(DelegateWay::Send)), Verdict::AskFirst);
         assert_eq!(verdict(&rule, "a", &review, Some(DelegateWay::Ask)), Verdict::Yes, "its label lets it go unasked");
+    }
+
+    #[test]
+    fn the_bot_that_takes_over_can_be_handed_work_and_nothing_else() {
+        let escalate = |bot: &str| Some(Escalation { bot: bot.into(), on: vec![] });
+        let mut rule = Delegation { limited: true, escalate: escalate("a"), ..Default::default() };
+        assert_eq!(verdict(&rule, "a", &[], Some(DelegateWay::Send)), Verdict::Yes);
+        assert_eq!(verdict(&rule, "a", &[], None), Verdict::Yes, "the list does not say that it may not");
+        assert_eq!(verdict(&rule, "a", &[], Some(DelegateWay::Task)), Verdict::No);
+        assert_eq!(verdict(&rule, "b", &[], Some(DelegateWay::Send)), Verdict::No);
+        rule.to = vec![to(Some("a"), None, &[], true)];
+        assert_eq!(verdict(&rule, "a", &[], Some(DelegateWay::Send)), Verdict::AskFirst, "the person wants to be asked");
     }
 }

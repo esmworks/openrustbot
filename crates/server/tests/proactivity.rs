@@ -221,6 +221,42 @@ async fn at_night_only_what_has_its_time_comes() {
 }
 
 #[tokio::test]
+async fn what_was_seen_at_night_is_told_as_seen_in_the_morning_even_past_its_end() {
+    let mut d = Day::start().await;
+    let mut feed = d.s.connect(None).await;
+    d.sql("UPDATE people SET remind_from = 18, remind_until = 21").await;
+    let bot = d.s.app.hub.chat(&d.chat).await.unwrap().unwrap().bot.id;
+    let folder = server::project_dir::bot_dir(&d.s.app.config.data_dir, &bot);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("rapor.csv"), "1").unwrap();
+    let kept = d.tool("followup_add", json!({ "note": "Raporu bekle", "file": "rapor.csv", "when": "in 2 hours" })).await;
+    assert!(kept.starts_with("Kept"), "{kept}");
+    d.sql("UPDATE followups SET asked = 0, next_check_at = 1").await;
+    d.beat().await;
+    let mut held = false;
+    for _ in 0..200 {
+        held = d.today().await.held == 1;
+        if held {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(held, "it was seen and waits for the first of their hours");
+    let at: i64 = sqlx::query_scalar("SELECT due_at FROM followups").fetch_one(&mut d.db).await.unwrap();
+    assert!(at > server::now_ms() + 3 * 3_600_000, "that is after its own end");
+
+    // The morning is here, and the file is gone again.
+    std::fs::remove_file(folder.join("rapor.csv")).unwrap();
+    d.sql("UPDATE people SET remind_from = 8").await;
+    d.sql(&format!("UPDATE followups SET due_at = {}", server::now_ms() - 1000)).await;
+    d.beat().await;
+    let told = said(&mut feed).await;
+    assert!(told.contains("Raporu bekle") && told.contains("was seen") && told.contains("rapor.csv is there"), "{told}");
+    assert_eq!(d.came().await, ["Raporu bekle"]);
+    d.s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_goal_not_met_earns_no_turn_while_nothing_may_start_by_itself() {
     let d = Day::start().await;
     let mut feed = d.s.connect(None).await;

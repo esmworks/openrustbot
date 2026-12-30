@@ -119,10 +119,16 @@ impl Setting {
 
     /// What `args` answers once the person pressed `pick` on the card it shows.
     async fn answered(&self, args: Value, pick: &str) -> (bool, String) {
+        self.answered_after(args, pick, async {}).await
+    }
+
+    /// The same, with `meanwhile` done while the card waits.
+    async fn answered_after(&self, args: Value, pick: &str, meanwhile: impl Future<Output = ()>) -> (bool, String) {
         let answer = async {
             for _ in 0..200 {
                 let card: Option<(String,)> = sqlx::query_as("SELECT id FROM cards WHERE chat = ? AND state = 'pending'").bind(&self.chat).fetch_optional(&self.s.app.hub.read).await.unwrap();
                 if let Some((card,)) = card {
+                    meanwhile.await;
                     let body = json!({ "values": [{ "id": "confirm", "values": [pick] }] });
                     let (status, text) = self.s.http("POST", &format!("/api/cards/{card}/answer"), Some(&body.to_string()), &[]).await;
                     assert!(status < 300, "{status} {text}");
@@ -199,6 +205,12 @@ async fn a_change_waits_for_the_persons_yes() {
     assert!(recent[0].what.as_deref().unwrap().starts_with("limit, "));
     let (ok, text) = t.call(json!({ "op": "people" })).await;
     assert!(ok && text.contains("Ada") && text.contains("20.0"), "{text}");
+
+    // The right for it is taken back while the card waits, and another one stays: the old card opens nothing.
+    let taken = async { drop(t.given(&["people"]).await) };
+    let (ok, text) = t.answered_after(json!({ "op": "limit", "person": "ada", "monthly_usd": 90 }), "yes", taken).await;
+    assert!(!ok && text.contains("taken back meanwhile"), "{text}");
+    assert_eq!(limit().await, Some(20.0));
     t.s.app.runners.stop(&t.chat).await;
     t.s.shutdown().await;
 }

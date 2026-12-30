@@ -333,11 +333,15 @@ pub async fn delete(app: &App, owner: &str, id: &str) -> Result<(), Error> {
         drop(conn);
         app.hub.publish(event);
     }
-    for other in linked {
-        announce(app, owner, &other).await?;
+    for other in &linked {
+        announce(app, owner, other).await?;
     }
     if let Some(chat) = task.chat {
         crate::api::remove_chats(app, owner, &[chat]).await?;
+    }
+    // It holds nothing any more. Only those that were asked to start before do.
+    for other in linked {
+        begin_freed(app, owner, &other, true).await?;
     }
     Ok(())
 }

@@ -243,6 +243,8 @@ struct Due {
     created_at: i64,
     asked: bool,
     watch: Option<FollowUpWatch>,
+    /// What a look saw of what it waits for, when it could not come up then.
+    seen: Option<String>,
 }
 
 /// Whether two come up in one turn: both only a time, in one chat, and neither asked for by the person, who hears of
@@ -254,7 +256,7 @@ fn together(a: &Due, b: &Due) -> bool {
 /// Wakes the bots whose follow-ups are due at `now`, once each, and gives the time of the next one.
 pub async fn tick(app: &std::sync::Arc<App>, now: i64) -> anyhow::Result<Option<i64>> {
     let rows = sqlx::query(&format!(
-        "SELECT id, owner, bot, chat, note, due_at, created_at, watch, checked_at, trouble, asked FROM followups
+        "SELECT id, owner, bot, chat, note, due_at, created_at, watch, checked_at, trouble, asked, seen FROM followups
          WHERE status = 'open' AND due_at <= ? AND {WAKEABLE} ORDER BY due_at LIMIT ?"
     ))
     .bind(now)
@@ -264,7 +266,7 @@ pub async fn tick(app: &std::sync::Arc<App>, now: i64) -> anyhow::Result<Option<
     let mut due: Vec<Vec<Due>> = Vec::new();
     for r in &rows {
         let watch = watch_of(r.get(7)).map(|w| FollowUpWatch { checked_at: r.get(8), trouble: r.get(9), ..w });
-        let one = Due { id: r.get(0), owner: r.get(1), bot: r.get(2), chat: r.get(3), note: r.get(4), due_at: r.get(5), created_at: r.get(6), asked: r.get(10), watch };
+        let one = Due { id: r.get(0), owner: r.get(1), bot: r.get(2), chat: r.get(3), note: r.get(4), due_at: r.get(5), created_at: r.get(6), asked: r.get(10), watch, seen: r.get(11) };
         match due.iter_mut().find(|with| with.first().is_some_and(|first| together(first, &one))) {
             Some(with) => with.push(one),
             None => due.push(vec![one]),
@@ -272,6 +274,7 @@ pub async fn tick(app: &std::sync::Arc<App>, now: i64) -> anyhow::Result<Option<
     }
     for those in &due {
         let prompt = match those.as_slice() {
+            [Due { watch: Some(w), seen: Some(found), note, created_at, .. }] => crate::followup_watch::seen_prompt(note, w, &local(*created_at), found),
             [Due { watch: Some(w), note, created_at, .. }] => crate::followup_watch::gave_up_prompt(note, w, &local(*created_at)),
             those => due_prompt(those),
         };
@@ -324,7 +327,7 @@ async fn look_at_watches(app: &std::sync::Arc<App>, now: i64) -> anyhow::Result<
         if claimed.rows_affected() == 0 {
             continue;
         }
-        let due = Due { id, owner: row.get(1), bot: row.get(2), chat: row.get(3), note: row.get(4), due_at: row.get(9), created_at: row.get(5), asked: row.get(8), watch: None };
+        let due = Due { id, owner: row.get(1), bot: row.get(2), chat: row.get(3), note: row.get(4), due_at: row.get(9), created_at: row.get(5), asked: row.get(8), watch: None, seen: None };
         let before: Option<String> = row.get(7);
         let app = app.clone();
         tokio::spawn(async move {
@@ -346,7 +349,7 @@ async fn looked(app: &App, due: Due, watch: &FollowUpWatch, look: crate::followu
     match look {
         Look::Seen(found) => {
             let prompt = crate::followup_watch::seen_prompt(&due.note, watch, &local(due.created_at), &found);
-            sqlx::query("UPDATE followups SET checked_at = ?, trouble = NULL WHERE id = ?").bind(now).bind(&id).execute(&mut *app.hub.writer().await).await?;
+            sqlx::query("UPDATE followups SET checked_at = ?, trouble = NULL, seen = ? WHERE id = ?").bind(now).bind(&found).bind(&id).execute(&mut *app.hub.writer().await).await?;
             // It was seen now, whenever it would have given up.
             wake(app, now, &[Due { due_at: now, watch: Some(watch.clone()), ..due }], prompt).await?;
             // Woken in a chat: the beat need not look for it again.
@@ -469,12 +472,14 @@ async fn about(app: &App, due: &[&Due]) -> anyhow::Result<(ProactiveKind, String
     Ok((kind, said.join(" · ")))
 }
 
-/// Has `due` wait till `at`: its time moves there, or for one seen before its time, the next look. Two beats may hold the
-/// same one, and the second finds its time moved already.
+/// Has `due` wait till `at`: its time moves there, and one seen before its time is looked at no more, as it is to tell
+/// what was seen. Two beats may hold the same one, and the second finds its time moved already.
 async fn hold(app: &App, now: i64, due: &[Due], at: i64) -> anyhow::Result<()> {
     for d in due {
         sqlx::query(
-            "UPDATE followups SET held = COALESCE(held, CASE WHEN due_at <= ?1 THEN 'due' ELSE 'check' END), due_at = MAX(due_at, ?2), next_check_at = MAX(next_check_at, ?2)
+            "UPDATE followups SET held = COALESCE(held, CASE WHEN seen IS NULL THEN 'due' ELSE 'check' END),
+                    due_at = CASE WHEN due_at <= ?1 OR seen IS NOT NULL THEN ?2 ELSE due_at END,
+                    next_check_at = CASE WHEN seen IS NULL THEN MAX(next_check_at, ?2) END
               WHERE id = ?3 AND status = 'open'",
         )
         .bind(now)
@@ -489,7 +494,7 @@ async fn hold(app: &App, now: i64, due: &[Due], at: i64) -> anyhow::Result<()> {
 /// Brings the person's held follow-ups back to now: what held them may be gone. One still held waits again.
 pub(crate) async fn let_go(app: &App, owner: &str) -> anyhow::Result<()> {
     sqlx::query(
-        "UPDATE followups SET due_at = CASE held WHEN 'due' THEN ?1 ELSE due_at END, next_check_at = MIN(next_check_at, ?1), held = NULL
+        "UPDATE followups SET due_at = ?1, next_check_at = MIN(next_check_at, ?1), held = NULL
           WHERE owner = ?2 AND status = 'open' AND held IS NOT NULL",
     )
     .bind(now_ms())

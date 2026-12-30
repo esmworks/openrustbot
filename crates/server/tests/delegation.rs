@@ -106,6 +106,12 @@ async fn a_limited_bot_gives_work_only_where_its_owner_lets_it() {
     assert!(line("Bora").contains("Review, Books") && !line("Bora").contains("may not"), "{list}");
     assert!(line("Cem").contains("you may not give it work"), "{list}");
 
+    // The bot that takes over what it cannot do is told to it as one to hand work to, so it may.
+    t.rule(&t.me, json!({ "limited": true, "escalate": { "bot": t.cem } })).await;
+    let (failed, said) = t.call("bot_send", json!({ "bot": "Cem", "message": "devir" })).await;
+    assert!(!failed, "{said}");
+    assert!(t.call("bot_send", json!({ "bot": "Bora", "message": "refused" })).await.0);
+
     // Bots of nobody's, the bot itself and a line that names nothing are not taken.
     for to in [json!([{ "bot": "nope" }]), json!([{ "bot": t.me }]), json!([{}])] {
         assert_eq!(t.put(&t.me, json!({ "limited": true, "to": to })).await.0, 400);

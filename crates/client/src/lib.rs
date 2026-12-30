@@ -34,7 +34,7 @@ mod push;
 mod refused;
 
 pub use feed::{Update, connect, connect_following};
-pub use refused::{code_needed, code_refused, not_there, unreached};
+pub use refused::{code_needed, code_refused, no_such_route, not_there, unreached};
 pub use store::ChatStore;
 pub use together::is_approval;
 pub use voice::{CallEvent, CallFeed, CallLine};

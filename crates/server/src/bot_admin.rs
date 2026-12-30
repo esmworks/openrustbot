@@ -246,7 +246,7 @@ async fn run(app: &App, caller: &Caller, me: &Person, op: &Op, role: Role, args:
                 bail!("None of these can be repaired; health says which checks are repairable now.");
             }
             let detail = mend.iter().map(|c| format!("{}: {}", c.id, c.count)).collect::<Vec<_>>().join("\n");
-            if let Some(no) = ask(app, caller, Key::BotAdminRepair, &[], &detail).await? {
+            if let Some(no) = ask(app, caller, (op, role), Key::BotAdminRepair, &[], &detail).await? {
                 return Ok(Done::Refused(no));
             }
             // What the card named and nothing else: something may have come up while it waited.
@@ -260,7 +260,7 @@ async fn run(app: &App, caller: &Caller, me: &Person, op: &Op, role: Role, args:
             let id = args.get("id").and_then(Value::as_i64).context("Give the problem's id.")?;
             let all = crate::problems::list(app).await?.problems;
             let problem = all.iter().find(|p| p.id == id).context("There is no such problem; problems lists them.")?;
-            if let Some(no) = ask(app, caller, Key::BotAdminProblem, &[], &problem.sample).await? {
+            if let Some(no) = ask(app, caller, (op, role), Key::BotAdminProblem, &[], &problem.sample).await? {
                 return Ok(Done::Refused(no));
             }
             crate::problems::deal_with(app, &[id]).await?;
@@ -279,7 +279,7 @@ async fn run(app: &App, caller: &Caller, me: &Person, op: &Op, role: Role, args:
             let was = crate::usage::of_person(app, &person.id).await?.month.limit_usd;
             let amount = |u: Option<f64>| u.map_or_else(|| "–".to_owned(), |u| format!("${u:.2}"));
             let new = Some(usd).filter(|u| *u > 0.0);
-            if let Some(no) = ask(app, caller, Key::BotAdminLimit, &[("name", person.name.clone())], &format!("{} → {}", amount(was), amount(new))).await? {
+            if let Some(no) = ask(app, caller, (op, role), Key::BotAdminLimit, &[("name", person.name.clone())], &format!("{} → {}", amount(was), amount(new))).await? {
                 return Ok(Done::Refused(no));
             }
             let set = SetLimits { monthly_limit_usd: new, ..Default::default() };
@@ -291,11 +291,13 @@ async fn run(app: &App, caller: &Caller, me: &Person, op: &Op, role: Role, args:
     }
 }
 
-/// Asks the person on a card and then looks again at what the bot may do, as a card can wait long. `None` is a yes.
-async fn ask(app: &App, caller: &Caller, question: Key, args: &[(&'static str, String)], detail: &str) -> anyhow::Result<Option<String>> {
+/// Asks the person on a card and then looks again at whether the bot may still do this, as a card can wait long: that
+/// right may be gone while others stand, and the person's role may be less than it was. `None` is a yes.
+async fn ask(app: &App, caller: &Caller, (op, was): (&Op, Role), question: Key, args: &[(&'static str, String)], detail: &str) -> anyhow::Result<Option<String>> {
     let question = Text::with(question, args.iter().cloned()).render(app.locale_of(&caller.person));
     let no = ask_for_other(app, caller, &question, detail).await?;
-    if no.is_none() && allowed(app, caller).await?.is_none() {
+    let stands = |(rights, role): (Vec<AdminRight>, Role)| rights.contains(&op.right) && (role == was || role == Role::Owner);
+    if no.is_none() && !allowed(app, caller).await?.is_some_and(stands) {
         bail!("Your right to look after this server was taken back meanwhile, so nothing was changed.");
     }
     Ok(no)

@@ -37,6 +37,11 @@ extension Api {
             return Credentials(url: written.url, token: token.token, session: token.session)
         } catch let error as ServerError where error.status == 404 || error.status == 405 {
             return written
+        } catch let error as ServerError where error.status == 401 && error.code == .unauthorized {
+            // An older server takes the path for that of one session and asks who calls before it looks at more, so its
+            // answer is that of a wrong key. Whether the key opens it tells the two apart.
+            guard (try? await Api(endpoint: Endpoint(base: base, key: written.token)).state()) != nil else { throw error }
+            return written
         }
     }
 }

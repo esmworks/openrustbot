@@ -183,7 +183,7 @@ impl Host {
             let read = match api.linked_bots().await {
                 Ok(l) => Some(l.bots),
                 // An earlier server; one that could not be asked says nothing of what it has.
-                Err(e) if format!("{e:#}").contains("(404") => None,
+                Err(e) if client::no_such_route(&e) => None,
                 Err(_) => return None,
             };
             Some(Incoming::Links(Got::List(place, read)))

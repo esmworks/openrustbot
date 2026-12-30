@@ -41,17 +41,17 @@ pub(super) async fn session_with_key(State(app): State<AppState>, extensions: Ex
     Ok(Json(limited(&app, &extensions, &headers, crate::second_factor::with_key(&app, &given)).await?))
 }
 
-/// Lets a device in unless its place on the network brought too many wrong codes and keys, and counts one more when
-/// this one is wrong.
+/// Lets a device in unless its place on the network brought too many wrong codes and keys; this one counts among them
+/// unless it turns out to be none.
 async fn limited(app: &App, extensions: &Extensions, headers: &HeaderMap, way_in: impl Future<Output = Result<protocol::DeviceToken, Failure>>) -> Result<protocol::DeviceToken, Failure> {
     let place = crate::pair_tries::place(extensions, headers);
-    if app.pair_tries.over(place, crate::now_ms()) {
+    let Some(one) = app.pair_tries.take(place, crate::now_ms()) else {
         return Err(Failure(StatusCode::TOO_MANY_REQUESTS, ErrorCode::Unauthorized, Key::PairTooMany.into()));
-    }
+    };
     let done = way_in.await;
-    if let Err(Failure(StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized, _)) = &done
-        && app.pair_tries.wrong(place, crate::now_ms())
-    {
+    if !matches!(&done, Err(Failure(StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized, _))) {
+        app.pair_tries.give_back(&one);
+    } else if one.last {
         let from = place.map(|p| p.to_string());
         crate::access_log::record(app, None, "device.refused", "pairing", from.as_deref(), &[]).await;
     }

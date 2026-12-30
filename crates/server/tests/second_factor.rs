@@ -194,6 +194,9 @@ async fn many_wrong_pairing_codes_from_one_place_are_refused_and_show_in_the_acc
         assert_eq!(from("198.51.100.7").await, 401);
     }
     assert_eq!((from("198.51.100.7").await, from("203.0.113.4, 198.51.100.7").await, from("198.51.100.8").await), (429, 429, 401));
+    // Sent all at once, no more of them are looked at.
+    let sent = futures_util::future::join_all((0..40).map(|_| from("198.51.100.9"))).await;
+    assert_eq!(sent.iter().filter(|status| **status == 401).count(), 10, "{sent:?}");
     let (_, log) = s.http("GET", "/api/access-log", None, &[]).await;
     assert!(log.contains("device.refused") && log.contains("198.51.100.7"), "{log}");
     s.shutdown().await;

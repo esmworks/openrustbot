@@ -20,6 +20,11 @@ pub fn not_there(e: &anyhow::Error) -> bool {
     e.chain().any(|c| c.downcast_ref::<Refused>().is_some_and(|r| r.status == StatusCode::NOT_FOUND))
 }
 
+/// Whether the server has no such route, as one from before what was asked for. It then answers in no words of its own.
+pub fn no_such_route(e: &anyhow::Error) -> bool {
+    e.chain().any(|c| c.downcast_ref::<Wordless>().is_some_and(|w| w.0 == StatusCode::NOT_FOUND))
+}
+
 /// Whether the server asks for a code of the person's authenticator app, which was not given.
 pub fn code_needed(e: &anyhow::Error) -> bool {
     has_code(e, ErrorCode::CodeNeeded)
@@ -62,6 +67,18 @@ impl std::fmt::Display for Away {
 
 impl std::error::Error for Away {}
 
+/// Any other answer with none of the server's own words.
+#[derive(Debug)]
+struct Wordless(StatusCode, String);
+
+impl std::fmt::Display for Wordless {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the server answered {} for {}", self.0, self.1)
+    }
+}
+
+impl std::error::Error for Wordless {}
+
 /// Why the server refused a request, in its own words when it gave any.
 pub(crate) async fn refusal(res: reqwest::Response) -> anyhow::Error {
     let status = res.status();
@@ -71,7 +88,7 @@ pub(crate) async fn refusal(res: reqwest::Response) -> anyhow::Error {
     match res.json::<protocol::ApiError>().await {
         Ok(e) => Refused { status, code: e.code, words: e.message }.into(),
         Err(_) if matches!(status.as_u16(), 502..=504) => Away(status, path).into(),
-        Err(_) => anyhow::anyhow!("the server answered {status} for {path}"),
+        Err(_) => Wordless(status, path).into(),
     }
 }
 
@@ -85,7 +102,10 @@ mod tests {
         assert!(not_there(&refused(StatusCode::NOT_FOUND)));
         assert!(!not_there(&refused(StatusCode::INTERNAL_SERVER_ERROR)));
         assert!(!not_there(&Away(StatusCode::BAD_GATEWAY, "/api".into()).into()));
-        assert!(!not_there(&anyhow::anyhow!("the server answered 404 Not Found for /api")));
+        let wordless = |status| anyhow::Error::from(Wordless(status, "/api".into()));
+        assert!(!not_there(&wordless(StatusCode::NOT_FOUND)));
+        assert!(no_such_route(&wordless(StatusCode::NOT_FOUND)) && !no_such_route(&wordless(StatusCode::METHOD_NOT_ALLOWED)));
+        assert!(!no_such_route(&refused(StatusCode::NOT_FOUND)));
         assert_eq!(refused(StatusCode::NOT_FOUND).to_string(), "No such file. (404 Not Found)");
     }
 }

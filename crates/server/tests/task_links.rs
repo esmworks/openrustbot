@@ -147,6 +147,17 @@ async fn moved_into_progress_or_with_nothing_left_to_wait_for_it_starts_at_once(
     let freed = make(&s, json!({ "title": "Bırak", "bot": bot, "needs": [before.id] })).await;
     change(&s, &freed.id, json!({ "needs": [] })).await;
     reviewed(&s, &freed.id).await;
+
+    // The one it waits for is deleted, as good as taken off it; one whose start nobody asked for stays where it is.
+    let other = make(&s, json!({ "title": "Öteki" })).await;
+    let both = make(&s, json!({ "title": "İkisi", "bot": bot, "needs": [before.id, other.id] })).await;
+    let part = make(&s, json!({ "title": "Parça", "parent": before.id })).await;
+    let delete = async |id: &str| assert!(s.http("DELETE", &format!("/api/tasks/{id}"), None, &[]).await.0 < 300);
+    delete(&before.id).await;
+    assert_eq!(one(&s, &both.id).await.status, TaskStatus::Todo, "one more is open");
+    delete(&other.id).await;
+    reviewed(&s, &both.id).await;
+    assert_eq!(one(&s, &part.id).await.status, TaskStatus::Todo);
     s.shutdown().await;
 }
 

@@ -105,9 +105,19 @@ pub fn held_back(what: &str) -> String {
     format!("The person keeps {what} in their vault but has not given it to you, so it was not used. They choose what you may use on your page or under Settings › Vault; tell them if you need it, and do not look for another way.")
 }
 
-/// Gives the bot what it asked the person for and they kept, so a limit does not take it away again.
+/// Gives the bot what it asked the person for and they kept, so a limit does not take it away again. One it was given
+/// already stays as it was given: the card asked to keep a value, not to let the bot have it past the end it was given
+/// with.
 pub async fn made(app: &App, caller: &Caller, kind: VaultKind, item: &str) {
-    if let Err(e) = give(app, kind, item, &caller.bot, &caller.person, None).await {
+    let given = sqlx::query("INSERT INTO vault_grants (kind, item, bot, granted_by, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (kind, item, bot) DO NOTHING")
+        .bind(word(kind))
+        .bind(item)
+        .bind(&caller.bot)
+        .bind(&caller.person)
+        .bind(crate::now_ms())
+        .execute(&mut *app.hub.writer().await)
+        .await;
+    if let Err(e) = given {
         tracing::warn!("cannot give a bot what it asked for: {e:#}");
     }
 }

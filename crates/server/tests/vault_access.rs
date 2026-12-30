@@ -220,6 +220,19 @@ async fn a_limited_bot_has_what_it_asked_the_person_for_but_not_a_name_in_use() 
     press(&t.s, &card, "secret", "sk-typed").await;
     assert!(asked.await.unwrap().unwrap().contains("kept"));
     assert!(t.send("crm").await.is_ok());
+
+    // Typed anew, a key it was given for a while is its own no longer than that.
+    let until = async || sqlx::query_scalar::<_, Option<i64>>("SELECT expires_at FROM vault_grants WHERE kind = 'key'").fetch_one(&t.s.app.hub.read).await.unwrap();
+    let item: String = sqlx::query_scalar("SELECT item FROM vault_grants WHERE kind = 'key'").fetch_one(&t.s.app.hub.read).await.unwrap();
+    assert_eq!(until().await, None);
+    let end = server::now_ms() + 86_400_000;
+    t.ok("PUT", &t.own("key", &item), json!({ "expiresAt": end })).await;
+    let asked = t.call(&t.key, "credential_request", json!({ "name": "crm", "origin": t.base, "why": "x" }));
+    let card = asked_card(&mut feed).await;
+    press(&t.s, &card, "secret", "sk-typed-anew").await;
+    assert!(asked.await.unwrap().unwrap().contains("kept"));
+    assert!(t.send("crm").await.is_ok());
+    assert_eq!(until().await, Some(end));
     t.s.shutdown().await;
 }
 

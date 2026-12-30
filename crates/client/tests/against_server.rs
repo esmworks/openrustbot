@@ -280,6 +280,7 @@ async fn a_chat_read_here_is_told_to_the_persons_other_devices() {
         }
     }
     assert!(client::not_there(&api.read_chat("nothing", 7).await.unwrap_err()));
+    assert!(client::no_such_route(&api.read_chat("nothing/more", 7).await.unwrap_err()));
     drop(other);
     let _ = stop.send(());
     task.await.unwrap();
