@@ -10,6 +10,10 @@ start.
 
 ### Added
 
+- A bot's web address can be tried before a service calls it: on the bot's page, an opened address has "Try an example".
+  It begins with a call made from the address's filter, or takes one pasted from the service, and shows whether the filter
+  lets it through and what the bot would do with it, without doing it. Needs this version on the server and in the
+  computer app.
 - ↑ in the empty message box of the computer app brings back what you last wrote in the chat, and further presses what
   you wrote before it, to send again or change a little. ↓ goes back.
 

@@ -171,6 +171,15 @@ async fn trial_chat(app: &App, owner: &str, routine: &Routine) -> anyhow::Result
 /// Starts a trial of the routine for its owner: a rehearsal of its instructions (or of `start.prompt`, not yet
 /// saved), or advice on them from its last runs. One at a time.
 pub async fn start_trial(app: &App, owner: &str, routine: &Routine, start: &protocol::StartTrial) -> Result<protocol::RoutineTrial, Error> {
+    begin(app, owner, routine, start, None).await
+}
+
+/// Rehearses the routine with `given` as the words that came with its start, such as an example of a call.
+pub(crate) async fn rehearse_with(app: &App, owner: &str, routine: &Routine, given: &str) -> Result<protocol::RoutineTrial, Error> {
+    begin(app, owner, routine, &protocol::StartTrial::default(), Some(given)).await
+}
+
+async fn begin(app: &App, owner: &str, routine: &Routine, start: &protocol::StartTrial, example: Option<&str>) -> Result<protocol::RoutineTrial, Error> {
     use protocol::TrialKind;
     let kind = match start.kind {
         TrialKind::Rehearsal => "rehearsal",
@@ -263,7 +272,8 @@ pub async fn start_trial(app: &App, owner: &str, routine: &Routine, start: &prot
             TrialKind::Advice => (Text::from(Key::RoutineAdviceAsked).render(app.locale_of(owner)), advice_words(app, routine).await?),
             _ => {
                 let filled = fill(&instructions, &routine.settings.inputs);
-                let words = run_words(app, routine, &filled, "", replay.as_ref().map(|(_, given)| given.as_str()).filter(|g| !g.trim().is_empty()), false).await?;
+                let given = example.or(replay.as_ref().map(|(_, given)| given.as_str())).filter(|g| !g.trim().is_empty());
+                let words = run_words(app, routine, &filled, "", given, false).await?;
                 (filled, format!("{REHEARSAL_NOTE}\n\n{words}"))
             }
         };

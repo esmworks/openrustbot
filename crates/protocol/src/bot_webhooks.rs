@@ -125,6 +125,31 @@ pub struct RenewBotWebhook {
     pub secret: bool,
 }
 
+/// `GET /api/bots/{bot}/webhooks/{webhook}/try`: an example call its filter lets through, to begin with; and
+/// `POST` to the same: what the address would do with this call. Nothing is changed by one, and it is no call of the
+/// address's history.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct TryBotWebhook {
+    /// What the call says, as its sender would write it.
+    pub body: String,
+    /// The kind of event, where the sender names it in a header rather than in the body (GitHub, GitLab, Shopify,
+    /// Sentry).
+    #[serde(default)]
+    pub event: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct TriedBotWebhook {
+    /// Whether the address's filter lets the call through.
+    pub passes: bool,
+    /// The rehearsal it started: the routine with these words, each step that would change something only written down.
+    /// None for a call that was turned away, or that the routine only posts in its chat.
+    #[serde(default)]
+    pub trial: Option<crate::RoutineTrial>,
+}
+
 /// What is shown once, when an address is made or renewed.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]

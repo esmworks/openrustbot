@@ -305,6 +305,7 @@ impl Host {
                     // A routine's trial answers in a chat of its own: its card shows how it ended.
                     if let ServerMsg::Message { message, .. } = &event {
                         self.trial_chat_moved(&message.chat);
+                        self.webhook_trial_moved(message);
                     }
                     // A message's emoji, a pin, a deletion, a turn starting or the bot reading a message changes what a
                     // message's buttons show.

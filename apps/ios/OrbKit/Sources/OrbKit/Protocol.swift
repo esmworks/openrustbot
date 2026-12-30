@@ -9209,6 +9209,35 @@ public struct RenewBotWebhook: Codable, Sendable, Equatable {
     }
 }
 
+/// `GET /api/bots/{bot}/webhooks/{webhook}/try`: an example call its filter lets through, to begin with; and
+/// `POST` to the same: what the address would do with this call. Nothing is changed by one, and it is no call of the
+/// address's history.
+public struct TryBotWebhook: Codable, Sendable, Equatable {
+    /// What the call says, as its sender would write it.
+    public var body: String
+    /// The kind of event, where the sender names it in a header rather than in the body (GitHub, GitLab, Shopify,
+    /// Sentry).
+    public var event: String?
+
+    public init(body: String, event: String? = nil) {
+        self.body = body
+        self.event = event
+    }
+}
+
+public struct TriedBotWebhook: Codable, Sendable, Equatable {
+    /// Whether the address's filter lets the call through.
+    public var passes: Bool
+    /// The rehearsal it started: the routine with these words, each step that would change something only written down.
+    /// None for a call that was turned away, or that the routine only posts in its chat.
+    public var trial: RoutineTrial?
+
+    public init(passes: Bool, trial: RoutineTrial? = nil) {
+        self.passes = passes
+        self.trial = trial
+    }
+}
+
 /// `GET /api/bots/{bot}/webhooks/{webhook}/calls`: the newest first.
 public struct WebhookCalls: Codable, Sendable, Equatable {
     public var calls: [WebhookCall]

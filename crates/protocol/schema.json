@@ -14371,6 +14371,51 @@
       },
       "description": "`POST /api/bots/{bot}/webhooks/{webhook}/renew`: a new address, or with `secret` a new secret; the one before stops\nat once."
     },
+    "TryBotWebhook": {
+      "type": "object",
+      "properties": {
+        "body": {
+          "type": "string",
+          "description": "What the call says, as its sender would write it."
+        },
+        "event": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The kind of event, where the sender names it in a header rather than in the body (GitHub, GitLab, Shopify,\nSentry).",
+          "default": null
+        }
+      },
+      "required": [
+        "body"
+      ],
+      "description": "`GET /api/bots/{bot}/webhooks/{webhook}/try`: an example call its filter lets through, to begin with; and\n`POST` to the same: what the address would do with this call. Nothing is changed by one, and it is no call of the\naddress's history."
+    },
+    "TriedBotWebhook": {
+      "type": "object",
+      "properties": {
+        "passes": {
+          "type": "boolean",
+          "description": "Whether the address's filter lets the call through."
+        },
+        "trial": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RoutineTrial"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The rehearsal it started: the routine with these words, each step that would change something only written down.\nNone for a call that was turned away, or that the routine only posts in its chat.",
+          "default": null
+        }
+      },
+      "required": [
+        "passes"
+      ]
+    },
     "WebhookCalls": {
       "type": "object",
       "properties": {

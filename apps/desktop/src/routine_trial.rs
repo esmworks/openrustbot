@@ -107,7 +107,7 @@ pub fn card(s: &Host, p: &Pal) -> Option<El> {
     match trial.status {
         TrialStatus::Running => {}
         TrialStatus::Failed | TrialStatus::Unknown => {
-            card = card.child(line("trial-failed", t!("routine_trial_failed", why = trial.error.clone().unwrap_or_default())).color(p.danger));
+            card = card.children(rehearsed(p, trial));
         }
         TrialStatus::Done if advice => {
             if let Some(a) = &trial.advice {
@@ -141,33 +141,7 @@ pub fn card(s: &Host, p: &Pal) -> Option<El> {
                 }
             }
         }
-        TrialStatus::Done => {
-            card = card.child(line("trial-hint", t!("routine_trial_hint").to_owned()).color(p.muted));
-            if trial.steps.is_empty() {
-                card = card.child(line("trial-none", t!("routine_trial_no_changes").to_owned()));
-            }
-            for (i, step) in trial.steps.iter().take(STEPS_SHOWN).enumerate() {
-                let words = if step.done { t!("routine_trial_looked", what = step.summary.clone()) } else { t!("routine_trial_would", what = step.summary.clone()) };
-                card = card.child(line(&format!("trial-step-{i}"), words).color(if step.done { p.muted } else { p.text }));
-            }
-            if let Some(answer) = trial.answer.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
-                let mut shown: String = answer.chars().take(ANSWER_SHOWN).collect();
-                if answer.chars().count() > ANSWER_SHOWN {
-                    shown.push('…');
-                }
-                card = card.child(
-                    col()
-                        .key("trial-answer")
-                        .w_full()
-                        .px(12.0)
-                        .py(10.0)
-                        .radius(12.0)
-                        .fill(p.layer1)
-                        .border(1.0, p.border_muted)
-                        .child(text(shown).font(TextStyle::new(13.0, 400.0)).color(p.text).wrap()),
-                );
-            }
-        }
+        TrialStatus::Done => card = card.children(rehearsed(p, trial)),
     }
     let chat = trial.chat.clone();
     let mut buttons = row().key("trial-buttons").gap(8.0);
@@ -179,4 +153,38 @@ pub fn card(s: &Host, p: &Pal) -> Option<El> {
         buttons = buttons.child(button(p, "trial-close", t!("routine_trial_close"), Variant::Neutral, None, true).on_press(|s: &mut Host| s.hide_trial()));
     }
     Some(card.child(buttons.child(spacer())))
+}
+
+/// What came of a rehearsal that ended: each step it took or would take and what the bot answered, or why it failed.
+pub(crate) fn rehearsed(p: &Pal, trial: &RoutineTrial) -> Vec<El> {
+    let line = |key: &str, words: String| text(words).key(key.to_owned()).font(TextStyle::new(13.0, 400.0)).color(p.text).wrap();
+    if trial.status != TrialStatus::Done {
+        return vec![line("trial-failed", t!("routine_trial_failed", why = trial.error.clone().unwrap_or_default())).color(p.danger)];
+    }
+    let mut out = vec![line("trial-hint", t!("routine_trial_hint").to_owned()).color(p.muted)];
+    if trial.steps.is_empty() {
+        out.push(line("trial-none", t!("routine_trial_no_changes").to_owned()));
+    }
+    for (i, step) in trial.steps.iter().take(STEPS_SHOWN).enumerate() {
+        let words = if step.done { t!("routine_trial_looked", what = step.summary.clone()) } else { t!("routine_trial_would", what = step.summary.clone()) };
+        out.push(line(&format!("trial-step-{i}"), words).color(if step.done { p.muted } else { p.text }));
+    }
+    if let Some(answer) = trial.answer.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+        let mut shown: String = answer.chars().take(ANSWER_SHOWN).collect();
+        if answer.chars().count() > ANSWER_SHOWN {
+            shown.push('…');
+        }
+        out.push(
+            col()
+                .key("trial-answer")
+                .w_full()
+                .px(12.0)
+                .py(10.0)
+                .radius(12.0)
+                .fill(p.layer1)
+                .border(1.0, p.border_muted)
+                .child(text(shown).font(TextStyle::new(13.0, 400.0)).color(p.text).wrap()),
+        );
+    }
+    out
 }

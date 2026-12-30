@@ -465,6 +465,8 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<MadeBotWebhook>();
     generator.subschema_for::<NewBotWebhook>();
     generator.subschema_for::<RenewBotWebhook>();
+    generator.subschema_for::<TryBotWebhook>();
+    generator.subschema_for::<TriedBotWebhook>();
     generator.subschema_for::<WebhookCalls>();
     generator.subschema_for::<VaultImport>();
     generator.subschema_for::<VaultImportResult>();
@@ -655,7 +657,7 @@ pub use proactive::{PROACTIVE_TURNS, ProactiveDay, ProactiveKind, ProactiveTurn,
 pub use notes::{EditMemorySettings, EditNote, MemorySettings, NewNote, Note, NoteChange, NoteHistory, NoteSource, Notes};
 pub use library::{LIBRARY_FOLDER_LEVELS, LIBRARY_FOLDER_NAME_MAX, LIBRARY_FOLDERS_MAX, Library, LibraryFolder, LibraryFolderChange, LibraryItem, LibraryKind};
 pub use second_factor::{AccessKey, ConfirmSecondFactor, KeyDevice, RecoveryCodes, SecondFactor, SecondFactorOn, SecondFactorSetup, WithCode};
-pub use bot_webhooks::{BotWebhook, BotWebhooks, EditBotWebhook, MadeBotWebhook, NewBotWebhook, RenewBotWebhook, WebhookCall, WebhookCalls, WebhookOutcome};
+pub use bot_webhooks::{BotWebhook, BotWebhooks, EditBotWebhook, MadeBotWebhook, NewBotWebhook, RenewBotWebhook, TriedBotWebhook, TryBotWebhook, WebhookCall, WebhookCalls, WebhookOutcome};
 pub use fallbacks::{FALLBACKS_MAX, FallbackTarget, Fallbacks};
 pub use bot_admin::{ADMIN_DAYS, AdminRight, BotAdmin, SetBotAdmin};
 pub use bot_links::{BotChange, BotChanges, BotPart, LinkBot, LinkedBot, LinkedBots, MatchBot};

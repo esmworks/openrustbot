@@ -1,7 +1,7 @@
 //! The web addresses other services call: a bot's, and a routine's own.
 
 use crate::Api;
-use protocol::{BotWebhook, BotWebhooks, EditBotWebhook, MadeBotWebhook, NewBotWebhook, RenewBotWebhook, WebhookCalls};
+use protocol::{BotWebhook, BotWebhooks, EditBotWebhook, MadeBotWebhook, NewBotWebhook, RenewBotWebhook, TriedBotWebhook, TryBotWebhook, WebhookCalls};
 
 impl Api {
     pub async fn bot_webhooks(&self, bot: &str) -> anyhow::Result<BotWebhooks> {
@@ -28,6 +28,16 @@ impl Api {
 
     pub async fn bot_webhook_calls(&self, bot: &str, id: &str) -> anyhow::Result<WebhookCalls> {
         self.call(self.http.get(self.url(&format!("/api/bots/{bot}/webhooks/{id}/calls")))).await
+    }
+
+    /// An example call the address's filter lets through, to begin a try with.
+    pub async fn bot_webhook_example(&self, bot: &str, id: &str) -> anyhow::Result<TryBotWebhook> {
+        self.call(self.http.get(self.url(&format!("/api/bots/{bot}/webhooks/{id}/try")))).await
+    }
+
+    /// What the address would do with a call, without doing it.
+    pub async fn try_bot_webhook(&self, bot: &str, id: &str, call: &TryBotWebhook) -> anyhow::Result<TriedBotWebhook> {
+        self.call(self.http.post(self.url(&format!("/api/bots/{bot}/webhooks/{id}/try"))).json(call)).await
     }
 
     /// Gives the routine a new address that starts a run from outside; the old one stops working.

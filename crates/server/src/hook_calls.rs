@@ -86,8 +86,12 @@ pub(crate) fn repeated() -> Response {
 
 /// Whether `filter` lets the call through; without one every call.
 pub(crate) fn passes(filter: Option<&str>, headers: &HeaderMap, bytes: &[u8]) -> bool {
-    let event = crate::hook_signature::event_header(headers);
-    filter.is_none_or(|f| crate::routine_filter::passes(f, |field| crate::hook_signature::call_values(bytes, event.as_deref(), field)))
+    passes_as(filter, crate::hook_signature::event_header(headers).as_deref(), bytes)
+}
+
+/// [`passes`], with the kind of event the sender's header names given by itself.
+pub(crate) fn passes_as(filter: Option<&str>, event: Option<&str>, bytes: &[u8]) -> bool {
+    filter.is_none_or(|f| crate::routine_filter::passes(f, |field| crate::hook_signature::call_values(bytes, event, field)))
 }
 
 /// Gives a call that its address let in to the routine: to a run that waits for one, whose step has a filter of its
