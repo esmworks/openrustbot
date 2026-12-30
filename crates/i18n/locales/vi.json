@@ -41,7 +41,7 @@
   "file_empty": "Tệp trống.",
   "from_web_page": "Không chấp nhận yêu cầu từ trang web.",
   "group_name_length": "Tên nhóm cần từ 1 đến {max} ký tự.",
-  "instructions_length": "Hướng dẫn tối đa 20000 ký tự.",
+  "instructions_length": "Hướng dẫn tối đa {max} ký tự.",
   "internal": "Máy chủ đã xảy ra lỗi.",
   "interval_range": "Khoảng cách từ {min} phút đến một tuần.",
   "key_needed": "Cần có khóa truy cập hợp lệ.",

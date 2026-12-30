@@ -47,7 +47,7 @@
   "file_day_full": "{gb} GB of files were kept for you today, the most for one day. Try again tomorrow.",
   "from_web_page": "Requests from web pages are not accepted.",
   "group_name_length": "A group's name needs 1 to {max} characters.",
-  "instructions_length": "Instructions are at most 20000 characters.",
+  "instructions_length": "Instructions are at most {max} characters.",
   "internal": "Something went wrong on the server.",
   "interval_range": "An interval is {min} minutes to a week.",
   "key_needed": "A valid access key is needed.",

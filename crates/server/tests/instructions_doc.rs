@@ -75,17 +75,44 @@ async fn a_documents_changed_text_waits_for_a_yes_before_the_bot_follows_it() {
     let (_, read) = post(&s, &bot, "check", None).await;
     assert_eq!(read.instructions_doc.unwrap().pending.as_deref(), Some("Orta yaz."));
 
-    *doc.lock().unwrap() = "x".repeat(20_001);
+    // As long as instructions may be, counted in characters, not bytes; one more is too long.
+    let longest = "ş".repeat(32_000);
+    *doc.lock().unwrap() = longest.clone();
+    let (_, read) = post(&s, &bot, "check", None).await;
+    let doc_state = read.instructions_doc.unwrap();
+    assert_eq!((doc_state.error, doc_state.pending == Some(longest.clone())), (None, true));
+    *doc.lock().unwrap() = "ş".repeat(32_001);
     let (_, read) = post(&s, &bot, "check", None).await;
     let doc_state = read.instructions_doc.unwrap();
     assert!(doc_state.error.unwrap().contains("longer than"), "too long to be instructions");
-    assert_eq!(doc_state.pending.as_deref(), Some("Orta yaz."), "what waited still waits");
+    assert!(doc_state.pending == Some(longest), "what waited still waits");
 
     // Without the document, the instructions are written on the page again.
     let (status, body) = patch(&s, &bot, json!({ "instructionsUrl": "", "instructions": "Uzun yaz." })).await;
     assert_eq!(status, 200, "{body}");
     let unlinked: protocol::Bot = serde_json::from_str(&body).unwrap();
     assert_eq!((unlinked.instructions_doc, unlinked.instructions.as_deref()), (None, Some("Uzun yaz.")));
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn instructions_written_on_the_page_are_as_long_as_a_documents() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let (longest, longer) = ("ş".repeat(32_000), "ş".repeat(32_001));
+
+    let (status, body) = patch(&s, &bot, json!({ "instructions": longest })).await;
+    assert_eq!(status, 200, "{body}");
+    let (status, body) = patch(&s, &bot, json!({ "instructions": longer })).await;
+    assert!(status == 400 && body.contains("at most 32000 characters"), "{status}: {body}");
+    assert!(s.app.hub.bot(&bot).await.unwrap().unwrap().1.instructions == Some(longest.clone()), "the refused text changed nothing");
+
+    for (instructions, expected) in [(longest, 200), (longer, 400)] {
+        let made = json!({ "name": "Uzun", "instructions": instructions }).to_string();
+        assert_eq!(s.http("POST", "/api/bots", Some(&made), &[]).await.0, expected);
+    }
     s.shutdown().await;
 }
 

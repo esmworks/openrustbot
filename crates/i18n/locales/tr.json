@@ -47,7 +47,7 @@
   "file_day_full": "Bugün sizin için {gb} GB dosya saklandı; bir günün sınırı bu. Yarın yeniden deneyin.",
   "from_web_page": "Web sayfalarından gelen istekler kabul edilmez.",
   "group_name_length": "Grup adı 1 ile {max} karakter arasında olmalı.",
-  "instructions_length": "Talimat en çok 20000 karakter olabilir.",
+  "instructions_length": "Talimat en çok {max} karakter olabilir.",
   "internal": "Sunucuda bir şey ters gitti.",
   "interval_range": "Aralık {min} dakika ile bir hafta arasında olmalı.",
   "key_needed": "Geçerli bir erişim anahtarı gerekli.",

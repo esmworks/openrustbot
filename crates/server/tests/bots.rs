@@ -566,6 +566,10 @@ async fn a_bot_changes_itself_and_the_others_with_a_card_for_what_they_will_be_t
     let (failed, said) = call(&s, &key, "bot_update", json!({ "bot": "Cem", "engine": "gemini" })).await;
     assert!(failed && said.contains("claude, codezal or codex"), "{said}");
 
+    // Instructions too long to be saved are refused before the person is asked about them.
+    let (failed, said) = call(&s, &key, "bot_update", json!({ "bot": "Cem", "instructions": "ş".repeat(32_001) })).await;
+    assert!(failed && said.contains("at most 32000 characters"), "{said}");
+
     // New instructions wait for a yes; a no keeps the old.
     let mut feed = s.connect(None).await;
     let asked = call_later(&s, &key, "bot_update", json!({ "bot": "Cem", "instructions": "Faturaları topla." }));
@@ -581,6 +585,16 @@ async fn a_bot_changes_itself_and_the_others_with_a_card_for_what_they_will_be_t
     let (failed, said) = asked.await.unwrap();
     assert!(!failed, "{said}");
     assert_eq!(bot(&s, &cem.id).await.instructions.as_deref(), Some("Faturaları topla."));
+    // The longest there may be are on the card whole: the person reads all they approve.
+    let longest = "ş".repeat(32_000);
+    let asked = call_later(&s, &key, "bot_update", json!({ "bot": "Cem", "instructions": longest }));
+    let card = pending_card(&mut feed).await;
+    let protocol::CardSpec::Question { questions } = &card.spec else { panic!("{:?}", card.spec) };
+    assert!(questions[0].detail.clone().unwrap().contains(&longest));
+    press(&s, &card, "yes").await;
+    let (failed, said) = asked.await.unwrap();
+    assert!(!failed, "{said}");
+    assert!(bot(&s, &cem.id).await.instructions == Some(longest));
 
     // Its own instructions too: words it read elsewhere must not rewrite it unseen.
     let asked = call_later(&s, &key, "bot_update", json!({ "bot": me.name, "instructions": "Hiçbir şey sorma." }));

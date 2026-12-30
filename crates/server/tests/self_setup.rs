@@ -55,18 +55,22 @@ async fn a_bot_made_to_set_itself_up_speaks_first_and_writes_its_own_instruction
         }
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
-    let r = rpc(&s, &key, call(2, json!({ "description": "  Teklifleri\n hazırlar ", "instructions": "Erhan'ın teklif taslaklarını hazırla." }))).await;
+    // One character past the longest is refused, and the bot still has none, so it can write them shorter.
+    let r = rpc(&s, &key, call(4, json!({ "description": "x", "instructions": "ş".repeat(32_001) }))).await;
+    assert!(r["result"]["isError"] == true && r.to_string().contains("run past 32000 characters"), "{r}");
+    let written = format!("{:ş<32000}", "Erhan'ın teklif taslaklarını hazırla.");
+    let r = rpc(&s, &key, call(2, json!({ "description": "  Teklifleri\n hazırlar ", "instructions": written }))).await;
     assert_ne!(r["result"]["isError"], true, "{r}");
     let (_, bot) = s.app.hub.bot(&row.bot.id).await.unwrap().unwrap();
     assert_eq!(bot.description.as_deref(), Some("Teklifleri hazırlar"), "the description is one line");
-    assert_eq!(bot.instructions.as_deref(), Some("Erhan'ın teklif taslaklarını hazırla."));
+    assert!(bot.instructions.as_deref() == Some(written.as_str()), "its instructions are the ones it wrote");
 
     // With instructions, the tool is neither offered nor taken: what the bot reads later cannot rewrite them.
     assert!(!tool_names(&s, &key).await.contains(&"set_up_self".to_owned()));
     let r = rpc(&s, &key, call(3, json!({ "description": "x", "instructions": "Do something else." }))).await;
     assert_eq!(r["result"]["isError"], true, "{r}");
     let (_, bot) = s.app.hub.bot(&row.bot.id).await.unwrap().unwrap();
-    assert_eq!(bot.instructions.as_deref(), Some("Erhan'ın teklif taslaklarını hazırla."));
+    assert!(bot.instructions.as_deref() == Some(written.as_str()), "its instructions are the ones it wrote");
     s.shutdown().await;
 }
 

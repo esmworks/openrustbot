@@ -8,7 +8,7 @@
 //! file's page is read as its raw text.
 
 use crate::App;
-use crate::api::{Body, Failure, bad, body, seen_by, usable_bot};
+use crate::api::{Body, Failure, INSTRUCTIONS_MAX, bad, body, seen_by, usable_bot};
 use crate::hub::Use;
 use axum::Json;
 use axum::extract::{Extension, Path, State};
@@ -20,8 +20,6 @@ use sqlx::Row;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// The longest instructions, as a bot's page takes them.
-pub const TEXT_MAX: usize = 20_000;
 /// How long a reading holds before the document is read again.
 const EVERY_MS: i64 = 23 * 3_600_000;
 
@@ -67,8 +65,8 @@ pub async fn check(app: &App, bot: &str) -> anyhow::Result<Option<Bot>> {
         let text = text.trim().to_owned();
         if text.is_empty() {
             Err("The document is empty.".to_owned())
-        } else if text.chars().count() > TEXT_MAX {
-            Err(format!("The document is longer than {TEXT_MAX} characters, the most a bot's instructions hold."))
+        } else if text.chars().count() > INSTRUCTIONS_MAX {
+            Err(format!("The document is longer than {INSTRUCTIONS_MAX} characters, the most a bot's instructions hold."))
         } else {
             Ok(text)
         }

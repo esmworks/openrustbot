@@ -8,6 +8,11 @@ start.
 
 ## Unreleased
 
+### Changed
+
+- A bot's instructions can run to 32,000 characters instead of 20,000, written on its page, by a bot or in a document
+  (#147).
+
 ### Fixed
 
 - On Windows over Remote Desktop, the app draws with the faster graphics card instead of the one built into the

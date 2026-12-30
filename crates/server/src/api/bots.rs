@@ -2,6 +2,10 @@
 
 use super::*;
 
+/// The longest instructions a bot takes, in characters, whichever way they are written: on its page, by a bot, by the
+/// bot itself or in a document. One number, so no way refuses what another takes.
+pub(crate) const INSTRUCTIONS_MAX: usize = 32_000;
+
 /// Trims a name and checks its length; names show in the sidebar.
 pub(crate) fn name(value: &str, what: Key, max: usize) -> Result<String, Failure> {
     let v = value.trim();
@@ -33,8 +37,8 @@ pub(crate) fn check_bot_fields(
     if long(description, 500) {
         return Err(bad(Key::DescriptionLength));
     }
-    if long(instructions, 20_000) {
-        return Err(bad(Key::InstructionsLength));
+    if long(instructions, INSTRUCTIONS_MAX) {
+        return Err(bad(Text::with(Key::InstructionsLength, [("max", INSTRUCTIONS_MAX.to_string())])));
     }
     if long(model, 100) || model.as_ref().is_some_and(|m| m.chars().any(char::is_whitespace)) {
         return Err(bad(Key::ModelName));

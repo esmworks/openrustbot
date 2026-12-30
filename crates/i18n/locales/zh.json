@@ -41,7 +41,7 @@
   "file_empty": "文件是空的。",
   "from_web_page": "不接受来自网页的请求。",
   "group_name_length": "分组名称需为 1 到 {max} 个字符。",
-  "instructions_length": "说明最多 20000 个字符。",
+  "instructions_length": "说明最多 {max} 个字符。",
   "internal": "服务器出了点问题。",
   "interval_range": "间隔为 {min} 分钟到一周。",
   "key_needed": "需要有效的访问密钥。",

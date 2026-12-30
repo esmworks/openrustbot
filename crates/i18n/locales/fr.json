@@ -41,7 +41,7 @@
   "file_empty": "Le fichier est vide.",
   "from_web_page": "Les requêtes venant de pages web ne sont pas acceptées.",
   "group_name_length": "Le nom d’un groupe compte de 1 à {max} caractères.",
-  "instructions_length": "Les instructions comptent 20000 caractères au plus.",
+  "instructions_length": "Les instructions comptent {max} caractères au plus.",
   "internal": "Une erreur s’est produite sur le serveur.",
   "interval_range": "Un intervalle va de {min} minutes à une semaine.",
   "key_needed": "Une clé d’accès valide est nécessaire.",

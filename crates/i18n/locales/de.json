@@ -41,7 +41,7 @@
   "file_empty": "Die Datei ist leer.",
   "from_web_page": "Anfragen von Webseiten werden nicht angenommen.",
   "group_name_length": "Der Name einer Gruppe braucht 1 bis {max} Zeichen.",
-  "instructions_length": "Anweisungen haben höchstens 20000 Zeichen.",
+  "instructions_length": "Anweisungen haben höchstens {max} Zeichen.",
   "internal": "Auf dem Server ist etwas schiefgelaufen.",
   "interval_range": "Ein Intervall reicht von {min} Minuten bis zu einer Woche.",
   "key_needed": "Ein gültiger Zugriffsschlüssel ist nötig.",

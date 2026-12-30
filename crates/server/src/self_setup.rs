@@ -4,6 +4,7 @@
 //! its owner's chat, so nothing it reads afterwards can rewrite what it was told.
 
 use crate::App;
+use crate::api::INSTRUCTIONS_MAX;
 use crate::mcp::{Caller, Tool};
 use anyhow::{Context, bail};
 use serde::Deserialize;
@@ -11,8 +12,6 @@ use serde_json::{Value, json};
 
 pub const NAME: &str = "set_up_self";
 
-/// How long the instructions it writes may be: as long as a person's would be on the bot's page.
-const MOST_INSTRUCTIONS: usize = 20_000;
 /// How long its one line on what it does may be.
 const MOST_DESCRIPTION: usize = 300;
 
@@ -28,7 +27,7 @@ pub fn tool() -> Tool {
             "type": "object",
             "properties": {
                 "description": { "type": "string", "description": "One line on what you do, in the person's language." },
-                "instructions": { "type": "string" }
+                "instructions": { "type": "string", "maxLength": INSTRUCTIONS_MAX }
             },
             "required": ["description", "instructions"]
         }),
@@ -62,8 +61,8 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
     if instructions.is_empty() || description.is_empty() {
         bail!("neither the description nor the instructions may be empty");
     }
-    if instructions.chars().count() > MOST_INSTRUCTIONS {
-        bail!("the instructions run past {MOST_INSTRUCTIONS} characters; write them shorter");
+    if instructions.chars().count() > INSTRUCTIONS_MAX {
+        bail!("the instructions run past {INSTRUCTIONS_MAX} characters; write them shorter");
     }
     // One line, as the bot's page and its list show it.
     let description: String = description.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MOST_DESCRIPTION).collect();
