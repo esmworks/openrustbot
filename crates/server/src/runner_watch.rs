@@ -13,6 +13,10 @@ use std::time::Duration;
 /// one per chat talked in during the idle time.
 pub(crate) const IDLE_OPEN_MAX: usize = 6;
 
+/// How long an agent stays open without a turn while the computer runs low on memory: long enough for a person to read
+/// an answer and write the next message, since starting the agent again takes work of its own.
+pub(crate) const LOW_MEMORY_IDLE: Duration = Duration::from_secs(2 * 60);
+
 /// How long a turn may send nothing before it is stopped: long past a slow answer, short of a turn left hung all
 /// night.
 pub(crate) const STALL: Duration = Duration::from_secs(15 * 60);
@@ -33,15 +37,30 @@ impl Runners {
             }
         };
         if let Some(oldest) = release {
-            self.idle.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&oldest);
-            if let Some((tx, task)) = self.map.lock().await.get(&oldest)
-                && !task.is_finished()
-            {
-                let _ = tx.send(Command::Release);
-            }
+            self.release(&oldest).await;
         }
     }
 
+    /// Closes the agents open without a turn for `unused` or longer.
+    pub(crate) async fn close_idle(&self, unused: Duration) {
+        let left: Vec<String> = {
+            let idle = self.idle.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            idle.iter().filter(|(_, since)| since.elapsed() >= unused).map(|(chat, _)| chat.clone()).collect()
+        };
+        for chat in left {
+            self.release(&chat).await;
+        }
+    }
+
+    /// Asks `chat`'s runner to close its agent; one that started a turn meanwhile keeps it.
+    async fn release(&self, chat: &str) {
+        self.idle.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(chat);
+        if let Some((tx, task)) = self.map.lock().await.get(chat)
+            && !task.is_finished()
+        {
+            let _ = tx.send(Command::Release);
+        }
+    }
 }
 
 /// How far back words a stopped server left unanswered are still answered when it starts again; older ones would
@@ -413,5 +432,16 @@ mod tests {
         runners.note_idle("c", false).await;
         let idle: Vec<String> = runners.idle.lock().unwrap().keys().cloned().collect();
         assert_eq!(idle, vec!["b".to_owned()]);
+    }
+
+    #[tokio::test]
+    async fn short_of_memory_only_the_agents_left_alone_long_enough_are_closed() {
+        let runners = Runners::new(std::sync::Weak::new());
+        runners.note_idle("read", true).await;
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        runners.note_idle("just answered", true).await;
+        runners.close_idle(Duration::from_millis(50)).await;
+        let idle: Vec<String> = runners.idle.lock().unwrap().keys().cloned().collect();
+        assert_eq!(idle, vec!["just answered".to_owned()]);
     }
 }

@@ -27,6 +27,29 @@ process of its own, writing to `server.log` in that folder. A development build,
 
 With `OPENRUSTBOT_URL` (and `OPENRUSTBOT_ACCESS_KEY`), the app talks to that server instead.
 
+### On a computer with little memory, or in WSL
+
+The app and its idle server take a few hundred megabytes together. Each agent at work takes a few hundred more, and so
+does a bot's browser; a bot's own computer takes two gigabytes or more. On Linux, while less than a tenth of the memory
+is free, and on a Mac that says its memory is critically short, the server closes browsers left alone for half a minute
+and agents left alone for two minutes; an agent starts again with the next message.
+
+WSL holds only the memory `.wslconfig` gives it, for everything that runs in it. With 4 GB, leave the bots' own computers
+off, or give it more (`memory=8GB` under `[wsl2]`, then `wsl --shutdown`). The server can also run in WSL alone, with the
+app on Windows opening it by its address and access key.
+
+### When the window or the graphics driver misbehaves
+
+Started from a terminal with `RUNE_GPU_LOG=1`, the app names the graphics card it draws with. On Windows it takes the
+one that drives the main display. On Linux it takes a graphics card where there is one, and draws on the processor where
+there is only a software driver.
+
+| Variable | What it does |
+| --- | --- |
+| `WGPU_ADAPTER_NAME` | Draws with the card whose name holds these words (`NVIDIA`), and with no other. |
+| `RUNE_GPU_BACKEND=gl` | On Linux, draws through OpenGL instead of Vulkan. |
+| `RUNE_CPU_FIRST=only` | Draws on the processor, and starts the graphics driver only for what cannot be drawn without it. |
+
 ## Other servers
 
 The app can also keep other servers and move between them without being restarted. The menu over the person at the

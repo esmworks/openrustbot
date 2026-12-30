@@ -97,6 +97,8 @@ start.
   a good one.
 - When the server on this computer cannot start, the app says why at once. It showed its opening screen for fifteen
   seconds and then one line that was cut off before the reason, which stood only in the server's log.
+- While a Mac or a Linux computer runs low on memory, agents left open without work are closed after two minutes. Up to
+  six stayed open however little memory was left, which could bring a small machine to a standstill.
 
 ## 0.79.0 — 2026-12-29
 

@@ -5,7 +5,8 @@
 //! or its container runs low on memory: a browser takes hundreds of megabytes, and a server out of memory is stopped
 //! by the system, turns and all. A browser on a bot's own computer takes none of this one's memory, and keeps its ten
 //! minutes (`Browsers::close_idle`). A page the bot keeps open for the person (`browser_tabs`) stays as long as it said,
-//! unless memory runs low.
+//! unless memory runs low. The agents left open without a turn go too while it does (`Runners::close_idle`): each holds
+//! as much as a browser, and a small machine would swap to a standstill under them.
 
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
@@ -27,7 +28,11 @@ pub fn spawn_reaper(app: std::sync::Arc<crate::App>) -> tokio::task::JoinHandle<
             if stop {
                 return;
             }
-            app.browsers.close_idle(idle(&app).await).await;
+            let low = memory_low().await;
+            app.browsers.close_idle(idle(&app, low)).await;
+            if low {
+                app.runners.close_idle(crate::runner_watch::LOW_MEMORY_IDLE).await;
+            }
         }
     })
 }
@@ -60,9 +65,8 @@ fn closes(unused: Duration, idle: Duration, kept: bool) -> bool {
     unused >= idle && (!kept || idle <= LOW_MEMORY_IDLE)
 }
 
-/// How long a browser left alone stays open, now.
-pub async fn idle(app: &crate::App) -> Duration {
-    let low = memory_low().await;
+/// How long a browser left alone stays open, with the computer `low` on memory or not.
+fn idle(app: &crate::App, low: bool) -> Duration {
     if app.config.local { idle_for(low) } else if low { LOW_MEMORY_IDLE } else { crate::browser::IDLE }
 }
 

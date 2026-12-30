@@ -624,7 +624,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 Some(Command::Reload(changed)) => reload = Some(changed),
                 Some(Command::Release) => {
                     if !running && driver.is_open() {
-                        tracing::info!(chat = chat.id, "closing an idle agent: too many are open");
+                        tracing::info!(chat = chat.id, "closing an idle agent to free memory");
                         driver.close().await;
                     }
                 }
