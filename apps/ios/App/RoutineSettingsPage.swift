@@ -8,6 +8,8 @@ struct RoutineSettingsPage: View {
     let api: Api
     /// None for a routine not saved yet, which has no webhook to make.
     let routine: Routine?
+    /// The bot the routine belongs to.
+    let bot: String
     let engine: String
     @Binding var settings: RoutineSettings
 
@@ -18,10 +20,12 @@ struct RoutineSettingsPage: View {
     @State private var renewing = false
     @State private var dropping = false
     @State private var effort = ""
+    @State private var recipients = false
 
-    init(api: Api, routine: Routine?, engine: String, settings: Binding<RoutineSettings>) {
+    init(api: Api, routine: Routine?, bot: String, engine: String, settings: Binding<RoutineSettings>) {
         self.api = api
         self.routine = routine
+        self.bot = bot
         self.engine = engine
         _settings = settings
         _hook = State(initialValue: routine?.webhook)
@@ -36,12 +40,17 @@ struct RoutineSettingsPage: View {
             inputsSection
             mailSection
             calendarSection
-            otherTriggersSection
+            RoutineTriggers(api: api, bot: bot, settings: $settings)
             hookSection
             sendSection
-            if let problem { ProblemLine(text: problem) }
+            recipientsSection
+            commandSection
+            if let problem { ProblemLine(text: problem, comes: true) }
         }
         .task(id: hook) { await readAddress() }
+        .navigationDestination(isPresented: $recipients) {
+            if let routine { RoutineRecipientsPage(api: api, routine: routine.id) }
+        }
     }
 
     // MARK: How
@@ -58,8 +67,10 @@ struct RoutineSettingsPage: View {
             hint(String(localized: "Before a run something from outside started (a call, a mail, a message, a watched page), a small model is asked whether there is anything new to do; if not, the run is skipped with its reason."))
             RowDivider()
             ToggleRow(label: String(localized: "Also run when the server starts"), isOn: flag(\.onStartup))
+            hint(String(localized: "Besides its schedule, it runs once each time the server starts."))
             RowDivider()
             ToggleRow(label: String(localized: "Skip a time when the bot is at its limit"), isOn: flag(\.skipAtLimit))
+            hint(String(localized: "When every AI account of the bot waits for its limit to reset, that time is skipped instead of run once one can answer."))
             RowDivider()
             MenuRow(label: String(localized: "If the server is off at that time"), value: settings.missed == .skip ? String(localized: "Skip it") : String(localized: "Run once when it starts")) {
                 MenuChoice(title: String(localized: "Run once when it starts"), picked: settings.missed != .skip) { settings.missed = nil }
@@ -83,11 +94,7 @@ struct RoutineSettingsPage: View {
         }
     }
 
-    func hint(_ text: String) -> some View {
-        Text(text).font(.system(size: 15)).foregroundStyle(Palette.mutedText)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16).padding(.bottom, 10)
-    }
+    func hint(_ text: String) -> some View { PageHint(text) }
 
     // MARK: Inputs
 
@@ -188,31 +195,6 @@ struct RoutineSettingsPage: View {
         }
     }
 
-    /// The triggers that need a channel or table picked are set on the desktop; here they are shown and can be
-    /// taken off.
-    @ViewBuilder
-    var otherTriggersSection: some View {
-        let rows: [(String, String?, () -> Void)] = [
-            settings.slack.map { (String(localized: "Each message in a Slack channel"), $0.filter, { settings.slack = nil }) },
-            settings.teams.map { (String(localized: "Each message in a Teams channel"), $0.filter, { settings.teams = nil }) },
-            settings.telegram.map { (String(localized: "Each message in a Telegram group"), $0.filter, { settings.telegram = nil }) },
-            settings.table.map { (String(localized: "Each row you add or change in a table"), $0.filter, { settings.table = nil }) },
-            settings.whatsapp.map { _ in (String(localized: "A WhatsApp chat that goes quiet"), nil, { settings.whatsapp = nil }) },
-        ].compactMap { $0 }
-        if !rows.isEmpty {
-            PageSection(title: String(localized: "Also runs for"), footer: String(localized: "Their channel, group or table is picked on the desktop; here they can be taken off.")) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
-                    if i > 0 { RowDivider() }
-                    HStack {
-                        PageRow(label: row.0, detail: row.1)
-                        Button(String(localized: "Remove"), role: .destructive) { row.2() }
-                            .font(.system(size: 15)).padding(.trailing, 16)
-                    }
-                }
-            }
-        }
-    }
-
     // MARK: Webhook
 
     @ViewBuilder
@@ -227,6 +209,13 @@ struct RoutineSettingsPage: View {
                     PageRow(label: String(localized: "Copy address"), detail: hookAddress.absoluteString, symbol: .copy) {
                         UIPasteboard.general.string = hookAddress.absoluteString
                     }
+                    if RoutineHookApps.localOnly(hookAddress) {
+                        hint(String(localized: "This address reaches only this computer or its network: an app on the internet cannot call it. Use the server's public address, or a tunnel, for one."))
+                    }
+                    RowDivider()
+                    PageRow(label: String(localized: "Copy example"), symbol: .terminal) {
+                        UIPasteboard.general.string = "curl -X POST --data 'text' \(hookAddress.absoluteString)"
+                    }
                     RowDivider()
                 }
                 PageRow(label: String(localized: "Renew"), detail: String(localized: "The current address stops working."), symbol: .rotateCw) { renewing = true }
@@ -234,6 +223,8 @@ struct RoutineSettingsPage: View {
                 RowDivider()
                 PageRow(label: String(localized: "Remove webhook"), symbol: .trash, destructive: true) { dropping = true }
                     .disabled(busy)
+                RowDivider()
+                RoutineHookApps(filter: optional(\.hookFilter))
                 RowDivider()
                 TextRow(title: String(localized: "Signing secret (optional)"), text: optional(\.hookSecret), capitalization: .never)
                 RowDivider()
@@ -296,6 +287,32 @@ struct RoutineSettingsPage: View {
                 TextRow(title: String(localized: "Channel id"), text: Binding {
                     settings.sendTo?.channel ?? ""
                 } set: { settings.sendTo?.channel = $0 }, capitalization: .never)
+            }
+        }
+    }
+
+    // MARK: Whom it writes to, and starting it from a terminal
+
+    @ViewBuilder
+    var recipientsSection: some View {
+        if routine != nil {
+            PageSection(footer: String(localized: "Saved on a page of their own, where no bot can change them.")) {
+                PageRow(label: String(localized: "WhatsApp numbers it may write to by itself"), symbol: .messageCircle) { recipients = true }
+            }
+        }
+    }
+
+    @ViewBuilder
+    var commandSection: some View {
+        if let routine {
+            PageSection(title: String(localized: "Run command"), footer: String(localized: "Starts a run from a terminal. It reads the access key from OPENRUSTBOT_ACCESS_KEY, so the key is not written into it.")) {
+                PageRow(label: String(localized: "Copy run command"), symbol: .terminal) {
+                    act {
+                        let address = try await api.address(of: "/api/routines/\(routine.id)/run")
+                        UIPasteboard.general.string = "curl -X POST -H \"Authorization: Bearer $OPENRUSTBOT_ACCESS_KEY\" \(address)"
+                    }
+                }
+                .disabled(busy)
             }
         }
     }

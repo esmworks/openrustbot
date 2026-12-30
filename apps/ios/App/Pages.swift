@@ -8,14 +8,22 @@ struct Page<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        ScrollView {
-            SectionStack { content }
-                .padding(16)
-                .padding(.bottom, 24)
+        ScrollViewReader { scroll in
+            ScrollView {
+                SectionStack { content }
+                    .padding(16)
+                    .padding(.bottom, 24)
+            }
+            .environment(\.pageScroll, scroll)
         }
         .background(Palette.background)
         .pageBar(title)
     }
+}
+
+extension EnvironmentValues {
+    /// The page's scroll, for a line that has to be seen wherever the page stands.
+    @Entry var pageScroll: ScrollViewProxy?
 }
 
 /// The page's sections down a column with a gap between them. A section that shows nothing yet, or never will for
@@ -61,6 +69,7 @@ struct SectionStack: Layout {
 /// What the bot is, who it is shared with, and what it remembers about the person's work with it.
 struct BotPanel: View {
     let bot: Bot
+    let store: ChatStore
     let api: Api
     let me: Person
     let people: [PersonInfo]
@@ -70,11 +79,10 @@ struct BotPanel: View {
     var edit: (() -> Void)?
     /// Opens a routine's editor, or with none a new routine's; none keeps the rows as they were, to read.
     var openRoutine: ((String?) -> Void)?
+    /// Opens the bot's files, pictures and pages.
+    var openLibrary: (() -> Void)?
     /// Opens the chat a note was learned in, at its message; none keeps the rows to read.
     var openSource: ((NoteSource) -> Void)?
-    @State private var notes: [Note] = []
-    @State private var problem: String?
-    @State private var forgetProblem: String?
 
     /// Whoever may chat and edit: the owner, or a person the bot is shared with at the edit level (the server has the
     /// last word, and a team space's editors are told so when it refuses).
@@ -115,9 +123,16 @@ struct BotPanel: View {
                         .padding(16)
                 }
             }
+            if ownsBot, let openLibrary {
+                PageSection {
+                    PageRow(label: String(localized: "Library"), detail: String(localized: "Its files, pictures and pages in one place."), symbol: .folder, action: openLibrary)
+                }
+            }
+            if ownsBot { BotScreensSection(store: store, api: api, bot: bot) }
             BotVaultRow(api: api, bot: bot)
             if ownsBot { FallbacksRow(api: api, bot: bot) }
             if ownsBot { DelegationRow(api: api, bot: bot) }
+            if ownsBot { ReviewsRow(api: api, bot: bot) }
             if ownsBot { BotAdminRow(api: api, bot: bot) }
             if ownsBot { BotServersSection(api: api, bot: bot) }
             if ownsBot { BotWebhooksRow(api: api, bot: bot, routines: routines) }
@@ -138,7 +153,7 @@ struct BotPanel: View {
                 PageSection(title: String(localized: "Routines")) {
                     ForEach(Array(made.enumerated()), id: \.element.id) { i, r in
                         if i > 0 { RowDivider() }
-                        PageRow(label: r.name, value: r.enabled ? String(localized: "On") : String(localized: "Off"),
+                        PageRow(label: r.name, value: r.enabled ? String(localized: "On") : String(localized: "Off"), detail: r.schedule.words,
                                 action: routineAction(r.id))
                     }
                     if ownsBot, let openRoutine {
@@ -147,63 +162,24 @@ struct BotPanel: View {
                     }
                 }
             }
-            PageSection(
-                title: String(localized: "Memory"),
-                footer: String(localized: "Notes are yours alone; people the bot is shared with cannot see them.")
-            ) {
-                if notes.isEmpty {
-                    PageRow(label: problem ?? String(localized: "No notes about your work with this bot."))
-                }
-                ForEach(Array(notes.enumerated()), id: \.element.id) { i, note in
-                    if i > 0 { RowDivider() }
-                    PageRow(label: note.text, detail: learned(note), symbol: note.essential ? .pin : .stickyNote,
-                            action: note.source.flatMap { source in openSource.map { open in { open(source) } } })
-                        .swipeToDelete(String(localized: "Forget")) { forget(note) }
-                }
-                if let forgetProblem {
-                    RowDivider()
-                    ProblemLine(text: forgetProblem).padding(.vertical, 10)
-                }
-            }
+            if ownsBot { BotSkillsSection(api: api, bot: bot) }
+            NotesSection(
+                api: api, bot: bot.id, title: String(localized: "Memory"),
+                footer: String(localized: "Notes are yours alone; people the bot is shared with cannot see them."),
+                none: String(localized: "No notes about your work with this bot."), openSource: openSource
+            )
         }
         .toolbar {
             if mayEdit, let edit {
                 ToolbarItem(placement: .primaryAction) { Button("Edit") { edit() } }
             }
         }
-        .task {
-            do {
-                notes = try await api.notes(bot: bot.id).notes
-            } catch {
-                problem = error.localizedDescription
-            }
-        }
-    }
-
-    /// When the bot learned the note, for one it learned in a chat that is still there.
-    func learned(_ note: Note) -> String? {
-        guard let source = note.source else { return nil }
-        let day = Date(timeIntervalSince1970: TimeInterval(source.at) / 1000).formatted(date: .abbreviated, time: .omitted)
-        return String(localized: "Learned on \(day)")
     }
 
     /// What a routine's row does when pressed: open its editor, for the bot's owner.
     func routineAction(_ id: String) -> (() -> Void)? {
         guard ownsBot, let openRoutine else { return nil }
         return { openRoutine(id) }
-    }
-
-    /// Drops a note the person no longer wants the bot to hold.
-    func forget(_ note: Note) {
-        Task {
-            do {
-                try await api.forgetNote(note.id)
-                notes.removeAll { $0.id == note.id }
-                forgetProblem = nil
-            } catch {
-                forgetProblem = error.localizedDescription
-            }
-        }
     }
 
     func name(_ person: String) -> String {

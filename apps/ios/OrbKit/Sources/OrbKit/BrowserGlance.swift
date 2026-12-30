@@ -86,21 +86,3 @@ public final class BrowserLine: @unchecked Sendable {
         task.cancel(with: .normalClosure, reason: nil)
     }
 }
-
-public extension Api {
-    /// Opens a glance at `bot`'s browser. It starts no browser: one that is not open answers `closed`.
-    func glanceBrowser(bot: String) async throws -> BrowserLine {
-        let endpoint = try await route.resolve()
-        var components = URLComponents(url: endpoint.base.appending(path: "/api/bots/\(bot)/browser/screen"), resolvingAgainstBaseURL: false)!
-        components.scheme = endpoint.base.scheme == "https" ? "wss" : "ws"
-        components.queryItems = [URLQueryItem(name: "watch", value: "1"), URLQueryItem(name: "glance", value: "1")]
-        var req = URLRequest(url: components.url!)
-        if !endpoint.key.isEmpty {
-            req.setValue("Bearer \(endpoint.key)", forHTTPHeaderField: "Authorization")
-        }
-        let task = URLSession.shared.webSocketTask(with: req)
-        task.maximumMessageSize = 8 << 20
-        task.resume()
-        return BrowserLine(task)
-    }
-}

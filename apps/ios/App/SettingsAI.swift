@@ -5,12 +5,21 @@ import SwiftUI
 /// what a turn's context may cost; for everyone, their own keys for the model providers.
 struct ProviderSettings: View {
     let api: Api
+    /// The person's own bots that work.
+    let bots: [Bot]
     let manages: Bool
     @State private var providers: [Provider] = []
     @State private var problem: String?
     @State private var editing: Provider?
 
     var body: some View {
+        if manages {
+            ModelDefaultsCard(api: api)
+        }
+        BotModelsSection(api: api, bots: bots)
+        if manages {
+            SubscriptionsSection(api: api)
+        }
         PageSection(
             title: String(localized: "Your keys"),
             footer: String(localized: "Your bots use your own key for a provider; the key stays on the server and is never shown again.")
@@ -26,9 +35,6 @@ struct ProviderSettings: View {
         .task { await load() }
         .sheet(item: $editing) { p in
             ProviderKeySheet(provider: p, api: api) { await load() }
-        }
-        if manages {
-            ModelDefaultsCard(api: api)
         }
     }
 
@@ -124,45 +130,14 @@ private struct ProviderKeySheet: View {
 struct MemoryNotesSettings: View {
     let api: Api
     let open: (MainView.Route) -> Void
-    @State private var notes: [Note] = []
-    @State private var loaded = false
-    @State private var problem: String?
 
     var body: some View {
-        PageSection(
-            title: String(localized: "Notes about you"),
-            footer: String(localized: "Every bot reads these. A bot's own notes are on its page.")
-        ) {
-            if notes.isEmpty {
-                PageRow(label: problem ?? (loaded ? String(localized: "No notes about you yet.") : String(localized: "Loading…")))
-            }
-            ForEach(Array(notes.enumerated()), id: \.element.id) { i, note in
-                if i > 0 { RowDivider() }
-                PageRow(label: note.text, symbol: note.essential ? .pin : .stickyNote)
-                    .swipeToDelete(String(localized: "Forget")) { forget(note) }
-            }
-        }
-        .task {
-            do {
-                notes = try await api.notes(bot: nil).notes
-            } catch {
-                problem = error.localizedDescription
-            }
-            loaded = true
-        }
+        NotesSection(
+            api: api, bot: nil, title: String(localized: "Notes about you"),
+            footer: String(localized: "Every bot reads these. A bot's own notes are on its page."),
+            none: String(localized: "No notes about you yet."), openSource: { open(.chat($0.chat)) }
+        )
         LearnedCards(api: api, open: open)
         MemorySettingsSection(api: api)
-    }
-
-    func forget(_ note: Note) {
-        Task {
-            do {
-                try await api.forgetNote(note.id)
-                notes.removeAll { $0.id == note.id }
-                problem = nil
-            } catch {
-                problem = error.localizedDescription
-            }
-        }
     }
 }

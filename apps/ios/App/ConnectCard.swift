@@ -34,7 +34,7 @@ struct ConnectCard: View {
         // A sign-in finishes in the browser; the card looks again when the person comes back.
         .onChange(of: scenePhase) { if scenePhase == .active { Task { await load() } } }
         .sheet(item: $connecting) { entry in
-            ConnectSheet(api: api, entry: entry, redirect: list?.redirectUrl ?? "") { Task { await load() } }
+            ConnectSheet(api: api, entry: entry, list: list) { Task { await load() } }
         }
         .sheet(item: $byCode) { account in
             CodeSignInSheet(api: api, connection: account) { Task { await load() } }

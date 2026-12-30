@@ -1,11 +1,13 @@
+import OrbKit
 import QuickLook
 import SwiftUI
 
 extension View {
-    /// Shows the file at `file` over the whole screen while there is one, and sets it to nil once it is closed.
-    func filePreview(_ file: Binding<URL?>) -> some View {
+    /// Shows the file at `file` over the whole screen while there is one, and sets it to nil once it is closed. With an
+    /// `api`, a workbook shown in a chat can have its cells changed; `source` is the file's id on the server.
+    func filePreview(_ file: Binding<URL?>, api: Api? = nil, source: String? = nil) -> some View {
         fullScreenCover(item: Binding(get: { file.wrappedValue.map(ShownFile.init) }, set: { file.wrappedValue = $0?.url })) {
-            FilePreview(file: $0.url)
+            FilePreview(file: $0.url, api: api, source: source)
         }
     }
 }
@@ -20,39 +22,71 @@ private struct ShownFile: Identifiable {
 /// the app. This one stays.
 private struct FilePreview: View {
     let file: URL
+    let api: Api?
+    let source: String?
+    @State private var changing = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.attachesChanged) private var attachesChanged
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                Text(verbatim: file.lastPathComponent)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Palette.foreground)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            PreviewBar(name: file.lastPathComponent, file: file) {
+                if api != nil, attachesChanged != nil, Workbook.changes(file.lastPathComponent) {
+                    IconButton(symbol: .pencil, label: "Change the cells") { changing = true }
+                }
+            }
+            QuickLookFile(file: file).ignoresSafeArea(edges: .bottom)
+        }
+        .background { Palette.background.ignoresSafeArea() }
+        .accessibilityAction(.escape) { dismiss() }
+        .fullScreenCover(isPresented: $changing) {
+            if let api {
+                SheetEditor(api: api, file: file, source: source) { copy in
+                    attachesChanged?(copy)
+                    dismiss()
+                }
+            }
+        }
+    }
+}
+
+/// The bar over a file shown whole: its name, what can be done with it, sharing and the way out.
+struct PreviewBar<Actions: View>: View {
+    let name: String
+    /// What is shared; none while it is still being fetched.
+    let file: URL?
+    @ViewBuilder let actions: Actions
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(verbatim: name)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Palette.foreground)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            actions
+            if let file {
                 ShareLink(item: file)
                     .labelStyle(.iconOnly)
                     .font(.system(size: 18))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
-                Button("Close", glyph: .x) { dismiss() }
-                    .labelStyle(.iconOnly)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
             }
-            .foregroundStyle(Palette.foreground)
-            .padding(.leading, 16)
-            .padding(.trailing, 6)
-            QuickLookFile(file: file).ignoresSafeArea(edges: .bottom)
+            Button("Close", glyph: .x) { dismiss() }
+                .labelStyle(.iconOnly)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
-        .background { Palette.background.ignoresSafeArea() }
-        .accessibilityAction(.escape) { dismiss() }
+        .foregroundStyle(Palette.foreground)
+        .padding(.leading, 16)
+        .padding(.trailing, 6)
     }
 }
 
 /// Quick Look's drawing of one file. Outside a navigation controller it brings no bar.
-private struct QuickLookFile: UIViewControllerRepresentable {
+struct QuickLookFile: UIViewControllerRepresentable {
     let file: URL
 
     func makeCoordinator() -> Source { Source(file) }

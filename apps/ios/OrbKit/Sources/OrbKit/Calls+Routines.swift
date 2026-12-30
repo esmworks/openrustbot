@@ -79,3 +79,64 @@ extension Api {
         try await route.resolve().base.appending(path: "/api/hooks/routines/\(id)/\(token)")
     }
 }
+
+/// The person's routines together: every one off at once and back, the days ahead, and the calendar address; and what
+/// a waiting run and a routine's WhatsApp numbers are told.
+extension Api {
+    /// Turns off every routine that is on and gives their ids. The server remembers them, so they can be put back
+    /// later and from another device.
+    public func pauseAllRoutines() async throws -> [String] {
+        try await call("POST", "/api/routines/pause-all", body: Optional<RunRoutine>.none)
+    }
+
+    /// The routines "Pause all" turned off and that are still off.
+    public func pausedRoutines() async throws -> [String] {
+        try await get("/api/routines/paused")
+    }
+
+    /// Turns on the routines named, or with none named every one "Pause all" turned off; the ids that came on.
+    public func resumeRoutines(_ ids: [String] = []) async throws -> [String] {
+        try await call("POST", "/api/routines/resume", body: ids)
+    }
+
+    public func upcomingRuns(days: Int) async throws -> UpcomingRuns {
+        try await get("/api/routines/upcoming", query: [URLQueryItem(name: "days", value: String(days))])
+    }
+
+    /// Answers the run that waits: yes lets it go on, no stops it, and words send its bot step back to do it again.
+    public func answerRun(_ routine: String, _ answer: AnswerRun) async throws {
+        _ = try await raw("POST", "/api/routines/\(routine)/waiting", body: try JSONEncoder().encode(answer))
+    }
+
+    /// The path a calendar app subscribes to for the coming runs; none until one is made.
+    public func routineFeed() async throws -> String? {
+        let feed: RoutineFeed = try await get("/api/routine-feed")
+        return feed.path
+    }
+
+    /// Makes the calendar path, or a new one in place of the old.
+    public func newRoutineFeed() async throws -> String? {
+        let feed: RoutineFeed = try await call("POST", "/api/routine-feed", body: Optional<RunRoutine>.none)
+        return feed.path
+    }
+
+    public func dropRoutineFeed() async throws {
+        _ = try await raw("DELETE", "/api/routine-feed", body: nil)
+    }
+
+    /// A path of the server as a full address, for a program outside this app.
+    public func address(of path: String) async throws -> String {
+        var base = try await route.resolve().base.absoluteString
+        while base.hasSuffix("/") { base.removeLast() }
+        return base + path
+    }
+
+    /// The WhatsApp numbers the routine's runs write to without waiting for the person.
+    public func routineRecipients(_ id: String) async throws -> WhatsAppRecipients {
+        try await get("/api/routines/\(id)/whatsapp-recipients")
+    }
+
+    public func setRoutineRecipients(_ id: String, _ list: WhatsAppRecipients) async throws -> WhatsAppRecipients {
+        try await call("PUT", "/api/routines/\(id)/whatsapp-recipients", body: list)
+    }
+}

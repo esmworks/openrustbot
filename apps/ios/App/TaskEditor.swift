@@ -233,10 +233,13 @@ struct TaskEditor: View {
     func comments(_ task: BoardTask) -> some View {
         let list = task.comments ?? []
         return PageSection(title: String(localized: "Activity")) {
+            Text(verbatim: (task.createdByBot == nil ? String(localized: "You opened the task") : String(localized: "\(writer(task.createdByBot)) opened the task")) + " · " + shortTime(task.createdAt)).font(.system(size: 15)).foregroundStyle(Palette.mutedText)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+            RowDivider()
             ForEach(list, id: \.id) { c in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(c.bot.flatMap { id in store.bots.first { $0.id == id }?.name } ?? (c.bot == nil ? String(localized: "You") : String(localized: "Deleted bot")))
+                        Text(writer(c.bot))
                             .font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.foreground)
                         Text(shortTime(c.createdAt)).font(.system(size: 13)).foregroundStyle(Palette.mutedText)
                     }
@@ -258,6 +261,12 @@ struct TaskEditor: View {
             }
             .padding(12)
         }
+    }
+
+    /// Who opened the task or wrote a comment; none is the person.
+    func writer(_ bot: String?) -> String {
+        guard let bot else { return String(localized: "You") }
+        return store.bots.first { $0.id == bot }?.name ?? String(localized: "Deleted bot")
     }
 
     // MARK: Calls

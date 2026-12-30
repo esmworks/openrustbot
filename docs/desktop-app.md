@@ -82,8 +82,8 @@ open it on the other server.
   switched off.
 - **Separating.** "Separate" on the bot's page ends it for this server's bot; both bots stay as they are.
 
-The iPhone app shows the mark, opens the bot on the other server and separates it; joining two bots and taking settings
-along is done on the computer. Both servers need this version.
+The iPhone app does all of this too: it shows the mark, opens the bot on the other server, makes a bot there or joins
+one that is already there, takes the settings along and separates them. Both servers need this version.
 
 ## The window
 

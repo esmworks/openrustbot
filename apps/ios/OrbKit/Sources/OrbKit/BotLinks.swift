@@ -34,6 +34,12 @@ public struct BotLinks: Codable, Sendable, Equatable {
         known[server] = bots.compactMap { b in names[b.bot].map { Known(link: b.link, bot: b.bot, name: $0) } }
     }
 
+    /// A bot that was joined with the ones that have `link`; it is that one alone from here on.
+    public mutating func linked(_ bot: String, named name: String, to link: String, on server: String) {
+        known[server, default: []].removeAll { $0.bot == bot || $0.link == link }
+        known[server]?.append(Known(link: link, bot: bot, name: name))
+    }
+
     /// A server taken off the phone, or one from before links.
     public mutating func forget(_ server: String) { known[server] = nil }
 
@@ -61,6 +67,22 @@ extension Api {
     public func linkedBots() async throws -> [LinkedBot] {
         let all: LinkedBots = try await get("/api/linked-bots")
         return all.bots
+    }
+
+    /// Makes the bot the one with `link` elsewhere, or with none gives it a link for another server to take.
+    public func link(bot: String, to link: String? = nil) async throws -> String {
+        let made: LinkedBot = try await call("PUT", "/api/bots/\(bot)/link", body: LinkBot(link: link))
+        return made.link
+    }
+
+    /// What the bot is, to make one like it on another server, and what of it does not go along.
+    public func definition(bot: String) async throws -> ExportedTemplate {
+        try await get("/api/bots/\(bot)/definition")
+    }
+
+    /// What would change to make the bot as it is elsewhere, and with the `seen` of that answer, the change itself.
+    public func match(bot: String, _ given: MatchBot) async throws -> BotChanges {
+        try await call("POST", "/api/bots/\(bot)/match", body: given)
     }
 
     /// Only this server's bot is separated; the others stay one among themselves.

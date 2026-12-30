@@ -17,6 +17,8 @@ final class VoiceNote {
     static let longest: TimeInterval = 10 * 60
 
     private(set) var recording = false
+    /// What is recorded is to be written out into the field rather than sent as it is.
+    private(set) var dictating = false
     private(set) var started: Date?
     /// The recorder stopped by itself: the note reached its longest, or a call took the microphone. What was
     /// recorded is kept for the person to send.
@@ -44,7 +46,7 @@ final class VoiceNote {
     /// Starts recording, once the person allowed the microphone; what went wrong otherwise. The first time, the
     /// phone asks for the microphone, and the person may start writing meanwhile: `wanted` says whether a note is
     /// still what they want once it answers.
-    func start(wanted: () -> Bool) async -> String? {
+    func start(dictating: Bool = false, wanted: () -> Bool) async -> String? {
         guard await AVAudioApplication.requestRecordPermission() else {
             return String(localized: "OpenRustBot may not use the microphone. Allow it in Settings to send voice notes.")
         }
@@ -80,6 +82,7 @@ final class VoiceNote {
             file = url
             started = Date()
             recording = true
+            self.dictating = dictating
             sound = NoteSound()
             muted = false
             let meter = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
@@ -156,6 +159,7 @@ final class VoiceNote {
         started = nil
         stopped = nil
         recording = false
+        dictating = false
         muted = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
@@ -183,6 +187,8 @@ struct RecordingStrip: View {
     var stopped: Date? = nil
     /// Nothing comes from the microphone.
     var muted = false
+    /// The words go into the field instead of the recording being sent.
+    var dictating = false
     let cancel: () -> Void
 
     var body: some View {
@@ -199,11 +205,11 @@ struct RecordingStrip: View {
                     .foregroundStyle(Palette.foreground)
             }
             if stopped != nil {
-                Text("Recording stopped: send the note").font(.system(size: 15)).foregroundStyle(Palette.amber).lineLimit(1)
+                Text(dictating ? "Recording stopped: add its words" : "Recording stopped: send the note").font(.system(size: 15)).foregroundStyle(Palette.amber).lineLimit(1)
             } else if muted {
                 Text("No sound is coming from the microphone").font(.system(size: 15)).foregroundStyle(Palette.amber).lineLimit(2)
             } else {
-                Text("Recording a voice note").font(.system(size: 15)).foregroundStyle(Palette.mutedText).lineLimit(1)
+                Text(dictating ? "Say your message" : "Recording a voice note").font(.system(size: 15)).foregroundStyle(Palette.mutedText).lineLimit(1)
             }
             Spacer(minLength: 0)
         }

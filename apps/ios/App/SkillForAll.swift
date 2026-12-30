@@ -1,6 +1,37 @@
 import OrbKit
 import SwiftUI
 
+/// Whether each bot the person makes from now on is given a skill, as the bot it was chosen from has it.
+struct SkillForNewBots: View {
+    let api: Api
+    let name: String
+    /// The bot whose words are given; none when no bot has the skill any more.
+    let giver: Bot?
+    /// The skills new bots are given, as last read.
+    @Binding var given: [NewBotSkill]
+    @State private var busy = false
+    @State private var problem: String?
+
+    var on: Bool { given.contains { $0.name == name } }
+
+    var body: some View {
+        PageSection(footer: problem ?? (on ? String(localized: "Every new bot will have \(name).") : nil)) {
+            ToggleRow(label: String(localized: "Give it to every new bot"), isOn: Binding { on } set: { give in
+                busy = true
+                Task {
+                    do {
+                        try await api.giveNewBots(name, from: give ? giver?.id : nil)
+                        given = try await api.newBotSkills()
+                        problem = nil
+                    } catch { problem = error.localizedDescription }
+                    busy = false
+                }
+            })
+        }
+        .disabled(busy)
+    }
+}
+
 /// Whether a skill is given to all of the person's bots or to every bot on the server, and whether it is locked there.
 struct SkillForAll: View {
     let api: Api

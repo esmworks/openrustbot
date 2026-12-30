@@ -251,5 +251,21 @@ private nonisolated(unsafe) let readParagraphs: NSCache<NSString, ReadParagraph>
 
 private func inline(_ source: String) -> AttributedString {
     let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
-    return (try? AttributedString(markdown: source, options: options)) ?? AttributedString(source)
+    guard var shown = try? AttributedString(markdown: source, options: options) else { return AttributedString(source) }
+    // A file's name written as code opens the file, as a link to it does. A line of text cannot draw a picture: its
+    // words lead to it, and one of the bot's folders is drawn under the reply (`namedMedia`).
+    for run in shown.runs where run.link == nil {
+        if let picture = run.imageURL {
+            shown[run.range].link = picture
+        } else if run.inlinePresentationIntent?.contains(.code) == true {
+            let code = String(shown[run.range].characters).trimmingCharacters(in: .whitespaces)
+            if codeNamesFile(code) { shown[run.range].link = fileLink(code) }
+        }
+    }
+    return shown
+}
+
+/// A file's path as a link, which `replyLink` reads back as the path.
+private func fileLink(_ path: String) -> URL? {
+    path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.union(CharacterSet(charactersIn: ":"))).flatMap { URL(string: $0) }
 }

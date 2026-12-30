@@ -84,9 +84,13 @@ struct TasksView: View {
     @State private var sheet: TaskSheet?
     @State private var problem: String?
     @State private var loaded = false
+    @State private var find = ""
 
     var body: some View {
         VStack(spacing: 0) {
+            if store.tasks.count > 8 || !find.isEmpty {
+                SearchBox(prompt: String(localized: "Find: words, label, #12"), text: $find).padding(.horizontal, 16).padding(.top, 10)
+            }
             columns
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -149,7 +153,14 @@ struct TasksView: View {
     }
 
     func tasks(in column: BoardColumn) -> [BoardTask] {
-        store.tasks.filter { column.holds($0.status) }.sorted { $0.position < $1.position }
+        store.tasks.filter { column.holds($0.status) && shows($0) }.sorted { $0.position < $1.position }
+    }
+
+    /// Whether a task holds every word looked for, in any of its words, labels, its bot's name or its number.
+    func shows(_ task: BoardTask) -> Bool {
+        let bot = store.bots.first { $0.id == task.bot }?.name ?? ""
+        let said = ([task.title, task.description ?? "", bot, "#\(task.number)"] + (task.labels ?? [])).joined(separator: "\n")
+        return find.split(whereSeparator: \.isWhitespace).allSatisfy { holds(said, typed: String($0)) }
     }
 
     func load() async {

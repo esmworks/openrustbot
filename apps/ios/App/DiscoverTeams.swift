@@ -1,38 +1,76 @@
 import OrbKit
 import SwiftUI
 
-/// Keşfet › Hazır botlar › Hazır ekipler: teams of bots made at once with their first tasks and routines. Team files
-/// are opened and written on the desktop; the ones kept there are listed here too.
+/// Keşfet › Hazır botlar › Hazır ekipler: teams of bots made at once with their first tasks and routines, the ones the
+/// person wrote from their own bots or opened from a file among them.
 struct TeamsSection: View {
     let api: Api
     let store: ChatStore
     let catalog: Catalog?
+    /// The person's bots, which a team can be made of.
+    let bots: [Bot]
     let openChat: (String) -> Void
     @State private var teams: [TemplateEntry] = []
-    @State private var looking: TemplateEntry?
+    /// The server answered: one that has no teams keeps none either.
+    @State private var read = false
+    @State private var looking: KeptTeam?
+    @State private var writing = false
+    /// A team just written, opened once the page that wrote it has closed.
+    @State private var written: KeptTeam?
+    @State private var picking = false
+    @State private var problem: String?
 
     var body: some View {
         // In a stack while there is nothing to show: a view with nothing in it never reads.
         VStack(alignment: .leading, spacing: 6) {
-            if !teams.isEmpty {
+            if read {
                 PartHeading(text: String(localized: "Ready-made teams"))
                 VStack(spacing: 0) {
                     ForEach(Array(teams.enumerated()), id: \.element.id) { i, entry in
                         if i > 0 { RowDivider() }
-                        Button { looking = entry } label: { row(entry) }.buttonStyle(Pressed(shape: Rectangle()))
+                        Button { looking = KeptTeam(entry: entry) } label: { row(entry) }.buttonStyle(Pressed(shape: Rectangle()))
                     }
+                    if !teams.isEmpty { RowDivider() }
+                    if !bots.isEmpty {
+                        PageRow(label: String(localized: "Make a team of your bots"), symbol: .plus) { writing = true }
+                        RowDivider()
+                    }
+                    PageRow(label: String(localized: "Open a team file"), symbol: .folder) { picking = true }
                 }
                 .cardGround()
+                if let problem { PartNote(text: problem, problem: true) }
             }
         }
-        // An earlier server has none.
-        .task { teams = (try? await api.teams()) ?? [] }
-        .sheet(item: $looking) { entry in
-            TeamSheet(api: api, store: store, catalog: catalog, entry: entry) { chat in
+        .task { await load() }
+        .sheet(item: $looking) { team in
+            TeamSheet(api: api, store: store, catalog: catalog, entry: team.entry, left: team.left, deleted: {
+                looking = nil
+                Task { await load() }
+            }) { chat in
                 looking = nil
                 openChat(chat)
             }
         }
+        .sheet(isPresented: $writing, onDismiss: { (looking, written) = (written, nil) }) {
+            NewTeamSheet(api: api, bots: bots) { team in
+                written = team
+                writing = false
+                Task { await load() }
+            }
+        }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { result in
+            attempt({ problem = $0 }) {
+                looking = try await keepTeamFile(try result.get(), api: api)
+                await load()
+            }
+        }
+    }
+
+    /// The teams, the person's own first; an earlier server has none.
+    func load() async {
+        guard let list = try? await api.teams() else { return }
+        teams = list
+        read = true
     }
 
     func row(_ entry: TemplateEntry) -> some View {
@@ -76,7 +114,12 @@ struct TeamSheet: View {
     let store: ChatStore
     let catalog: Catalog?
     let entry: TemplateEntry
+    /// What the file just written left out.
+    var left: [String] = []
+    let deleted: () -> Void
     let openChat: (String) -> Void
+    @State private var sharing: SharedTeam?
+    @State private var asking: Ask?
     @State private var answers: [String: String] = [:]
     /// Kept while the sheet is open, so asking again after a failure goes on with the team that was begun.
     @State private var run = UUID().uuidString
@@ -84,6 +127,11 @@ struct TeamSheet: View {
     @State private var problem: String?
     @State private var made: TemplateMade?
     @Environment(\.dismiss) private var dismiss
+
+    struct SharedTeam: Identifiable {
+        let file: URL
+        var id: URL { file }
+    }
 
     var team: TeamTemplate { entry.template }
 
@@ -115,7 +163,27 @@ struct TeamSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                if made == nil {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu {
+                            Button("Share the team file", glyph: .externalLink) {
+                                do { sharing = SharedTeam(file: try teamFile(team)) } catch { problem = error.localizedDescription }
+                            }
+                            if entry.own == true {
+                                Button("Delete", glyph: .trash, role: .destructive) {
+                                    asking = Ask(title: String(localized: "Delete “\(team.name)”?"), words: String(localized: "The bots made from it stay."), yes: String(localized: "Delete")) {
+                                        try await api.forgetTeam(entry.id)
+                                        deleted()
+                                    }
+                                }
+                            }
+                        } label: { Glyph.ellipsis.image() }
+                        .accessibilityLabel(Text("More"))
+                    }
+                }
             }
+            .sheet(item: $sharing) { ShareFile(file: $0.file) }
+            .asks($asking) { problem = $0 }
         }
         .onAppear {
             for q in team.params ?? [] where answers[q.key] == nil { answers[q.key] = q.default ?? "" }
@@ -124,6 +192,7 @@ struct TeamSheet: View {
     }
 
     @ViewBuilder var preview: some View {
+        if !left.isEmpty { lines(String(localized: "Not in the file"), left) }
         if let about = team.description, !about.isEmpty {
             Text(told(about)).font(.system(size: 17)).foregroundStyle(Palette.foreground)
         }
@@ -195,13 +264,15 @@ struct TeamSheet: View {
         if made.routines?.isEmpty == false {
             PartNote(text: String(localized: "The routines came switched off. Turn on the ones you want on the bot's page."))
         }
-        if let notes = made.notes, !notes.isEmpty {
-            PageSection(title: String(localized: "Different on this server")) {
-                ForEach(Array(notes.enumerated()), id: \.offset) { i, note in
-                    if i > 0 { RowDivider() }
-                    Text(note).font(.system(size: 15)).foregroundStyle(Palette.foreground)
-                        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                }
+        if let notes = made.notes, !notes.isEmpty { lines(String(localized: "Different on this server"), notes) }
+    }
+
+    func lines(_ title: String, _ words: [String]) -> some View {
+        PageSection(title: title) {
+            ForEach(Array(words.enumerated()), id: \.offset) { i, line in
+                if i > 0 { RowDivider() }
+                Text(line).font(.system(size: 15)).foregroundStyle(Palette.foreground)
+                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
