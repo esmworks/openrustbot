@@ -19,6 +19,7 @@ struct LibraryView: View {
     @State private var fetching: String?
     @State private var shown: URL?
     @State private var page: OpenedPage?
+    @State private var looking: MediaLook?
     @State private var problem: String?
     @State private var unread: String?
 
@@ -60,6 +61,7 @@ struct LibraryView: View {
         }
         .fullScreenCover(item: $page) { PageAppScreen(page: $0) }
         .filePreview($shown)
+        .fullScreenCover(item: $looking) { MediaViewer(look: $0, api: api) }
         .names($naming) { problem = $0 }
         .asks($asking) { problem = $0 }
     }
@@ -258,7 +260,18 @@ struct LibraryView: View {
         }
     }
 
+    /// A picture or a video of the library, by where the server has it.
+    func media(_ item: LibraryItem) -> MediaItem? {
+        guard item.isFile, let file = item.file else { return nil }
+        return MediaItem(item.kind == .folder ? .folder(bot: bot.id, path: file.id) : .sent(file.id), name: item.name)
+    }
+
     func show(_ item: LibraryItem) {
+        // Pictures and videos open among those the list has, to be looked through.
+        if let shelf, let one = media(item) {
+            looking = MediaLook(items: shelf.listed(kind, words: find, open: open).compactMap(media), at: one)
+            return
+        }
         fetching = item.key
         problem = nil
         Task {

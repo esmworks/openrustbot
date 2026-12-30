@@ -51,11 +51,15 @@ struct ChatView: View {
     @State var draftPutBack: String?
     /// The message the next one answers.
     @State var replying: ChatMessage?
-    @State private var voice = VoiceNote()
+    @State var voice = VoiceNote()
+    /// The server is writing out what was dictated.
+    @State var writingOut = false
     /// A live voice call with the bot, while one is on.
     @State private var liveCall: LiveCall?
     /// Whether the person chose a live voice, so the chat can call its bot.
     @State private var canCall = false
+    /// Whether they chose a model that writes out what is said.
+    @State private var canDictate = false
     @State var error: String?
     /// What an action in the chat did, shown until the next one.
     @State var said: String?
@@ -390,8 +394,14 @@ struct ChatView: View {
                 if let why = liveCall.endedWords { error = why }
                 self.liveCall = nil
             }
+            .environment(\.attachesChanged) { copy in
+                files.append(copy)
+                said = String(localized: "The changed copy goes with your next message. The file itself stays as it was.")
+            }
             .task(id: store.chat) {
-                canCall = !((try? await api.voiceSettings())?.live ?? "").isEmpty
+                let settings = try? await api.voiceSettings()
+                canCall = !(settings?.live ?? "").isEmpty
+                canDictate = !(settings?.transcription ?? "").isEmpty
             }
             // A message that never shows up, such as one of a chat that did not open, does not wait for ever.
             .task(id: store.jumpTo) {
@@ -620,6 +630,7 @@ struct ChatView: View {
                 Button("File", glyph: .file) { importing = true }
                 // A picker inside a menu does not open; the menu's button opens it from the composer.
                 Button("Photo", glyph: .image) { choosingPhotos = true }
+                if canDictate, !voice.recording, !writingOut { Button("Dictate", glyph: .mic) { startDictating() } }
             } label: {
                 Glyph.plus.image(24)
                     .foregroundStyle(Palette.mutedText)
@@ -629,7 +640,7 @@ struct ChatView: View {
             .disabled(secretQuestion != nil)
             Group {
                 if voice.recording, let started = voice.started {
-                    RecordingStrip(started: started, stopped: voice.stopped, muted: voice.muted) { voice.cancel() }
+                    RecordingStrip(started: started, stopped: voice.stopped, muted: voice.muted, dictating: voice.dictating) { voice.cancel() }
                 } else if secretQuestion != nil {
                     SecureField("Secret answer", text: $draft)
                 } else {
@@ -644,14 +655,16 @@ struct ChatView: View {
             .foregroundStyle(Palette.foreground)
             .padding(.horizontal, 8)
             .padding(.vertical, 7)
-            if voice.recording {
-                Button { sendVoice() } label: {
-                    Glyph.arrowUp.image(22)
+            if writingOut {
+                ProgressView().frame(width: 36, height: 36).accessibilityLabel(Text("Writing out what you said"))
+            } else if voice.recording {
+                Button { voice.dictating ? finishDictating() : sendVoice() } label: {
+                    (voice.dictating ? Glyph.check : .arrowUp).image(22)
                         .foregroundStyle(tintHex == nil ? Palette.onPrimary : .white)
                         .frame(width: 36, height: 36)
                         .background(tintHex.map { Color(hex: $0) } ?? Palette.primary, in: Circle())
                 }
-                .accessibilityLabel(Text("Send the voice note"))
+                .accessibilityLabel(Text(voice.dictating ? "Add the words to the message" : "Send the voice note"))
             } else if store.liveOpen && !canSend {
                 Button {
                     if let chat = store.chat { run { try await api.stop(chat: chat) } }

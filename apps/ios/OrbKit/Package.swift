@@ -7,6 +7,6 @@ let package = Package(
     products: [.library(name: "OrbKit", targets: ["OrbKit"])],
     targets: [
         .target(name: "OrbKit"),
-        .testTarget(name: "OrbKitTests", dependencies: ["OrbKit"], resources: [.copy("events.jsonl")]),
+        .testTarget(name: "OrbKitTests", dependencies: ["OrbKit"], resources: [.copy("events.jsonl"), .copy("book.xlsx")]),
     ]
 )

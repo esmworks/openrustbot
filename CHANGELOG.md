@@ -48,6 +48,9 @@ start.
 - On the phone, the short answers a bot offers under its reply are buttons over the field, and with the whole
   conversation always open what a bot thinks shows as it thinks it. Connections and the profile follow what was changed
   on another device.
+- On the phone, the pictures and videos a bot makes or names show under its reply and open one after another, and a
+  file a person sent opens from their own message. The cells of a workbook are changed there and the changed copy goes
+  back with the next message. With a speech-to-text model chosen, a message can be dictated and read before it is sent.
 
 ### Changed
 

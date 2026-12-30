@@ -23,7 +23,7 @@ public func replyLink(_ url: URL) -> ReplyLink? {
 
 /// A file's path as the server takes it. Codex links a file it made as `sandbox:/data/…/x.csv`: the word before the
 /// path only says the file is on the agent's computer, where the server looks for it anyway.
-private func plainPath(_ text: String) -> String {
+func plainPath(_ text: String) -> String {
     text.hasPrefix("sandbox:") ? String(text.dropFirst("sandbox:".count)) : text
 }
 
@@ -33,7 +33,7 @@ private let fileKinds: Set<String> = [
 ]
 
 /// Whether a link names a file rather than an address, by the desktop's rules, so a link opens on both or on neither.
-private func looksLikeFile(_ text: String) -> Bool {
+func looksLikeFile(_ text: String) -> Bool {
     let plain = plainPath(text)
     let local = plain.hasPrefix("file://")
     let path = local ? String(plain.dropFirst("file://".count)) : plain
@@ -45,4 +45,10 @@ private func looksLikeFile(_ text: String) -> Bool {
     let name = path.split(separator: "/", omittingEmptySubsequences: false).last ?? ""
     guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return false }
     return fileKinds.contains(name[name.index(after: dot)...].lowercased())
+}
+
+/// Whether text written as code names a file. Its name holds no space: code with one is more often a command
+/// (`cat notes.txt`), where a link's target can only be the file.
+func codeNamesFile(_ text: String) -> Bool {
+    looksLikeFile(text) && !(text.split(separator: "/").last ?? "").contains(" ")
 }

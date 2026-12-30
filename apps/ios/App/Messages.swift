@@ -52,7 +52,9 @@ struct MessageRow: View {
             // Another person of the group or the shared chat: on the left, with their name.
             VStack(alignment: .leading, spacing: 4) {
                 Text(who.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.mutedText)
-                Bubble { Text(plain(message.parts)) }
+                let words = said(message.parts)
+                if !words.isEmpty { Bubble { Text(words) } }
+                SentFiles(message: message, store: store, api: api)
             }
         case .person:
             VStack(alignment: .trailing, spacing: 4) {
@@ -102,18 +104,27 @@ struct MessageRow: View {
     }
 
     /// The person's own words, in a bubble of the bot's colour.
-    var own: some View {
-        Text(plain(message.parts))
-            .font(Look.now.chat)
-            .lineSpacing(5)
-            .foregroundStyle(.white)
-            .textSelection(.enabled)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(darkened(hex: tint ?? "#4F6BED", keep: 0.82), in: RoundedRectangle(cornerRadius: 24))
-            .opacity(message.id.hasPrefix("pending-") ? 0.6 : 1)
-            .containerRelativeFrame(.horizontal, alignment: .trailing) { width, _ in width * 0.8 }
-            .frame(maxWidth: .infinity, alignment: .trailing)
+    @ViewBuilder var own: some View {
+        let words = said(message.parts)
+        if !words.isEmpty {
+            Text(words)
+                .font(Look.now.chat)
+                .lineSpacing(5)
+                .foregroundStyle(.white)
+                .textSelection(.enabled)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(darkened(hex: tint ?? "#4F6BED", keep: 0.82), in: RoundedRectangle(cornerRadius: 24))
+                .opacity(message.id.hasPrefix("pending-") ? 0.6 : 1)
+                .containerRelativeFrame(.horizontal, alignment: .trailing) { width, _ in width * 0.8 }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        SentFiles(message: message, store: store, api: api)
+    }
+
+    /// The words of a message alone; its files are drawn under them.
+    func said(_ parts: [Part]) -> String {
+        plain(parts.filter { if case .file = $0 { false } else { true } })
     }
 
     func note(_ text: String) -> some View {
@@ -159,6 +170,8 @@ struct PartsView: View {
 
     var body: some View {
         let keep = Focus.kept(parts, running: writing)
+        // A file is looked for once the reply is whole: while it is written, the bot may not have made it yet.
+        let named = writing ? [:] : namedMedia(parts, in: chat)
         // The parts stand close, as one sender's messages do in a chat.
         VStack(alignment: .leading, spacing: 4) {
             // A running turn shows only what it is doing; its steps open once it has answered.
@@ -185,6 +198,7 @@ struct PartsView: View {
                                 BotWords(text: t.text).opensLinks(chat: chat, api: api)
                             }
                         }
+                        ForEach(named[i] ?? []) { ChatPicture(item: $0, store: store, api: api) }
                     }
                 case .tool(let t):
                     if open {
@@ -214,7 +228,7 @@ struct PartsView: View {
                             .background(Palette.muted, in: RoundedRectangle(cornerRadius: 16))
                     }
                 case .file(let f):
-                    FileChip(file: f, api: api)
+                    SentFile(file: f, store: store, api: api)
                 case .card(let c):
                     if let card = store.cards[c.id] {
                         // Known by the card and not by its place: another card there must not take over what was
@@ -666,8 +680,9 @@ struct FileChip: View {
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Palette.border, lineWidth: 1))
         }
         .buttonStyle(.plain)
-        .disabled(fetching)
-        .filePreview($shown)
+        // One still on its way to the server has nothing to open yet.
+        .disabled(fetching || file.id.isEmpty)
+        .filePreview($shown, api: api, source: file.id)
     }
 
     /// Fetches the file into a folder of its own under its name, which Quick Look shows and shares it by.
