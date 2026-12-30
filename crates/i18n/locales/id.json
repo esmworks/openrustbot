@@ -781,7 +781,7 @@
   "goal_command_needed": "Tulis perintah yang menunjukkan tujuan tercapai: satu baris, paling banyak {max} karakter.",
   "goal_turns_range": "Sebuah tujuan berjalan 1 sampai {max} giliran.",
   "goal_own_chat": "Tujuan dipasang di obrolanmu sendiri dengan bot, bukan di grup atau obrolan bersama.",
-  "goal_set": "Tujuan: {goal}\nBot terus bekerja sendiri sampai {command} berakhir dengan baik, paling banyak {turns} giliran.",
+  "goal_set": "Tujuan: {goal}\nSampai ini berakhir dengan baik: {command}\nGiliran paling banyak: {turns}",
   "goal_reached": "Tujuan tercapai: {goal}\n{command} berakhir dengan baik.",
   "goal_no_turns": "Tujuan belum tercapai dan {turns} gilirannya sudah habis: {goal}",
   "goal_spent": "Tujuan belum tercapai dan sudah menghabiskan {spent} dari {limit}: {goal}",

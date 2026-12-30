@@ -45,7 +45,7 @@ fn form(s: &mut Host) -> &mut Form {
 
 /// What the goal's line says after its words: how far it is, and what came of the command.
 fn state(g: &ChatGoal) -> String {
-    let turn = t!("goal_turn", turn = g.turn.max(1), turns = g.turns);
+    let turn = format!("{} · {}", t!("goal_text"), t!("goal_turn", turn = g.turn.max(1), turns = g.turns));
     let last = match (g.waits, g.ended_well) {
         (true, _) => t!("goal_waits"),
         (_, Some(true)) => t!("goal_command_well"),
@@ -212,8 +212,8 @@ mod tests {
     fn a_goal_says_how_far_it_is_and_what_the_command_last_said() {
         crate::text::for_tests();
         let g = ChatGoal { turn: 0, turns: 10, ..ChatGoal::default() };
-        assert_eq!(state(&g), "Tur 1/10");
-        assert_eq!(state(&ChatGoal { turn: 3, ended_well: Some(false), ..g.clone() }), "Tur 3/10 · Komut henüz başarıyla bitmedi");
+        assert_eq!(state(&g), "Hedef · Tur 1/10");
+        assert_eq!(state(&ChatGoal { turn: 3, ended_well: Some(false), ..g.clone() }), "Hedef · Tur 3/10 · Komut henüz başarıyla bitmedi");
         assert!(state(&ChatGoal { waits: true, ended_well: Some(false), ..g }).contains("bota yaz"));
     }
 }

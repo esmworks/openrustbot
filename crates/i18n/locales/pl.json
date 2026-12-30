@@ -781,7 +781,7 @@
   "goal_command_needed": "Napisz polecenie, które pokaże, że cel jest osiągnięty: jeden wiersz, najwyżej {max} znaków.",
   "goal_turns_range": "Cel trwa od 1 do {max} tur.",
   "goal_own_chat": "Cel ustawia się we własnym czacie z botem, nie w grupie ani w czacie współdzielonym.",
-  "goal_set": "Cel: {goal}\nBot pracuje dalej sam, aż {command} zakończy się pomyślnie, najwyżej {turns} tur.",
+  "goal_set": "Cel: {goal}\nAż to zakończy się pomyślnie: {command}\nNajwyżej tur: {turns}",
   "goal_reached": "Cel osiągnięty: {goal}\n{command} zakończyło się pomyślnie.",
   "goal_no_turns": "Cel nie został osiągnięty, a jego tury ({turns}) się skończyły: {goal}",
   "goal_spent": "Cel nie został osiągnięty, a wydano {spent} z {limit}: {goal}",

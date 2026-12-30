@@ -781,7 +781,7 @@
   "goal_command_needed": "Viết lệnh cho thấy đã đạt mục tiêu: một dòng, tối đa {max} ký tự.",
   "goal_turns_range": "Một mục tiêu kéo dài từ 1 đến {max} lượt.",
   "goal_own_chat": "Mục tiêu được đặt trong cuộc trò chuyện riêng của bạn với bot, không phải trong nhóm hay cuộc trò chuyện chung.",
-  "goal_set": "Mục tiêu: {goal}\nBot tự làm tiếp cho đến khi {command} kết thúc tốt, tối đa {turns} lượt.",
+  "goal_set": "Mục tiêu: {goal}\nCho đến khi lệnh này kết thúc tốt: {command}\nSố lượt tối đa: {turns}",
   "goal_reached": "Đã đạt mục tiêu: {goal}\n{command} đã kết thúc tốt.",
   "goal_no_turns": "Chưa đạt mục tiêu và đã dùng hết {turns} lượt: {goal}",
   "goal_spent": "Chưa đạt mục tiêu và đã tiêu {spent} trên {limit}: {goal}",

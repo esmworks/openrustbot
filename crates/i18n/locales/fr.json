@@ -781,7 +781,7 @@
   "goal_command_needed": "Écris la commande qui montre que l’objectif est atteint : une ligne, {max} caractères au plus.",
   "goal_turns_range": "Un objectif dure de 1 à {max} tours.",
   "goal_own_chat": "Un objectif se fixe dans ta propre conversation avec un bot, pas dans un groupe ni une conversation partagée.",
-  "goal_set": "Objectif : {goal}\nLe bot continue seul jusqu’à ce que {command} se termine bien, pendant {turns} tours au plus.",
+  "goal_set": "Objectif : {goal}\nJusqu’à ce que ceci se termine bien : {command}\nTours au plus : {turns}",
   "goal_reached": "Objectif atteint : {goal}\n{command} s’est bien terminée.",
   "goal_no_turns": "L’objectif n’est pas atteint et ses {turns} tours sont épuisés : {goal}",
   "goal_spent": "L’objectif n’est pas atteint et {spent} sur {limit} sont dépensés : {goal}",

@@ -781,7 +781,7 @@
   "goal_command_needed": "Escreva o comando que mostra que o objetivo foi alcançado: uma linha, no máximo {max} caracteres.",
   "goal_turns_range": "Um objetivo dura de 1 a {max} turnos.",
   "goal_own_chat": "O objetivo é definido em uma conversa sua com um bot, não em um grupo nem em uma conversa compartilhada.",
-  "goal_set": "Objetivo: {goal}\nO bot continua sozinho até {command} terminar bem, por no máximo {turns} turnos.",
+  "goal_set": "Objetivo: {goal}\nAté isto terminar bem: {command}\nMáximo de turnos: {turns}",
   "goal_reached": "Objetivo alcançado: {goal}\n{command} terminou bem.",
   "goal_no_turns": "O objetivo não foi alcançado e seus {turns} turnos acabaram: {goal}",
   "goal_spent": "O objetivo não foi alcançado e já gastou {spent} de {limit}: {goal}",

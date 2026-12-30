@@ -804,7 +804,7 @@
   "goal_command_needed": "Write the command that shows the goal is reached: one line, {max} characters at most.",
   "goal_turns_range": "A goal takes 1 to {max} turns.",
   "goal_own_chat": "A goal is set in a chat of your own with a bot, not in a group or a shared chat.",
-  "goal_set": "Goal: {goal}\nThe bot goes on by itself until {command} ends well, for {turns} turns at most.",
+  "goal_set": "Goal: {goal}\nUntil this ends well: {command}\nTurns at most: {turns}",
   "goal_reached": "Goal reached: {goal}\n{command} ended well.",
   "goal_no_turns": "The goal is not reached, and its {turns} turns are used up: {goal}",
   "goal_spent": "The goal is not reached, and it has spent {spent} of its {limit}: {goal}",

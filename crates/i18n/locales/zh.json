@@ -781,7 +781,7 @@
   "goal_command_needed": "请写下能表明目标已达成的命令：一行，最多 {max} 个字符。",
   "goal_turns_range": "一个目标可持续 1 到 {max} 轮。",
   "goal_own_chat": "目标只能在你自己与机器人的聊天中设置，不能在群组或共享聊天中设置。",
-  "goal_set": "目标：{goal}\n机器人会自行继续，直到 {command} 成功结束，最多 {turns} 轮。",
+  "goal_set": "目标：{goal}\n直到此命令成功结束：{command}\n最多轮数：{turns}",
   "goal_reached": "目标已达成：{goal}\n{command} 已成功结束。",
   "goal_no_turns": "目标未达成，{turns} 轮已用完：{goal}",
   "goal_spent": "目标未达成，已花费 {spent}，上限为 {limit}：{goal}",

@@ -781,7 +781,7 @@
   "goal_command_needed": "Schreib den Befehl, der zeigt, dass das Ziel erreicht ist: eine Zeile, höchstens {max} Zeichen.",
   "goal_turns_range": "Ein Ziel dauert 1 bis {max} Runden.",
   "goal_own_chat": "Ein Ziel wird in deinem eigenen Chat mit einem Bot gesetzt, nicht in einer Gruppe oder einem geteilten Chat.",
-  "goal_set": "Ziel: {goal}\nDer Bot macht von selbst weiter, bis {command} erfolgreich endet, höchstens {turns} Runden.",
+  "goal_set": "Ziel: {goal}\nBis dies erfolgreich endet: {command}\nHöchstens Runden: {turns}",
   "goal_reached": "Ziel erreicht: {goal}\n{command} endete erfolgreich.",
   "goal_no_turns": "Das Ziel ist nicht erreicht, und seine {turns} Runden sind aufgebraucht: {goal}",
   "goal_spent": "Das Ziel ist nicht erreicht, und {spent} von {limit} sind ausgegeben: {goal}",
