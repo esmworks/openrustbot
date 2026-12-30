@@ -15,6 +15,7 @@
 
 use super::session_note::{self, Noted};
 use super::{AgentsConfig, opencode::command_on};
+use crate::sign_in::Led;
 use crate::{ChatSetup, write_private};
 use anyhow::Context;
 use serde_json::Value;
@@ -196,29 +197,27 @@ impl<'a> Commands<'a> {
     /// its output is written to `out`.
     async fn run(&self, what: &str, db: Option<&Path>, args: &[&str], paths: &[&Path], out: Option<&Path>) -> anyhow::Result<()> {
         let (mut cmd, bin) = command_on(self.config, self.server_dir, self.place.0.clone(), db, paths, args)?;
-        let stdout = match out {
-            Some(out) => {
-                let file = std::fs::OpenOptions::new().create_new(true).write(true).open(out)?;
-                crate::platform::set_mode(out, 0o600)?;
-                Stdio::from(file)
-            }
-            None => Stdio::null(),
-        };
-        let child = cmd.stdin(Stdio::null()).stdout(stdout).stderr(Stdio::piped()).spawn().map_err(|e| crate::cannot_start(&bin, e))?;
-        let pid = child.id();
-        let Ok(done) = timeout_at(self.until, child.wait_with_output()).await else {
-            pid.into_iter().for_each(crate::platform::end_group);
-            anyhow::bail!("cannot {what}: OpenCode did not finish in time");
-        };
-        let done = done?;
-        if !done.status.success() {
-            let said = String::from_utf8_lossy(&done.stderr);
+        // Into files: a process it leaves behind would hold a pipe open.
+        let errors = self.file();
+        let stdout = out.map(new_file).transpose()?.map_or_else(Stdio::null, Stdio::from);
+        let child = cmd.stdin(Stdio::null()).stdout(stdout).stderr(new_file(&errors)?).spawn().map_err(|e| crate::cannot_start(&bin, e))?;
+        let mut led = Led(child);
+        let done = timeout_at(self.until, led.0.wait()).await.map_err(|_| anyhow::anyhow!("cannot {what}: OpenCode did not finish in time"))??;
+        if !done.success() {
+            let said = std::fs::read(&errors).unwrap_or_default();
             // The lines after the first tell where in OpenCode it happened.
-            let first: Vec<String> = said.lines().find(|l| !l.trim().is_empty()).map(|l| l.chars().take(300).collect()).into_iter().collect();
+            let first: Vec<String> = String::from_utf8_lossy(&said).lines().find(|l| !l.trim().is_empty()).map(|l| l.chars().take(300).collect()).into_iter().collect();
             anyhow::bail!("cannot {what}: {}", crate::output::logged(&first));
         }
         Ok(())
     }
+}
+
+/// A file only the server's user reads, which was not there.
+fn new_file(at: &Path) -> std::io::Result<std::fs::File> {
+    let file = std::fs::OpenOptions::new().create_new(true).write(true).open(at)?;
+    crate::platform::set_mode(at, 0o600)?;
+    Ok(file)
 }
 
 /// What the credentials are compared by, whatever order they are told in; `None` when one of them is no key.

@@ -21,7 +21,7 @@ const HOSTS: &[&str] = &["opencode.ai"];
 const ANSWER_WAIT: Duration = Duration::from_secs(30);
 
 /// The CLI with the server it started, which are ended together: the server would go on without it.
-struct Led(Child);
+pub(crate) struct Led(pub(crate) Child);
 
 impl Drop for Led {
     fn drop(&mut self) {

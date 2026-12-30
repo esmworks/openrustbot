@@ -12,7 +12,7 @@ mod opencode;
 
 use crate::claude::ClaudeConfig;
 pub use opencode::{opencode, opencode_sign_out, opencode_signed_in};
-pub(crate) use opencode::run as opencode_run;
+pub(crate) use opencode::{Led, run as opencode_run};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;

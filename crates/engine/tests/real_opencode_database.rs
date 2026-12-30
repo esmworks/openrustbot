@@ -102,7 +102,10 @@ async fn the_real_opencode_goes_on_with_a_chat_in_a_database_of_its_own() {
     };
     let keys = |key: &str| {
         let file = home.join("keys.json");
-        std::fs::write(&file, json!([{ "id": "cred_1", "integrationID": "standin", "label": "k", "active": true, "value": { "type": "key", "key": key } }]).to_string()).unwrap();
+        let of = |id: &str, service: &str, active: bool, key: &str| json!({ "id": id, "integrationID": service, "label": id, "active": active, "value": { "type": "key", "key": key } });
+        // Two of one service, of which the first is not the one in use.
+        let list = [of("cred_1", "standin", true, key), of("cred_2", "openrouter", false, "spare"), of("cred_3", "openrouter", true, "used")];
+        std::fs::write(&file, json!(list).to_string()).unwrap();
         file.display().to_string()
     };
     chat.opencode(&home, &["auth", "import", &keys("first-key")]);

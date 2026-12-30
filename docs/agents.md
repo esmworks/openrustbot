@@ -87,7 +87,8 @@ added, changed or removed since are so for the chat too. A chat deleted takes it
 out: after a restore the chat starts a new session, told the exchange so far.
 
 Signed in to an account, OpenCode's chats share the sign-in's database. Such a sign-in is renewed with a token that is
-good once, so of two copies the first to renew would sign the other out.
+good once, so of two copies the first to renew would sign the other out. A chat that had a database of its own when an
+account was signed in starts a new session, told the exchange so far.
 
 The owner and the admins sign it in to an OpenCode account in Settings › Subscriptions, with a code to enter on
 opencode.ai. It also runs without an account, on OpenCode's free models and on the providers whose keys were given to it
