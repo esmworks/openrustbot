@@ -23,7 +23,7 @@ struct ScheduleDraft: Equatable {
     var weeksFrom = Calendar.current.startOfDay(for: Date())
     /// The day and time a routine that runs once runs at; tomorrow at nine until it is set.
     var once = Calendar.current.date(byAdding: .hour, value: 33, to: Calendar.current.startOfDay(for: Date())) ?? Date()
-    /// An interval's days and hours, set in the desktop app or by the bot; this app does not write them but keeps them.
+    /// The days an interval runs on, none for every day, and the hours it runs between, none for all day.
     var intervalDays: [Int64]?
     var intervalFrom: String?
     var intervalTo: String?
@@ -57,8 +57,15 @@ struct ScheduleDraft: Equatable {
         case .weekly, .weeks:
             return days.isEmpty ? String(localized: "Pick at least one day.") : nil
         case .interval:
-            if let n = UInt32(minutes.trimmingCharacters(in: .whitespaces)), (5...10080).contains(n) { return nil }
-            return String(localized: "The interval must be between 5 minutes and 7 days.")
+            guard let n = UInt32(minutes.trimmingCharacters(in: .whitespaces)), (5...10080).contains(n) else {
+                return String(localized: "The interval must be between 5 minutes and 7 days.")
+            }
+            if intervalDays?.isEmpty == true { return String(localized: "Pick at least one day.") }
+            // A start later than the end is a window over midnight; the same time twice is none.
+            if let intervalFrom, intervalFrom == intervalTo {
+                return String(localized: "Give a start and an end time that differ; a start later than the end runs past midnight.")
+            }
+            return nil
         case .cron:
             if expr.split(whereSeparator: \.isWhitespace).count == 5 { return nil }
             return String(localized: "A cron expression has five fields: minute hour day month weekday.")
@@ -173,6 +180,26 @@ struct RoutineSchedule: View {
                             .frame(width: 90)
                     }
                     .padding(.horizontal, 16).frame(minHeight: 52)
+                    RowDivider()
+                    dayChips { intervalDays.contains($0) } flip: { day in
+                        var set = intervalDays
+                        if set.contains(day) { set.remove(day) } else { set.insert(day) }
+                        draft.intervalDays = set.count == 7 ? nil : set.sorted()
+                    }
+                    RowDivider()
+                    ToggleRow(label: String(localized: "Only between two times"), isOn: Binding {
+                        draft.intervalFrom != nil
+                    } set: { on in
+                        draft.intervalFrom = on ? "09:00" : nil
+                        draft.intervalTo = on ? "17:00" : nil
+                    })
+                    if draft.intervalFrom != nil {
+                        PageHint(String(localized: "A run that would fall outside waits for the next opening."))
+                        RowDivider()
+                        hour(String(localized: "window.from", defaultValue: "From"), Binding { draft.intervalFrom ?? "09:00" } set: { draft.intervalFrom = $0 })
+                        RowDivider()
+                        hour(String(localized: "window.to", defaultValue: "To"), Binding { draft.intervalTo ?? "17:00" } set: { draft.intervalTo = $0 })
+                    }
                 case .cron:
                     RowDivider()
                     TextRow(title: String(localized: "Expression"), text: $draft.expr, capitalization: .never)
@@ -181,24 +208,27 @@ struct RoutineSchedule: View {
                 }
                 if draft.usesTime {
                     RowDivider()
-                    DatePicker(selection: clock, displayedComponents: .hourAndMinute) {
-                        Text("Time").font(.system(size: 17)).foregroundStyle(Palette.foreground)
-                    }
-                    .padding(.horizontal, 16).frame(minHeight: 52)
+                    hour(String(localized: "Time"), $draft.time)
                 }
             }
         }
     }
 
-    /// The seven days as buttons, Sunday first as the server counts them, named in the phone's language.
+    var intervalDays: Set<Int64> { draft.intervalDays.map(Set.init) ?? Set(0..<7) }
+
     var days: some View {
+        dayChips { draft.days.contains($0) } flip: { day in
+            if draft.days.contains(day) { draft.days.remove(day) } else { draft.days.insert(day) }
+        }
+    }
+
+    /// The seven days as buttons, Sunday first as the server counts them, named in the phone's language.
+    func dayChips(on: @escaping (Int64) -> Bool, flip: @escaping (Int64) -> Void) -> some View {
         let names = Calendar.current.shortWeekdaySymbols
         return HStack(spacing: 6) {
             ForEach(0..<7, id: \.self) { i in
-                let on = draft.days.contains(Int64(i))
-                Button {
-                    if on { draft.days.remove(Int64(i)) } else { draft.days.insert(Int64(i)) }
-                } label: {
+                let on = on(Int64(i))
+                Button { flip(Int64(i)) } label: {
                     Text(names[i]).font(.system(size: 14, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
                         .foregroundStyle(on ? Palette.onPrimary : Palette.foreground)
                         .frame(maxWidth: .infinity, minHeight: 36)
@@ -211,16 +241,19 @@ struct RoutineSchedule: View {
         .padding(.horizontal, 16).padding(.vertical, 8)
     }
 
-    /// The time of day as the picker's date, read and written as `HH:MM`.
-    var clock: Binding<Date> {
-        Binding {
-            let parts = draft.time.split(separator: ":").compactMap { Int($0) }
+    /// A time of day, read and written as `HH:MM`.
+    func hour(_ label: String, _ time: Binding<String>) -> some View {
+        DatePicker(selection: Binding {
+            let parts = time.wrappedValue.split(separator: ":").compactMap { Int($0) }
             let (h, m) = parts.count == 2 ? (parts[0], parts[1]) : (9, 0)
             return Calendar.current.date(bySettingHour: h, minute: m, second: 0, of: Date()) ?? Date()
         } set: { date in
             let c = Calendar.current.dateComponents([.hour, .minute], from: date)
-            draft.time = String(format: "%02d:%02d", c.hour ?? 9, c.minute ?? 0)
+            time.wrappedValue = String(format: "%02d:%02d", c.hour ?? 9, c.minute ?? 0)
+        }, displayedComponents: .hourAndMinute) {
+            Text(label).font(.system(size: 17)).foregroundStyle(Palette.foreground)
         }
+        .padding(.horizontal, 16).frame(minHeight: 52)
     }
 
     static func name(_ kind: ScheduleDraft.Kind?) -> String {

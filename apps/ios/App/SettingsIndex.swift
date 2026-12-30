@@ -172,7 +172,7 @@ struct SettingsSectionPage: View {
             case .providers: ProviderSettings(api: api, bots: own, manages: manages)
             case .services: AiServices(api: api)
             case .memory: MemoryNotesSettings(api: api, open: open)
-            case .routines: RoutineListSettings(store: store, open: open)
+            case .routines: RoutineListSettings(store: store, api: api, open: open)
             case .whatsApp: WhatsAppSettings(api: api, open: open)
             case .groups: SpaceSettings(store: store, api: api, me: me, people: people)
             case .people: PeopleSettings(api: api, me: me, people: people, manages: manages)

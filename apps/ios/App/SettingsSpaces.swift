@@ -23,7 +23,7 @@ struct SpaceSettings: View {
         let spaces = store.groups.filter { $0.kind != nil }
         Group {
             if let said { SettingsNote(text: said) }
-            if let problem { ProblemLine(text: problem) }
+            if let problem { ProblemLine(text: problem, comes: true) }
             SettingsNote(text: String(localized: "The bots in a team space are open to the people in it: they can talk with them. Folders only tidy your Private and share nothing with anyone."))
             if spaces.isEmpty {
                 PageSection(title: String(localized: "Team spaces")) {

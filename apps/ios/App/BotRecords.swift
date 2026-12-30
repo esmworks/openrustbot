@@ -43,7 +43,7 @@ struct LimitsSection: View {
                     }
                     Text("A turn that spends past its limit stops, and Continue carries it on. Only Claude tells what a turn spends as it goes, so on the other engines a turn is not stopped midway.")
                         .font(.system(size: 15)).foregroundStyle(Palette.mutedText).padding(.horizontal, 16)
-                    if let problem { ProblemLine(text: problem) }
+                    if let problem { ProblemLine(text: problem, comes: true) }
                 }
             }
         }
@@ -127,7 +127,7 @@ struct FollowUpsSection: View {
                             .padding(.vertical, 10)
                         }
                     }
-                    if let problem { ProblemLine(text: problem) }
+                    if let problem { ProblemLine(text: problem, comes: true) }
                 }
             }
         }
@@ -237,7 +237,7 @@ struct TableSheet: View {
                 } else if problem == nil {
                     ProgressView().frame(maxWidth: .infinity)
                 }
-                if let problem { ProblemLine(text: problem) }
+                if let problem { ProblemLine(text: problem, comes: true) }
             }
             .searchable(text: $query, prompt: String(localized: "Search the table"))
             .toolbar {

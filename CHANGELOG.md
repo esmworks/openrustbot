@@ -28,6 +28,11 @@ start.
   code that connects another device, people's invites, roles and limits with the log of access changes, usage by day,
   plan, routine and person with a CSV, the profile photo, and the import of a Leaf Bot backup. The app's theme, shade
   of dark, accent colour and text size are chosen there.
+- Routines are set up on the phone as fully as on the computer: starting from a template, runs on a table's rows, on
+  Slack, Teams, Telegram and WhatsApp messages and on calls from known apps, checks on a connection's tool, a table or a
+  number's average, hours an interval keeps to, and the WhatsApp numbers a routine writes to by itself. A run waiting
+  for approval is answered there with what it brought in view, all routines are paused and resumed together, and the
+  days ahead show when each runs, also as an address the phone's calendar follows.
 
 ### Changed
 
@@ -37,6 +42,7 @@ start.
 ### Fixed
 
 - On the phone, a group chat goes by its own name and faces instead of its first bot's.
+- On the phone, a page moves to what went wrong when a save fails, instead of leaving it out of sight below.
 - On Windows over Remote Desktop, the app draws with the faster graphics card instead of the one built into the
   processor, whose AMD driver could hang and restart the computer seconds after the window opened (#144).
 

@@ -91,6 +91,12 @@ struct MenuChoice: View {
 /// What went wrong, under the fields it is about.
 struct ProblemLine: View {
     let text: String
+    /// Whether the page moves to it. A button in the bar can fail with this line far below, where nothing would seem to
+    /// have happened; a line that shows while a person types or while a list loads stays where it is.
+    var comes = false
+
+    @Environment(\.pageScroll) private var scroll
+    @State private var place = UUID()
 
     var body: some View {
         Text(text)
@@ -98,6 +104,14 @@ struct ProblemLine: View {
             .foregroundStyle(Palette.destructive)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
+            .id(place)
+            .onAppear { come() }
+            .onChange(of: text) { come() }
+    }
+
+    func come() {
+        guard comes, let scroll else { return }
+        withMotion { scroll.scrollTo(place, anchor: .center) }
     }
 }
 

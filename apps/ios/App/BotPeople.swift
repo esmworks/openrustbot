@@ -112,7 +112,7 @@ struct SharesSection: View {
                 Text("There is no one else to share with; people can be added under Settings > People.")
                     .font(.system(size: 15)).foregroundStyle(Palette.mutedText).padding(.horizontal, 16)
             }
-            if let problem { ProblemLine(text: problem) }
+            if let problem { ProblemLine(text: problem, comes: true) }
         }
     }
 

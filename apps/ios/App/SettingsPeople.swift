@@ -2,28 +2,6 @@ import OrbKit
 import SwiftUI
 import UIKit
 
-/// Every routine of the person's bots, each opening its own page.
-struct RoutineListSettings: View {
-    let store: ChatStore
-    let open: (MainView.Route) -> Void
-
-    var body: some View {
-        let routines = store.routines.filter { !$0.isWork }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        PageSection(footer: String(localized: "A routine is made on its bot's page.")) {
-            if routines.isEmpty {
-                PageRow(label: String(localized: "No routines yet."))
-            }
-            ForEach(Array(routines.enumerated()), id: \.element.id) { i, r in
-                if i > 0 { RowDivider() }
-                PageRow(label: r.name, value: r.enabled ? String(localized: "On") : String(localized: "Off"),
-                        detail: store.bots.first { $0.id == r.bot }?.name) {
-                    open(.routine(bot: r.bot, id: r.id))
-                }
-            }
-        }
-    }
-}
-
 /// What reaches this phone and the person's other phones: whether the system lets notifications through, each phone
 /// that gets them, and the bots muted for now.
 struct NoticeSettings: View {

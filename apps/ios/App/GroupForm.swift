@@ -78,7 +78,7 @@ struct GroupForm: View {
             }
             peopleSection
             if mine, !members.isEmpty { connectionSection }
-            if let problem { ProblemLine(text: problem) }
+            if let problem { ProblemLine(text: problem, comes: true) }
             if mine {
                 Button { save() } label: {
                     if busy { ProgressView().tint(Palette.onPrimary) } else { Text(chat == nil ? "Create" : "Save") }
@@ -262,7 +262,7 @@ struct GroupPanel: View {
                         }
                     }
                 }
-                if let problem { ProblemLine(text: problem) }
+                if let problem { ProblemLine(text: problem, comes: true) }
                 PageSection {
                     if mine {
                         PageRow(label: String(localized: "Start over"), symbol: .history) {

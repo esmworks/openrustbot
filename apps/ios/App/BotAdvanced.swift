@@ -76,7 +76,7 @@ struct AdvancedSection: View {
                         PageRow(label: String(localized: "Reset the computer"), symbol: .history, destructive: true) { resetting = true }
                     }
                 }
-                if let problem { ProblemLine(text: problem) }
+                if let problem { ProblemLine(text: problem, comes: true) }
             }
         }
         .confirmationDialog(String(localized: "Reset the computer"), isPresented: $resetting, titleVisibility: .visible) {
@@ -251,7 +251,7 @@ struct InstructionsDocSection: View {
                     PageRow(label: String(localized: "Turn it down"), symbol: .x) { act { try await api.declineInstructions(bot: bot.id, expected: pending) } }
                 }
             }
-            if let problem { ProblemLine(text: problem) }
+            if let problem { ProblemLine(text: problem, comes: true) }
         }
         .disabled(busy)
     }
@@ -311,7 +311,7 @@ struct BrowserProfileSection: View {
                     PageRow(label: String(localized: "Delete"), symbol: .trash, destructive: true) { deleting = named }
                 }
             }
-            if let problem { ProblemLine(text: problem) }
+            if let problem { ProblemLine(text: problem, comes: true) }
         }
         .alert(naming == .new ? String(localized: "New browser profile") : String(localized: "Rename profile"),
                isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {

@@ -8,14 +8,22 @@ struct Page<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        ScrollView {
-            SectionStack { content }
-                .padding(16)
-                .padding(.bottom, 24)
+        ScrollViewReader { scroll in
+            ScrollView {
+                SectionStack { content }
+                    .padding(16)
+                    .padding(.bottom, 24)
+            }
+            .environment(\.pageScroll, scroll)
         }
         .background(Palette.background)
         .pageBar(title)
     }
+}
+
+extension EnvironmentValues {
+    /// The page's scroll, for a line that has to be seen wherever the page stands.
+    @Entry var pageScroll: ScrollViewProxy?
 }
 
 /// The page's sections down a column with a gap between them. A section that shows nothing yet, or never will for
