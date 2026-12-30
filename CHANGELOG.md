@@ -6,7 +6,7 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
-## Unreleased
+## 0.80.0 — 2026-12-30
 
 ### Added
 
@@ -77,7 +77,6 @@ start.
 - What a bot comes back to on its own idea no longer wakes it in the night, outside your reminder hours; it comes in the
   morning. A reminder you asked for still comes at its time. Several that come to one chat at once are told in one
   answer.
-
 - An app added with the access key gets a session of its own instead of keeping the key, so it is listed among the
   signed-in devices and can be signed out there. An app added earlier keeps using the key until it is added again.
 - The server refuses an address for a while after ten wrong pairing codes or keys from it.
