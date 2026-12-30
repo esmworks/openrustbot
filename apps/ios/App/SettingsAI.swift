@@ -130,45 +130,14 @@ private struct ProviderKeySheet: View {
 struct MemoryNotesSettings: View {
     let api: Api
     let open: (MainView.Route) -> Void
-    @State private var notes: [Note] = []
-    @State private var loaded = false
-    @State private var problem: String?
 
     var body: some View {
-        PageSection(
-            title: String(localized: "Notes about you"),
-            footer: String(localized: "Every bot reads these. A bot's own notes are on its page.")
-        ) {
-            if notes.isEmpty {
-                PageRow(label: problem ?? (loaded ? String(localized: "No notes about you yet.") : String(localized: "Loading…")))
-            }
-            ForEach(Array(notes.enumerated()), id: \.element.id) { i, note in
-                if i > 0 { RowDivider() }
-                PageRow(label: note.text, symbol: note.essential ? .pin : .stickyNote)
-                    .swipeToDelete(String(localized: "Forget")) { forget(note) }
-            }
-        }
-        .task {
-            do {
-                notes = try await api.notes(bot: nil).notes
-            } catch {
-                problem = error.localizedDescription
-            }
-            loaded = true
-        }
+        NotesSection(
+            api: api, bot: nil, title: String(localized: "Notes about you"),
+            footer: String(localized: "Every bot reads these. A bot's own notes are on its page."),
+            none: String(localized: "No notes about you yet."), openSource: { open(.chat($0.chat)) }
+        )
         LearnedCards(api: api, open: open)
         MemorySettingsSection(api: api)
-    }
-
-    func forget(_ note: Note) {
-        Task {
-            do {
-                try await api.forgetNote(note.id)
-                notes.removeAll { $0.id == note.id }
-                problem = nil
-            } catch {
-                problem = error.localizedDescription
-            }
-        }
     }
 }

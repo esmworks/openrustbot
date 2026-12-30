@@ -149,8 +149,8 @@ struct ChatView: View {
                 composer
             }
         }
-        // A plain ground; the bot is named by its picture in the bar.
-        .background { Palette.background.ignoresSafeArea() }
+        // A plain ground, or the person's picture; the bot is named by its picture in the bar.
+        .background { Ground(plain: Palette.background) }
         .modifier(ChatOver(view: self, asking: $asking, sheet: $sheet))
         .onChange(of: lastWord) { askNext() }
         .task(id: wantsSkills) {

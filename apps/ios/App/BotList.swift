@@ -47,7 +47,7 @@ struct BotList: View {
             }
             BottomBar(name: me?.name, server: server, connected: ready && store.connected, open: showSettings, show: show)
         }
-        .background(Palette.sidebar)
+        .background { Ground(plain: Palette.sidebar, frosts: true) }
         .task(id: ready) { if ready { await readMutes() } }
         .onChange(of: store.noticeChoicesChanges) { if ready { Task { await readMutes() } } }
         .onChange(of: muted) { Muted.shared.bots = muted }

@@ -46,6 +46,11 @@ struct OrbApp: App {
                     Notices.shared.opened = chat
                     return
                 }
+                // An MCP server to connect: only its form is filled, on the open server.
+                if let link = ServerLink(url) {
+                    phone.serverLink = link
+                    return
+                }
                 // A connect code of the openrustbot.com account, from a QR code on the website. Anyone can make a
                 // code for their own account and send it as a link, so the phone signs in with it only when asked.
                 if let code = connectCode(url.absoluteString) {

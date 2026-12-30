@@ -22,9 +22,14 @@ struct BotWords: View {
 }
 
 /// A table of a bot's words. Up to three columns wrap their cells to the bubble's width; a wider one keeps each cell
-/// on its line and scrolls sideways, as its columns would be too narrow to read.
+/// on its line and scrolls sideways, as its columns would be too narrow to read. A press on a column's name puts the
+/// rows in its order, a second one turns it round and a third gives the bot's own back.
 struct WordTableView: View {
     let table: WordTable
+    @State private var column: Int?
+    @State private var down = false
+
+    var rows: [[String]] { column.map { table.sorted(by: $0, down: down) } ?? table.rows }
 
     var body: some View {
         if table.header.count <= 3 {
@@ -37,11 +42,20 @@ struct WordTableView: View {
     var grid: some View {
         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
             GridRow {
-                ForEach(Array(table.header.enumerated()), id: \.offset) { _, cell in
-                    Text(shownWords(cell)).fontWeight(.semibold)
+                ForEach(Array(table.header.enumerated()), id: \.offset) { i, cell in
+                    HStack(spacing: 4) {
+                        Text(shownWords(cell)).fontWeight(.semibold)
+                        if column == i { (down ? Glyph.chevronDown : .chevronUp).image(14).foregroundStyle(Palette.mutedText) }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { press(i) }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Sort by \(cell)")
+                    .accessibilityAction { press(i) }
                 }
             }
-            ForEach(Array(table.rows.enumerated()), id: \.offset) { _, row in
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 Rectangle().fill(Palette.outline).frame(height: 1).gridCellUnsizedAxes(.horizontal)
                 GridRow {
                     ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
@@ -50,6 +64,14 @@ struct WordTableView: View {
                 }
             }
         }
+    }
+}
+
+extension WordTableView {
+    func press(_ i: Int) {
+        // One row has no order to choose.
+        guard table.rows.count > 1 else { return }
+        if column != i { (column, down) = (i, false) } else if !down { down = true } else { (column, down) = (nil, false) }
     }
 }
 

@@ -12,6 +12,13 @@ extension MessageRow {
         if case .bot(let by) = message.author {
             Button("Reply", glyph: .reply) { reply(message) }
             let own = MessageWords.own(message.parts)
+            let tables = wordTables(words)
+            if !tables.isEmpty {
+                Menu {
+                    Button("Copy Table as Markdown") { UIPasteboard.general.string = tables.map(\.markdown).joined(separator: "\n\n") }
+                    Button("Copy Table as CSV") { UIPasteboard.general.string = tables.map(\.csv).joined(separator: "\n\n") }
+                } label: { Label(String(localized: "Table"), glyph: .table) }
+            }
             if !own.isEmpty {
                 Button(raw ? "Show formatted" : "Show as markdown", glyph: .scrollText) { raw.toggle() }
                 if let reader {

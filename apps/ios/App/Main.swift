@@ -133,6 +133,8 @@ struct MainView: View {
             .toolbar(.hidden, for: .navigationBar)
             // The chats' destination exists from here on, so a chat tapped before it can open now.
             .onAppear { openTapped() }
+            .onChange(of: phone.serverLink, initial: true) { openLinked() }
+            .onChange(of: me?.id) { openLinked() }
             .navigationDestination(for: Route.self) { route in
                 destination(route)
             }
@@ -449,6 +451,12 @@ struct MainView: View {
     /// The skills bots proposed, read again; a server that does not know them has nothing to show.
     func refreshSuggestions() async {
         if let list = try? await api.skillSuggestions() { suggestions = list }
+    }
+
+    /// Opens the connections for a server a link asks to connect; the page there takes the link up.
+    func openLinked() {
+        guard me != nil, phone.serverLink != nil, path.last != .discover(.connections) else { return }
+        path = [.discover(.connections)]
     }
 
     /// A tapped notice's chat, once the bot list is up; until then it waits.

@@ -144,6 +144,8 @@ struct LookSettings: View {
             }
             .padding(.horizontal, 8)
         }
+        BackdropSettings()
+        AppIconSettings()
         PageSection(title: String(localized: "Text"), footer: String(localized: "Makes the words of a chat bigger or smaller on this phone.")) {
             MenuRow(label: String(localized: "Text size"), value: look.words.formatted(.percent.precision(.fractionLength(0)))) {
                 ForEach(Look.sizes, id: \.self) { size in

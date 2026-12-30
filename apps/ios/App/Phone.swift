@@ -10,6 +10,8 @@ final class Phone {
     private(set) var list: ServerList
     /// Why the last pairing or connection failed, for the pairing screen or an alert over the open server.
     var problem: String?
+    /// A server a link asks to connect, until the form it fills is open.
+    var serverLink: ServerLink?
 
     /// The servers came from launch arguments: nothing is written over the ones the phone keeps.
     private let launched: Bool

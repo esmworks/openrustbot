@@ -288,14 +288,7 @@ struct CardView: View {
                 Label(s.title, glyph: s.progress == .done ? .circleCheck : s.progress == .failed ? .circleX : .clock)
                     .font(.system(size: 17, weight: .semibold))
                 if let text = s.text { Text(text).font(.system(size: 15)).foregroundStyle(Palette.mutedText) }
-            case .page(let p):
-                // The page opens in the browser; its link opens that page and its data only.
-                if let url = webLink(p.link, relativeTo: api.endpoint.base) {
-                    Link(destination: url) { Label(p.title, glyph: .externalLink) }
-                        .font(.system(size: 17, weight: .semibold))
-                } else {
-                    Label(p.title, glyph: .layoutGrid).font(.system(size: 17, weight: .semibold))
-                }
+            case .page(let p): PageCard(page: p, api: api)
             case .stats(let st):
                 if let title = st.title { Text(title).font(.system(size: 17, weight: .semibold)) }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), alignment: .topLeading)], alignment: .leading, spacing: 12) {
@@ -506,7 +499,7 @@ struct CardView: View {
         let given = card.answer?.values?.first { $0.id == f.id }?.values.first
         if !waiting {
             // A password is never shown back: only that one was given.
-            LabeledContent(label, value: f.secret == true ? (card.state == .answered ? "••••••••" : "—") : (given ?? "—"))
+            LabeledContent(label, value: f.secret == true ? (card.state == .answered ? "••••••••" : "—") : (given.map(f.shown) ?? "—"))
         } else if f.secret == true {
             VStack(alignment: .leading, spacing: 4) {
                 Text(label).font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.mutedText)
@@ -514,15 +507,22 @@ struct CardView: View {
                     .textContentType(.password)
                     .modifier(CardField())
             }
+        } else if FormFieldView.draws(f.kind) {
+            FormFieldView(field: f, label: label, value: binding(f.id))
         } else if f.kind == .select {
-            Picker(label, selection: binding(f.id)) {
-                Text("Choose").tag("")
-                ForEach(f.options ?? [], id: \.self) { Text($0).tag($0) }
+            // A picker outside a form list shows no name of its own.
+            HStack {
+                Text(label).font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.mutedText)
+                Spacer()
+                Picker(label, selection: binding(f.id)) {
+                    Text("Choose").tag("")
+                    ForEach(f.options ?? [], id: \.self) { Text($0).tag($0) }
+                }
             }
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 Text(label).font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.mutedText)
-                TextField(f.kind == .date ? "2026-12-31" : (f.placeholder ?? ""), text: binding(f.id), axis: f.kind == .textarea ? .vertical : .horizontal)
+                TextField(f.placeholder ?? "", text: binding(f.id), axis: f.kind == .textarea ? .vertical : .horizontal)
                     .lineLimit(f.kind == .textarea ? 3...8 : 1...1)
                     .keyboardType(f.kind == .number ? .decimalPad : .default)
                     // Beside a password the field is a username: written as it is, not capitalised or corrected.
@@ -572,7 +572,7 @@ struct CardView: View {
     }
 
     func initial(_ id: String) -> String {
-        if case .form(let f) = card.spec { return f.fields.first { $0.id == id }?.value ?? "" }
+        if case .form(let f) = card.spec { return f.fields.first { $0.id == id }?.start ?? "" }
         return ""
     }
 
@@ -585,7 +585,7 @@ struct CardView: View {
                     : CardValue(id: q.id, values: (q.options ?? []).map(\.id).filter { chosen[q.id, default: []].contains($0) })
             }
         case .form(let f):
-            return f.fields.map { CardValue(id: $0.id, values: [written[$0.id] ?? $0.value ?? ""]) }
+            return f.fields.map { CardValue(id: $0.id, values: [written[$0.id] ?? $0.start]) }
         default:
             return []
         }

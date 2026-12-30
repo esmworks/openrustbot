@@ -51,6 +51,15 @@ start.
 - On the phone, the pictures and videos a bot makes or names show under its reply and open one after another, and a
   file a person sent opens from their own message. The cells of a workbook are changed there and the changed copy goes
   back with the next message. With a speech-to-text model chosen, a message can be dictated and read before it is sent.
+- Connections are set up on the phone as on the computer: further accounts with names of their own, one's own OAuth app
+  or the one another account uses, request headers, a company's certificate, a ready routine once a service is
+  connected, and links that fill in a server's form.
+- The phone shows a picture of the person's own behind the bot list and the chats, dimmed and blurred as they like, and
+  its icon comes in the computer app's colours.
+- On the phone a table in a reply is sorted by pressing a column's name and copied as Markdown or CSV, a page a bot
+  made opens over the chat and is saved among the apps from its card, and a form's days, numbers and switches are
+  picked rather than typed. Notes can be written, pinned, searched and read whole there, with how full the pinned ones
+  are; a bot's page lists its skills, which can be deleted together; and tasks can be searched.
 
 ### Changed
 
