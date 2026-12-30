@@ -454,6 +454,11 @@
    "settings_title",
    "settings_section_vault",
    "pm_title"
+  ],
+  "phone": [
+   "Settings",
+   "Vault",
+   "Password managers"
   ]
  },
  {
@@ -462,6 +467,11 @@
    "settings_title",
    "settings_section_vault",
    "contacts_title"
+  ],
+  "phone": [
+   "Settings",
+   "Vault",
+   "Contact details"
   ]
  },
  {
@@ -470,6 +480,11 @@
    "settings_title",
    "settings_section_vault",
    "pay_title"
+  ],
+  "phone": [
+   "Settings",
+   "Vault",
+   "Payment cards"
   ]
  },
  {
@@ -491,6 +506,11 @@
    "settings_title",
    "settings_section_vault",
    "seal_title"
+  ],
+  "phone": [
+   "Settings",
+   "Vault",
+   "Encrypt conversations in the database"
   ]
  },
  {
@@ -533,6 +553,10 @@
   "desktop": [
    "settings_title",
    "whatsapp_title"
+  ],
+  "phone": [
+   "Settings",
+   "WhatsApp"
   ]
  },
  {

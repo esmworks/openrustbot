@@ -1991,6 +1991,23 @@
    "vi": "Kết nối",
    "zh": "连接"
   },
+  "Contact details": {
+   "ar": "بيانات اتصال",
+   "de": "Kontaktdaten",
+   "en": "Contact details",
+   "es": "Datos de contacto",
+   "fr": "Coordonnées",
+   "hi": "संपर्क विवरण",
+   "id": "Detail kontak",
+   "it": "Dati di contatto",
+   "pl": "Dane kontaktowe",
+   "pt": "Dados de contato",
+   "ru": "Контактные данные",
+   "tr": "İletişim bilgisi",
+   "uk": "Контактні дані",
+   "vi": "Thông tin liên hệ",
+   "zh": "联系信息"
+  },
   "Context limit": {
    "ar": "حد السياق",
    "de": "Kontextlimit",
@@ -2007,6 +2024,23 @@
    "uk": "Обмеження контексту",
    "vi": "Giới hạn ngữ cảnh",
    "zh": "上下文上限"
+  },
+  "Encrypt conversations in the database": {
+   "ar": "تشفير المحادثات في قاعدة البيانات",
+   "de": "Unterhaltungen in der Datenbank verschlüsseln",
+   "en": "Encrypt conversations in the database",
+   "es": "Cifrar las conversaciones en la base de datos",
+   "fr": "Chiffrer les conversations dans la base de données",
+   "hi": "डेटाबेस में बातचीत एन्क्रिप्ट करें",
+   "id": "Enkripsi percakapan di basis data",
+   "it": "Cifra le conversazioni nel database",
+   "pl": "Szyfruj rozmowy w bazie danych",
+   "pt": "Cifrar as conversas na base de dados",
+   "ru": "Шифровать разговоры в базе данных",
+   "tr": "Konuşmaları veritabanında şifrele",
+   "uk": "Шифрувати розмови в базі даних",
+   "vi": "Mã hóa cuộc trò chuyện trong cơ sở dữ liệu",
+   "zh": "在数据库中加密对话"
   },
   "Fallback model": {
    "ar": "النموذج الاحتياطي",
@@ -2229,6 +2263,23 @@
    "vi": "Thông báo",
    "zh": "通知"
   },
+  "Password managers": {
+   "ar": "مديرو كلمات المرور",
+   "de": "Passwortmanager",
+   "en": "Password managers",
+   "es": "Gestores de contraseñas",
+   "fr": "Gestionnaires de mots de passe",
+   "hi": "पासवर्ड मैनेजर",
+   "id": "Pengelola kata sandi",
+   "it": "Gestori di password",
+   "pl": "Menedżery haseł",
+   "pt": "Gerenciadores de senhas",
+   "ru": "Менеджеры паролей",
+   "tr": "Parola yöneticileri",
+   "uk": "Менеджери паролів",
+   "vi": "Trình quản lý mật khẩu",
+   "zh": "密码管理器"
+  },
   "Paused": {
    "ar": "متوقف مؤقتًا",
    "de": "Pausiert",
@@ -2245,6 +2296,23 @@
    "uk": "Призупинено",
    "vi": "Đã tạm dừng",
    "zh": "已暂停"
+  },
+  "Payment cards": {
+   "ar": "بطاقات الدفع",
+   "de": "Zahlungskarten",
+   "en": "Payment cards",
+   "es": "Tarjetas de pago",
+   "fr": "Cartes de paiement",
+   "hi": "भुगतान कार्ड",
+   "id": "Kartu pembayaran",
+   "it": "Carte di pagamento",
+   "pl": "Karty płatnicze",
+   "pt": "Cartões de pagamento",
+   "ru": "Платёжные карты",
+   "tr": "Ödeme kartları",
+   "uk": "Платіжні картки",
+   "vi": "Thẻ thanh toán",
+   "zh": "支付卡"
   },
   "People": {
    "ar": "الأشخاص",
@@ -2704,6 +2772,23 @@
    "uk": "Про що ви дізнаєтеся",
    "vi": "Những gì bạn được báo",
    "zh": "您会收到哪些消息"
+  },
+  "WhatsApp": {
+   "ar": "واتساب",
+   "de": "WhatsApp",
+   "en": "WhatsApp",
+   "es": "WhatsApp",
+   "fr": "WhatsApp",
+   "hi": "WhatsApp",
+   "id": "WhatsApp",
+   "it": "WhatsApp",
+   "pl": "WhatsApp",
+   "pt": "WhatsApp",
+   "ru": "WhatsApp",
+   "tr": "WhatsApp",
+   "uk": "WhatsApp",
+   "vi": "WhatsApp",
+   "zh": "WhatsApp"
   },
   "When you are at a computer": {
    "ar": "عندما تكون أمام الحاسوب",

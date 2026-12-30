@@ -45,6 +45,8 @@ struct MainView: View {
         /// A search of the messages, starting from what was typed.
         case search(String)
         case vault
+        /// What bots read of one WhatsApp account.
+        case whatsApp(String)
         /// One part of the settings.
         case settingsSection(SettingsSection)
         case account
@@ -257,6 +259,8 @@ struct MainView: View {
             }, initial: typed)
         case .vault:
             VaultView(api: api)
+        case .whatsApp(let link):
+            WhatsAppReading(api: api, link: link)
         case .account:
             OpenRustBotAccountView()
         case .editBot(let id):

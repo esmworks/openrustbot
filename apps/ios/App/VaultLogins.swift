@@ -9,6 +9,7 @@ struct VaultLoginsSection: View {
     @State private var problem: String?
     /// The form is open: for a new sign-in, or for the one being changed.
     @State private var form: LoginForm?
+    @State private var importing = false
     @State private var removing: VaultLogin?
 
     var body: some View {
@@ -33,6 +34,8 @@ struct VaultLoginsSection: View {
                     }
                     RowDivider()
                     PageRow(label: String(localized: "Add sign-in"), symbol: .plus) { form = .new }
+                    RowDivider()
+                    PageRow(label: String(localized: "Import from a file"), symbol: .file) { importing = true }
                 } else if problem == nil {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 52)
                 }
@@ -43,6 +46,7 @@ struct VaultLoginsSection: View {
         .sheet(item: $form) { form in
             VaultLoginSheet(api: api, editing: form.login) { await load() }
         }
+        .sheet(isPresented: $importing) { VaultImportSheet(api: api) { await load() } }
         .confirmationDialog(
             String(localized: "Remove sign-in"),
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),

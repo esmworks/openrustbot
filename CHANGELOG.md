@@ -18,6 +18,10 @@ start.
   space's members, requests and who sees it; where a bot is kept. With a team on the server the list switches between
   the person's own bots and the team's, a bot waiting for an answer moves to the top, and archived bots are restored or
   deleted in Settings › Spaces and folders.
+- The phone's vault keeps all the computer's does: contact details, payment cards, password managers, API documents,
+  trap keys, sign-ins brought in from a passwords file, and whether the database is encrypted. WhatsApp accounts are
+  linked on the phone, with a code to type when WhatsApp is on that same phone; what bots read of them is chosen there,
+  and the messages bots wrote are sent or deleted.
 
 ### Changed
 

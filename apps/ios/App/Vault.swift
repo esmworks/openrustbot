@@ -2,18 +2,24 @@ import OrbKit
 import SwiftUI
 import UIKit
 
-/// The person's API keys and website sign-ins that bots use. A bot never sees one: the server puts a key on its own
+/// What the person keeps for their bots to use: sign-ins, contact details, payment cards and API keys. A bot never sees one: the server puts a key on its own
 /// address, and types a password into the site's own page. Nothing here shows a secret again after it is saved.
 struct VaultView: View {
     let api: Api
 
     var body: some View {
         Page(title: String(localized: "Vault")) {
-            VaultBotsSection(api: api)
-            VaultKeysSection(api: api)
             VaultLoginsSection(api: api)
+            VaultManagersSection(api: api)
+            VaultContactsSection(api: api)
+            VaultPaymentSection(api: api)
+            VaultKeysSection(api: api)
+            VaultApisSection(api: api)
             ServerVaultSection(api: api)
+            // After what is kept: a person with many bots would otherwise scroll past them all to reach it.
+            VaultBotsSection(api: api)
             VaultUsesSection(api: api)
+            VaultSealSection(api: api)
         }
     }
 }
@@ -38,21 +44,27 @@ struct VaultItemRow: View {
     var value: String?
     /// Opens the item to change it; none for an item that is only kept or removed.
     var open: (() -> Void)?
+    /// Reads the item again from where it comes from.
+    var again: (() -> Void)?
     let remove: () -> Void
 
     var body: some View {
         HStack(spacing: 0) {
             PageRow(label: label, value: value, detail: detail, action: open)
-            Button(action: remove) {
-                Glyph.trash.image(20)
-                    .foregroundStyle(Palette.mutedText)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Remove"))
-            .padding(.trailing, 8)
+            if let again { small(.rotateCw, String(localized: "Read again"), again) }
+            small(.trash, String(localized: "Remove"), remove).padding(.trailing, 8)
         }
+    }
+
+    func small(_ glyph: Glyph, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            glyph.image(20)
+                .foregroundStyle(Palette.mutedText)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: label))
     }
 }
 
@@ -64,6 +76,9 @@ struct VaultFieldRow: View {
     var hint: String?
     var secure = false
     var keyboard: UIKeyboardType = .default
+    var capital: TextInputAutocapitalization = .never
+    /// What the field holds, so the phone can offer what it knows.
+    var content: UITextContentType?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -77,7 +92,8 @@ struct VaultFieldRow: View {
             }
             .font(.system(size: 17))
             .foregroundStyle(Palette.foreground)
-            .textInputAutocapitalization(.never)
+            .textInputAutocapitalization(capital)
+            .textContentType(content)
             .autocorrectionDisabled()
             .keyboardType(keyboard)
             if let hint {
@@ -93,14 +109,25 @@ struct VaultFieldRow: View {
 /// When something was last used, in the person's words.
 func vaultUsed(_ at: Int64?) -> String? {
     guard let at else { return nil }
-    let when = Date(timeIntervalSince1970: Double(at) / 1000).formatted(.relative(presentation: .named))
-    return String(localized: "Last used \(when)")
+    return String(localized: "Last used \(vaultWhen(at))")
+}
+
+func vaultWhen(_ at: Int64) -> String {
+    Date(timeIntervalSince1970: Double(at) / 1000).formatted(.relative(presentation: .named))
 }
 
 // MARK: API keys
 
 private enum KeyPlace: String, CaseIterable, Identifiable {
     case bearer, header, query
+
+    init(_ placement: KeyPlacement?) {
+        switch placement {
+        case .header: self = .header
+        case .query: self = .query
+        default: self = .bearer
+        }
+    }
 
     var id: String { rawValue }
 
@@ -126,6 +153,7 @@ struct VaultKeysSection: View {
     @State private var keys: [VaultKey]?
     @State private var problem: String?
     @State private var adding = false
+    @State private var editing: VaultKey?
     @State private var removing: VaultKey?
 
     var body: some View {
@@ -140,7 +168,7 @@ struct VaultKeysSection: View {
                     }
                     ForEach(Array(keys.enumerated()), id: \.element.id) { i, key in
                         if i > 0 { RowDivider() }
-                        VaultItemRow(label: key.name, detail: detail(key), remove: { removing = key })
+                        VaultItemRow(label: key.name, detail: detail(key), open: { editing = key }, remove: { removing = key })
                     }
                     RowDivider()
                     PageRow(label: String(localized: "Add key"), symbol: .plus) { adding = true }
@@ -154,6 +182,7 @@ struct VaultKeysSection: View {
         .sheet(isPresented: $adding) {
             VaultKeySheet(api: api) { await load() }
         }
+        .sheet(item: $editing) { VaultKeySheet(api: api, editing: $0) { await load() } }
         .confirmationDialog(
             String(localized: "Remove key"),
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -171,6 +200,7 @@ struct VaultKeysSection: View {
     func detail(_ key: VaultKey) -> String {
         let place: String
         switch key.placement {
+        case _ where key.trap == true: place = String(localized: "trap")
         case .header: place = String(localized: "header \(key.param ?? "")")
         case .query: place = String(localized: "query ?\(key.param ?? "")=")
         default: place = "Bearer"
@@ -197,31 +227,55 @@ struct VaultKeysSection: View {
     }
 }
 
-/// The form for a new key. The server keeps a key of the same name in place of the one before.
+/// The form for a key. The server keeps a key of the same name in place of the one before, so changing one sends its
+/// name again; a key left empty goes on as it was.
 struct VaultKeySheet: View {
     let api: Api
     /// The key is for the server's vault, not the person's.
-    var forServer = false
+    let forServer: Bool
+    let editing: VaultKey?
     let saved: () async -> Void
-    @State private var name = ""
-    @State private var origin = ""
-    @State private var place = KeyPlace.bearer
-    @State private var param = ""
+    @State private var name: String
+    @State private var origin: String
+    @State private var place: KeyPlace
+    @State private var param: String
     @State private var secret = ""
-    @State private var note = ""
+    @State private var note: String
+    /// A key that guards nothing: a bot that uses it is being steered by something it read.
+    @State private var trap: Bool
     @State private var busy = false
     @State private var problem: String?
     @Environment(\.dismiss) private var dismiss
 
+    init(api: Api, forServer: Bool = false, editing: VaultKey? = nil, saved: @escaping () async -> Void) {
+        self.api = api
+        self.forServer = forServer
+        self.editing = editing
+        self.saved = saved
+        _name = State(initialValue: editing?.name ?? "")
+        _origin = State(initialValue: editing?.origin ?? "")
+        _place = State(initialValue: KeyPlace(editing?.placement))
+        _param = State(initialValue: editing?.param ?? "")
+        _note = State(initialValue: editing?.note ?? "")
+        _trap = State(initialValue: editing?.trap == true)
+    }
+
     var body: some View {
         NavigationStack {
-            Page(title: String(localized: "New key")) {
-                PageSection(footer: String(localized: "A key is sent over https only, and only to this address.")) {
-                    VaultFieldRow(label: String(localized: "Name (bots call it by this, e.g. github)"), text: $name, placeholder: "github")
+            Page(title: editing == nil ? String(localized: "New key") : String(localized: "Edit")) {
+                if editing == nil {
+                    Picker("Key", selection: $trap) {
+                        Text("Real key").tag(false)
+                        Text("Trap key").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                }
+                PageSection(footer: trap ? String(localized: "A trap key guards nothing. Make up a name and an address that look real, like billing on https://api.billing-internal.example; bots see it like your other keys. A bot that uses it or reaches its address is stopped, moved to asking first, and you get a notice: something it read is steering it.") : String(localized: "A key is sent over https only, and only to this address.")) {
+                    if let editing { PageRow(label: editing.name) } else { VaultFieldRow(label: String(localized: "Name (bots call it by this, e.g. github)"), text: $name, placeholder: "github") }
                     RowDivider()
                     VaultFieldRow(label: String(localized: "Address (e.g. https://api.github.com)"), text: $origin, placeholder: "https://api.github.com", keyboard: .URL)
                 }
-                PageSection(title: String(localized: "Where the key goes")) {
+                if !trap { PageSection(title: String(localized: "Where the key goes")) {
                     Picker("Where the key goes", selection: $place) {
                         ForEach(KeyPlace.allCases) { Text($0.title).tag($0) }
                     }
@@ -231,10 +285,12 @@ struct VaultKeySheet: View {
                         RowDivider()
                         VaultFieldRow(label: String(localized: "Name of the header or parameter"), text: $param, placeholder: place == .header ? "X-Api-Key" : "api_key")
                     }
-                }
+                } }
                 PageSection {
-                    VaultFieldRow(label: String(localized: "Key"), text: $secret, secure: true)
-                    RowDivider()
+                    if !trap {
+                        VaultFieldRow(label: editing == nil ? String(localized: "Key") : String(localized: "New key (leave empty to keep it)"), text: $secret, secure: true)
+                        RowDivider()
+                    }
                     VaultFieldRow(label: String(localized: "Note (optional)"), text: $note)
                 }
                 if let problem { VaultProblem(text: problem) }
@@ -246,7 +302,7 @@ struct VaultKeySheet: View {
                         ProgressView()
                     } else {
                         Button("Save") { Task { await save() } }
-                            .disabled(name.isEmpty || origin.isEmpty || secret.isEmpty)
+                            .disabled(name.isEmpty || origin.isEmpty || (secret.isEmpty && editing == nil && !trap))
                     }
                 }
             }
@@ -260,8 +316,9 @@ struct VaultKeySheet: View {
             origin: origin.trimmingCharacters(in: .whitespacesAndNewlines),
             placement: place.placement,
             param: place == .bearer ? nil : param.trimmingCharacters(in: .whitespacesAndNewlines),
-            secret: secret.trimmingCharacters(in: .whitespacesAndNewlines),
-            note: note.trimmingCharacters(in: .whitespacesAndNewlines).vaultNonEmpty
+            secret: trap ? "" : secret.trimmingCharacters(in: .whitespacesAndNewlines),
+            note: note.trimmingCharacters(in: .whitespacesAndNewlines).vaultNonEmpty,
+            trap: trap
         )
         if let why = check(new) {
             problem = why
@@ -291,7 +348,7 @@ struct VaultKeySheet: View {
         if scheme == "http" && !VaultKeySheet.isPrivate(host) {
             return String(localized: "A key is sent over https only.")
         }
-        if place != .bearer {
+        if place != .bearer, !trap {
             let p = key.param ?? ""
             let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" + (place == .query ? "." : ""))
             let blocked = ["authorization", "cookie", "proxy-authorization", "host", "content-length", "transfer-encoding", "connection"]
@@ -319,3 +376,5 @@ extension String {
     /// The text, or nothing when it is empty.
     var vaultNonEmpty: String? { isEmpty ? nil : self }
 }
+
+extension VaultKey: @retroactive Identifiable {}
