@@ -563,7 +563,7 @@ impl Host {
         };
         let mut host = Self::with(endpoint, local_data, notes, servers, open);
         host.then_open = then_open;
-        host.arriving = true;
+        host.arriving = !local_server::missing(&host);
         host.press_finder = std::env::args().any(|a| a == "--finder");
         host.finder_text_once = arg("--finder-text");
         host.send_once = arg("--send");

@@ -95,6 +95,8 @@ start.
 - A power cut while the server makes its secret key no longer leaves a damaged file that keeps it from starting. A key
   file damaged some other way is named, with what to do about it; an access key filled with zeros was taken for
   a good one.
+- When the server on this computer cannot start, the app says why at once. It showed its opening screen for fifteen
+  seconds and then one line that was cut off before the reason, which stood only in the server's log.
 
 ## 0.79.0 — 2026-12-29
 

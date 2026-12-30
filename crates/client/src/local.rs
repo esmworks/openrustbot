@@ -261,6 +261,7 @@ pub async fn join_or_start(data_dir: &Path, server_bin: &Path, extra: &[&str]) -
     std::fs::create_dir_all(data_dir).with_context(|| format!("cannot make {}", data_dir.display()))?;
     let log_path = data_dir.join("server.log");
     let log = std::fs::OpenOptions::new().create(true).append(true).open(&log_path)?;
+    let before = log.metadata().map_or(0, |m| m.len());
     let mut command = Command::new(server_bin);
     // The person's shell's search path, so the server finds the agents and tools installed for them.
     let path = tokio::task::spawn_blocking(|| crate::login_path::widened(std::env::var_os("PATH"))).await.ok().flatten();
@@ -289,7 +290,10 @@ pub async fn join_or_start(data_dir: &Path, server_bin: &Path, extra: &[&str]) -
             if status.code() == Some(protocol::NEWER_DATA_EXIT) {
                 return Err(NewerData.into());
             }
-            bail!("the server stopped as it started ({status}); see {}", log_path.display());
+            match why_stopped(&log_path, before) {
+                Some(why) => bail!("{why} ({})", log_path.display()),
+                None => bail!("the server stopped as it started ({status}); see {}", log_path.display()),
+            }
         }
         let mine = std::fs::read(data_dir.join(protocol::LOCAL_SERVER_FILE))
             .ok()
@@ -308,6 +312,33 @@ pub async fn join_or_start(data_dir: &Path, server_bin: &Path, extra: &[&str]) -
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
+}
+
+/// The most of a server's last error that is shown, in characters.
+const WHY_SHOWN: usize = 600;
+
+/// What the server gave as the reason it stopped, from what it wrote to its log past the first `before` bytes: an
+/// earlier start's error may stand before them, and is not this one's.
+fn why_stopped(log: &Path, before: u64) -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(log).ok()?;
+    file.seek(SeekFrom::Start(before)).ok()?;
+    let mut wrote = Vec::new();
+    file.read_to_end(&mut wrote).ok()?;
+    last_error(&String::from_utf8_lossy(&wrote))
+}
+
+/// The error a program ended with, as Rust prints one returned from `main` (`Error: …`, then its causes under
+/// `Caused by:`), in one line.
+fn last_error(wrote: &str) -> Option<String> {
+    let lines: Vec<&str> = wrote.lines().collect();
+    let at = lines.iter().rposition(|l| l.starts_with("Error: "))?;
+    let said = lines.iter().skip(at).map(|l| l.strip_prefix("Error: ").unwrap_or(l).trim());
+    let said = said.take_while(|l| !l.starts_with("Stack backtrace:")).filter(|l| !l.is_empty() && *l != "Caused by:");
+    // Several causes are numbered, `0: …`.
+    let plain = said.map(|l| l.split_once(": ").filter(|(n, _)| n.parse::<u32>().is_ok()).map_or(l, |(_, rest)| rest));
+    let why: String = plain.collect::<Vec<_>>().join(": ").chars().take(WHY_SHOWN).collect();
+    (!why.is_empty()).then_some(why)
 }
 
 /// How long a starting server is waited for: [`START_WAIT`], and longer while it converts its database (encrypting
@@ -408,6 +439,34 @@ mod tests {
     fn a_program_is_named_as_its_process_shows_it() {
         let bin = Path::new("/opt/orb/bin/orb-server").with_extension(std::env::consts::EXE_EXTENSION);
         assert_eq!(program_of(&bin).as_deref(), Some("orb-server"));
+    }
+
+    #[test]
+    fn the_error_a_server_ended_with_is_told_in_one_line_with_its_causes() {
+        let one = "INFO listening\nError: the key in /d/secret-key cannot be used\n\nCaused by:\n    it is zero-filled\n";
+        assert_eq!(last_error(one).as_deref(), Some("the key in /d/secret-key cannot be used: it is zero-filled"));
+        let more = "Error: a\n\nCaused by:\n    0: b\n    1: c: d\n\nStack backtrace:\n   0: main\n";
+        assert_eq!(last_error(more).as_deref(), Some("a: b: c: d"));
+        assert_eq!(last_error("INFO listening\nINFO stopping\n"), None);
+        assert_eq!(last_error(&format!("Error: {}", "ğ".repeat(5000))).map(|w| w.chars().count()), Some(WHY_SHOWN));
+    }
+
+    /// The person reads why it stopped, not only that it did, and not what an earlier start stopped on.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_server_that_cannot_start_says_why() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("server");
+        let start = async |script: &str| {
+            std::fs::write(&bin, format!("#!/bin/sh\n{script}\n")).unwrap();
+            std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+            format!("{:#}", join_or_start(&dir.path().join("data"), &bin, &[]).await.unwrap_err())
+        };
+        let said = start("echo 'Error: the access key is damaged' >&2; exit 1").await;
+        assert!(said.starts_with("the access key is damaged") && said.contains("server.log"), "{said}");
+        let said = start("exit 3").await;
+        assert!(said.starts_with("the server stopped as it started") && !said.contains("damaged"), "{said}");
     }
 
     #[test]

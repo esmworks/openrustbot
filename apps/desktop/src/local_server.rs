@@ -1,7 +1,30 @@
 //! The server on this computer: finding the one running on the data folder or starting one, and starting it
-//! again when it stops.
+//! again when it stops. When it cannot be started, the window says so at once and in full.
 
 use super::*;
+use rune::{El, text};
+use session_view::palette::Pal;
+
+/// Marks a transcript line as the reason the server here does not run: `server-trouble:<words>`.
+const TROUBLE: &str = "server-trouble:";
+
+/// The transcript's words for a line that says why the server here does not run. A plain note keeps to one line, which
+/// ends before the reason: the data folder's path comes first.
+fn trouble(words: &str) -> String {
+    format!("{}{TROUBLE}{words}", session_view::HOST_PART)
+}
+
+/// The line [`trouble`] wrote, over as many lines as it needs.
+pub(crate) fn part(p: &Pal, body: &str) -> Option<El> {
+    let words = body.strip_prefix(session_view::HOST_PART)?.strip_prefix(TROUBLE)?;
+    Some(text(words.to_owned()).key("server-trouble").font(rune::tok::type_::BODY).color(p.text).wrap().w_full())
+}
+
+/// Whether the local server could not be reached or started as the app opened, so there is nothing for the opening
+/// screen to wait for: [`local_server`] then gives no key.
+pub(crate) fn missing(s: &Host) -> bool {
+    s.local_data.is_some() && s.then_open.is_none() && s.api.endpoint().key.is_empty()
+}
 
 /// Starts of a crashed server in a row that came to nothing; after `RESTART_TRIES` the app stops trying, so a
 /// server that cannot start is not started again and again.
@@ -69,7 +92,7 @@ pub(crate) async fn find_local_server(data: &std::path::Path, headless: bool, (i
             Err(e) => {
                 let tries = FAILED_RESTARTS.fetch_add(1, Ordering::Relaxed) + 1;
                 if tries >= RESTART_TRIES {
-                    note(t!("main_server_crashed", tries = tries, why = format!("{e:#}")));
+                    note(trouble(&t!("main_server_crashed", tries = tries, why = format!("{e:#}"))));
                 }
                 return None;
             }
@@ -106,7 +129,7 @@ pub(crate) fn local_server(data: &std::path::Path, notes: &mut Vec<String>) -> E
     let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
         Ok(rt) => rt,
         Err(e) => {
-            notes.push(t!("main_local_server_failed", dir = data.display(), why = e));
+            notes.push(trouble(&t!("main_local_server_failed", dir = data.display(), why = e)));
             return Endpoint { base: "http://127.0.0.1:7420".into(), key: String::new() };
         }
     };
@@ -129,11 +152,11 @@ pub(crate) fn local_server(data: &std::path::Path, notes: &mut Vec<String>) -> E
             local.endpoint
         }
         Err(e) if e == NEWER_DATA => {
-            notes.push(t!("main_data_from_newer_version", dir = data.display()));
+            notes.push(trouble(&t!("main_data_from_newer_version", dir = data.display())));
             Endpoint { base: "http://127.0.0.1:7420".into(), key: String::new() }
         }
         Err(e) => {
-            notes.push(t!("main_local_server_failed", dir = data.display(), why = e));
+            notes.push(trouble(&t!("main_local_server_failed", dir = data.display(), why = e)));
             Endpoint { base: "http://127.0.0.1:7420".into(), key: String::new() }
         }
     }
@@ -144,4 +167,16 @@ pub(crate) const NEWER_DATA: &str = "\u{0}newer data";
 
 pub(crate) fn tracing_note(msg: &str) {
     eprintln!("openrustbot-desktop: {msg}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn why_the_server_does_not_run_is_drawn_by_the_app_and_other_notes_are_not() {
+        let p = session_view::palette::pal(true);
+        assert!(part(&p, &trouble("the secret key is damaged")).is_some());
+        assert!(part(&p, "the secret key is damaged").is_none());
+    }
 }

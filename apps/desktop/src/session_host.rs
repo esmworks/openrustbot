@@ -407,7 +407,7 @@ impl TimelineHost for Host {
         (n > 0).then(|| plural!("main_new_messages", n))
     }
     fn host_part(&self, p: &Pal, body: &str) -> Option<El> {
-        shell::divider(p, body).or_else(|| actions::earlier_reply(self, p, body)).or_else(|| chat_marks::part(self, p, body)).or_else(|| cards::part(self, p, body)).or_else(|| chat_media::part(self, p, body))
+        shell::divider(p, body).or_else(|| actions::earlier_reply(self, p, body)).or_else(|| chat_marks::part(self, p, body)).or_else(|| cards::part(self, p, body)).or_else(|| chat_media::part(self, p, body)).or_else(|| local_server::part(p, body))
     }
     /// A card's state, the bot's colour and the store move with the version.
     fn host_part_version(&self) -> u64 {
