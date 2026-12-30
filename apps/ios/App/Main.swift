@@ -173,6 +173,8 @@ struct MainView: View {
         .onChange(of: Notices.shared.token) { Task { await register() } }
         .onChange(of: Notices.shared.opened) { openTapped() }
         .onChange(of: store.skillSuggestionsChanges) { Task { await refreshSuggestions() } }
+        // The person's own name stands under the list, whichever device it was changed on.
+        .onChange(of: store.profileChanges) { Task { await refreshCatalog() } }
         .onChange(of: store.peopleChanges) { Task { if let now = try? await api.people() { people = now } } }
         // What the phone keeps of the server is written when the app leaves the screen, the moment it may be ended.
         .onChange(of: scenePhase) { before, _ in

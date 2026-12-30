@@ -360,7 +360,7 @@ struct BotEditor: View {
 
     /// Pausing is the phone's here, where the desktop pauses from its list; archiving goes at once, as there.
     func pauseAndArchive(_ bot: Bot) -> some View {
-        PageSection(footer: String(localized: "Its current work stopped and its routines are skipped; what you write starts again when you resume it.")) {
+        PageSection(footer: paused ? String(localized: "Its current work stopped and its routines are skipped; what you write starts again when you resume it.") : nil) {
             ToggleRow(label: String(localized: "Paused"), isOn: $paused)
             if mine, bot.assistant != true {
                 RowDivider()

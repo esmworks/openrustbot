@@ -71,6 +71,8 @@ start.
 - The phone's dark theme was called "look.dark" in English.
 - On the phone, a group chat goes by its own name and faces instead of its first bot's.
 - On the phone, a page moves to what went wrong when a save fails, instead of leaving it out of sight below.
+- On the phone, a name changed in the profile shows under the bot list at once, and a bot that runs is no longer said to
+  have stopped its work in its settings.
 - The iPhone app no longer stays unable to connect once a server holds a very long reply. The phone refused any change
   over 1 MiB, asked for it again at every try and never got past it.
 - On Windows over Remote Desktop, the app draws with the faster graphics card instead of the one built into the
