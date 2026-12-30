@@ -347,6 +347,9 @@ final class URLFeedSocket: FeedSocket, @unchecked Sendable {
 
     init(_ request: URLRequest) {
         task = URLSession.shared.webSocketTask(with: request)
+        // A message carries all its steps and thoughts, and a long turn's passes the system's 1 MiB. One refused here
+        // is sent again at every try, as the feed goes on from the last change it read, so the phone never connects.
+        task.maximumMessageSize = 64 << 20
     }
 
     func resume() { task.resume() }
