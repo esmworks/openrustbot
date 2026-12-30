@@ -10,7 +10,8 @@ final class Tunnels: @unchecked Sendable {
     static let shared = Tunnels()
 
     private let lock = NSLock()
-    /// The one tunnel kept, and the account server it goes to: the phone shows one server at a time.
+    /// The one tunnel kept, and the account server it goes to: the phone shows one server at a time. A page that talks
+    /// to a second one meanwhile has tunnels of its own, as sharing these would end the open server's.
     private var kept: (server: String, handle: UInt64)?
     /// The one wait for a tunnel being made, shared by every request that needs it.
     private var settling: (handle: UInt64, task: Task<State, Never>)?

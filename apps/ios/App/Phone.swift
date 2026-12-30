@@ -102,6 +102,21 @@ final class Phone {
         return bot
     }
 
+    /// Which bots of a server that is not the open one are linked; false from one too old to have links.
+    func learnLinks(of server: String, from api: Api, bots: [Bot]) async throws -> Bool {
+        do {
+            links.read(try await api.linkedBots(), of: server, names: Dictionary(bots.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a }))
+            return true
+        } catch let e as ServerError where e.status == 404 {
+            links.forget(server)
+            return false
+        }
+    }
+
+    func linked(_ bot: String, named name: String, to link: String, on server: String) {
+        links.linked(bot, named: name, to: link, on: server)
+    }
+
     func unlink(_ bot: String, on server: String, from api: Api) async throws {
         try await api.unlink(bot: bot)
         links.unlinked(bot, on: server)

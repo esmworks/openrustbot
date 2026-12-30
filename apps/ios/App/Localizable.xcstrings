@@ -53082,95 +53082,6 @@
         }
       }
     },
-    "Works without asking. A step a rule says to always ask about still waits for you." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sormadan çalışır. \"Her zaman sor\" kurallarına uyan bir adım yine sizi bekler."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يعمل دون سؤال. وأي خطوة تقضي قاعدة بالسؤال عنها دائمًا تظل بانتظارك."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Arbeitet ohne Nachfrage. Ein Schritt, bei dem eine Regel immer Nachfragen verlangt, wartet trotzdem auf dich."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trabaja sin preguntar. Un paso para el que una regla indica preguntar siempre sigue esperándote."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Travaille sans demander. Une étape pour laquelle une règle impose de toujours demander vous attend quand même."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "बिना पूछे काम करता है। जिस चरण के बारे में नियम हमेशा पूछने को कहता है, वह फिर भी आपका इंतज़ार करता है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bekerja tanpa bertanya. Langkah yang menurut aturan harus selalu ditanyakan tetap menunggu Anda."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lavora senza chiedere. Un passaggio per cui una regola dice di chiedere sempre attende comunque te."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Działa bez pytania. Krok, o który reguła każe zawsze pytać, nadal czeka na Ciebie."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trabalha sem perguntar. Uma etapa para a qual uma regra manda perguntar sempre continua esperando por você."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Работает без вопросов. Шаг, о котором правило велит всегда спрашивать, всё равно ждёт вас."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Працює без запитань. Крок, про який правило велить завжди питати, усе одно чекає на вас."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Làm việc mà không cần hỏi. Bước nào có quy tắc luôn hỏi vẫn sẽ chờ bạn."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无需询问即可工作。规则要求始终询问的步骤仍会等待你。"
-          }
-        }
-      }
-    },
     "Permission mode" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -57528,95 +57439,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "表格"
-          }
-        }
-      }
-    },
-    "What the bot keeps in order is here as tables. The bot adds and changes the rows." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Botun düzenli tuttuğu şeyler burada tablo olarak durur. Satırları bot ekler ve değiştirir."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ما يحتفظ به البوت منظّمًا يظهر هنا في جداول. والبوت هو من يضيف الصفوف ويغيّرها."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Was der Bot ordentlich festhält, steht hier als Tabellen. Der Bot fügt die Zeilen hinzu und ändert sie."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lo que el bot mantiene en orden está aquí en forma de tablas. El bot añade y cambia las filas."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce que le bot tient en ordre se trouve ici sous forme de tableaux. Le bot ajoute et modifie les lignes."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "बॉट जो चीज़ें व्यवस्थित रखता है, वे यहाँ टेबल के रूप में हैं। रो बॉट जोड़ता और बदलता है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hal-hal yang dirapikan bot ada di sini sebagai tabel. Bot menambah dan mengubah barisnya."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ciò che il bot tiene in ordine è qui sotto forma di tabelle. Il bot aggiunge e modifica le righe."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "To, co bot trzyma w porządku, jest tu pokazane jako tabele. Wiersze dodaje i zmienia bot."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O que o bot mantém organizado está aqui em forma de tabelas. O bot adiciona e altera as linhas."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "То, что бот ведёт в порядке, показано здесь в виде таблиц. Строки добавляет и изменяет бот."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Те, що бот веде в порядку, показано тут у вигляді таблиць. Рядки додає й змінює бот."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Những gì bot giữ gọn gàng nằm ở đây dưới dạng bảng. Bot thêm và sửa các dòng."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "机器人整理保存的内容以表格形式放在这里。行由机器人添加和修改。"
           }
         }
       }
@@ -132109,95 +131931,6 @@
         }
       }
     },
-    "On each server the bot keeps its own chats, tasks, files and accounts. You take its settings from one to another in the app on your computer." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "على كل خادم يحتفظ البوت بمحادثاته ومهامه وملفاته وحساباته. تنقل إعداداته من خادم إلى آخر في التطبيق على حاسوبك."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auf jedem Server behält der Bot eigene Chats, Aufgaben, Dateien und Konten. Seine Einstellungen überträgst du in der App auf deinem Computer von einem zum anderen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En cada servidor el bot mantiene sus propios chats, tareas, archivos y cuentas. Sus ajustes se llevan de uno a otro en la app de tu ordenador."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sur chaque serveur, le bot garde ses conversations, tâches, fichiers et comptes. Vous portez ses réglages de l’un à l’autre dans l’app sur votre ordinateur."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "हर सर्वर पर बॉट की अपनी बातचीतें, कार्य, फ़ाइलें और अकाउंट रहते हैं। उसकी सेटिंग एक से दूसरे पर आप अपने कंप्यूटर के ऐप में ले जाते हैं।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Di tiap server bot menyimpan obrolan, tugas, file, dan akunnya sendiri. Anda membawa pengaturannya dari satu ke yang lain di aplikasi di komputer Anda."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Su ogni server il bot ha le sue conversazioni, compiti, file e account. Porti le sue impostazioni da uno all’altro nell’app sul computer."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Na każdym serwerze bot ma własne rozmowy, zadania, pliki i konta. Ustawienia przenosisz z jednego na drugi w aplikacji na komputerze."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Em cada servidor o bot mantém as próprias conversas, tarefas, arquivos e contas. Você leva as configurações dele de um para outro no app do computador."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "На каждом сервере у бота свои чаты, задачи, файлы и аккаунты. Настройки переносятся с одного на другой в приложении на компьютере."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Botun sohbetleri, görevleri, dosyaları ve hesapları her sunucuda ayrıdır. Ayarlarını birinden ötekine bilgisayarındaki uygulamadan götürürsün."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "На кожному сервері бот має свої чати, завдання, файли й облікові записи. Налаштування переносять з одного на інший у застосунку на комп’ютері."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trên mỗi máy chủ, bot giữ cuộc trò chuyện, nhiệm vụ, tệp và tài khoản riêng. Bạn mang cài đặt của nó từ nơi này sang nơi khác trong ứng dụng trên máy tính."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在每台服务器上，机器人保留自己的会话、任务、文件和账号。可在电脑上的应用中把它的设置从一台带到另一台。"
-          }
-        }
-      }
-    },
     "There it is called %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -194913,6 +194646,12 @@
             "state" : "translated",
             "value" : "深色"
           }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dark"
+          }
         }
       }
     },
@@ -230289,6 +230028,4085 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@”及其中的文件夹将被删除。其中的文件和页面会留在资料库的顶层。"
+          }
+        }
+      }
+    },
+    "%@ connects to your Linux machine over SSH, installs OpenRustBot and links the server to your openrustbot.com account. The task is written in your chat with %@; nothing runs until you send it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يتصل %@ بجهاز Linux لديك عبر SSH، ويثبّت OpenRustBot، ويربط الخادم بحسابك على openrustbot.com. تُكتب المهمة في محادثتك مع %@؛ ولا يعمل شيء حتى ترسلها."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ verbindet sich per SSH mit deinem Linux-Rechner, installiert OpenRustBot und verknüpft den Server mit deinem openrustbot.com-Konto. Die Aufgabe wird in deinen Chat mit %@ geschrieben; nichts läuft, bis du sie sendest."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ se conecta a tu máquina Linux por SSH, instala OpenRustBot y vincula el servidor a tu cuenta de openrustbot.com. La tarea se escribe en tu chat con %@; nada se ejecuta hasta que la envíes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ se connecte à votre machine Linux en SSH, installe OpenRustBot et relie le serveur à votre compte openrustbot.com. La tâche est écrite dans votre conversation avec %@ ; rien ne s’exécute tant que vous ne l’envoyez pas."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ SSH से आपकी Linux मशीन से जुड़ता है, OpenRustBot इंस्टॉल करता है और सर्वर को आपके openrustbot.com खाते से लिंक करता है। यह कार्य %@ के साथ आपकी बातचीत में लिखा जाता है; आपके भेजने तक कुछ नहीं चलता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ terhubung ke mesin Linux Anda lewat SSH, memasang OpenRustBot, dan menautkan server ke akun openrustbot.com Anda. Tugas ini ditulis di obrolan Anda dengan %@; tidak ada yang berjalan sebelum Anda mengirimnya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ si collega alla tua macchina Linux via SSH, installa OpenRustBot e collega il server al tuo account openrustbot.com. Il compito viene scritto nella tua conversazione con %@; non parte nulla finché non lo invii."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot %@ łączy się z twoją maszyną z Linuksem przez SSH, instaluje OpenRustBot i łączy serwer z twoim kontem openrustbot.com. Zadanie zostaje wpisane w twojej rozmowie z botem %@; nic się nie uruchomi, dopóki go nie wyślesz."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ se conecta à sua máquina Linux por SSH, instala o OpenRustBot e vincula o servidor à sua conta do openrustbot.com. A tarefa é escrita na sua conversa com %@; nada é executado até você enviar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ подключается к вашей Linux-машине по SSH, устанавливает OpenRustBot и привязывает сервер к вашему аккаунту openrustbot.com. Задание появится в вашем чате с %@; ничего не запустится, пока вы его не отправите."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, Linux makinenize SSH ile bağlanıp OpenRustBot'u kurar ve sunucuyu openrustbot.com hesabınıza bağlar. Görev %@ ile sohbetinize yazılır; siz gönderene kadar hiçbir şey çalışmaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ підключається до вашої Linux-машини через SSH, встановлює OpenRustBot і прив’язує сервер до вашого облікового запису openrustbot.com. Завдання з’явиться у вашому чаті з %@; нічого не запуститься, доки ви його не надішлете."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ kết nối đến máy Linux của bạn qua SSH, cài OpenRustBot và liên kết máy chủ với tài khoản openrustbot.com của bạn. Nhiệm vụ được viết sẵn trong cuộc trò chuyện của bạn với %@; không có gì chạy cho đến khi bạn gửi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 会通过 SSH 连接你的 Linux 机器，安装 OpenRustBot，并将服务器关联到你的 openrustbot.com 账号。任务会写进你与 %@ 的会话；在你发送之前不会运行任何东西。"
+          }
+        }
+      }
+    },
+    "%lld things changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "تغيّر %lld شيء"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "تغيّر %lld شيء"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "تغيّر %lld شيئان"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "تغيّرت %lld أشياء"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "تغيّر %lld شيئًا"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "تغيّر %lld شيء"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Sache geändert"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Sachen geändert"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld thing changed"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld things changed"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld cosa cambiada"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld cosas cambiadas"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld élément modifié"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld éléments modifiés"
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld चीज़ बदली"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld चीज़ें बदलीं"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hal berubah"
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld cosa cambiata"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld cose cambiate"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Zmieniła się %lld rzecz"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Zmieniły się %lld rzeczy"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Zmieniło się %lld rzeczy"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Zmieniło się %lld rzeczy"
+                }
+              }
+            }
+          }
+        },
+        "pt" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item mudou"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld itens mudaram"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Изменён %lld пункт"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Изменено %lld пункта"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Изменено %lld пунктов"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Изменено %lld пункта"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld şey değişti"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld şey değişti"
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Змінено %lld пункт"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Змінено %lld пункти"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Змінено %lld пунктів"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Змінено %lld пункту"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld mục đã đổi"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 项已改变"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "A bot you pick changes only after you have seen what would change." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "البوت الذي تختاره لا يتغير إلا بعد أن ترى ما سيتغير."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein gewählter Bot ändert sich erst, nachdem du gesehen hast, was sich ändern würde."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El bot que elijas solo cambia después de que veas qué cambiaría."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un bot choisi ne change qu’après que vous avez vu ce qui changerait."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आपका चुना बॉट तभी बदलता है जब आप देख लें कि क्या बदलेगा।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot yang Anda pilih baru berubah setelah Anda melihat apa yang akan berubah."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il bot che scegli cambia solo dopo che hai visto cosa cambierebbe."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wybrany bot zmieni się dopiero, gdy zobaczysz, co by się zmieniło."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O bot que você escolher só muda depois que você vir o que mudaria."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранный вами бот изменится только после того, как вы увидите, что изменится."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seçtiğin bot, neyin değişeceğini görmeden değişmez."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вибраний вами бот зміниться лише після того, як ви побачите, що саме зміниться."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot bạn chọn chỉ thay đổi sau khi bạn đã xem những gì sẽ đổi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你选的机器人只会在你看过改动内容之后才改变。"
+          }
+        }
+      }
+    },
+    "A new bot is made with the same instructions, skills and routines. The routines come switched off." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُنشأ بوت جديد بالتعليمات والمهارات والروتينات نفسها. وتأتي الروتينات متوقفة."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein neuer Bot wird mit denselben Anweisungen, Skills und Routinen angelegt. Die Routinen kommen ausgeschaltet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se crea un bot nuevo con las mismas instrucciones, habilidades y rutinas. Las rutinas llegan desactivadas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un nouveau bot est créé avec les mêmes instructions, compétences et routines. Les routines arrivent désactivées."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "उन्हीं निर्देशों, कौशल और रूटीन के साथ नया बॉट बनता है। रूटीन बंद हालत में आते हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot baru dibuat dengan instruksi, keterampilan, dan rutin yang sama. Rutinnya datang dalam keadaan nonaktif."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viene creato un nuovo bot con le stesse istruzioni, competenze e routine. Le routine arrivano disattivate."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Powstaje nowy bot z tymi samymi instrukcjami, umiejętnościami i rutynami. Rutyny są wyłączone."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um novo bot é criado com as mesmas instruções, habilidades e rotinas. As rotinas vêm desativadas."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создаётся новый бот с теми же инструкциями, навыками и рутинами. Рутины будут выключены."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aynı talimatlar, beceriler ve rutinlerle yeni bir bot kurulur. Rutinler kapalı gelir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Створюється новий бот із тими самими інструкціями, навичками та рутинами. Рутини будуть вимкнені."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Một bot mới được tạo với cùng chỉ dẫn, kỹ năng và quy trình. Các quy trình đến ở trạng thái tắt."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将创建一个指令、技能和例程都相同的新机器人。例程默认是关闭的。"
+          }
+        }
+      }
+    },
+    "Already joined with the one on %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مرتبط بالفعل بنظيره على %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereits mit dem auf %@ verbunden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya está unido al de %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déjà relié à celui de %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ वाले से पहले ही जुड़ा है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sudah tertaut dengan yang di %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Già unito a quello su %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Już połączony z botem na %@"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Já está unido ao de %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уже объединён с ботом на %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaten %@ üzerindekiyle bağlı"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уже об’єднано з ботом на %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã liên kết với bot trên %@ rồi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已与 %@ 上的关联"
+          }
+        }
+      }
+    },
+    "Already the same as on %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مطابق أصلًا لما على %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schon gleich wie auf %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya era igual que en %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déjà identique à %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पहले से %@ वाले जैसा है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sudah sama dengan di %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Già uguale a quello su %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Już tak samo jak na %@"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Já está igual ao de %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уже так же, как на %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaten %@ üzerindekiyle aynı"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уже так само, як на %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã giống trên %@ rồi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已与 %@ 上的一致"
+          }
+        }
+      }
+    },
+    "Before" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قبل"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorher"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avant"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पहले"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sebelum"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prima"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przedtem"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "До"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önce"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "До"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trước"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "之前"
+          }
+        }
+      }
+    },
+    "Emptied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سيُفرَّغ"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird geleert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se vacía"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vidé"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "खाली किया जाएगा"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dikosongkan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svuotato"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opróżnione"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esvaziado"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Будет очищено"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boşaltılır"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Буде очищено"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sẽ bị xóa trống"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清空"
+          }
+        }
+      }
+    },
+    "Make these changes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إجراء هذه التغييرات"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Änderungen übernehmen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hacer estos cambios"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appliquer ces changements"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ये बदलाव करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terapkan perubahan ini"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applica le modifiche"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wprowadź te zmiany"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fazer essas mudanças"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Внести изменения"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Değişiklikleri yap"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Внести зміни"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thực hiện các thay đổi này"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用这些改动"
+          }
+        }
+      }
+    },
+    "New server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خادم جديد"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuer Server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuevo servidor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveau serveur"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "नया सर्वर"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server baru"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuovo server"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nowy serwer"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Novo servidor"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый сервер"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeni sunucu"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новий сервер"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Máy chủ mới"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新服务器"
+          }
+        }
+      }
+    },
+    "No install code came from the account: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يصل من الحساب رمز تثبيت: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vom Konto kam kein Installationscode: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La cuenta no dio ningún código de instalación: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun code d’installation n’est venu du compte : %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "खाते से कोई इंस्टॉल कोड नहीं आया: %@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akun tidak mengirim kode pemasangan: %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dall’account non è arrivato alcun codice di installazione: %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Z konta nie przyszedł kod instalacji: %@"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A conta não retornou um código de instalação: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось получить код установки из аккаунта: %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hesaptan kurulum kodu alınamadı: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося отримати код встановлення з облікового запису: %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tài khoản không cấp mã cài đặt: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "账号未返回安装码：%@"
+          }
+        }
+      }
+    },
+    "No server on the machine yet?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ليس على الجهاز خادم بعد؟"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch kein Server auf dem Rechner?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Aún no hay servidor en la máquina?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore de serveur sur la machine ?"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "मशीन पर अभी सर्वर नहीं है?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Belum ada server di mesin itu?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sulla macchina non c’è ancora un server?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie ma jeszcze serwera na tej maszynie?"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda não há servidor na máquina?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На машине ещё нет сервера?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Makinede henüz sunucu yok mu?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На машині ще немає сервера?"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Máy chưa có máy chủ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "机器上还没有服务器？"
+          }
+        }
+      }
+    },
+    "Now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الآن"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maintenant"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अभी"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sekarang"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ora"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teraz"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agora"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сейчас"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Şimdi"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зараз"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiện tại"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "现在"
+          }
+        }
+      }
+    },
+    "Now the same as on %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "صار الآن مطابقًا لما على %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt gleich wie auf %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora igual que en %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désormais identique à %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अब %@ वाले जैसा ही है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sekarang sama dengan di %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ora è uguale a quello su %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teraz tak samo jak na %@"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agora está igual ao de %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Теперь так же, как на %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artık %@ üzerindekiyle aynı"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тепер так само, як на %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giờ đã giống trên %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "现在与 %@ 上的一致了"
+          }
+        }
+      }
+    },
+    "Open there" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فتح هناك"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dort öffnen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir allí"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir là-bas"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वहाँ खोलें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buka di sana"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apri lì"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otwórz tam"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir lá"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть там"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orada aç"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відкрити там"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở ở đó"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在那边打开"
+          }
+        }
+      }
+    },
+    "Routine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "روتين"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Routine"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rutina"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Routine"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "रूटीन"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rutin"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Routine"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rutyna"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rotina"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рутина"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rutin"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рутина"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quy trình"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "例程"
+          }
+        }
+      }
+    },
+    "Set up with %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الإعداد مع %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit %@ einrichten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurar con %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurer avec %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ से सेट करवाएँ"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siapkan dengan %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configura con %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skonfiguruj z botem %@"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurar com %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настроить с ботом %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ile kur"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Налаштувати з ботом %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thiết lập cùng %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用 %@ 设置"
+          }
+        }
+      }
+    },
+    "Skill" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مهارة"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skill"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Habilidad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compétence"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कौशल"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keterampilan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Competenza"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umiejętność"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Habilidade"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Навык"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beceri"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Навичка"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kỹ năng"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "技能"
+          }
+        }
+      }
+    },
+    "Something else" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "شيء آخر"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Etwas anderes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otra cosa"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autre chose"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कुछ और"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yang lain"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altro"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coś innego"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outra coisa"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другое"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Başka bir şey"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Інше"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thứ khác"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他内容"
+          }
+        }
+      }
+    },
+    "Steps it is held back on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الخطوات التي يُوقَف عندها"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schritte, bei denen er zurückgehalten wird"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasos en los que se le frena"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étapes sur lesquelles il est retenu"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "जिन चरणों पर रोक है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Langkah yang ditahan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passi su cui viene frenato"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kroki, przy których jest wstrzymywany"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passos em que ele é contido"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шаги, на которых его сдерживают"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durdurulduğu adımlar"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кроки, на яких його стримують"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các bước bị giữ lại"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "受限的步骤"
+          }
+        }
+      }
+    },
+    "Take it there" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أخذه إلى هناك"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dorthin mitnehmen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llevarlo allí"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’emmener là-bas"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वहाँ भी ले जाएँ"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bawa ke sana"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Portalo lì"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przenieś go tam"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Levar para lá"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенести и туда"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oraya da götür"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенести й туди"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mang sang đó"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "带过去"
+          }
+        }
+      }
+    },
+    "Take its settings there to make that one the same as this. You see what changes first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انقل إعداداته إلى هناك لتجعل ذاك مطابقًا لهذا. ترى أولًا ما سيتغير."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übertrage seine Einstellungen dorthin, um jenen wie diesen zu machen. Du siehst zuerst, was sich ändert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lleva sus ajustes allí para que aquel quede igual que este. Primero ves qué cambia."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Portez ses réglages là-bas pour rendre celui-là identique à celui-ci. Vous voyez d’abord ce qui change."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इसकी सेटिंग वहाँ ले जाएँ ताकि वह इसके जैसा हो जाए। पहले आप देखते हैं कि क्या बदलेगा।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bawa pengaturannya ke sana agar yang di sana sama dengan ini. Anda melihat dulu apa yang berubah."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Porta lì le sue impostazioni per renderlo uguale a questo. Prima vedi cosa cambia."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przenieś tam jego ustawienia, aby tamten był taki sam jak ten. Najpierw zobaczysz, co się zmieni."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leve as configurações dele para lá para deixar aquele igual a este. Você vê antes o que muda."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенесите туда его настройки, чтобы сделать того бота таким же. Сначала вы увидите, что изменится."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oradakini buradakiyle aynı yapmak için ayarlarını oraya götür. Neyin değişeceğini önce görürsün."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенесіть туди його налаштування, щоб зробити того бота таким самим. Спершу ви побачите, що зміниться."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mang cài đặt của nó sang đó để bot bên đó giống bot này. Bạn xem trước những gì thay đổi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把它的设置带到那边，让那边的与这个一致。你会先看到哪些会改变。"
+          }
+        }
+      }
+    },
+    "Take the settings there" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نقل الإعدادات إلى هناك"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstellungen dorthin übertragen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llevar allí los ajustes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Y porter les réglages"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सेटिंग वहाँ ले जाएँ"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bawa pengaturan ke sana"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Porta lì le impostazioni"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przenieś tam ustawienia"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Levar as configurações para lá"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенести туда настройки"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ayarlarını oraya götür"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенести туди налаштування"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mang cài đặt sang đó"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把设置带过去"
+          }
+        }
+      }
+    },
+    "The same bot can live on more than one of your servers. On each it keeps its own chats, tasks, files and accounts; the servers never speak to each other, and nothing is carried over unless you do it here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يمكن للبوت نفسه أن يعيش على أكثر من خادم من خوادمك. وعلى كل منها يحتفظ بمحادثاته ومهامه وملفاته وحساباته؛ الخوادم لا تتحدث فيما بينها أبدًا، ولا يُنقل شيء ما لم تنقله من هنا."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Derselbe Bot kann auf mehreren deiner Server leben. Auf jedem behält er eigene Chats, Aufgaben, Dateien und Konten; die Server sprechen nie miteinander, und nichts wird übertragen, außer du tust es hier."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El mismo bot puede vivir en varios de tus servidores. En cada uno mantiene sus propios chats, tareas, archivos y cuentas; los servidores nunca hablan entre sí, y no se traslada nada a menos que lo hagas aquí."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le même bot peut vivre sur plusieurs de vos serveurs. Sur chacun, il garde ses conversations, tâches, fichiers et comptes ; les serveurs ne se parlent jamais, et rien n’est transféré sauf si vous le faites ici."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "एक ही बॉट आपके एक से ज़्यादा सर्वर पर रह सकता है। हर सर्वर पर उसकी अपनी बातचीतें, कार्य, फ़ाइलें और अकाउंट रहते हैं; सर्वर आपस में कभी बात नहीं करते, और जब तक आप यहाँ से न करें कुछ साथ नहीं जाता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot yang sama bisa berada di lebih dari satu server Anda. Di tiap server ia menyimpan obrolan, tugas, file, dan akunnya sendiri; server tidak pernah saling berbicara, dan tidak ada yang dibawa kecuali Anda melakukannya di sini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo stesso bot può vivere su più di uno dei tuoi server. Su ognuno ha le sue conversazioni, compiti, file e account; i server non si parlano mai e nulla viene portato da uno all’altro, se non lo fai tu qui."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten sam bot może działać na więcej niż jednym z twoich serwerów. Na każdym ma własne rozmowy, zadania, pliki i konta; serwery nigdy się ze sobą nie komunikują i nic nie jest przenoszone, chyba że zrobisz to tutaj."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O mesmo bot pode viver em mais de um dos seus servidores. Em cada um ele mantém as próprias conversas, tarefas, arquivos e contas; os servidores nunca conversam entre si, e nada é levado de um para outro a menos que você faça isso aqui."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Один и тот же бот может жить на нескольких ваших серверах. На каждом у него свои чаты, задачи, файлы и аккаунты; серверы никогда не общаются друг с другом, и ничего не переносится, пока вы не сделаете это здесь."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aynı bot birden çok sunucunda yaşayabilir. Her birinde sohbetleri, görevleri, dosyaları ve hesapları ayrı kalır; sunucular birbiriyle konuşmaz ve sen buradan taşımadıkça hiçbir şey taşınmaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Той самий бот може жити на кількох ваших серверах. На кожному в нього свої чати, завдання, файли й облікові записи; сервери ніколи не спілкуються між собою, і нічого не переноситься, доки ви не зробите це тут."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cùng một bot có thể ở trên nhiều máy chủ của bạn. Ở mỗi nơi nó giữ cuộc trò chuyện, nhiệm vụ, tệp và tài khoản riêng; các máy chủ không bao giờ nói chuyện với nhau, và không gì được mang sang trừ khi bạn làm ở đây."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同一个机器人可以存在于你的多台服务器上。在每台服务器上它保留自己的会话、任务、文件和账号；服务器之间从不通信，除非你在这里操作，否则不会带过去任何东西。"
+          }
+        }
+      }
+    },
+    "There is nothing to change." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا شيء لتغييره."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es gibt nichts zu ändern."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay nada que cambiar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il n’y a rien à changer."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बदलने को कुछ नहीं है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak ada yang perlu diubah."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non c’è nulla da cambiare."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie ma czego zmieniać."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não há nada para mudar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Менять нечего."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Değişecek bir şey yok."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає чого змінювати."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có gì để thay đổi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有需要改动的。"
+          }
+        }
+      }
+    },
+    "This server is too old to take a bot from another one. Update it first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هذا الخادم أقدم من أن يستقبل بوتًا من خادم آخر. حدّثه أولًا."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Server ist zu alt, um einen Bot von einem anderen zu übernehmen. Aktualisiere ihn zuerst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este servidor es demasiado antiguo para recibir un bot de otro. Actualízalo primero."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce serveur est trop ancien pour reprendre un bot d’un autre. Mettez-le d’abord à jour."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह सर्वर इतना पुराना है कि दूसरे सर्वर से बॉट नहीं ले सकता। पहले इसे अपडेट करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server ini terlalu lama untuk menerima bot dari server lain. Perbarui dulu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo server è troppo vecchio per ricevere un bot da un altro. Prima aggiornalo."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten serwer jest zbyt stary, by przyjąć bota z innego. Najpierw go zaktualizuj."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este servidor é antigo demais para receber um bot de outro. Atualize-o primeiro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот сервер слишком старый, чтобы принять бота с другого. Сначала обновите его."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sunucu, başka sunucudan bot almak için fazla eski. Önce onu güncelle."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей сервер застарий, щоб прийняти бота з іншого. Спершу оновіть його."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Máy chủ này quá cũ nên không nhận được bot từ máy chủ khác. Hãy cập nhật nó trước."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台服务器版本太旧，无法从另一台带来机器人。请先更新它。"
+          }
+        }
+      }
+    },
+    "Uses a browser" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يستخدم متصفحًا"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nutzt einen Browser"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa un navegador"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilise un navigateur"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ब्राउज़र इस्तेमाल करता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memakai browser"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa un browser"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Korzysta z przeglądarki"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa um navegador"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использует браузер"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tarayıcı kullanır"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Використовує браузер"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dùng trình duyệt"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用浏览器"
+          }
+        }
+      }
+    },
+    "What changes to match %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ما يتغير ليطابق %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was sich ändert, um %@ zu entsprechen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qué cambia para igualar a %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qui change pour correspondre à %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ से मिलाने के लिए क्या बदलेगा"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yang berubah agar sama dengan %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cosa cambia per corrispondere a %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Co się zmieni, by pasowało do %@"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O que muda para ficar igual a %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что изменится, чтобы совпасть с %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ile aynı olması için değişecekler"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Що зміниться, щоб збігатися з %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Những gì đổi để khớp với %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为与 %@ 一致将发生的改动"
+          }
+        }
+      }
+    },
+    "What does not come along" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ما لا ينتقل معه"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was nicht mitkommt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que no viene"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qui ne suit pas"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "क्या साथ नहीं आता"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yang tidak ikut dibawa"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cosa non viene portato"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Czego się nie przenosi"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O que não vai junto"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что не переносится"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yanında gelmeyenler"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Що не переноситься"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Những gì không đi cùng"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不会带过去的内容"
+          }
+        }
+      }
+    },
+    "What it asks first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ما يسأل عنه أولًا"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was er zuerst fragt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qué pregunta primero"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qu’il demande d’abord"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पहले क्या पूछता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yang ditanyakannya dulu"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cosa chiede prima"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O co najpierw pyta"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O que pergunta antes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "О чём спрашивает заранее"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önce ne sorar"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Про що питає заздалегідь"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nó hỏi trước điều gì"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它会先问什么"
+          }
+        }
+      }
+    },
+    "What stays different" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ما يبقى مختلفًا"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was anders bleibt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que sigue distinto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qui reste différent"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "क्या अलग रहेगा"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yang tetap berbeda"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cosa resta diverso"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Co pozostaje inne"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O que continua diferente"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что останется другим"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Farklı kalacaklar"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Що залишиться іншим"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Những gì vẫn khác"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保持不同的内容"
+          }
+        }
+      }
+    },
+    "Who reviews its work" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "من يراجع عمله"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wer seine Arbeit prüft"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quién revisa su trabajo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qui relit son travail"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इसके काम की समीक्षा कौन करता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siapa yang meninjau pekerjaannya"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chi rivede il suo lavoro"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kto sprawdza jego pracę"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quem revisa o trabalho dele"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кто проверяет его работу"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İşini kim inceler"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хто перевіряє його роботу"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ai xem lại việc của nó"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "谁审查它的工作"
+          }
+        }
+      }
+    },
+    "Works without asking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يعمل دون سؤال"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arbeitet ohne zu fragen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trabaja sin preguntar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Travaille sans demander"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बिना पूछे काम करता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bekerja tanpa bertanya"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lavora senza chiedere"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Działa bez pytania"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trabalha sem perguntar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Работает без вопросов"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sormadan çalışır"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Працює без запитань"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Làm mà không cần hỏi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无需询问即可工作"
+          }
+        }
+      }
+    },
+    "Your other servers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خوادمك الأخرى"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine anderen Server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus otros servidores"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos autres serveurs"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आपके दूसरे सर्वर"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server Anda yang lain"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I tuoi altri server"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twoje pozostałe serwery"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seus outros servidores"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши другие серверы"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diğer sunucuların"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваші інші сервери"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Các máy chủ khác của bạn"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的其他服务器"
+          }
+        }
+      }
+    },
+    "Make it there" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أنشئه هناك"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dort anlegen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crearlo allí"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le créer là-bas"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वहाँ बनाएँ"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buat di sana"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crealo lì"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utwórz tam"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Criar lá"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать там"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orada oluştur"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Створити там"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tạo ở đó"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在那里创建"
+          }
+        }
+      }
+    },
+    "Not there yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ليس هناك بعد"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nicht dort"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía no está allí"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore là-bas"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अभी वहाँ नहीं है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Belum ada di sana"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non ancora lì"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeszcze go tam nie ma"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda não está lá"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Там его ещё нет"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orada henüz yok"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Там його ще немає"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa có ở đó"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "那里还没有"
+          }
+        }
+      }
+    },
+    "Nothing has changed yet. Accounts, connections, files and what the bot may do stay as they are there." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يتغير شيء بعد. تبقى الحسابات والاتصالات والملفات وما يُسمح للبوت بفعله كما هي هناك."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch ist nichts geändert. Konten, Verbindungen, Dateien und was der Bot darf, bleiben dort, wie sie sind."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no ha cambiado nada. Las cuentas, las conexiones, los archivos y lo que el bot puede hacer se quedan allí como están."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien n'a encore changé. Les comptes, les connexions, les fichiers et ce que le bot peut faire restent là-bas tels quels."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अभी कुछ नहीं बदला है। खाते, कनेक्शन, फ़ाइलें और बॉट क्या कर सकता है, वहाँ जैसे हैं वैसे ही रहेंगे।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Belum ada yang berubah. Akun, koneksi, file, dan apa yang boleh dilakukan bot tetap seperti adanya di sana."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è ancora cambiato nulla. Account, connessioni, file e ciò che il bot può fare restano lì come sono."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nic się jeszcze nie zmieniło. Konta, połączenia, pliki i to, co wolno botowi, pozostają tam bez zmian."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada mudou ainda. As contas, as conexões, os arquivos e o que o bot pode fazer continuam lá como estão."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока ничего не изменилось. Аккаунты, подключения, файлы и то, что боту разрешено, останутся там как есть."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henüz hiçbir şey değişmedi. Hesaplar, bağlantılar, dosyalar ve botun yapabilecekleri orada olduğu gibi kalır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поки нічого не змінилося. Облікові записи, підключення, файли й те, що боту дозволено, залишаться там як є."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa có gì thay đổi. Tài khoản, kết nối, tệp và những gì bot được phép làm vẫn giữ nguyên ở đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未更改任何内容。账户、连接、文件以及机器人的权限在那里都保持不变。"
+          }
+        }
+      }
+    },
+    "Which bot on %@ is %@?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أي بوت على %@ هو %@؟"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welcher Bot auf %@ ist %@?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Qué bot de %@ es %@?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quel bot sur %@ est %@ ?"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ पर कौन-सा बॉट %@ है?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot mana di %@ yang merupakan %@?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quale bot su %@ è %@?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Który bot na %@ to %@?"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qual bot em %@ é %@?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Какой бот на %@ — это %@?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sunucusundaki hangi bot %@?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Який бот на %@ — це %@?"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot nào trên %@ là %@?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 上的哪个机器人是 %@？"
+          }
+        }
+      }
+    },
+    "You say which bot it is there, or have it made anew. The bot there keeps its own chats, tasks, files and accounts." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تحدد أي بوت هو هناك، أو تطلب إنشاءه من جديد. يحتفظ البوت هناك بمحادثاته ومهامه وملفاته وحساباته."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du sagst, welcher Bot es dort ist, oder lässt ihn neu anlegen. Der Bot dort behält seine eigenen Chats, Aufgaben, Dateien und Konten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dices qué bot es allí o haces que se cree de nuevo. El bot de allí conserva sus propios chats, tareas, archivos y cuentas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous dites quel bot c'est là-bas, ou le faites créer. Le bot là-bas garde ses propres conversations, tâches, fichiers et comptes."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आप बताते हैं कि वहाँ वह कौन-सा बॉट है, या उसे नया बनवाते हैं। वहाँ का बॉट अपनी बातचीत, काम, फ़ाइलें और खाते रखता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anda menentukan bot mana di sana, atau membuatnya baru. Bot di sana menyimpan obrolan, tugas, file, dan akunnya sendiri."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dici tu quale bot è lì, oppure lo fai creare da capo. Il bot lì tiene le proprie chat, attività, file e account."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wskazujesz, który to bot tam, albo każesz utworzyć go od nowa. Bot tam zachowuje własne czaty, zadania, pliki i konta."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Você diz qual bot é lá ou manda criá-lo de novo. O bot de lá mantém as próprias conversas, tarefas, arquivos e contas."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вы указываете, какой это бот там, или создаёте его заново. У бота там остаются свои чаты, задачи, файлы и аккаунты."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orada hangi bot olduğunu söylersin ya da yeniden oluşturursun. Oradaki bot kendi sohbetlerini, görevlerini, dosyalarını ve hesaplarını korur."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ви вказуєте, який це бот там, або створюєте його заново. Бот там зберігає власні чати, завдання, файли й облікові записи."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bạn cho biết đó là bot nào ở đó, hoặc cho tạo mới. Bot ở đó giữ các cuộc trò chuyện, việc, tệp và tài khoản riêng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你可以指明它在那里是哪个机器人，或让它重新创建。那里的机器人保留自己的会话、任务、文件和账户。"
+          }
+        }
+      }
+    },
+    "linked.after" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بعد"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachher"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Después"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Après"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बाद में"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesudah"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dopo"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Po zmianie"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depois"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "После"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sonra"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Після"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sau"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "之后"
+          }
+        }
+      }
+    },
+    "linked.new" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جديد"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuevo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveau"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "नया"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baru"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuovo"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nowe"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Novo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новое"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeni"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нове"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mới"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增"
+          }
+        }
+      }
+    },
+    "linked.nothing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا شيء"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nichts"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कुछ नहीं"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak ada"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nulla"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nic"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ничего"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiçbir şey"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нічого"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có gì"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无"
+          }
+        }
+      }
+    },
+    "server.setup.task" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اتصل بخادم Linux الخاص بي عبر SSH وثبّت عليه OpenRustBot كخادم.\n\n1. اتصل عبر SSH. إن لم تستطع، فأخبرني بما ينقص (المستخدم أو مفتاح أو كلمة مرور).\n2. يجب أن يعمل الجهاز بنظام Ubuntu 22.04 أو Debian 12 أو أحدث. إن لم يكن كذلك، فتوقف وأخبرني.\n3. نفّذ هذا الأمر. لا يطرح أي أسئلة ويستغرق بضع دقائق. إن كنت root ولم يكن في الجهاز sudo، فاحذف sudo:\n\n%@\n\n4. ينتهي الأمر بالسطر \"OpenRustBot is ready.\" ثم يقول إن الخادم مربوط بحسابي على openrustbot.com. فإن قال إنه تعذّر ربط الخادم، أو رُفض رمز التثبيت، فأخبرني: سأنشئ رمزًا جديدًا.\n5. يعمل رمز التثبيت مرة واحدة ولمدة 15 دقيقة. لا تحفظه في أي مكان ولا تعِد كتابته إليّ.\n6. عند الانتهاء، أخبرني بعنوان الخادم. لا تكتب مفتاح وصوله في المحادثة: يظهر الخادم في صفحة openrustbot.com ضمن «الإعدادات» (اسحب للأسفل للتحديث، ثم اضغط عليه).\n\nعنوان SSH (user@host):"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinde dich per SSH mit meinem Linux-Server und installiere OpenRustBot darauf als Server.\n\n1. Verbinde dich per SSH. Wenn das nicht geht, sag mir, was fehlt (der Benutzer, ein Schlüssel oder ein Passwort).\n2. Auf dem Rechner muss Ubuntu 22.04, Debian 12 oder neuer laufen. Wenn nicht, hör auf und sag es mir.\n3. Führe diesen Befehl aus. Er stellt keine Fragen und dauert ein paar Minuten. Wenn du root bist und es auf dem Rechner kein sudo gibt, lass das sudo weg:\n\n%@\n\n4. Der Befehl endet mit der Zeile „OpenRustBot is ready.“ und meldet dann, dass der Server mit meinem openrustbot.com-Konto verknüpft ist. Wenn er meldet, dass der Server nicht verknüpft werden konnte oder der Installationscode abgelehnt wurde, sag es mir: Ich erstelle einen neuen Code.\n5. Der Installationscode gilt einmal und 15 Minuten lang. Speichere ihn nirgends und schreib ihn mir nicht zurück.\n6. Wenn alles fertig ist, nenn mir die Adresse des Servers. Schreib seinen Zugriffsschlüssel nicht in den Chat: Der Server erscheint auf der openrustbot.com-Seite in den Einstellungen (zum Aktualisieren nach unten ziehen, dann antippen).\n\nSSH-Adresse (user@host):"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conéctate a mi servidor Linux por SSH e instala en él OpenRustBot como servidor.\n\n1. Conéctate por SSH. Si no puedes, dime qué falta (el usuario, una clave o una contraseña).\n2. La máquina debe tener Ubuntu 22.04, Debian 12 o posterior. Si no, detente y dímelo.\n3. Ejecuta este comando. No hace preguntas y tarda unos minutos. Si eres root y la máquina no tiene sudo, quita el sudo:\n\n%@\n\n4. El comando termina con la línea «OpenRustBot is ready.» y luego dice que el servidor está vinculado a mi cuenta de openrustbot.com. Si dice que no se pudo vincular el servidor, o que se rechazó el código de instalación, dímelo: crearé un código nuevo.\n5. El código de instalación funciona una sola vez y durante 15 minutos. No lo guardes en ningún sitio ni me lo escribas de vuelta.\n6. Cuando termine, dime la dirección del servidor. No escribas su clave de acceso en el chat: el servidor aparece en la página openrustbot.com de Ajustes (desliza hacia abajo para actualizar y luego tócalo).\n\nDirección SSH (usuario@host):"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecte-toi à mon serveur Linux en SSH et installes-y OpenRustBot en tant que serveur.\n\n1. Connecte-toi en SSH. Si tu ne peux pas, dis-moi ce qui manque (l’utilisateur, une clé ou un mot de passe).\n2. La machine doit tourner sous Ubuntu 22.04, Debian 12 ou plus récent. Sinon, arrête-toi et dis-le-moi.\n3. Lance cette commande. Elle ne pose aucune question et prend quelques minutes. Si tu es root et que la machine n’a pas sudo, enlève le sudo :\n\n%@\n\n4. La commande se termine par la ligne « OpenRustBot is ready. » puis indique que le serveur est relié à mon compte openrustbot.com. Si elle indique que le serveur n’a pas pu être relié, ou que le code d’installation a été refusé, dis-le-moi : je créerai un nouveau code.\n5. Le code d’installation ne sert qu’une fois et pendant 15 minutes. Ne l’enregistre nulle part et ne me le réécris pas.\n6. Quand c’est fait, donne-moi l’adresse du serveur. N’écris pas sa clé d’accès dans la conversation : le serveur apparaît sur la page openrustbot.com des Réglages (tirez vers le bas pour actualiser, puis touchez-le).\n\nAdresse SSH (user@host) :"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH से मेरे Linux सर्वर से जुड़ें और उस पर OpenRustBot को सर्वर के रूप में इंस्टॉल करें।\n\n1. SSH से कनेक्ट करें। न कर पाएँ तो बताएँ कि क्या कमी है (यूज़र, कुंजी या पासवर्ड)।\n2. मशीन पर Ubuntu 22.04, Debian 12 या उससे नया होना चाहिए। ऐसा न हो तो रुकें और मुझे बताएँ।\n3. यह कमांड चलाएँ। यह कोई सवाल नहीं पूछती और कुछ मिनट लेती है। अगर आप root हैं और मशीन पर sudo नहीं है, तो sudo हटा दें:\n\n%@\n\n4. कमांड \"OpenRustBot is ready.\" पंक्ति पर खत्म होती है और फिर बताती है कि सर्वर मेरे openrustbot.com खाते से लिंक हो गया है। अगर वह कहे कि सर्वर लिंक नहीं हो सका, या इंस्टॉल कोड अस्वीकार हुआ, तो मुझे बताएँ: मैं नया कोड बनाऊँगा।\n5. इंस्टॉल कोड एक बार और 15 मिनट तक काम करता है। इसे कहीं न सहेजें और मुझे वापस न लिखें।\n6. काम पूरा होने पर मुझे सर्वर का पता बताएँ। उसकी ऐक्सेस कुंजी बातचीत में न लिखें: सर्वर सेटिंग के openrustbot.com पेज पर दिखता है (रीफ़्रेश के लिए नीचे खींचें, फिर उस पर टैप करें)।\n\nSSH पता (user@host):"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hubungkan ke server Linux saya lewat SSH dan pasang OpenRustBot di sana sebagai server.\n\n1. Hubungkan lewat SSH. Jika tidak bisa, beri tahu saya apa yang kurang (pengguna, kunci, atau kata sandi).\n2. Mesin harus menjalankan Ubuntu 22.04, Debian 12, atau lebih baru. Jika tidak, berhenti dan beri tahu saya.\n3. Jalankan perintah ini. Perintah ini tidak bertanya apa pun dan butuh beberapa menit. Jika Anda root dan mesin tidak punya sudo, hilangkan sudo:\n\n%@\n\n4. Perintah berakhir dengan baris \"OpenRustBot is ready.\" lalu menyatakan bahwa server sudah ditautkan ke akun openrustbot.com saya. Jika dikatakan server tidak bisa ditautkan, atau kode pemasangan ditolak, beri tahu saya: saya akan membuat kode baru.\n5. Kode pemasangan berlaku sekali dan selama 15 menit. Jangan simpan di mana pun dan jangan tulis kembali kepada saya.\n6. Setelah selesai, beri tahu saya alamat server. Jangan tulis kunci aksesnya di obrolan: server muncul di halaman openrustbot.com pada Pengaturan (tarik ke bawah untuk menyegarkan, lalu ketuk).\n\nAlamat SSH (user@host):"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collegati al mio server Linux via SSH e installaci OpenRustBot come server.\n\n1. Collegati via SSH. Se non ci riesci, dimmi cosa manca (l’utente, una chiave o una password).\n2. La macchina deve avere Ubuntu 22.04, Debian 12 o una versione più recente. Se non è così, fermati e dimmelo.\n3. Esegui questo comando. Non fa domande e richiede pochi minuti. Se sei root e la macchina non ha sudo, togli il sudo:\n\n%@\n\n4. Il comando termina con la riga \"OpenRustBot is ready.\" e poi dice che il server è collegato al mio account openrustbot.com. Se dice che non è stato possibile collegare il server, o che il codice di installazione è stato rifiutato, dimmelo: creerò un nuovo codice.\n5. Il codice di installazione funziona una volta sola e per 15 minuti. Non salvarlo da nessuna parte e non riscrivermelo.\n6. Quando hai finito, dimmi l’indirizzo del server. Non scrivere la sua chiave di accesso nella conversazione: il server compare nella pagina openrustbot.com delle Impostazioni (trascina in basso per aggiornare, poi toccalo).\n\nIndirizzo SSH (utente@host):"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Połącz się z moim serwerem z Linuksem przez SSH i zainstaluj na nim OpenRustBot jako serwer.\n\n1. Połącz się przez SSH. Jeśli się nie da, powiedz mi, czego brakuje (użytkownika, klucza lub hasła).\n2. Maszyna musi mieć Ubuntu 22.04, Debian 12 lub nowszy. Jeśli nie ma, zatrzymaj się i powiedz mi.\n3. Uruchom to polecenie. Nie zadaje pytań i trwa kilka minut. Jeśli jesteś rootem, a na maszynie nie ma sudo, pomiń sudo:\n\n%@\n\n4. Polecenie kończy się wierszem \"OpenRustBot is ready.\", a potem informuje, że serwer jest połączony z moim kontem openrustbot.com. Jeśli napisze, że serwera nie udało się połączyć albo kod instalacji został odrzucony, powiedz mi: utworzę nowy kod.\n5. Kod instalacji działa raz i przez 15 minut. Nigdzie go nie zapisuj i nie odpisuj mi go.\n6. Po zakończeniu podaj mi adres serwera. Nie wpisuj jego klucza dostępu w rozmowie: serwer pojawia się na stronie openrustbot.com w Ustawieniach (pociągnij w dół, aby odświeżyć, potem go dotknij).\n\nAdres SSH (użytkownik@host):"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conecte-se ao meu servidor Linux por SSH e instale nele o OpenRustBot como servidor.\n\n1. Conecte-se por SSH. Se não conseguir, diga o que falta (o usuário, uma chave ou uma senha).\n2. A máquina precisa ter Ubuntu 22.04, Debian 12 ou mais recente. Se não tiver, pare e me avise.\n3. Execute este comando. Ele não faz perguntas e leva alguns minutos. Se você for root e a máquina não tiver sudo, tire o sudo:\n\n%@\n\n4. O comando termina com a linha “OpenRustBot is ready.” e depois diz que o servidor está vinculado à minha conta do openrustbot.com. Se disser que não foi possível vincular o servidor, ou que o código de instalação foi recusado, me avise: vou criar um código novo.\n5. O código de instalação funciona uma vez e por 15 minutos. Não o salve em lugar nenhum nem o escreva de volta para mim.\n6. Quando terminar, diga o endereço do servidor. Não escreva a chave de acesso dele na conversa: o servidor aparece na página openrustbot.com das Configurações (puxe para baixo para atualizar e depois toque nele).\n\nEndereço SSH (usuário@host):"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключись к моему серверу Linux по SSH и установи на нём OpenRustBot в роли сервера.\n\n1. Подключись по SSH. Если не получается, скажи, чего не хватает (пользователя, ключа или пароля).\n2. На машине должна быть Ubuntu 22.04, Debian 12 или новее. Если это не так, остановись и скажи мне.\n3. Выполни эту команду. Она ничего не спрашивает и работает несколько минут. Если ты вошёл как root и на машине нет sudo, убери sudo:\n\n%@\n\n4. Команда заканчивается строкой «OpenRustBot is ready.», после чего сообщает, что сервер привязан к моему аккаунту openrustbot.com. Если она пишет, что сервер не удалось привязать или код установки отклонён, скажи мне: я получу новый код.\n5. Код установки действует один раз и 15 минут. Нигде его не сохраняй и не пиши мне в ответ.\n6. Когда закончишь, сообщи адрес сервера. Ключ доступа в чат не пиши: сервер виден на странице openrustbot.com в Настройках (потяни вниз, чтобы обновить, затем нажми на него).\n\nАдрес SSH (пользователь@хост):"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Linux sunucuma SSH ile bağlan ve OpenRustBot'u oraya sunucu olarak kur.\n\n1. SSH ile bağlan. Bağlanamazsan neyin eksik olduğunu söyle (kullanıcı, anahtar ya da parola).\n2. Makinede Ubuntu 22.04, Debian 12 ya da daha yenisi olmalı. Değilse dur ve bana söyle.\n3. Şu komutu çalıştır. Soru sormaz ve birkaç dakika sürer. Root olarak bağlandıysan ve makinede sudo yoksa sudo'yu çıkar:\n\n%@\n\n4. Komut \"OpenRustBot is ready.\" (ya da \"OpenRustBot hazır.\") satırıyla biter, ardından sunucunun openrustbot.com hesabıma bağlandığını yazar. Bağlanamadığını ya da kurulum kodunun reddedildiğini yazarsa bana söyle; yeni bir kod alırım.\n5. Kurulum kodu bir kez ve 15 dakika çalışır. Onu hiçbir yere kaydetme ve bana geri yazma.\n6. Bitince bana sunucunun adresini söyle. Erişim anahtarını sohbete yazma: sunucu Ayarlar'daki openrustbot.com sayfasında görünür (yenilemek için aşağı çekilir, sonra ona dokunulur).\n\nSSH adresi (kullanıcı@sunucu):"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Підключися до мого сервера Linux через SSH і встанови на нього OpenRustBot у ролі сервера.\n\n1. Підключися через SSH. Якщо не виходить, скажи, чого бракує (користувача, ключа чи пароля).\n2. На машині має бути Ubuntu 22.04, Debian 12 або новіша. Якщо це не так, зупинися й скажи мені.\n3. Виконай цю команду. Вона нічого не запитує й працює кілька хвилин. Якщо ти увійшов як root і на машині немає sudo, прибери sudo:\n\n%@\n\n4. Команда закінчується рядком «OpenRustBot is ready.», після чого повідомляє, що сервер прив’язано до мого облікового запису openrustbot.com. Якщо вона пише, що сервер не вдалося прив’язати або код встановлення відхилено, скажи мені: я отримаю новий код.\n5. Код встановлення діє один раз і 15 хвилин. Ніде його не зберігай і не пиши мені у відповідь.\n6. Коли закінчиш, повідом адресу сервера. Ключ доступу в чат не пиши: сервер видно на сторінці openrustbot.com у Налаштуваннях (потягни вниз, щоб оновити, потім натисни на нього).\n\nАдреса SSH (користувач@хост):"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kết nối đến máy chủ Linux của tôi qua SSH và cài OpenRustBot lên đó làm máy chủ.\n\n1. Kết nối qua SSH. Nếu không được, cho tôi biết còn thiếu gì (tên người dùng, khóa hay mật khẩu).\n2. Máy phải chạy Ubuntu 22.04, Debian 12 hoặc mới hơn. Nếu không, hãy dừng lại và báo cho tôi.\n3. Chạy lệnh này. Lệnh không hỏi gì và mất vài phút. Nếu bạn là root và máy không có sudo thì bỏ sudo đi:\n\n%@\n\n4. Lệnh kết thúc bằng dòng \"OpenRustBot is ready.\" rồi báo rằng máy chủ đã được liên kết với tài khoản openrustbot.com của tôi. Nếu nó báo không liên kết được máy chủ, hoặc mã cài đặt bị từ chối, hãy cho tôi biết: tôi sẽ tạo mã mới.\n5. Mã cài đặt chỉ dùng được một lần trong 15 phút. Đừng lưu ở đâu và đừng viết lại cho tôi.\n6. Khi xong, cho tôi biết địa chỉ máy chủ. Đừng viết khóa truy cập của nó vào cuộc trò chuyện: máy chủ hiện ở trang openrustbot.com trong Cài đặt (kéo xuống để làm mới, rồi chạm vào nó).\n\nĐịa chỉ SSH (user@host):"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过 SSH 连接我的 Linux 服务器，并在上面把 OpenRustBot 安装为服务器。\n\n1. 通过 SSH 连接。如果连不上，告诉我缺什么（用户名、密钥或密码）。\n2. 机器必须运行 Ubuntu 22.04、Debian 12 或更新版本。否则请停下并告诉我。\n3. 运行此命令。它不会提问，需要几分钟。如果你是 root 且机器没有 sudo，请去掉 sudo：\n\n%@\n\n4. 命令最后会输出一行 \"OpenRustBot is ready.\"，随后说明服务器已关联到我的 openrustbot.com 账号。如果它说服务器无法关联，或安装码被拒绝，请告诉我：我会生成新的安装码。\n5. 安装码只能在 15 分钟内使用一次。不要保存到任何地方，也不要回写给我。\n6. 完成后告诉我服务器的地址。不要在会话中写出它的访问密钥：服务器会显示在“设置”的 openrustbot.com 页面中（下拉刷新，然后点按它）。\n\nSSH 地址（user@host）："
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect to my Linux server over SSH and install OpenRustBot on it as a server.\n\n1. Connect over SSH. If you cannot, tell me what is missing (the user, a key or a password).\n2. The machine must run Ubuntu 22.04, Debian 12 or newer. If it does not, stop and tell me.\n3. Run this command. It asks no questions and takes a few minutes. If you are root and the machine has no sudo, leave out the sudo:\n\n%@\n\n4. The command ends with the line \"OpenRustBot is ready.\" and then says that the server is linked to my openrustbot.com account. If it says the server could not be linked, or the install code was refused, tell me: I will make a new code.\n5. The install code works once and for 15 minutes. Do not save it anywhere and do not write it back to me.\n6. When it is done, tell me the server's address. Do not write its access key in the chat: the server shows on the openrustbot.com page of Settings (pull down to refresh, then tap it).\n\nSSH address (user@host):"
           }
         }
       }

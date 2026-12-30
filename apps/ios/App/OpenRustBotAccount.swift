@@ -36,6 +36,10 @@ enum OpenRustBotAccount {
 
 /// The account's page: signing in, or the account's servers to open, and signing out.
 struct OpenRustBotAccountView: View {
+    /// The bot that can set up a new server, and what opens its chat with the task written; none where no server is
+    /// open yet.
+    var helper: Bot?
+    var ask: (Bot, String) -> Void = { _, _ in }
     @Environment(Phone.self) private var phone
     @Environment(\.dismiss) private var dismiss
     @State private var keys = AccountKeys.load()
@@ -124,6 +128,7 @@ struct OpenRustBotAccountView: View {
                 .padding(16)
             }
         }
+        if let helper { ServerByBotSection(bot: helper, client: keys.client, ask: ask) }
         PageSection {
             PageRow(label: String(localized: "Sign out of openrustbot.com"), symbol: .logOut, destructive: true) {
                 signOut()

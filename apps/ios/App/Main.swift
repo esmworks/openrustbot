@@ -89,14 +89,14 @@ struct MainView: View {
     }
 
     /// Where the server is: its address, or the relay tunnel, asked again before each request.
-    @MainActor static func route(for server: SavedServer) -> ServerRoute {
+    @MainActor static func route(for server: SavedServer, through tunnels: Tunnels = .shared) -> ServerRoute {
         if let endpoint = server.credentials?.endpoint { return ServerRoute(endpoint) }
         let id = server.relayed ?? ""
         let device = UIDevice.current.name
         // Nothing listens there; it stands in until the tunnel names the port.
         let first = Endpoint(base: URL(string: "http://127.0.0.1:9")!, key: "")
-        return ServerRoute(first: first, refresh: { try await Tunnels.shared.endpoint(server: id, device: device) },
-                           lost: { Tunnels.shared.dropped($0) })
+        return ServerRoute(first: first, refresh: { try await tunnels.endpoint(server: id, device: device) },
+                           lost: { tunnels.dropped($0) })
     }
 
     /// The opening screen covers the list until the figures are in place and there is a list to show, or a problem to
@@ -278,7 +278,7 @@ struct MainView: View {
         case .whatsApp(let link):
             WhatsAppReading(api: api, link: link)
         case .account:
-            OpenRustBotAccountView()
+            OpenRustBotAccountView(helper: ServerByBotSection.helper(among: store.bots, me: me?.id)) { bot, task in askInChat(bot, task) }
         case .editBot(let id):
             BotEditor(store: store, api: api, bot: id.flatMap { b in store.bots.first { $0.id == b } }, me: me, people: people) { _ in }
         case .groupForm(let id):
@@ -470,6 +470,13 @@ struct MainView: View {
         } else {
             newChat(bot: bot.id)
         }
+    }
+
+    /// Opens the bot's chat with `task` written in its field; nothing goes until the person sends it.
+    func askInChat(_ bot: Bot, _ task: String) {
+        guard let chat = latestChat(of: bot.id) ?? store.chats(of: bot.id).first?.id else { return open(bot: bot) }
+        store.addToDraft(task, in: chat)
+        path.append(.chat(chat))
     }
 
     /// The chat whose words the bot's row shows.

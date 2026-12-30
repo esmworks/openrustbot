@@ -40,6 +40,8 @@ start.
   add, change and share as CSV, its voice for reading aloud, a face from an emoji or a description, every permission
   mode with its rules, and the steps two people have to allow. A team is made from the person's bots, kept and shared
   as a file, and skills are given to every new bot.
+- A bot is taken to another of the person's servers from the phone, as a new bot or as one already there, which changes
+  only after what would change was read. On the phone's openrustbot.com page a bot can be asked to set up a new server.
 
 ### Changed
 
@@ -48,6 +50,7 @@ start.
 
 ### Fixed
 
+- The phone's dark theme was called "look.dark" in English.
 - On the phone, a group chat goes by its own name and faces instead of its first bot's.
 - On the phone, a page moves to what went wrong when a save fails, instead of leaving it out of sight below.
 - On Windows over Remote Desktop, the app draws with the faster graphics card instead of the one built into the
