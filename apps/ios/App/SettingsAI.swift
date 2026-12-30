@@ -5,12 +5,21 @@ import SwiftUI
 /// what a turn's context may cost; for everyone, their own keys for the model providers.
 struct ProviderSettings: View {
     let api: Api
+    /// The person's own bots that work.
+    let bots: [Bot]
     let manages: Bool
     @State private var providers: [Provider] = []
     @State private var problem: String?
     @State private var editing: Provider?
 
     var body: some View {
+        if manages {
+            ModelDefaultsCard(api: api)
+        }
+        BotModelsSection(api: api, bots: bots)
+        if manages {
+            SubscriptionsSection(api: api)
+        }
         PageSection(
             title: String(localized: "Your keys"),
             footer: String(localized: "Your bots use your own key for a provider; the key stays on the server and is never shown again.")
@@ -26,9 +35,6 @@ struct ProviderSettings: View {
         .task { await load() }
         .sheet(item: $editing) { p in
             ProviderKeySheet(provider: p, api: api) { await load() }
-        }
-        if manages {
-            ModelDefaultsCard(api: api)
         }
     }
 

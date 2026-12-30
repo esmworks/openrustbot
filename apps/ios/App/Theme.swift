@@ -2,25 +2,26 @@ import OrbKit
 import SwiftUI
 import UIKit
 
-/// The colours the app draws with, light and dark, so the phone looks like the other OpenRustBot apps.
+/// The colours the app draws with, light and dark, so the phone looks like the other OpenRustBot apps. The greys and
+/// the accent are those of the look chosen in the settings.
 enum Palette {
-    static let background = pair(0xFAFAFA, 0x070707)
-    static let foreground = pair(0x121212, 0xEEEEEE)
-    static let card = pair(0xFFFFFF, 0x121212)
-    static let primary = pair(0x161616, 0xEEEEEE)
-    static let onPrimary = pair(0xFAFAFA, 0x0B0B0B)
-    static let muted = pair(0xF0F0F0, 0x1B1B1B)
-    static let mutedText = pair(0x636363, 0x8F8F8F)
-    static let border = pair(0xE1E1E1, 0x1D1D1D)
-    static let outline = pair(0xD0D0D0, 0x383838)
+    static var background: Color { Look.now.tones.background }
+    static var foreground: Color { Look.now.tones.foreground }
+    static var card: Color { Look.now.tones.card }
+    static var primary: Color { Look.now.tones.primary }
+    static var onPrimary: Color { Look.now.tones.onPrimary }
+    static var muted: Color { Look.now.tones.muted }
+    static var mutedText: Color { Look.now.tones.mutedText }
+    static var border: Color { Look.now.tones.border }
+    static var outline: Color { Look.now.tones.outline }
     static let destructive = pair(0xDC2626, 0xEF4444)
-    static let brand = pair(0x4F6BED, 0x4F6BED)
+    static var brand: Color { Look.now.tones.brand }
     /// The bot list's ground, a little darker than a page's.
-    static let sidebar = pair(0xF5F5F5, 0x040404)
+    static var sidebar: Color { Look.now.tones.sidebar }
     /// A row under the finger.
-    static let accent = pair(0xEBEBEB, 0x1F1F1F)
+    static var accent: Color { Look.now.tones.accent }
     /// A bot's answer.
-    static let bubble = pair(0xF5F5F5, 0x161616)
+    static var bubble: Color { Look.now.tones.bubble }
     static let unread = pair(0x0EA5E9, 0x0EA5E9)
     static let amber = pair(0xD97706, 0xF59E0B)
     static let success = pair(0x059669, 0x34D399)

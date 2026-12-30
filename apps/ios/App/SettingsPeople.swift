@@ -24,24 +24,6 @@ struct RoutineListSettings: View {
     }
 }
 
-/// Who is on the server, with their roles.
-struct PeopleSettings: View {
-    let me: Person?
-    let people: [PersonInfo]
-
-    var body: some View {
-        PageSection(footer: String(localized: "People are invited, and their roles changed, in the desktop app.")) {
-            if people.isEmpty {
-                PageRow(label: me?.name ?? String(localized: "Loading…"))
-            }
-            ForEach(Array(people.enumerated()), id: \.element.id) { i, p in
-                if i > 0 { RowDivider() }
-                PageRow(label: p.name, value: roleWords(p.role), detail: p.id == me?.id ? String(localized: "You") : nil, symbol: .userRound)
-            }
-        }
-    }
-}
-
 /// What reaches this phone and the person's other phones: whether the system lets notifications through, each phone
 /// that gets them, and the bots muted for now.
 struct NoticeSettings: View {
@@ -49,6 +31,8 @@ struct NoticeSettings: View {
     let api: Api
     @State private var push: PushDevices?
     @State private var problem: String?
+    /// What came of a test notification.
+    @State private var tested: String?
 
     var body: some View {
         if Notices.shared.refused {
@@ -65,11 +49,15 @@ struct NoticeSettings: View {
             if let push, !push.devices.isEmpty {
                 ForEach(Array(push.devices.enumerated()), id: \.element.id) { i, d in
                     if i > 0 { RowDivider() }
-                    PageRow(label: d.name ?? String(localized: "Phone"), value: levelWords(d.level),
-                            detail: String(localized: "Added \(Date(timeIntervalSince1970: TimeInterval(d.createdAt) / 1000).formatted(date: .abbreviated, time: .omitted))"),
-                            symbol: .phone)
+                    MenuRow(label: d.name ?? String(localized: "Phone"), value: levelWords(d.level)) {
+                        ForEach(Array([PushLevel.all, .needsYou, .off].enumerated()), id: \.offset) { _, level in
+                            MenuChoice(title: levelWords(level), picked: level == d.level) { set(d, level) }
+                        }
+                    }
                         .swipeToDelete(String(localized: "Remove")) { forget(d) }
                 }
+                RowDivider()
+                PageRow(label: String(localized: "Send a test notification"), detail: tested, symbol: .bell) { test() }
             } else {
                 PageRow(label: problem ?? (push == nil ? String(localized: "Loading…") : String(localized: "No phone gets notifications.")))
             }
@@ -138,6 +126,24 @@ struct NoticeSettings: View {
             problem = nil
         } catch {
             problem = error.localizedDescription
+        }
+    }
+
+    func set(_ device: PushDevice, _ level: PushLevel) {
+        attempt { problem = $0 } _: {
+            try await api.setPushLevel(device.id, level)
+            await load()
+        }
+    }
+
+    func test() {
+        attempt { tested = $0 ?? tested } _: {
+            let sent = try await api.testPush()
+            tested = switch sent {
+            case 0: String(localized: "The test notification went to no phone.")
+            case 1: String(localized: "The test notification was sent.")
+            default: String(localized: "The test notification was sent to \(sent) phones.")
+            }
         }
     }
 

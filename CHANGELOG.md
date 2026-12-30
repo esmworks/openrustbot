@@ -22,6 +22,12 @@ start.
   trap keys, sign-ins brought in from a passwords file, and whether the database is encrypted. WhatsApp accounts are
   linked on the phone, with a code to type when WhatsApp is on that same phone; what bots read of them is chosen there,
   and the messages bots wrote are sent or deleted.
+- The phone's settings hold what the computer's do: sign-ins to Claude, ChatGPT, Gemini and OpenCode with added
+  accounts, new bots' model and every bot's at once, the models for speech, pictures and videos, rules for all bots,
+  mail without asking, the bots' own mail addresses, server health and problems, keys other programs ask with, a QR
+  code that connects another device, people's invites, roles and limits with the log of access changes, usage by day,
+  plan, routine and person with a CSV, the profile photo, and the import of a Leaf Bot backup. The app's theme, shade
+  of dark, accent colour and text size are chosen there.
 
 ### Changed
 

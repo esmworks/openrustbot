@@ -51,6 +51,8 @@ final class ReadAloud {
         if let audio {
             let player = try AVAudioPlayer(data: audio)
             player.delegate = ended
+            player.enableRate = true
+            player.rate = Pace.now.rate
             self.player = player
             player.play()
         } else {
@@ -59,6 +61,7 @@ final class ReadAloud {
             let line = AVSpeechUtterance(string: words)
             // In the language the reply is written in, which need not be the phone's.
             if let language = NLLanguageRecognizer.dominantLanguage(for: words) { line.voice = AVSpeechSynthesisVoice(language: language.rawValue) }
+            line.rate = min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * Pace.now.rate)
             self.voice = voice
             voice.speak(line)
         }

@@ -165,6 +165,7 @@ struct BotEditor: View {
                 )
             }
             if let current {
+                BotMailSection(api: api, bot: current.id)
                 LimitsSection(api: api, bot: current.id)
                 if mine { ChatAppsSection(api: api, bot: current.id) }
                 FollowUpsSection(api: api, bot: current.id)

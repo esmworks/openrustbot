@@ -104,7 +104,7 @@ struct MessageRow: View {
     /// The person's own words, in a bubble of the bot's colour.
     var own: some View {
         Text(plain(message.parts))
-            .font(.system(size: 17))
+            .font(Look.now.chat)
             .lineSpacing(5)
             .foregroundStyle(.white)
             .textSelection(.enabled)
@@ -127,7 +127,7 @@ struct Bubble<Content: View>: View {
 
     var body: some View {
         content
-            .font(.system(size: 17))
+            .font(Look.now.chat)
             .lineSpacing(4)
             .foregroundStyle(Palette.foreground)
             .tint(Palette.brand)

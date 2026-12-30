@@ -66,6 +66,8 @@ public final class ChatStore {
     public private(set) var routines: [Routine] = []
     /// The work each chat's bot left running in the background, by chat id, as the server last said.
     public private(set) var background: [String: [BackgroundWork]] = [:]
+    /// How much of each plan is used, by the account it belongs to.
+    public private(set) var plans: [String: PlanUsage] = [:]
     /// Who writes in each chat now besides the person, by chat id, the one who began first ahead (`Typing.swift`).
     public internal(set) var typing: [String: [Writer]] = [:]
     /// The messages each chat's bot has yet to read, by chat id, as the server last said (`Waiting.swift`).
@@ -349,6 +351,7 @@ public final class ChatStore {
             noticeChoicesChanges += 1
             lives = [:]
             background = [:]
+            plans = [:]
             waiting = [:]
             typing = [:]
             if let kept = lastRev, h.rev < kept {
@@ -499,9 +502,8 @@ public final class ChatStore {
         case .computer:
             // The phone does not show a bot's computer yet; the desktop app does.
             break
-        case .plan:
-            // The phone does not show the plan's usage yet; the desktop app does.
-            break
+        case .plan(let p):
+            plans[p.account] = p.plan
         case .background(let b):
             background[b.chat] = b.work.isEmpty ? nil : b.work
         case .waiting(let w):

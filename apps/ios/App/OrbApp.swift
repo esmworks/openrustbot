@@ -32,6 +32,7 @@ struct OrbApp: App {
                 }
             }
             .environment(phone)
+            .preferredColorScheme(Look.now.scheme)
             .onOpenURL { url in
                 // The share extension, with a share it left for the app to send: its chat opens, and the share
                 // shows there once the server has it.

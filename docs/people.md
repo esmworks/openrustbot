@@ -7,9 +7,9 @@ account lets other people in.
 
 ### Pairing a phone
 
-A phone pairs with a QR code the desktop shows (`POST /api/pair`): the code holds the server's address and a one-time
-code that lives two minutes, and the phone trades it for a session of its own. Start the server with `--public-url`
-(or `--allow-host`) so the code carries an address the phone can reach.
+A phone pairs with a QR code the desktop or another phone shows (`POST /api/pair`): the code holds the server's address
+and a one-time code that lives two minutes, and the phone trades it for a session of its own. Start the server with
+`--public-url` (or `--allow-host`) so the code carries an address the phone can reach.
 
 The iPhone app is in `apps/ios`: run `xcodegen` there and open `OrbPhone.xcodeproj`.
 
