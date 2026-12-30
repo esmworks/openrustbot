@@ -166,7 +166,7 @@ struct SettingsSectionPage: View {
     var body: some View {
         Page(title: section.name) {
             switch section {
-            case .profile: ProfileSettings(api: api, role: role, bots: own.count)
+            case .profile: ProfileSettings(api: api, role: role, bots: own.count, changes: store.profileChanges)
             case .general: GeneralSettings(api: api, manages: manages, owner: role == .owner, address: server.credentials?.url, bots: store.bots)
             case .look: LookSettings()
             case .providers: ProviderSettings(api: api, bots: own, manages: manages)

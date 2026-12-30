@@ -134,8 +134,9 @@ struct ChatView: View {
             waitingLines
             if let w = store.live?.writing { WritingLines(writing: w) }
             if let bot, chat?.group == nil, bot.owner == nil || bot.owner == me.id {
-                BrowserCard(store: store, api: api, bot: bot).id(store.chat)
+                BrowserCard(store: store, api: api, bot: bot, send: sendAlone).id(store.chat)
             }
+            if pair == nil, liveCall?.over != false { QuickAnswers(store: store, send: sendAlone) }
             if pair != nil {
                 closeBar
             } else if let liveCall, !liveCall.over {
@@ -798,6 +799,20 @@ struct ChatView: View {
                 self.error = String(localized: "Could not send the message: \(error.localizedDescription)")
             }
         }
+    }
+
+    /// Sends words written over the bot's browser as their own message: what is in the field, its files and its reply
+    /// stay. A card the bot waits on is answered here, so the words join the field instead.
+    func sendAlone(_ words: String) {
+        let begun = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if store.waitingCard != nil {
+            draft = begun.isEmpty ? words : begun + "\n\n" + words
+            return
+        }
+        let kept = (draft, files, replying)
+        (draft, files, replying) = (words, [], nil)
+        send()
+        (draft, files, replying) = kept
     }
 
     /// Sends the voice note being recorded, as the message's one file.

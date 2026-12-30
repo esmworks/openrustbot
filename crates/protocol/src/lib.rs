@@ -539,6 +539,7 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<SetWhatsAppChat>();
     generator.subschema_for::<WhatsAppDrafts>();
     generator.subschema_for::<computer::BrowserSays>();
+    generator.subschema_for::<computer::BrowserAsk>();
     let defs = generator.take_definitions(true);
     serde_json::json!({ "$schema": "https://json-schema.org/draft/2020-12/schema", "$defs": defs })
 }

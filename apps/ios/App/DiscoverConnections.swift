@@ -37,6 +37,7 @@ struct ConnectionsPart: View {
         .task { await load() }
         // A sign-in finishes in the browser; the list is read again when the person comes back.
         .onChange(of: scenePhase) { if scenePhase == .active { Task { await load() } } }
+        .onChange(of: store.connectionsChanges) { Task { await load() } }
         .sheet(item: $managing) { service in
             ManageConnection(api: api, store: store, me: me, service: service, redirect: list?.redirectUrl ?? "") { Task { await load() } }
         }

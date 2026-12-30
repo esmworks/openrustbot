@@ -11208,3 +11208,172 @@ public struct BrowserView: Codable, Sendable, Equatable {
         self.pointed = pointed
     }
 }
+
+public struct BrowserAskTake: Codable, Sendable, Equatable {
+
+    public init() {
+    }
+}
+
+public struct BrowserAskRelease: Codable, Sendable, Equatable {
+
+    public init() {
+    }
+}
+
+public struct BrowserAskBack: Codable, Sendable, Equatable {
+
+    public init() {
+    }
+}
+
+public struct BrowserAskForward: Codable, Sendable, Equatable {
+
+    public init() {
+    }
+}
+
+public struct BrowserAskReload: Codable, Sendable, Equatable {
+
+    public init() {
+    }
+}
+
+public struct BrowserAskStop: Codable, Sendable, Equatable {
+
+    public init() {
+    }
+}
+
+public struct BrowserAskOpen: Codable, Sendable, Equatable {
+    public var address: String
+
+    public init(address: String) {
+        self.address = address
+    }
+}
+
+public struct BrowserAskNewTab: Codable, Sendable, Equatable {
+
+    public init() {
+    }
+}
+
+public struct BrowserAskSelect: Codable, Sendable, Equatable {
+    public var tab: String
+
+    public init(tab: String) {
+        self.tab = tab
+    }
+}
+
+public struct BrowserAskClose: Codable, Sendable, Equatable {
+    public var tab: String
+
+    public init(tab: String) {
+        self.tab = tab
+    }
+}
+
+public struct BrowserAskForget: Codable, Sendable, Equatable {
+    public var address: String
+
+    public init(address: String) {
+        self.address = address
+    }
+}
+
+public struct BrowserAskTouch: Codable, Sendable, Equatable {
+
+    public init() {
+    }
+}
+
+public struct BrowserAskPoint: Codable, Sendable, Equatable {
+    public var x: Double
+    public var y: Double
+
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+}
+
+public struct BrowserAskUnpoint: Codable, Sendable, Equatable {
+
+    public init() {
+    }
+}
+
+/// What the watching app asks of the bot's browser. All but [`BrowserAsk::Take`] and pointing are done only while the
+/// person holds it.
+public enum BrowserAsk: Codable, Sendable, Equatable {
+    case take(BrowserAskTake)
+    case release(BrowserAskRelease)
+    case back(BrowserAskBack)
+    case forward(BrowserAskForward)
+    case reload(BrowserAskReload)
+    case stop(BrowserAskStop)
+    /// An address, or words to search for.
+    case open(BrowserAskOpen)
+    case newTab(BrowserAskNewTab)
+    case select(BrowserAskSelect)
+    case close(BrowserAskClose)
+    /// Forgets what the site of this address keeps in the browser: its cookies, the sign-in among them, and what its
+    /// pages store. The address is the one the person was asked about, as the page may have gone on since.
+    case forget(BrowserAskForget)
+    /// The person used the page the app's browser engine draws, which is theirs and the bot's at once: the bot's next
+    /// step in the browser waits for them to pause.
+    case touch(BrowserAskTouch)
+    /// The part of the page at this place, in the page's CSS pixels, is what the person's next message is about. Done
+    /// whoever holds the browser, as it changes nothing in the page.
+    case point(BrowserAskPoint)
+    /// The next message is about no part of the page after all.
+    case unpoint(BrowserAskUnpoint)
+    /// A `kind` this app does not know yet.
+    case unknown(String)
+
+    private enum TagKey: String, CodingKey { case tag = "kind" }
+
+    public init(from decoder: any Decoder) throws {
+        let tag = try decoder.container(keyedBy: TagKey.self).decode(String.self, forKey: .tag)
+        switch tag {
+        case "take": self = .take(try BrowserAskTake(from: decoder))
+        case "release": self = .release(try BrowserAskRelease(from: decoder))
+        case "back": self = .back(try BrowserAskBack(from: decoder))
+        case "forward": self = .forward(try BrowserAskForward(from: decoder))
+        case "reload": self = .reload(try BrowserAskReload(from: decoder))
+        case "stop": self = .stop(try BrowserAskStop(from: decoder))
+        case "open": self = .open(try BrowserAskOpen(from: decoder))
+        case "new_tab": self = .newTab(try BrowserAskNewTab(from: decoder))
+        case "select": self = .select(try BrowserAskSelect(from: decoder))
+        case "close": self = .close(try BrowserAskClose(from: decoder))
+        case "forget": self = .forget(try BrowserAskForget(from: decoder))
+        case "touch": self = .touch(try BrowserAskTouch(from: decoder))
+        case "point": self = .point(try BrowserAskPoint(from: decoder))
+        case "unpoint": self = .unpoint(try BrowserAskUnpoint(from: decoder))
+        default: self = .unknown(tag)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: TagKey.self)
+        switch self {
+        case .take(let v): try c.encode("take", forKey: .tag); try v.encode(to: encoder)
+        case .release(let v): try c.encode("release", forKey: .tag); try v.encode(to: encoder)
+        case .back(let v): try c.encode("back", forKey: .tag); try v.encode(to: encoder)
+        case .forward(let v): try c.encode("forward", forKey: .tag); try v.encode(to: encoder)
+        case .reload(let v): try c.encode("reload", forKey: .tag); try v.encode(to: encoder)
+        case .stop(let v): try c.encode("stop", forKey: .tag); try v.encode(to: encoder)
+        case .open(let v): try c.encode("open", forKey: .tag); try v.encode(to: encoder)
+        case .newTab(let v): try c.encode("new_tab", forKey: .tag); try v.encode(to: encoder)
+        case .select(let v): try c.encode("select", forKey: .tag); try v.encode(to: encoder)
+        case .close(let v): try c.encode("close", forKey: .tag); try v.encode(to: encoder)
+        case .forget(let v): try c.encode("forget", forKey: .tag); try v.encode(to: encoder)
+        case .touch(let v): try c.encode("touch", forKey: .tag); try v.encode(to: encoder)
+        case .point(let v): try c.encode("point", forKey: .tag); try v.encode(to: encoder)
+        case .unpoint(let v): try c.encode("unpoint", forKey: .tag); try v.encode(to: encoder)
+        case .unknown(let t): try c.encode(t, forKey: .tag)
+        }
+    }
+}

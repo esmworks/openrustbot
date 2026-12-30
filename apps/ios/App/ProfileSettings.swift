@@ -9,6 +9,8 @@ struct ProfileSettings: View {
     /// The person's role on the server, when the server has said.
     let role: Role?
     let bots: Int
+    /// How many times the server said the profile changed.
+    let changes: Int
     @State private var loaded: MyProfile?
     @State private var name = ""
     @State private var addressAs = ""
@@ -54,12 +56,10 @@ struct ProfileSettings: View {
             }
             if let problem { SettingsNote(text: problem, failed: true) }
         }
-        .task {
-            attempt { problem = $0 } _: {
-                let mine = try await api.profile()
-                fill(mine)
-                if mine.hasPhoto == true, let kept = try await api.profilePhoto() { photo = Self.image(kept) }
-            }
+        .task { attempt({ problem = $0 }, read) }
+        // Changed on another device. What is being written here wins over what came, so such a form is left as it is.
+        .onChange(of: changes) {
+            if !busy, !changed { Task { try? await read() } }
         }
         .onChange(of: picked) { _, item in
             if let item { attempt({ problem = $0 }) { try await choose(item) } }
@@ -127,6 +127,20 @@ struct ProfileSettings: View {
                 ToggleRow(label: Self.help(h), isOn: Binding { help.contains(h) } set: { if $0 { help.insert(h) } else { help.remove(h) } })
             }
         }
+    }
+
+    func read() async throws {
+        let mine = try await api.profile()
+        fill(mine)
+        photo = mine.hasPhoto == true ? try await api.profilePhoto().flatMap(Self.image) : nil
+    }
+
+    /// Whether the form holds something that is not saved.
+    var changed: Bool {
+        guard let loaded else { return false }
+        let p = loaded.profile
+        return name != loaded.name || addressAs != p?.addressAs ?? "" || occupation != p?.occupation ?? "" || focus != p?.focus
+            || help != Set(p?.helpWith ?? []) || about != p?.about ?? ""
     }
 
     func fill(_ p: MyProfile) {

@@ -17497,6 +17497,210 @@
         "forward"
       ],
       "description": "The bot's browser as the watching app shows it."
+    },
+    "BrowserAsk": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "take"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "release"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "back"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "forward"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "reload"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "stop"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "address": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "open"
+            }
+          },
+          "required": [
+            "kind",
+            "address"
+          ],
+          "description": "An address, or words to search for."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "new_tab"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "tab": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "select"
+            }
+          },
+          "required": [
+            "kind",
+            "tab"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "tab": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "close"
+            }
+          },
+          "required": [
+            "kind",
+            "tab"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "address": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "forget"
+            }
+          },
+          "required": [
+            "kind",
+            "address"
+          ],
+          "description": "Forgets what the site of this address keeps in the browser: its cookies, the sign-in among them, and what its\npages store. The address is the one the person was asked about, as the page may have gone on since."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "touch"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "The person used the page the app's browser engine draws, which is theirs and the bot's at once: the bot's next\nstep in the browser waits for them to pause."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "format": "float"
+            },
+            "y": {
+              "type": "number",
+              "format": "float"
+            },
+            "kind": {
+              "type": "string",
+              "const": "point"
+            }
+          },
+          "required": [
+            "kind",
+            "x",
+            "y"
+          ],
+          "description": "The part of the page at this place, in the page's CSS pixels, is what the person's next message is about. Done\nwhoever holds the browser, as it changes nothing in the page."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unpoint"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "The next message is about no part of the page after all."
+        }
+      ],
+      "description": "What the watching app asks of the bot's browser. All but [`BrowserAsk::Take`] and pointing are done only while the\nperson holds it."
     }
   }
 }

@@ -24,6 +24,39 @@ struct StoreTests {
         #expect(store.resumableTurn == "t2")
     }
 
+    @Test func aThoughtGrowsUntilWordsOrAStepEndIt() {
+        let store = ChatStore()
+        store.select(chat: "c1")
+        let say = { (json: String) in store.apply(json: Data(json.utf8)) }
+        say(#"{"type":"turn.started","chat":"c1","turn":"t1","bot":"b"}"#)
+        say(#"{"type":"thought","chat":"c1","turn":"t1","text":"They ask ","at":10}"#)
+        say(#"{"type":"thought","chat":"c1","turn":"t1","text":"for two.","at":11}"#)
+        #expect(store.live?.parts == [.thought(PartThought(text: "They ask for two.", startedAt: 10))])
+        say(#"{"type":"delta","chat":"c1","turn":"t1","text":"Two."}"#)
+        say(#"{"type":"thought","chat":"c1","turn":"t1","text":"Now look.","at":20}"#)
+        say(#"{"type":"tool","chat":"c1","turn":"t1","id":"x","name":"Bash","status":"running"}"#)
+        let parts = store.live?.parts ?? []
+        #expect(parts.count == 4)
+        for i in [0, 2] {
+            if case .thought(let t) = parts[i] { #expect(t.endedAt != nil) } else { Issue.record("thought part") }
+        }
+        #expect(parts[1] == .text(PartText(text: "Two.")))
+        // A turn this phone does not know takes no thought.
+        say(#"{"type":"thought","chat":"c1","turn":"t0","text":"Late","at":30}"#)
+        #expect(store.live?.parts.count == 4)
+    }
+
+    @Test func aBotsQuickAnswersStandUntilAnyoneWritesAgain() {
+        let store = ChatStore()
+        store.select(chat: "c1")
+        #expect(store.quickAnswers.isEmpty)
+        store.apply(json: Data(#"{"type":"message","rev":1,"message":{"id":"m1","chat":"c1","author":{"kind":"bot","id":"b","name":"B"},"parts":[{"kind":"text","text":"Which?"},{"kind":"replies","options":["The first","Both"]}],"status":"done","rev":1,"createdAt":1}}"#.utf8))
+        #expect(store.decodeErrors.isEmpty)
+        #expect(store.quickAnswers == ["The first", "Both"])
+        store.apply(json: Data(#"{"type":"turn.started","chat":"c1","turn":"t1","bot":"b"}"#.utf8))
+        #expect(store.quickAnswers.isEmpty)
+    }
+
     @Test func whatRunsInTheBackgroundIsReplacedWholeAndForgottenOnConnectingAgain() {
         let store = ChatStore()
         store.apply(json: Data(#"{"type":"background","chat":"c1","work":[{"id":"b1","what":"Build it","since":7}]}"#.utf8))

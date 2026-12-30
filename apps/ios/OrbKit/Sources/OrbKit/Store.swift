@@ -10,6 +10,13 @@ public struct LiveTurn: Equatable, Sendable {
     public var writing: ServerMsgWriting?
     /// The bot sums the conversation up now, and writes nothing until that is done or it goes on.
     public var summingUp = false
+
+    /// The bot went on to words or a step: what it thought before them is over, and a later thought is its own.
+    mutating func closeThought() {
+        guard case .thought(let p)? = parts.last, p.endedAt == nil else { return }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        parts[parts.count - 1] = .thought(PartThought(text: p.text, startedAt: p.startedAt, endedAt: now))
+    }
 }
 
 /// Every chat as the server describes it, the open one shown. The rules match the desktop's store (`crates/client`): `hello`
@@ -68,6 +75,8 @@ public final class ChatStore {
     public private(set) var background: [String: [BackgroundWork]] = [:]
     /// How much of each plan is used, by the account it belongs to.
     public private(set) var plans: [String: PlanUsage] = [:]
+    /// The bots' own computers as last heard, by bot; one the server said nothing of is not here.
+    public internal(set) var computers: [String: ComputerState] = [:]
     /// Who writes in each chat now besides the person, by chat id, the one who began first ahead (`Typing.swift`).
     public internal(set) var typing: [String: [Writer]] = [:]
     /// The messages each chat's bot has yet to read, by chat id, as the server last said (`Waiting.swift`).
@@ -89,6 +98,11 @@ public final class ChatStore {
     /// How many times the skills bots proposed changed since this store began; a screen that shows them reads
     /// `GET /api/skill-suggestions` again when it moves.
     public private(set) var skillSuggestionsChanges = 0
+    /// How many times the server said the person's connections changed: a sign-in ends in the browser, where the app
+    /// does not hear it. A screen that shows them reads `GET /api/connections` again when it moves.
+    public private(set) var connectionsChanges = 0
+    /// How many times the server said the person's profile changed, here or on another device.
+    public private(set) var profileChanges = 0
     /// How many times the list of people may have changed: the server said so, or the feed connected, as what it said
     /// while the phone was away is not said again. A screen that shows them reads `GET /api/people` when it moves.
     public private(set) var peopleChanges = 0
@@ -352,6 +366,7 @@ public final class ChatStore {
             lives = [:]
             background = [:]
             plans = [:]
+            computers = [:]
             waiting = [:]
             typing = [:]
             if let kept = lastRev, h.rev < kept {
@@ -397,6 +412,7 @@ public final class ChatStore {
         case .delta(let d):
             guard var l = lives[d.chat], l.turn == d.turn else { return }
             l.summingUp = false
+            l.closeThought()
             if case .text(let p)? = l.parts.last {
                 l.parts[l.parts.count - 1] = .text(PartText(text: p.text + d.text))
             } else {
@@ -406,6 +422,7 @@ public final class ChatStore {
         case .tool(let t):
             guard var l = lives[t.chat], l.turn == t.turn else { return }
             if let w = l.writing, w.id != t.id || t.status != .running { l.writing = nil }
+            l.closeThought()
             if let i = l.parts.firstIndex(where: { if case .tool(let p) = $0 { p.id == t.id } else { false } }) {
                 // A title or an error once said stays; a later word on the call's status does not take it away.
                 if case .tool(let p) = l.parts[i] {
@@ -487,21 +504,26 @@ public final class ChatStore {
             advance(s.rev)
             skillSuggestionsChanges += 1
         case .connectionsChanged(let c):
-            // The phone does not show the connections; the rev still moves so a reconnect does not ask for it again.
             advance(c.rev)
+            connectionsChanges += 1
         case .profileChanged(let c):
-            // The phone does not show the person's profile; the rev still moves so a reconnect does not ask for it again.
             advance(c.rev)
+            profileChanges += 1
         case .peopleChanged:
             peopleChanges += 1
         case .noticeChoicesChanged:
             noticeChoicesChanges += 1
         case .thought(let t):
-            // The phone does not show what a bot thinks yet; its answer follows as text.
-            if lives[t.chat]?.turn == t.turn, lives[t.chat]?.summingUp == true { lives[t.chat]?.summingUp = false }
-        case .computer:
-            // The phone does not show a bot's computer yet; the desktop app does.
-            break
+            guard var l = lives[t.chat], l.turn == t.turn else { return }
+            l.summingUp = false
+            if case .thought(let p)? = l.parts.last, p.endedAt == nil {
+                l.parts[l.parts.count - 1] = .thought(PartThought(text: p.text + t.text, startedAt: p.startedAt))
+            } else {
+                l.parts.append(.thought(PartThought(text: t.text, startedAt: t.at)))
+            }
+            lives[t.chat] = l
+        case .computer(let c):
+            heard(computer: c.state)
         case .plan(let p):
             plans[p.account] = p.plan
         case .background(let b):

@@ -240,7 +240,7 @@ struct MainView: View {
             }
         case .panel(let id):
             if let me, let bot = store.bots.first(where: { $0.id == id }) {
-                BotPanel(bot: bot, api: api, me: me, people: people, routines: store.routines.filter { $0.bot == id },
+                BotPanel(bot: bot, store: store, api: api, me: me, people: people, routines: store.routines.filter { $0.bot == id },
                          openChat: { path.append(.chat($0)) },
                          edit: { path.append(.editBot(id)) },
                          openRoutine: { path.append(.routine(bot: id, id: $0)) },

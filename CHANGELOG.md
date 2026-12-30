@@ -42,6 +42,12 @@ start.
   as a file, and skills are given to every new bot.
 - A bot is taken to another of the person's servers from the phone, as a new bot or as one already there, which changes
   only after what would change was read. On the phone's openrustbot.com page a bot can be asked to set up a new server.
+- A bot's computer and its browser are used from the phone. The computer is seen live, woken and taken over with taps,
+  drags and the phone's keyboard; the browser is taken over with its tabs and address, a site is forgotten, and a part
+  of the page is pointed at for the bot to read about. The bot's answer shows over the page it works on.
+- On the phone, the short answers a bot offers under its reply are buttons over the field, and with the whole
+  conversation always open what a bot thinks shows as it thinks it. Connections and the profile follow what was changed
+  on another device.
 
 ### Changed
 

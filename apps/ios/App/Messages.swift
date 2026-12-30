@@ -222,7 +222,7 @@ struct PartsView: View {
                         CardView(card: card, api: api, store: store).id(card.id)
                     }
                 case .replies, .unknown:
-                    // The phone does not offer a bot's quick answers yet; the person writes theirs.
+                    // A bot's quick answers show over the field while its message is the chat's last (`QuickAnswers`).
                     EmptyView()
                 case .proof:
                     // What the turn did stays out of the chat: the answer says what matters, and a line of file

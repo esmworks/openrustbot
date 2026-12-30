@@ -69,6 +69,7 @@ struct SectionStack: Layout {
 /// What the bot is, who it is shared with, and what it remembers about the person's work with it.
 struct BotPanel: View {
     let bot: Bot
+    let store: ChatStore
     let api: Api
     let me: Person
     let people: [PersonInfo]
@@ -130,6 +131,7 @@ struct BotPanel: View {
                     PageRow(label: String(localized: "Library"), detail: String(localized: "Its files, pictures and pages in one place."), symbol: .folder, action: openLibrary)
                 }
             }
+            if ownsBot { BotScreensSection(store: store, api: api, bot: bot) }
             BotVaultRow(api: api, bot: bot)
             if ownsBot { FallbacksRow(api: api, bot: bot) }
             if ownsBot { DelegationRow(api: api, bot: bot) }
