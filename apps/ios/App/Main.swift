@@ -50,6 +50,10 @@ struct MainView: View {
         case account
         /// A bot's editor; none makes a new bot.
         case editBot(String?)
+        /// A group chat's name, members and connections; none makes a new one.
+        case groupForm(String?)
+        /// Who is in a group chat, and what can be done with it.
+        case groupPanel(String)
         /// A routine's editor; with no routine, a new one of the bot.
         case routine(bot: String, id: String?)
         /// Keşfet, on one of its tabs.
@@ -105,6 +109,7 @@ struct MainView: View {
                 store: store,
                 api: api,
                 me: me,
+                people: people,
                 server: server.name,
                 ready: ready,
                 suggestions: suggestions.count,
@@ -256,6 +261,18 @@ struct MainView: View {
             OpenRustBotAccountView()
         case .editBot(let id):
             BotEditor(store: store, api: api, bot: id.flatMap { b in store.bots.first { $0.id == b } }, me: me, people: people) { _ in }
+        case .groupForm(let id):
+            if let me {
+                GroupForm(store: store, api: api, me: me, people: people, chat: id.flatMap { c in store.chats.first { $0.id == c } }) { made in
+                    // The new chat takes the form's place, so back leads to the list.
+                    if case .groupForm? = path.last { path.removeLast() }
+                    path.append(.chat(made.id))
+                }
+            }
+        case .groupPanel(let id):
+            if let me, let chat = store.chats.first(where: { $0.id == id }) {
+                GroupPanel(chat: chat, api: api, me: me, edit: { path.append(.groupForm(id)) }, left: { path.removeAll() })
+            }
         case .discover(let part):
             if let me {
                 DiscoverView(store: store, api: api, me: me, manages: manages, suggestions: suggestions, reload: { await refreshSuggestions() },
@@ -442,9 +459,9 @@ struct MainView: View {
         return chat.fromBot == nil
     }
 
-    /// The bot of the chat the path ends with.
+    /// The bot of the chat the path ends with; a group chat has no one bot.
     var shownBot: String? {
-        shownChat.flatMap { id in store.chats.first { $0.id == id }?.bot }
+        shownChat.flatMap { id in store.chats.first { $0.id == id && $0.group == nil }?.bot }
     }
 
     /// Another bot's chat in the open one's place, so back still leads to the list.

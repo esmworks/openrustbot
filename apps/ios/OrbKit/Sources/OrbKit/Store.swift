@@ -184,6 +184,30 @@ public final class ChatStore {
         upsert(&chats, chat) { $0.id }
     }
 
+    /// A bot or a group the phone was given in an answer, before the server's message about it arrives.
+    public func putBot(_ bot: Bot) {
+        upsert(&bots, bot) { $0.id }
+    }
+
+    public func putGroup(_ group: Group) {
+        upsert(&groups, group) { $0.id }
+        groups.sort { $0.position < $1.position }
+    }
+
+    /// The chats are read as far as they go, without being opened.
+    public func markRead(_ chats: [String]) {
+        let now = Self.now
+        for chat in chats {
+            unread.remove(chat)
+            seen[chat] = now
+        }
+    }
+
+    /// The chat shows as new until it is opened again.
+    public func showAsNew(_ chat: String) {
+        unread.insert(chat)
+    }
+
     /// Every chat's saved messages, to keep on this phone.
     var savedMessages: [String: [ChatMessage]] { saved }
 

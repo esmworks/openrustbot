@@ -2552,6 +2552,23 @@
    "vi": "Thiết bị đã đăng nhập",
    "zh": "已登录设备"
   },
+  "Spaces and folders": {
+   "ar": "المجموعات",
+   "de": "Gruppen",
+   "en": "Spaces and folders",
+   "es": "Grupos",
+   "fr": "Groupes",
+   "hi": "समूह",
+   "id": "Grup",
+   "it": "Gruppi",
+   "pl": "Grupy",
+   "pt": "Grupos",
+   "ru": "Группы",
+   "tr": "Alanlar ve klasörler",
+   "uk": "Групи",
+   "vi": "Nhóm",
+   "zh": "分组"
+  },
   "Spending limit": {
    "ar": "حد الإنفاق",
    "de": "Ausgabenlimit",

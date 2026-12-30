@@ -23,6 +23,7 @@ enum Glyph: String, CaseIterable, Sendable {
     case circle = "circle"
     case circleAlert = "circle-alert"
     case circleCheck = "circle-check"
+    case circleDot = "circle-dot"
     case circleMinus = "circle-minus"
     case circleQuestionMark = "circle-question-mark"
     case circleX = "circle-x"
@@ -47,6 +48,7 @@ enum Glyph: String, CaseIterable, Sendable {
     case listTodo = "list-todo"
     case lock = "lock"
     case logOut = "log-out"
+    case mailOpen = "mail-open"
     case messageCircle = "message-circle"
     case mic = "mic"
     case moveRight = "move-right"
@@ -108,6 +110,7 @@ enum Glyph: String, CaseIterable, Sendable {
         case .circle: ["M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12Z"]
         case .circleAlert: ["M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12Z", "M12 8L12 12", "M12 16L12.01 16"]
         case .circleCheck: ["M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12Z", "m9 12 2 2 4-4"]
+        case .circleDot: ["M11 12A1 1 0 1 0 13 12A1 1 0 1 0 11 12Z", "M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12Z"]
         case .circleMinus: ["M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12Z", "M8 12h8"]
         case .circleQuestionMark: ["M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12Z", "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3", "M12 17h.01"]
         case .circleX: ["M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12Z", "m15 9-6 6", "m9 9 6 6"]
@@ -132,6 +135,7 @@ enum Glyph: String, CaseIterable, Sendable {
         case .listTodo: ["M13 5h8", "M13 12h8", "M13 19h8", "m3 17 2 2 4-4", "M4 4H8A1 1 0 0 1 9 5V9A1 1 0 0 1 8 10H4A1 1 0 0 1 3 9V5A1 1 0 0 1 4 4Z"]
         case .lock: ["M5 11H19A2 2 0 0 1 21 13V20A2 2 0 0 1 19 22H5A2 2 0 0 1 3 20V13A2 2 0 0 1 5 11Z", "M7 11V7a5 5 0 0 1 10 0v4"]
         case .logOut: ["m16 17 5-5-5-5", "M21 12H9", "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"]
+        case .mailOpen: ["M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6Z", "m22 10-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10"]
         case .messageCircle: ["M7.9 20A9 9 0 1 0 4 16.1L2 22Z"]
         case .mic: ["M12 19v3", "M19 10v2a7 7 0 0 1-14 0v-2", "M12 2H12A3 3 0 0 1 15 5V12A3 3 0 0 1 12 15H12A3 3 0 0 1 9 12V5A3 3 0 0 1 12 2Z"]
         case .moveRight: ["M18 8l4 4-4 4", "M2 12h20"]

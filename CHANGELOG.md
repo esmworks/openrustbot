@@ -14,6 +14,10 @@ start.
   and deleted, and shows its action log. A message can be read aloud, shown as Markdown, forked into a new chat, saved
   as a skill, or gone back to; its link can be previewed. Messages waiting for the bot show over the field, each to
   send now, edit or delete. `/` lists the commands and the bot's skills, and a next message can be suggested.
+- Group chats, folders and team spaces are made and changed on the phone too: a group's bots, people and connections; a
+  space's members, requests and who sees it; where a bot is kept. With a team on the server the list switches between
+  the person's own bots and the team's, a bot waiting for an answer moves to the top, and archived bots are restored or
+  deleted in Settings › Spaces and folders.
 
 ### Changed
 
@@ -22,6 +26,7 @@ start.
 
 ### Fixed
 
+- On the phone, a group chat goes by its own name and faces instead of its first bot's.
 - On Windows over Remote Desktop, the app draws with the faster graphics card instead of the one built into the
   processor, whose AMD driver could hang and restart the computer seconds after the window opened (#144).
 

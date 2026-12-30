@@ -7,7 +7,7 @@ import SwiftUI
 enum SettingsSection: String, CaseIterable, Hashable {
     case profile, general
     case providers, services, memory, connections, vault
-    case routines
+    case routines, groups
     case people, notices
     case usage, connection, features, about
 
@@ -21,6 +21,7 @@ enum SettingsSection: String, CaseIterable, Hashable {
         case .connections: String(localized: "Connections")
         case .vault: String(localized: "Vault")
         case .routines: String(localized: "Routines")
+        case .groups: String(localized: "Spaces and folders")
         case .people: String(localized: "People")
         case .notices: String(localized: "Notifications")
         case .usage: String(localized: "Usage")
@@ -35,7 +36,7 @@ enum SettingsSection: String, CaseIterable, Hashable {
         switch self {
         case .profile, .general: nil
         case .providers, .services, .memory, .connections, .vault: String(localized: "AI")
-        case .routines: String(localized: "Bots")
+        case .routines, .groups: String(localized: "Bots")
         case .people, .notices: String(localized: "People and access")
         case .usage, .connection, .features, .about: String(localized: "Server")
         }
@@ -51,6 +52,7 @@ enum SettingsSection: String, CaseIterable, Hashable {
         case .connections: .plug
         case .vault: .keyRound
         case .routines: .clock
+        case .groups: .folder
         case .people: .users
         case .notices: .bell
         case .usage: .chartColumn
@@ -71,6 +73,7 @@ enum SettingsSection: String, CaseIterable, Hashable {
         case .connections: String(localized: "mcp gmail email mail server tool oauth sign-in token integration")
         case .vault: String(localized: "key api secret password private")
         case .routines: String(localized: "schedule time every day")
+        case .groups: String(localized: "folder space group archive layout")
         case .people: String(localized: "invite member role")
         case .notices: String(localized: "notification phone iphone mute live activity push")
         case .usage: String(localized: "spending cost price dollar limit token model bill")
@@ -158,6 +161,7 @@ struct SettingsSectionPage: View {
             case .services: VoiceSettingsSection(api: api)
             case .memory: MemoryNotesSettings(api: api, open: open)
             case .routines: RoutineListSettings(store: store, open: open)
+            case .groups: SpaceSettings(store: store, api: api, me: me, people: people)
             case .people: PeopleSettings(me: me, people: people)
             case .notices: NoticeSettings(store: store, api: api)
             case .usage: UsageSettings(store: store, api: api, manages: manages)

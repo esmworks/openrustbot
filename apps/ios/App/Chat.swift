@@ -98,7 +98,8 @@ struct ChatView: View {
     static let maxFile = 25 << 20
 
     var chat: Chat? { store.chats.first { $0.id == store.chat } }
-    var bot: Bot? { chat.flatMap { c in store.bots.first { $0.id == c.bot } } }
+    /// The bot the chat is with. A group has none: it is kept under its first bot, which is only one of those answering.
+    var bot: Bot? { chat.flatMap { c in c.group == nil ? store.bots.first { $0.id == c.bot } : nil } }
     /// The two bots of a chat in which one writes to the other, when this chat is one.
     var pair: (from: Bot, to: Bot)? {
         guard let from = chat?.fromBot.flatMap({ id in store.bots.first { $0.id == id } }), let bot else { return nil }
@@ -164,6 +165,10 @@ struct ChatView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("About the bot", glyph: .panelRight) { openPanel(bot.id) }
+                }
+            } else if let chat, chat.group != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Members", glyph: .panelRight) { open(.groupPanel(chat.id)) }
                 }
             }
         }
@@ -450,7 +455,12 @@ struct ChatView: View {
     /// A chat with nothing in it yet: who it is with, toward the top so the keyboard leaves it in view.
     var empty: some View {
         VStack(spacing: 12) {
-            if let bot {
+            if let chat, let group = chat.group {
+                ClusterFace(bots: group.bots, size: 72)
+                Text(chat.title).font(.system(size: 22, weight: .semibold)).foregroundStyle(Palette.foreground)
+                Text(group.bots.map(\.name).joined(separator: ", "))
+                    .font(.system(size: 16)).foregroundStyle(Palette.mutedText).multilineTextAlignment(.center)
+            } else if let bot {
                 BotAvatar(id: bot.id, name: bot.name, avatar: bot.avatar, color: bot.color, size: 72)
                 Text(bot.name).font(.system(size: 22, weight: .semibold)).foregroundStyle(Palette.foreground)
                 if let about = bot.description, !about.isEmpty {

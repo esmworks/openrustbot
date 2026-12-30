@@ -510,6 +510,10 @@
   "desktop": [
    "settings_title",
    "settings_section_groups"
+  ],
+  "phone": [
+   "Settings",
+   "Spaces and folders"
   ]
  },
  {

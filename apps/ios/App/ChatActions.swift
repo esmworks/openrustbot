@@ -22,6 +22,9 @@ enum ChatAsk {
 
     var words: String {
         switch self {
+        case .startOver(let c) where c.group != nil:
+            String(localized: "The bots no longer read what was said before this point and begin like a new meeting. The messages stay here.")
+        case .deleteChat(let c) where c.group != nil: String(localized: "Delete the chat and all its messages for everyone? This cannot be undone.")
         case .startOver: String(localized: "The bot will no longer read what was said before this point; the messages stay here.")
         case .deleteChat(let c): String(localized: "Delete “\(c.title)” with its messages and files? This cannot be undone.")
         case .deleteMessage: String(localized: "Delete this message from the chat? The part the bot has already read stays with the bot.")

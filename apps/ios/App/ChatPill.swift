@@ -62,12 +62,17 @@ extension ChatView {
                     }
                 }
             }
-            if bot == nil, let chat { thisChat(chat) }
+            if bot == nil, let chat {
+                if chat.group != nil { Button("Members", glyph: .users) { open(.groupPanel(chat.id)) } }
+                thisChat(chat)
+            }
             Toggle(isOn: $showAll) { Label("Show everything", glyph: .scrollText) }
         } label: {
             HStack(spacing: 8) {
                 if let bot {
                     BotAvatar(id: bot.id, name: bot.name, avatar: bot.avatar, color: bot.color, size: 28)
+                } else if let group = chat?.group {
+                    ClusterFace(bots: group.bots, size: 28)
                 } else {
                     Glyph.users.image(16).frame(width: 28, height: 28)
                         .background(Palette.muted, in: Circle())

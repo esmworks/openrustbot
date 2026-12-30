@@ -171,7 +171,7 @@ struct ListHeading: View {
     let text: String
 
     var body: some View {
-        Text(text.uppercased())
+        Text(text.uppercased(with: .current))
             .font(.system(size: 13, weight: .semibold))
             .tracking(0.4)
             .foregroundStyle(Palette.mutedText)
