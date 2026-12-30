@@ -77,8 +77,13 @@ account deletes its folder.
 ### OpenCode
 
 A server anywhere first looks for an `opencode` on its PATH and runs it in place of the pinned one, when it starts and is
-not older. OpenCode keeps its sign-ins and chats in one database in the home folder whatever install runs it, so an
-earlier version is not run on what a later one wrote.
+not older. OpenCode keeps its sign-ins in one database in the home folder (or an added account's) whatever install runs
+it, so an earlier version is not run on what a later one wrote.
+
+Each chat keeps its OpenCode sessions in a database of its own, so agents open at once do not wait on one another's
+writes. On a chat's first start the server copies the sign-in's credentials into it (and the chat's session, when it
+had one); it checks the credentials again when the agent next starts, and a sign-in or key change reaches the chat
+then. A chat deleted takes its database with its folder.
 
 The owner and the admins sign it in to an OpenCode account in Settings › Subscriptions, with a code to enter on
 opencode.ai. It also runs without an account, on OpenCode's free models and on the providers whose keys were given to it

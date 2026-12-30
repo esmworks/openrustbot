@@ -192,6 +192,8 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
     let (hour, context_limit) = crate::usage::agent_cache(app).await;
     let short = (matches!(agent, Agent::Claude(_)) || hour) && crate::routine_cache::short(app, &chat.id, &chat.bot.id, plan.run.as_deref()).await;
     let (account, credential) = account.unwrap_or_default();
+    // Each chat on OpenCode gets a database of its own, so agents open at once do not wait on one another's writes.
+    let opencode_db = (chat.engine == "opencode").then(|| private_dir.join("opencode").join("opencode.db"));
     let setup = ChatSetup {
         permissions: gate(key.iter().map(|(_, k)| k.1.clone()).collect()),
         workdir: place.workdir,
@@ -201,6 +203,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         project,
         private_dir,
         server_dir: data.to_path_buf(),
+        opencode_db,
         session_id: chat.session_id.clone(),
         resume: chat.session_started,
         model,
