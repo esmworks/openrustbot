@@ -62,6 +62,12 @@ start.
   instructions, each with the work it came from. Nothing changes until you accept it, and what you dismiss is not
   suggested again. Off until you turn it on. Needs this version on the server and in the computer app (#162).
 
+### Fixed
+
+- Long model names, such as an OpenCode model's with its provider before it, can be read wherever a model is picked in
+  the computer app: the lists are as wide as their names, the chat's model menu breaks a long one into lines, and a
+  field shows the model's own name, with the whole one when the pointer rests on it (#163).
+
 ## 0.82.0 — 2026-12-31
 
 ### Added

@@ -180,6 +180,7 @@ mod group_route;
 mod media_viewer;
 mod meetings;
 mod motion;
+mod model_names;
 mod models;
 mod pairing;
 mod panels;

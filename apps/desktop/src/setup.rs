@@ -442,7 +442,7 @@ fn model_step(s: &Host, p: &Pal) -> Vec<El> {
                 .min_w(0.0)
                 .gap(2.0)
                 .child(text(bot.name.clone()).font(TextStyle::new(15.0, 600.0)).color(p.text).truncate())
-                .child(text(t!("setup_model_now", model = model)).font(TextStyle::new(13.0, 400.0)).color(p.muted).truncate()),
+                .child(text(t!("setup_model_now", model = model)).font(TextStyle::new(13.0, 400.0)).color(p.muted).wrap()),
         )
         .child(
             // The model menu stands under the element keyed `model`, as it does under the chat header's button.

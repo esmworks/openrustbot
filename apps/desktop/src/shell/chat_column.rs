@@ -77,6 +77,7 @@ pub fn header(s: &Host, p: &Pal) -> El {
                 .key("model")
                 .role("button")
                 .label(t!("shell_change_model"))
+                .help(model.clone())
                 .h(36.0)
                 .min_w(72.0)
                 .shrink()
@@ -88,7 +89,7 @@ pub fn header(s: &Host, p: &Pal) -> El {
                 .fill(if open { p.layer3 } else { p.layer1 })
                 .border(1.0, p.border)
                 .hover(p.layer2)
-                .child(text(model).font(style(14.0, 500.0)).color(p.text).truncate().shrink().min_w(0.0))
+                .child(text(crate::model_names::own(&model).to_owned()).font(style(14.0, 500.0)).color(p.text).truncate().shrink().min_w(0.0))
                 .child(icon(&CHEVRON_DOWN, 16.0).color(p.muted))
                 .on_press(move |s: &mut Host, tx: &mut Tx| {
                     if s.model_menu.take().is_none() {

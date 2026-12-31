@@ -173,7 +173,6 @@ fn model_select(s: &Host, p: &Pal, f: &BotPanel, source: &str, width: f32) -> (E
         .current(Some(current.as_str()))
         .appearance(SelectAppearance::Field)
         .width(width)
-        .menu_width(width)
         .open(f.model_open)
         .on_toggle(|s: &mut Host| s.bot_panel.model_open = !s.bot_panel.model_open)
         .on_close(|s: &mut Host| s.bot_panel.model_open = false)
@@ -187,6 +186,7 @@ fn model_select(s: &Host, p: &Pal, f: &BotPanel, source: &str, width: f32) -> (E
                 s.bot_panel.effort = None;
             }
         });
+    let select = crate::model_names::fitted(select, width, &options, Some(&current));
     let hint = match list {
         None => t!("bot_form_models_reading").to_owned(),
         Some(l) => l.error.clone().unwrap_or_else(|| t!("botpage_model_hint").to_owned()),

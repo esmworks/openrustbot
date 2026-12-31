@@ -21,7 +21,7 @@ use std::collections::HashMap;
 
 /// The widths of a row's three lists, and what its name keeps before they go to a line of their own.
 pub(crate) const SOURCE_W: f32 = 140.0;
-pub(crate) const MODEL_W: f32 = 190.0;
+pub(crate) const MODEL_W: f32 = 220.0;
 const EFFORT_W: f32 = 120.0;
 const NAME_W: f32 = 150.0;
 
@@ -205,12 +205,13 @@ pub(crate) fn list(
     pick: impl Fn(&mut Host, &str) + Clone + 'static,
 ) -> El {
     let open = s.settings.defaults.bots.open.as_ref() == Some(&key);
+    let models = read.is_some();
     let mut select = Select::new(key.clone(), &options)
         .label(label)
         .current(now.as_deref())
         .appearance(SelectAppearance::Field)
         .width(width)
-        .menu_width(width.max(200.0))
+        .menu_min_width(width)
         .open(open)
         .on_toggle(move |s: &mut Host| {
             if let Some(source) = &read {
@@ -224,6 +225,10 @@ pub(crate) fn list(
             s.settings.defaults.bots.open = None;
             pick(s, chosen);
         });
+    // Only the models' lists are read; a connection or an account is told apart by its whole name.
+    if models {
+        select = crate::model_names::fitted(select, width, &options, now.as_deref());
+    }
     if let Some(words) = placeholder {
         select = select.placeholder(words);
     }

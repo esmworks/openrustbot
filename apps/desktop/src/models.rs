@@ -410,13 +410,14 @@ pub fn menu(s: &Host, p: &Pal) -> Option<El> {
                 .key(format!("model-{}", if id.is_empty() { "default" } else { id.as_str() }))
                 .role("button")
                 .label(name.clone())
-                .h(34.0)
+                .min_h(34.0)
                 .px(10.0)
+                .py(7.0)
                 .gap(8.0)
                 .radius(10.0)
                 .center_y()
                 .hover(p.layer3)
-                .child(text(name).font(style(14.0, 400.0)).color(p.text).truncate().shrink().min_w(0.0).grow(1.0))
+                .child(text(name).font(style(14.0, 400.0)).color(p.text).wrap().shrink().min_w(0.0).grow(1.0))
                 .children(on.then(|| icon(&CHECK, 16.0).color(p.muted)))
                 .on_press(move |s: &mut Host| s.pick_model(&source, &value)),
         );

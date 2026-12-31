@@ -245,7 +245,7 @@ fn list<O: AsRef<str>>(
         .current(now)
         .appearance(SelectAppearance::Field)
         .width(PICK_W)
-        .menu_width(PICK_W + 40.0)
+        .menu_min_width(PICK_W + 40.0)
         .open(s.settings.select_open == Some(key))
         .on_toggle(move |s: &mut Host| {
             s.settings.select_open = if s.settings.select_open == Some(key) { None } else { Some(key) }
@@ -255,6 +255,10 @@ fn list<O: AsRef<str>>(
             s.settings.select_open = None;
             pick(s, chosen);
         });
+    // A connection is told apart by its whole name; only a model's stands without its provider.
+    if [Choice::NewBots, Choice::Fallback, Choice::Advisor].iter().any(|c| c.keys().1 == key) {
+        select = crate::model_names::fitted(select, PICK_W, options, now);
+    }
     if let Some(words) = placeholder {
         select = select.placeholder(words);
     }
