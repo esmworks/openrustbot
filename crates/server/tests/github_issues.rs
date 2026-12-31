@@ -391,9 +391,10 @@ async fn nothing_is_told_where_the_person_turned_that_off_or_set_the_task_aside(
     assert_eq!(call(&s, "PATCH", &format!("/api/tasks/{}", tasks[1].id), Some(json!({ "status": "wont_do" }))).await.0, 200);
     look(&s, &r).await;
     look(&s, &r).await;
-    let f = f.lock().unwrap();
-    assert!(f.comments.is_empty() && f.closed.is_empty());
-    drop(f);
+    {
+        let f = f.lock().unwrap();
+        assert!(f.comments.is_empty() && f.closed.is_empty());
+    }
     s.shutdown().await;
 }
 
