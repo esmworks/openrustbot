@@ -969,6 +969,24 @@ async fn someone_taken_off_on_the_accounts_page_comes_back_for_what_the_new_invi
 }
 
 #[tokio::test]
+async fn someone_known_here_whose_new_invite_was_taken_back_is_found_by_their_address() {
+    let a = Stand::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (s, _, guests) = linked(&a, dir.path()).await;
+    let bob = device(&s, &a.bobs("first", None)).await;
+    invite_bob(&s, &guests).await;
+    let invited = a.accept();
+    assert_eq!(as_(&s, KEY, "DELETE", &format!("/api/account/members/{invited}"), None).await.0, 204);
+    let back = device(&s, &a.bobs("second", Some(&invited))).await;
+    assert_eq!(back.me.id, bob.me.id);
+    assert!(s.app.hub.is_guest(&bob.me.id) && bots_of(&s, &back.token).await.is_empty());
+    invite_bob(&s, &guests).await;
+    assert_eq!(bots_of(&s, &back.token).await, ["Quotes"]);
+    assert_eq!(state(&s, KEY).await.people.len(), 2, "nobody is left waiting beside them");
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_guest_has_their_own_tasks_and_is_not_told_how_the_bot_or_the_server_is_set_up() {
     let a = Stand::start().await;
     let dir = tempfile::tempdir().unwrap();

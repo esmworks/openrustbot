@@ -365,7 +365,7 @@ async fn person_for(app: &App, claims: &TicketClaims) -> Result<String, Failure>
             sqlx::query("UPDATE people SET guest = CASE WHEN ? THEN ? ELSE guest END, email = CASE WHEN ? THEN ? ELSE email END WHERE id = ?")
                 .bind(coming.back)
                 .bind(coming.for_bot)
-                .bind(coming.waiting.is_some())
+                .bind(coming.waiting.is_some() || coming.back && coming.email.is_some())
                 .bind(&coming.email)
                 .bind(&id)
                 .execute(&mut *tx)
