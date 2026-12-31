@@ -511,6 +511,15 @@ public final class ChatStore {
         case .skillSuggestionsChanged(let s):
             advance(s.rev)
             skillSuggestionsChanges += 1
+        // These are shown and answered on the computer; here only the place in the feed is kept.
+        case .instructionSuggestionsChanged(let s):
+            advance(s.rev)
+        case .noteSuggestionsChanged(let s):
+            advance(s.rev)
+        case .githubReposChanged(let r):
+            advance(r.rev)
+        case .behaviourCasesChanged(let c):
+            advance(c.rev)
         case .connectionsChanged(let c):
             advance(c.rev)
             connectionsChanges += 1

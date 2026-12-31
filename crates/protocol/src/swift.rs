@@ -150,6 +150,9 @@ fn emit_string_enum(out: &mut String, name: &str, def: &Value, values: &[Value])
     let mut vals: Vec<&str> = Vec::new();
     for v in values {
         match v.as_str() {
+            // The contract's own word for a value it does not know reads and writes as the case below, which every
+            // enum has: a second case of that name would not compile.
+            Some("unknown") => {}
             Some(s) => vals.push(s),
             None => return unsupported(format!("enum value of {name} is not a string: {v}")),
         }
@@ -271,4 +274,20 @@ fn camel(wire: &str, upper: bool) -> String {
 fn ident(name: &str) -> String {
     const KEYWORDS: &[&str] = &["default", "case", "protocol", "class", "struct", "enum", "func", "var", "let", "in", "is", "as", "self", "Type", "where", "import", "return", "extension", "operator", "init", "deinit", "subscript", "repeat", "switch", "throw", "try", "true", "false", "nil", "static", "public", "private", "internal"];
     if KEYWORDS.contains(&name) { format!("`{name}`") } else { name.to_owned() }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_contracts_own_unknown_makes_no_second_case_of_that_name() {
+        let mut out = String::new();
+        let values = [Value::from("done"), Value::from("unknown")];
+        emit_string_enum(&mut out, "CheckedBy", &Value::Null, &values).unwrap();
+        assert_eq!(out.matches("case unknown").count(), 1, "{out}");
+        assert!(out.contains("default: self = .unknown(s)"), "{out}");
+        assert!(out.contains("case .unknown(let s): try c.encode(s)"), "{out}");
+    }
 }

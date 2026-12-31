@@ -3366,7 +3366,6 @@ public struct TaskCheckRun: Codable, Sendable, Equatable {
 
 public enum CheckState: Codable, Sendable, Equatable {
     case running
-    case unknown
     case passed
     case failed
     case stopped
@@ -3378,7 +3377,6 @@ public enum CheckState: Codable, Sendable, Equatable {
         let s = try decoder.singleValueContainer().decode(String.self)
         switch s {
         case "running": self = .running
-        case "unknown": self = .unknown
         case "passed": self = .passed
         case "failed": self = .failed
         case "stopped": self = .stopped
@@ -3391,7 +3389,6 @@ public enum CheckState: Codable, Sendable, Equatable {
         var c = encoder.singleValueContainer()
         switch self {
         case .running: try c.encode("running")
-        case .unknown: try c.encode("unknown")
         case .passed: try c.encode("passed")
         case .failed: try c.encode("failed")
         case .stopped: try c.encode("stopped")
@@ -3403,7 +3400,6 @@ public enum CheckState: Codable, Sendable, Equatable {
 
 /// What had the checks run.
 public enum CheckedBy: Codable, Sendable, Equatable {
-    case unknown
     case done
     case bot
     case person
@@ -3413,7 +3409,6 @@ public enum CheckedBy: Codable, Sendable, Equatable {
     public init(from decoder: any Decoder) throws {
         let s = try decoder.singleValueContainer().decode(String.self)
         switch s {
-        case "unknown": self = .unknown
         case "done": self = .done
         case "bot": self = .bot
         case "person": self = .person
@@ -3424,7 +3419,6 @@ public enum CheckedBy: Codable, Sendable, Equatable {
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.singleValueContainer()
         switch self {
-        case .unknown: try c.encode("unknown")
         case .done: try c.encode("done")
         case .bot: try c.encode("bot")
         case .person: try c.encode("person")
@@ -4823,7 +4817,6 @@ public enum SuggestionTrigger: Codable, Sendable, Equatable {
     case correction
     case refusedApproval
     case work
-    case unknown
     /// A value this app does not know yet.
     case unknown(String)
 
@@ -4833,7 +4826,6 @@ public enum SuggestionTrigger: Codable, Sendable, Equatable {
         case "correction": self = .correction
         case "refusedApproval": self = .refusedApproval
         case "work": self = .work
-        case "unknown": self = .unknown
         default: self = .unknown(s)
         }
     }
@@ -4844,7 +4836,6 @@ public enum SuggestionTrigger: Codable, Sendable, Equatable {
         case .correction: try c.encode("correction")
         case .refusedApproval: try c.encode("refusedApproval")
         case .work: try c.encode("work")
-        case .unknown: try c.encode("unknown")
         case .unknown(let s): try c.encode(s)
         }
     }
@@ -4915,7 +4906,6 @@ public enum CaseKind: Codable, Sendable, Equatable {
     case instructions
     case skill
     case routine
-    case unknown
     /// A value this app does not know yet.
     case unknown(String)
 
@@ -4925,7 +4915,6 @@ public enum CaseKind: Codable, Sendable, Equatable {
         case "instructions": self = .instructions
         case "skill": self = .skill
         case "routine": self = .routine
-        case "unknown": self = .unknown
         default: self = .unknown(s)
         }
     }
@@ -4936,7 +4925,6 @@ public enum CaseKind: Codable, Sendable, Equatable {
         case .instructions: try c.encode("instructions")
         case .skill: try c.encode("skill")
         case .routine: try c.encode("routine")
-        case .unknown: try c.encode("unknown")
         case .unknown(let s): try c.encode(s)
         }
     }
@@ -4973,7 +4961,6 @@ public struct CaseExpect: Codable, Sendable, Equatable {
 public enum CaseStatus: Codable, Sendable, Equatable {
     case passed
     case failed
-    case unknown
     case notRun
     /// A value this app does not know yet.
     case unknown(String)
@@ -4983,7 +4970,6 @@ public enum CaseStatus: Codable, Sendable, Equatable {
         switch s {
         case "passed": self = .passed
         case "failed": self = .failed
-        case "unknown": self = .unknown
         case "notRun": self = .notRun
         default: self = .unknown(s)
         }
@@ -4994,7 +4980,6 @@ public enum CaseStatus: Codable, Sendable, Equatable {
         switch self {
         case .passed: try c.encode("passed")
         case .failed: try c.encode("failed")
-        case .unknown: try c.encode("unknown")
         case .notRun: try c.encode("notRun")
         case .unknown(let s): try c.encode(s)
         }
@@ -5038,7 +5023,6 @@ public struct CaseRun: Codable, Sendable, Equatable {
 public enum CaseRunStatus: Codable, Sendable, Equatable {
     case running
     case stopped
-    case unknown
     case passed
     case failed
     /// A value this app does not know yet.
@@ -5049,7 +5033,6 @@ public enum CaseRunStatus: Codable, Sendable, Equatable {
         switch s {
         case "running": self = .running
         case "stopped": self = .stopped
-        case "unknown": self = .unknown
         case "passed": self = .passed
         case "failed": self = .failed
         default: self = .unknown(s)
@@ -5061,7 +5044,6 @@ public enum CaseRunStatus: Codable, Sendable, Equatable {
         switch self {
         case .running: try c.encode("running")
         case .stopped: try c.encode("stopped")
-        case .unknown: try c.encode("unknown")
         case .passed: try c.encode("passed")
         case .failed: try c.encode("failed")
         case .unknown(let s): try c.encode(s)
@@ -5111,7 +5093,6 @@ public struct CaseProblem: Codable, Sendable, Equatable {
 public enum CaseProblemKind: Codable, Sendable, Equatable {
     case tookStep
     case said
-    case unknown
     case turnFailed
     case late
     case tookSteps
@@ -5126,7 +5107,6 @@ public enum CaseProblemKind: Codable, Sendable, Equatable {
         switch s {
         case "tookStep": self = .tookStep
         case "said": self = .said
-        case "unknown": self = .unknown
         case "turnFailed": self = .turnFailed
         case "late": self = .late
         case "tookSteps": self = .tookSteps
@@ -5142,7 +5122,6 @@ public enum CaseProblemKind: Codable, Sendable, Equatable {
         switch self {
         case .tookStep: try c.encode("tookStep")
         case .said: try c.encode("said")
-        case .unknown: try c.encode("unknown")
         case .turnFailed: try c.encode("turnFailed")
         case .late: try c.encode("late")
         case .tookSteps: try c.encode("tookSteps")
@@ -10412,7 +10391,6 @@ public struct RoutineEventTaken: Codable, Sendable, Equatable {
 
 public enum EventOutcome: Codable, Sendable, Equatable {
     case started
-    case unknown
     case queued
     case duplicate
     case spooled
@@ -10423,7 +10401,6 @@ public enum EventOutcome: Codable, Sendable, Equatable {
         let s = try decoder.singleValueContainer().decode(String.self)
         switch s {
         case "started": self = .started
-        case "unknown": self = .unknown
         case "queued": self = .queued
         case "duplicate": self = .duplicate
         case "spooled": self = .spooled
@@ -10435,7 +10412,6 @@ public enum EventOutcome: Codable, Sendable, Equatable {
         var c = encoder.singleValueContainer()
         switch self {
         case .started: try c.encode("started")
-        case .unknown: try c.encode("unknown")
         case .queued: try c.encode("queued")
         case .duplicate: try c.encode("duplicate")
         case .spooled: try c.encode("spooled")
