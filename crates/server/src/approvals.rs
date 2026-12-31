@@ -888,6 +888,10 @@ async fn decide(
         Outcome::Answered(_) => app.hub.person(owner).await.ok().flatten(),
         _ => None,
     };
+    // A no may show what the bot's instructions got wrong; one to a card the server itself made of the step does not.
+    if keepable && matches!(asker, Asker::Gate | Asker::OwnTool) && let Outcome::Answered(a) = &waited {
+        crate::instruction_review::refused(app, chat, &card.id, a, &what, detail.as_deref()).await;
+    }
     // Only the owner's own card offers a rule to keep.
     let by_owner = |change| crate::bot_versions::by(crate::bot_versions::By::person(owner), change);
     let decision = match waited {

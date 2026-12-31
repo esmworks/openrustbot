@@ -703,6 +703,7 @@ fn access_words(action: &str) -> &'static str {
         "bot.fallbacks" => t!("settings_access_bot_fallbacks"),
         "bot.admin" => t!("settings_access_bot_admin"),
         "bot.restored" => t!("settings_access_bot_restored"),
+        "bot.suggestion" => t!("settings_access_bot_suggestion"),
         "bot.admin_ended" => t!("settings_access_bot_admin_ended"),
         "template.used" => t!("settings_access_team"),
         "bot.linked" => t!("linked_access_on"),

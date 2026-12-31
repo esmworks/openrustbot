@@ -244,6 +244,7 @@ impl Hub {
             | ServerMsg::Task { person: whose, .. }
             | ServerMsg::TaskDeleted { person: whose, .. }
             | ServerMsg::SkillSuggestionsChanged { person: whose, .. }
+            | ServerMsg::InstructionSuggestionsChanged { person: whose, .. }
             | ServerMsg::ConnectionsChanged { person: whose, .. }
             | ServerMsg::ProfileChanged { person: whose, .. }
             | ServerMsg::ChatsRead { person: whose, .. }

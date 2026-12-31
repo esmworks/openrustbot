@@ -216,6 +216,7 @@ impl Host {
                     }
                 }
                 Incoming::BotHistory(bot, got) => self.history_got(&bot, *got),
+                Incoming::Suggested(got) => self.suggested_got(got),
                 Incoming::Teams(got) => self.teams_got(*got),
                 Incoming::Links(got) => self.links_got(got),
                 Incoming::Fallbacks(bot, sent, list) => self.fallbacks_read(&bot, sent, list),
@@ -444,6 +445,7 @@ pub(crate) enum Incoming {
     BotAdmin(String, u32, protocol::BotAdmin, Option<crate::panels::Loaded>),
     /// The versions of a bot, one of them whole, or the bot one was brought back to.
     BotHistory(String, Box<crate::bot_history::Got>),
+    Suggested(crate::instruction_suggestions::Got),
     /// What the team pages of Keşfet asked for.
     Teams(Box<crate::discover_teams::Got>),
     Links(crate::servers::linked::Got),

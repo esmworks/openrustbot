@@ -1,0 +1,17 @@
+{
+  "suggested_accept": "Kabul et",
+  "suggested_cancel": "Vazgeç",
+  "suggested_count.one": "{{count}} öneri",
+  "suggested_count.other": "{{count}} öneri",
+  "suggested_dismiss": "Kapat",
+  "suggested_edit": "Değiştir",
+  "suggested_field_kept": "Değişiklik yapıldı. Bu sayfada yazmakta olduğun yönergelerde bu değişiklik yok; onları kaydedersen geri alınır.",
+  "suggested_from_correction": "Botu düzelttin",
+  "suggested_from_other": "Sunucunun önerisi",
+  "suggested_from_refusal": "Bir adımı reddettin",
+  "suggested_hint": "Bir botu düzelttiğinde ya da bir adımını reddettiğinde bulunur. Kabul edene kadar hiçbir şey değişmez; kapattığın öneri yeniden gelmez.",
+  "suggested_open_chat": "Sohbeti aç",
+  "suggested_stale": "Yönergeler bu arada değişti, bu yüzden artık uygulanamaz.",
+  "suggested_title": "Yönergeler için önerilen değişiklikler",
+  "suggested_words": "Yerine yazılacak"
+}

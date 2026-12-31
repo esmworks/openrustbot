@@ -48,6 +48,11 @@ impl By {
         By { kind: "bot", ..By::person(person) }
     }
 
+    /// Not made when the bot has a newer version than `version` by then.
+    pub(crate) fn onto(self, version: Option<String>) -> Self {
+        By { onto: version, ..self }
+    }
+
     pub fn document(person: &str, url: &str) -> Self {
         By { kind: "document", source: Some(url.to_owned()), ..By::person(person) }
     }
@@ -86,6 +91,11 @@ impl std::fmt::Display for Moved {
 }
 
 impl std::error::Error for Moved {}
+
+/// The bot's newest version.
+pub(crate) async fn newest(app: &App, bot: &str) -> anyhow::Result<Option<String>> {
+    Ok(sqlx::query_scalar("SELECT id FROM bot_versions WHERE bot = ? ORDER BY n DESC LIMIT 1").bind(bot).fetch_optional(&app.hub.read).await?)
+}
 
 /// Refuses the change under way when it was decided on a version that is no longer the newest. Called in the
 /// transaction that makes it, before anything is written.

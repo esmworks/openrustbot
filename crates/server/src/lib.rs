@@ -81,6 +81,8 @@ mod work_news;
 mod work_unheard;
 pub mod profile;
 mod memory_work;
+mod instruction_review;
+mod instruction_suggestions;
 mod one_shot;
 mod kolaybi;
 mod outlook;
@@ -456,6 +458,8 @@ pub struct App {
     pub routines_changed: tokio::sync::Notify,
     /// What the memory worker has to do (`memory_work`): wakes it when a note was written or a chat is due for review.
     pub memory_work: memory_work::Queue,
+    /// Wakes the look at what a person said against a bot's work (`instruction_review`).
+    pub(crate) instruction_signals: tokio::sync::Notify,
     /// The link to the account service.
     pub link: tokio::sync::Mutex<access::LinkState>,
     /// Goes up when a session ends or a person is removed; open WebSockets then check they may stay.
@@ -598,6 +602,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         secrets,
         routines_changed: Default::default(),
         memory_work: Default::default(),
+        instruction_signals: Default::default(),
         link: Default::default(),
         access_changed: tokio::sync::watch::Sender::new(0),
         access_wake: Default::default(),
@@ -731,6 +736,7 @@ pub async fn serve_on(
     let upkeep = workspace_upkeep::spawn(app.clone());
     let unsent_files = files::spawn_upkeep(app.clone());
     let memory = memory_work::spawn(app.clone());
+    let instruction_reviews = instruction_review::spawn(app.clone());
     let reviews = conversation_reviews::spawn(app.clone());
     let loose_ends = loose_ends::spawn(app.clone());
     let flag = app.clone();
@@ -770,6 +776,7 @@ pub async fn serve_on(
     let _ = upkeep.await;
     let _ = unsent_files.await;
     let _ = memory.await;
+    let _ = instruction_reviews.await;
     let _ = reviews.await;
     let _ = loose_ends.await;
     app.runners.close_all().await;

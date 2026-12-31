@@ -27,6 +27,7 @@ pub(super) fn view(s: &Host, p: &Pal) -> Vec<El> {
     // A gap waits on the person's answer, and Today sends them here for it, so it is never folded away.
     out.extend(crate::memory_flags::card(s, p));
     out.extend(crate::learned::proposals(s, p));
+    out.extend(crate::instruction_suggestions::everywhere(s, p));
     let open = s.settings.memory_page.advanced;
     out.push(advanced_toggle(p, open));
     if open {

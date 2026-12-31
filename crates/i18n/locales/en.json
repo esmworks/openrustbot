@@ -935,5 +935,8 @@
   "task_checks_sent_back": "A check failed: {command}. Mend it (attempt {fix} of {fixes}).",
   "task_checks_none": "The bot of this task has no checks to run.",
   "task_checks_no_work": "There is no work of the bot's on this task to check yet.",
-  "task_checks_at_work": "The bot is still at work on this task."
+  "task_checks_at_work": "The bot is still at work on this task.",
+  "no_such_instruction_suggestion": "That suggestion is gone; it may have been answered already.",
+  "instruction_suggestion_stale": "The bot's instructions changed after this was suggested, so it was not put in.",
+  "instruction_suggestion_empty": "Write what should stand there, or dismiss the suggestion."
 }

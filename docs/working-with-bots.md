@@ -188,6 +188,33 @@ they are.
 A passed check says the command ended well, not that the work is right: a bot could have changed the test. The bot is
 told not to, and the review is still yours.
 
+## Suggested changes to a bot's instructions
+
+When you correct a bot ("I told you…", "that's wrong", "from now on…"), or refuse it a step on an approval card, a small
+model reads the bot's instructions beside what was said, once the turn is over. When the instructions told the bot to do
+what you did not want, or a rule is missing that would have kept it from the same mistake, it suggests one small change:
+the text that would go, the text that would come, why, and your words it rests on. Most of the time it suggests nothing,
+as the lesson belongs in the bot's notes, which are kept as before.
+
+Suggestions show over the instructions on the bot's page and in Settings › Memory of the computer app. **Accept** puts
+the change in, **Change** lets you write the new text yourself, **Dismiss** takes it away, and the same change is then
+not suggested again for 180 days. Nothing changes by itself, and a bot cannot accept one. An accepted change is a version
+in the bot's Version history like any other.
+
+- Only you see what came from your own chats, also when someone else owns the bot; you get suggestions only for bots you
+  may edit. Group chats, shared chats, meetings and guests' chats bring none.
+- An approval card you closed, or that nobody answered, says nothing and is not read. A "no" on a card about a plan, a
+  two-person step or a run started from outside is not read either.
+- A suggestion is made for the instructions as they were. Once those change it can no longer be accepted.
+- A bot whose instructions come from a document, or that has none, gets no suggestions. Neither does a bot on an agent
+  the server cannot ask on the side: Claude, Codex and codezal bots get them.
+- At most five wait for one bot, and a bot is looked at ten times a day at most. The look is counted in the bot's usage
+  and stops at its spending limit. With **Update notes from conversations** off
+  (Settings › Memory) nothing is looked at.
+
+`GET /api/instruction-suggestions` lists yours, `POST /api/instruction-suggestions/<id>/accept` with an empty body or
+`{"new": "<your text>"}` takes one, and `POST …/<id>/dismiss` lets it go.
+
 ## Skills
 
 A skill is an Agent Skills folder: a `SKILL.md` saying when to use it and what to do. The server writes it into the

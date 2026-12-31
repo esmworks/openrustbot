@@ -44,6 +44,10 @@ start.
   noted. The commands run apart from the server's data and the sign-ins in your home folder, one at a time for a folder,
   and only one who runs the server can set them. Off until you write one (#152). Needs Linux or macOS on the server, and
   this version on the server and in the computer app.
+- After you correct a bot or refuse it a step on an approval card, the server may suggest one small change to the bot's
+  instructions, with what would go, what would come, why, and your words it rests on. It shows on the bot's page and in
+  Settings › Memory, and nothing changes until you accept it; one you dismiss is not suggested again (#161). Needs this
+  version on the server and in the computer app.
 
 ### Fixed
 

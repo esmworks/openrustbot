@@ -315,5 +315,6 @@
   "doctor_events_found": "{{count}} olay kenara ayrıldı: sunucu açıldığında rutinleri kapalıydı veya silinmişti",
   "settings_access_group_routing": "Grup sohbetinde kime sorulacağını değiştirdi",
   "settings_access_ask_key_created": "Soru anahtarı oluşturdu",
-  "settings_access_ask_key_deleted": "Soru anahtarını sildi"
+  "settings_access_ask_key_deleted": "Soru anahtarını sildi",
+  "settings_access_bot_suggestion": "Bir botun yönergeleri için önerilen değişikliği kabul etti"
 }

@@ -2,7 +2,7 @@
 //! What a bot was given or wrote can hold a key it read; the person needs to see what the step does, not the key.
 
 /// What stands where a secret was.
-const MASK: &str = "•••";
+pub const MASK: &str = "•••";
 
 /// Whether a name (of a variable, a flag, a header, a query or JSON field) says its value is a secret.
 fn named(name: &str) -> bool {

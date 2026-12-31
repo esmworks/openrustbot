@@ -268,7 +268,7 @@ fn part_body(s: &Host, p: &Pal, bot: Option<&Bot>, mine: bool, part: Part) -> Op
     let one = |e: El| Some(vec![e]);
     match part {
         Part::Look => one(face_card(p, f)),
-        Part::Instructions => Some(parts::instructions(p, f, bot, s.now_ms)),
+        Part::Instructions => Some(crate::instruction_suggestions::on_page(s, p, &f.bot).into_iter().chain(parts::instructions(p, f, bot, s.now_ms)).collect()),
         Part::Model => Some(parts::model(s, p, f, mine)),
         Part::Voice => parts::voice(p, f),
         Part::Notes => crate::settings::note_rows::bot_card(s, p, f).and_then(one),
@@ -338,7 +338,7 @@ fn groups(s: &Host, p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<E
         filled(&f.model.text).unwrap_or_else(|| t!("botpage_engine_default").to_owned())
     );
     let work = [
-        (Part::Instructions, Part::Instructions.title(), &shell::SCROLL_TEXT, None),
+        (Part::Instructions, Part::Instructions.title(), &shell::SCROLL_TEXT, crate::instruction_suggestions::of_bot(s, &f.bot)),
         (Part::Model, Part::Model.title(), &shell::CPU, Some(model)),
         (Part::Fallbacks, Part::Fallbacks.title(), &shell::HISTORY, fallbacks.clone()),
         (Part::Voice, Part::Voice.title(), &shell::VOLUME, None),

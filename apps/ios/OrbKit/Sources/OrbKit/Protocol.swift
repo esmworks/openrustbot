@@ -264,6 +264,16 @@ public struct ServerMsgSkillSuggestionsChanged: Codable, Sendable, Equatable {
     }
 }
 
+public struct ServerMsgInstructionSuggestionsChanged: Codable, Sendable, Equatable {
+    public var rev: UInt64
+    public var person: String
+
+    public init(rev: UInt64, person: String) {
+        self.rev = rev
+        self.person = person
+    }
+}
+
 public struct ServerMsgConnectionsChanged: Codable, Sendable, Equatable {
     public var rev: UInt64
     public var person: String
@@ -453,6 +463,9 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// The skills bots proposed to `person` changed (one came, or one was answered); only that person is sent it. A
     /// client reads `GET /api/skill-suggestions` again.
     case skillSuggestionsChanged(ServerMsgSkillSuggestionsChanged)
+    /// The changes suggested to the instructions of a bot changed (one came, or one was answered); only `person`, whose
+    /// they are, is sent it. A client reads `GET /api/instruction-suggestions` again.
+    case instructionSuggestionsChanged(ServerMsgInstructionSuggestionsChanged)
     /// A connection of `person` changed where no request of theirs could hear it, as when a sign-in finishes in the
     /// browser; only that person is sent it. A client that shows the connections reads `GET /api/connections` again.
     case connectionsChanged(ServerMsgConnectionsChanged)
@@ -534,6 +547,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case "task.deleted": self = .taskDeleted(try ServerMsgTaskDeleted(from: decoder))
         case "messages.deleted": self = .messagesDeleted(try ServerMsgMessagesDeleted(from: decoder))
         case "skill_suggestions.changed": self = .skillSuggestionsChanged(try ServerMsgSkillSuggestionsChanged(from: decoder))
+        case "instruction_suggestions.changed": self = .instructionSuggestionsChanged(try ServerMsgInstructionSuggestionsChanged(from: decoder))
         case "connections.changed": self = .connectionsChanged(try ServerMsgConnectionsChanged(from: decoder))
         case "profile.changed": self = .profileChanged(try ServerMsgProfileChanged(from: decoder))
         case "people.changed": self = .peopleChanged(try ServerMsgPeopleChanged(from: decoder))
@@ -576,6 +590,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case .taskDeleted(let v): try c.encode("task.deleted", forKey: .tag); try v.encode(to: encoder)
         case .messagesDeleted(let v): try c.encode("messages.deleted", forKey: .tag); try v.encode(to: encoder)
         case .skillSuggestionsChanged(let v): try c.encode("skill_suggestions.changed", forKey: .tag); try v.encode(to: encoder)
+        case .instructionSuggestionsChanged(let v): try c.encode("instruction_suggestions.changed", forKey: .tag); try v.encode(to: encoder)
         case .connectionsChanged(let v): try c.encode("connections.changed", forKey: .tag); try v.encode(to: encoder)
         case .profileChanged(let v): try c.encode("profile.changed", forKey: .tag); try v.encode(to: encoder)
         case .peopleChanged(let v): try c.encode("people.changed", forKey: .tag); try v.encode(to: encoder)
@@ -4474,6 +4489,87 @@ public struct AcceptSkillSuggestion: Codable, Sendable, Equatable {
         self.name = name
         self.description = description
         self.body = body
+    }
+}
+
+/// One of `GET /api/instruction-suggestions`: a small change to a bot's instructions that waits for the person it came
+/// from. Nothing changes until they accept it with `POST /api/instruction-suggestions/{id}/accept`.
+public struct InstructionSuggestion: Codable, Sendable, Equatable {
+    public var id: String
+    public var bot: String
+    /// The chat it came from, while that chat is there.
+    public var chat: String?
+    /// The person's message or the approval card it came from, as `trigger` says.
+    public var source: String
+    public var trigger: SuggestionTrigger
+    /// What the change is, in a few words; empty when it was given none.
+    public var title: String?
+    /// Why, written for the person.
+    public var reason: String
+    /// The person's own words, or the step they refused.
+    public var quote: String
+    /// The text of the instructions that would go, and the one that would take its place.
+    public var old: String
+    public var new: String
+    /// The version of the bot it was suggested for ([`crate::BotVersion`]).
+    public var baseVersion: String?
+    /// The instructions changed since, so it can no longer be accepted.
+    public var stale: Bool?
+    /// Milliseconds since the epoch.
+    public var createdAt: Int64
+
+    public init(id: String, bot: String, chat: String? = nil, source: String, trigger: SuggestionTrigger, title: String? = nil, reason: String, quote: String, old: String, new: String, baseVersion: String? = nil, stale: Bool? = nil, createdAt: Int64) {
+        self.id = id
+        self.bot = bot
+        self.chat = chat
+        self.source = source
+        self.trigger = trigger
+        self.title = title
+        self.reason = reason
+        self.quote = quote
+        self.old = old
+        self.new = new
+        self.baseVersion = baseVersion
+        self.stale = stale
+        self.createdAt = createdAt
+    }
+}
+
+/// What made the server look for a change.
+public enum SuggestionTrigger: Codable, Sendable, Equatable {
+    case correction
+    case refusedApproval
+    case unknown
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "correction": self = .correction
+        case "refusedApproval": self = .refusedApproval
+        case "unknown": self = .unknown
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .correction: try c.encode("correction")
+        case .refusedApproval: try c.encode("refusedApproval")
+        case .unknown: try c.encode("unknown")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// `POST /api/instruction-suggestions/{id}/accept`: with `new`, the person's own words go in place of the suggested ones.
+public struct AcceptInstructionSuggestion: Codable, Sendable, Equatable {
+    public var new: String?
+
+    public init(new: String? = nil) {
+        self.new = new
     }
 }
 

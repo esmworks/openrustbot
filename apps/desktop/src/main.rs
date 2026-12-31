@@ -137,6 +137,7 @@ mod board;
 mod board_links;
 mod botpage;
 mod bot_form;
+mod instruction_suggestions;
 mod instructions_doc;
 mod cards;
 mod show_cards;
@@ -521,6 +522,7 @@ struct Host {
     skill_form: Option<skills::SkillForm>,
     /// The skills bots proposed to the person, and the one being changed before it is accepted.
     suggestions: Vec<protocol::SkillSuggestion>,
+    suggested: instruction_suggestions::Suggested,
     suggestion_form: Option<skills::SuggestionForm>,
     /// How far what is read beside the feed was brought up to what the server said of it.
     told: told::Told,
@@ -738,6 +740,7 @@ impl Host {
             skills_open: false,
             skill_form: None,
             suggestions: Vec::new(),
+            suggested: Default::default(),
             suggestion_form: None,
             told: told::Told::default(),
             place_open: false,

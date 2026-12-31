@@ -10,6 +10,7 @@ use crate::inbox::Incoming;
 pub(crate) struct Told {
     /// None before the first read.
     suggestions: Option<u64>,
+    suggested: Option<u64>,
     connections: u64,
     profile: u64,
     people: u64,
@@ -23,6 +24,11 @@ impl Host {
         if self.told.suggestions != Some(version) {
             self.told.suggestions = Some(version);
             self.load_suggestions();
+        }
+        let version = self.store.instruction_suggestions_changes();
+        if self.told.suggested != Some(version) {
+            self.told.suggested = Some(version);
+            self.load_suggested();
         }
         // A sign-in finishes in the browser, where the app does not hear it: the server says so, and a list that is
         // shown is read again. One never read is read when its page opens.

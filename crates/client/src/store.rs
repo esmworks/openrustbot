@@ -48,6 +48,7 @@ pub struct ChatStore {
     /// How many times the skills bots proposed changed since this copy began; a screen that shows them reads
     /// `GET /api/skill-suggestions` again when it moves.
     suggestions_seen: u64,
+    instruction_suggestions_seen: u64,
     profile_seen: u64,
     people_seen: u64,
     notice_choices_seen: u64,
@@ -200,6 +201,10 @@ impl ChatStore {
 
     pub fn skill_suggestions_changes(&self) -> u64 {
         self.suggestions_seen
+    }
+
+    pub fn instruction_suggestions_changes(&self) -> u64 {
+        self.instruction_suggestions_seen
     }
 
     pub fn connections_changes(&self) -> u64 {
@@ -476,6 +481,7 @@ impl ChatStore {
                 }
             }
             ServerMsg::SkillSuggestionsChanged { .. } => self.suggestions_seen += 1,
+            ServerMsg::InstructionSuggestionsChanged { .. } => self.instruction_suggestions_seen += 1,
             ServerMsg::ConnectionsChanged { .. } => self.connections_seen += 1,
             ServerMsg::ProfileChanged { .. } => self.profile_seen += 1,
             ServerMsg::PeopleChanged => self.people_seen += 1,

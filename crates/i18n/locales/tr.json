@@ -935,5 +935,8 @@
   "task_checks_sent_back": "Bir kontrol başarısız oldu: {command}. Düzelt (deneme {fix}/{fixes}).",
   "task_checks_none": "Bu görevin botunun çalıştırılacak kontrolü yok.",
   "task_checks_no_work": "Bu görevde botun henüz kontrol edilecek bir işi yok.",
-  "task_checks_at_work": "Bot hâlâ bu görev üzerinde çalışıyor."
+  "task_checks_at_work": "Bot hâlâ bu görev üzerinde çalışıyor.",
+  "no_such_instruction_suggestion": "Bu öneri artık yok; yanıtlanmış olabilir.",
+  "instruction_suggestion_stale": "Bu önerildikten sonra botun yönergeleri değişti, bu yüzden uygulanmadı.",
+  "instruction_suggestion_empty": "Yerine ne yazılacağını yaz ya da öneriyi kapat."
 }

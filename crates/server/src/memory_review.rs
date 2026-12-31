@@ -66,6 +66,7 @@ Use the ids from the notes. When nothing is worth changing, answer {\"operations
 /// Counts a turn a person started in `chat`, and asks for a review when enough have passed. Only the person's own
 /// chats with a bot count: not a routine's, a task's (see [`task_turn_ended`]), a meeting's, a thread's, another bot's, or a group's.
 pub async fn turn_ended(app: &App, chat: &ChatRow) {
+    crate::instruction_review::corrected(app, &chat.id).await;
     // A guest's words are not the owner's to remember.
     if chat.group || chat.guest.is_some() {
         return;
@@ -131,6 +132,7 @@ pub async fn task_turn_ended(app: &App, chat: &str, message: Option<&protocol::C
     if message.is_none_or(|m| m.status == protocol::MessageStatus::Failed) {
         return;
     }
+    crate::instruction_review::corrected(app, chat).await;
     match commented(app, chat).await {
         Ok(Some(at)) => {
             // Asked once for this comment: a review that fails is not asked for again after every turn, only for a

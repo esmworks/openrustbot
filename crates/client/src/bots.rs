@@ -165,4 +165,18 @@ impl crate::Api {
     pub async fn export_template(&self, given: &protocol::ExportTemplate) -> anyhow::Result<protocol::ExportedTemplate> {
         self.call(self.http.post(self.url("/api/templates/export")).json(given)).await
     }
+
+    /// The changes suggested to the person's bots' instructions, which wait for their answer.
+    pub async fn instruction_suggestions(&self) -> anyhow::Result<Vec<protocol::InstructionSuggestion>> {
+        self.call(self.http.get(self.url("/api/instruction-suggestions"))).await
+    }
+
+    /// Puts a suggested change into the bot's instructions, in the person's own words when they gave some.
+    pub async fn accept_instruction_suggestion(&self, id: &str, edit: &protocol::AcceptInstructionSuggestion) -> anyhow::Result<protocol::Bot> {
+        self.call(self.http.post(self.url(&format!("/api/instruction-suggestions/{id}/accept"))).json(edit)).await
+    }
+
+    pub async fn dismiss_instruction_suggestion(&self, id: &str) -> anyhow::Result<()> {
+        self.call_empty(self.http.post(self.url(&format!("/api/instruction-suggestions/{id}/dismiss")))).await
+    }
 }

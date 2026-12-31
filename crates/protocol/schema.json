@@ -612,6 +612,29 @@
             },
             "type": {
               "type": "string",
+              "const": "instruction_suggestions.changed"
+            }
+          },
+          "required": [
+            "type",
+            "rev",
+            "person"
+          ],
+          "description": "The changes suggested to the instructions of a bot changed (one came, or one was answered); only `person`, whose\nthey are, is sent it. A client reads `GET /api/instruction-suggestions` again."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "rev": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "person": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
               "const": "connections.changed"
             }
           },
@@ -6595,6 +6618,108 @@
         }
       },
       "description": "`POST /api/skill-suggestions/{id}/accept`: what the person changed in the proposal; a field left out stays as the bot\nwrote it."
+    },
+    "InstructionSuggestion": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "bot": {
+          "type": "string"
+        },
+        "chat": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The chat it came from, while that chat is there."
+        },
+        "source": {
+          "type": "string",
+          "description": "The person's message or the approval card it came from, as `trigger` says."
+        },
+        "trigger": {
+          "$ref": "#/$defs/SuggestionTrigger"
+        },
+        "title": {
+          "type": "string",
+          "description": "What the change is, in a few words; empty when it was given none."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why, written for the person."
+        },
+        "quote": {
+          "type": "string",
+          "description": "The person's own words, or the step they refused."
+        },
+        "old": {
+          "type": "string",
+          "description": "The text of the instructions that would go, and the one that would take its place."
+        },
+        "new": {
+          "type": "string"
+        },
+        "baseVersion": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The version of the bot it was suggested for ([`crate::BotVersion`])."
+        },
+        "stale": {
+          "type": "boolean",
+          "description": "The instructions changed since, so it can no longer be accepted.",
+          "default": false
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Milliseconds since the epoch."
+        }
+      },
+      "required": [
+        "id",
+        "bot",
+        "source",
+        "trigger",
+        "reason",
+        "quote",
+        "old",
+        "new",
+        "createdAt"
+      ],
+      "description": "One of `GET /api/instruction-suggestions`: a small change to a bot's instructions that waits for the person it came\nfrom. Nothing changes until they accept it with `POST /api/instruction-suggestions/{id}/accept`."
+    },
+    "SuggestionTrigger": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "correction",
+            "refusedApproval"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "unknown",
+          "description": "One a newer server knows."
+        }
+      ],
+      "description": "What made the server look for a change."
+    },
+    "AcceptInstructionSuggestion": {
+      "type": "object",
+      "properties": {
+        "new": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "description": "`POST /api/instruction-suggestions/{id}/accept`: with `new`, the person's own words go in place of the suggested ones."
     },
     "AnswerCard": {
       "type": "object",

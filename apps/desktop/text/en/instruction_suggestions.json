@@ -1,0 +1,17 @@
+{
+  "suggested_accept": "Accept",
+  "suggested_cancel": "Cancel",
+  "suggested_count.one": "{{count}} suggestion",
+  "suggested_count.other": "{{count}} suggestions",
+  "suggested_dismiss": "Dismiss",
+  "suggested_edit": "Change",
+  "suggested_field_kept": "The change was made. The instructions you were writing on this page do not have it; saving them takes it out again.",
+  "suggested_from_correction": "You corrected the bot",
+  "suggested_from_other": "Suggested by the server",
+  "suggested_from_refusal": "You refused a step",
+  "suggested_hint": "Found after you corrected a bot or refused it a step. Nothing changes until you accept one, and one you dismiss is not suggested again.",
+  "suggested_open_chat": "Open the chat",
+  "suggested_stale": "The instructions changed since, so this can no longer be put in.",
+  "suggested_title": "Suggested changes to the instructions",
+  "suggested_words": "What to write instead"
+}
