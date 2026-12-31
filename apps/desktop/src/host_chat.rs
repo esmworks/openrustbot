@@ -322,7 +322,7 @@ impl Host {
             }
             if let Some(bot) = &open {
                 self.load_skills(bot.clone());
-                if self.prefs.library {
+                if self.library_shown() {
                     self.load_library(bot.clone());
                 }
             }

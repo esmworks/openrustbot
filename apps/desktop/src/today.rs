@@ -24,6 +24,11 @@ pub enum Tool {
 impl Tool {
     pub const ALL: [Tool; 5] = [Tool::Today, Tool::Tasks, Tool::Meetings, Tool::Apps, Tool::Discover];
 
+    /// The tools `s`'s person has: a guest records no meeting and connects no app, so those pages are not theirs.
+    pub fn of(s: &Host) -> &'static [Tool] {
+        if s.is_guest() { &[Tool::Today, Tool::Tasks] } else { &Tool::ALL }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Tool::Today => t!("today_tool_today"),

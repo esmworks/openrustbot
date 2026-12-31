@@ -74,14 +74,16 @@ extension BotList {
     /// A bot, a group chat with several bots, a folder to keep bots in, or for the owner and the admins a team space.
     var plus: some View {
         Menu {
-            Button("New bot", glyph: .plus) { show(.editBot(nil)) }
-            Button("New group chat", glyph: .users) { show(.groupForm(nil)) }
-                .disabled(!store.bots.contains { $0.archived != true })
-            Button("New folder", glyph: .folder) { newFolder(for: nil) }
-            if sides.manages {
-                Button("New team space", glyph: .users) { newSpace() }
+            if !isGuest {
+                Button("New bot", glyph: .plus) { show(.editBot(nil)) }
+                Button("New group chat", glyph: .users) { show(.groupForm(nil)) }
+                    .disabled(!store.bots.contains { $0.archived != true })
+                Button("New folder", glyph: .folder) { newFolder(for: nil) }
+                if sides.manages {
+                    Button("New team space", glyph: .users) { newSpace() }
+                }
+                Divider()
             }
-            Divider()
             Toggle(isOn: $onlyUnread) { Label("Show only unread", glyph: .circleDot) }
             Button("Mark all as read", glyph: .mailOpen) { read(store.bots.filter { $0.archived != true }) }
                 .disabled(!store.bots.contains { $0.archived != true && isUnread($0) })

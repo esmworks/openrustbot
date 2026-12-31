@@ -125,6 +125,10 @@ pub(crate) fn cluster(s: &Host, p: &Pal, chat: &Chat, side: f32) -> El {
 
 /// The list's section of group chats, under the bots: a row for each, or a line to make the first.
 pub(crate) fn section(s: &Host, p: &Pal) -> Option<El> {
+    // A guest is in no group chat and makes none.
+    if s.is_guest() {
+        return None;
+    }
     let mut list = col().key("group-section").w_full().gap(0.0);
     list = list.child(
         row()

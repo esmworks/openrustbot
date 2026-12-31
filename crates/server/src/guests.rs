@@ -44,6 +44,8 @@ const OPEN: &[(&str, &[Method])] = &[
     ("/api/messages/{message}/now", &[Method::POST]),
     ("/api/messages/{message}/fork", &[Method::POST]),
     ("/api/bots/{bot}/chats", &[Method::POST, Method::DELETE]),
+    // The folders are each person's own, of what their own chats with the bot hold.
+    ("/api/bots/{bot}/library/folders", &[Method::POST]),
     ("/api/threads/{id}/stop", &[Method::POST]),
     ("/api/cards/{card}/answer", &[Method::POST]),
     ("/api/cards/{card}/skip", &[Method::POST]),

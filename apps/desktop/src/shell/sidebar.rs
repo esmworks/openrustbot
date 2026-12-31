@@ -169,9 +169,10 @@ pub fn sidebar(s: &Host, p: &Pal, leading: f32) -> El {
                 .border(1.0, p.border)
                 .center()
                 .child(text(t!("shell_no_bots")).color(p.muted))
-                .child(button(p, "first-bot", t!("shell_first_bot"), Variant::Neutral, None, true).on_press(
-                    |s: &mut Host, tx: &mut Tx| s.open_new_bot_box(tx),
-                )),
+                .children((!s.is_guest()).then(|| {
+                    button(p, "first-bot", t!("shell_first_bot"), Variant::Neutral, None, true)
+                        .on_press(|s: &mut Host, tx: &mut Tx| s.open_new_bot_box(tx))
+                })),
         );
     } else if s.only_unread && !s.store.bots().iter().filter(live).any(|_| true) {
         list = list.child(empty_line(p, t!("shell_no_unread")));
@@ -205,7 +206,7 @@ pub fn sidebar(s: &Host, p: &Pal, leading: f32) -> El {
 pub(super) fn toolbar(s: &Host, p: &Pal) -> El {
     use crate::today::Tool;
     let mut bar = row().key("toolbar").w_full().px(8.0).pt(6.0).pb(4.0).gap(2.0).border_sides([1.0, 0.0, 0.0, 0.0], p.border_muted);
-    for tool in Tool::ALL {
+    for &tool in Tool::of(s) {
         let what = tool.icon();
         let on = s.screen == panels::Screen::Tool(tool);
         bar = bar.child(
@@ -322,11 +323,11 @@ pub(super) fn strip(s: &Host, p: &Pal, leading: f32) -> El {
         icon_button(p, "only-unread", &CIRCLE_DOT, unread_label, unread_on)
             .on_press(|s: &mut Host| s.only_unread = !s.only_unread),
     )
-    // A group chat is made here too: its section shows only once there is one.
-    .child(icon_button(p, "new-bot", &PLUS, t!("shell_new"), s.screen == panels::Screen::NewBot).on_press(|s: &mut Host| {
+    // A group chat is made here too: its section shows only once there is one. A guest is refused all it makes.
+    .children((!s.is_guest()).then(|| icon_button(p, "new-bot", &PLUS, t!("shell_new"), s.screen == panels::Screen::NewBot).on_press(|s: &mut Host| {
         let right = s.sidebar_w() - 236.0;
         s.menu = Some(ui::OpenMenu { on: ui::MenuFor::New, x: s.from_start(right.max(8.0)), y: TOP_ROW - 6.0, sub: false });
-    }))
+    })))
 }
 
 /// A bot's row. In a section the person arranges (`spot`), a dragged bot dropped on it goes before it or, on its

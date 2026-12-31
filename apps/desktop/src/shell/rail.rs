@@ -68,11 +68,12 @@ fn top(s: &Host, p: &Pal, leading: f32) -> El {
     top = top.child(el().key("rail-drag").w_full().h(if leading > 0.0 { TOP_ROW } else { 12.0 }).window_drag());
     // The menu opens beside the column, level with the plus, since the column is narrower than the menu.
     let plus_y = if leading > 0.0 { TOP_ROW } else { 12.0 };
-    top = top.child(icon_button(p, "new-bot", &PLUS, t!("shell_new"), s.screen == panels::Screen::NewBot).help(t!("shell_new")).on_press(
+    // What the plus makes, a guest is refused.
+    top = top.children((!s.is_guest()).then(|| icon_button(p, "new-bot", &PLUS, t!("shell_new"), s.screen == panels::Screen::NewBot).help(t!("shell_new")).on_press(
         move |s: &mut Host| {
             s.menu = Some(ui::OpenMenu { on: ui::MenuFor::New, x: s.from_start(SIDEBAR_RAIL + 4.0), y: plus_y, sub: false });
         },
-    ));
+    )));
     if let Some(shown) = s.shown_side() {
         for (side, key, words, what) in [(Side::Me, "side-me", t!("spaces_side_me"), &USER_ROUND), (Side::Team, "side-team", t!("spaces_side_team"), &USERS)] {
             let on = side == shown;
@@ -93,7 +94,7 @@ fn top(s: &Host, p: &Pal, leading: f32) -> El {
 fn foot(s: &Host, p: &Pal) -> El {
     use crate::today::Tool;
     let mut foot = col().key("toolbar").w_full().pt(8.0).pb(8.0).gap(2.0).items_center().border_sides([1.0, 0.0, 0.0, 0.0], p.border_muted);
-    for (n, pair) in Tool::ALL.chunks(2).enumerate() {
+    for (n, pair) in Tool::of(s).chunks(2).enumerate() {
         let mut line = row().key(format!("tools-{n}")).gap(2.0);
         for &tool in pair {
             let on = s.screen == panels::Screen::Tool(tool);
