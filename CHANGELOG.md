@@ -12,8 +12,8 @@ start.
 
 - DİA can be connected, with the company's server code, a DİA user and the API key DİA sends: bots read its customer
   accounts, stock, invoices, orders, cash and bank records, and change none of them. What they ask may count against the
-  company's kontör, so the server does not look there by itself. Needs this version on the server and in the app it is
-  connected from.
+  company's kontör, so the assistant that follows your work does not look there by itself. Needs this version on the
+  server and in the app it is connected from.
 
 ### Fixed
 

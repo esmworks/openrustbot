@@ -5,13 +5,14 @@
 
 use super::{PASSWORD, SERVER, USERNAME};
 use crate::App;
-use crate::connections::Row;
+use crate::connections::{Row, load, set_status};
 use crate::outbound;
+use protocol::ConnectionStatus;
 use serde_json::{Map, Value, json};
 use sha2::Digest;
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The most one answer may take here.
 const ANSWER_MAX: usize = 40 * 1024 * 1024;
@@ -19,6 +20,8 @@ const ANSWER_MAX: usize = 40 * 1024 * 1024;
 const WHY_MAX: usize = 1000;
 /// How long DİA is waited for to end a session no longer needed.
 const LEAVING: Duration = Duration::from_secs(5);
+/// A session DİA answered in this lately did not run out: what it refuses then is the request.
+const LIVELY: Duration = Duration::from_secs(60);
 
 /// A session DİA gave, and what it was given for.
 struct Session {
@@ -26,6 +29,8 @@ struct Session {
     client: reqwest::Client,
     base: String,
     id: String,
+    /// When DİA last did something in it.
+    answered: Instant,
 }
 
 impl Session {
@@ -48,7 +53,19 @@ impl Sessions {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The connection `id` was removed.
+    /// DİA did what was asked in the connection's session `session`.
+    fn answered(&self, id: &str, session: &str) {
+        if let Some(s) = self.kept().get_mut(id).filter(|s| s.id == session) {
+            s.answered = Instant::now();
+        }
+    }
+
+    /// How long ago DİA last did something in the connection's session `session`; none when it is no longer kept.
+    fn quiet(&self, id: &str, session: &str) -> Option<Duration> {
+        self.kept().get(id).filter(|s| s.id == session).map(|s| s.answered.elapsed())
+    }
+
+    /// Signs the connection `id` out of the session it has, if any.
     pub(crate) async fn leave(&self, id: &str) {
         let session = self.kept().remove(id);
         if let Some(s) = session {
@@ -66,7 +83,7 @@ impl Sessions {
 /// Why DİA did not do it.
 #[derive(Debug)]
 pub(super) enum Refused {
-    /// The server, the user, the password or the API key is not taken.
+    /// The server code, the user, the password or the API key is not taken.
     SignIn(String),
     Said(String),
     /// No answer came.
@@ -94,10 +111,12 @@ pub(super) struct Api<'a> {
     user: &'a str,
     password: &'a str,
     key: &'a str,
+    /// The person has the sign-in tried, so it is also when it was refused before.
+    trying: bool,
 }
 
 impl<'a> Api<'a> {
-    pub(super) fn of(app: &'a App, row: &'a Row, key: &'a str) -> Result<Api<'a>, Refused> {
+    pub(super) fn of(app: &'a App, row: &'a Row, key: &'a str, trying: bool) -> Result<Api<'a>, Refused> {
         let field = |name: &str| row.secrets.headers.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map_or("", |(_, v)| v.as_str());
         let server = server_code(field(SERVER)).ok_or_else(|| Refused::SignIn("the server code is only the first part of the company's DİA address, letters and digits".into()))?;
         Ok(Api {
@@ -108,48 +127,78 @@ impl<'a> Api<'a> {
             user: field(USERNAME),
             password: field(PASSWORD),
             key,
+            trying,
         })
     }
 
-    /// The session requests are made in; a new one when there is none, or when the one kept is the one that `ended`.
-    async fn session(&self, ended: Option<&str>) -> Result<String, Refused> {
+    /// The session requests are made in; a new one when there is none, or when the one kept is `over`.
+    async fn session(&self, over: Option<&str>) -> Result<String, Refused> {
         // Calls made at once wait for one sign-in rather than each opening a session.
         let lock = self.app.connections.secrets_lock(&self.row.id);
         let _held = lock.lock().await;
         let given = format!("{:x}", sha2::Sha256::digest(json!([self.base, self.user, self.password, self.key]).to_string().as_bytes()));
         let sessions = &self.app.connections.dia;
-        if let Some(s) = sessions.kept().get(&self.row.id).filter(|s| s.given == given && Some(s.id.as_str()) != ended) {
+        if let Some(s) = sessions.kept().get(&self.row.id).filter(|s| s.given == given && Some(s.id.as_str()) != over) {
             return Ok(s.id.clone());
+        }
+        // Calls that waited while one was refused do not try the same password again: DİA may lock a user for it.
+        if !self.trying && self.status().await? != Some(ConnectionStatus::Connected) {
+            return Err(Refused::Lost("DİA did not take the sign-in last time. The person looks at the connection in Settings › Connections.".into()));
         }
         // As DİA's own example has it. Nothing asks it to end the user's other sessions: another program of the
         // company's may be signed in as the same user, and the two would keep throwing each other out.
         let login = json!({ "login": { "username": self.user, "password": self.password, "params": { "apikey": self.key } } });
         let v = send(&self.client, &self.base, "sis", &login).await?;
         let id = v.get("msg").and_then(Value::as_str).unwrap_or_default().trim().to_owned();
-        if !worked(&v) || id.is_empty() {
-            return Err(Refused::SignIn(why(&v)));
+        if !worked(&v) {
+            // Trouble at DİA says nothing of the sign-in, which is then tried again at the next call.
+            if !refuses(&v) {
+                return Err(Refused::Said(why(&v)));
+            }
+            let refused = Refused::SignIn(why(&v));
+            // Until the person sees to it: each call would else sign in with what was refused, and the connection show
+            // as one that works.
+            if !self.trying && let Err(e) = set_status(self.app, &self.row.id, ConnectionStatus::Error, Some(&self.row.mask(&refused.to_string()))).await {
+                tracing::warn!(connection = self.row.id, "cannot keep that DİA refused the sign-in: {e:#}");
+            }
+            return Err(refused);
         }
-        let session = Session { given, client: self.client.clone(), base: self.base.clone(), id: id.clone() };
-        // One DİA did not end itself was opened with a key given before.
-        let before = sessions.kept().insert(self.row.id.clone(), session).filter(|s| Some(s.id.as_str()) != ended);
+        if id.is_empty() {
+            return Err(Refused::Lost("DİA took the sign-in and gave no session.".into()));
+        }
+        let session = Session { given, client: self.client.clone(), base: self.base.clone(), id: id.clone(), answered: Instant::now() };
+        let before = sessions.kept().insert(self.row.id.clone(), session);
         if let Some(before) = before {
             before.end().await;
+        }
+        // Removed while DİA was asked, the connection has nobody left to end this session.
+        if self.status().await?.is_none() {
+            sessions.leave(&self.row.id).await;
+            return Err(Refused::Lost("The connection was removed.".into()));
         }
         Ok(id)
     }
 
-    /// What `service` of `module` answers. Only for services that read: one that DİA says came in an ended session is
-    /// asked again in a new one.
+    /// The connection's status now; none when it was removed.
+    async fn status(&self) -> Result<Option<ConnectionStatus>, Refused> {
+        let row = load(self.app, &self.row.id).await.map_err(|e| Refused::Lost(format!("the connection cannot be read: {e:#}")))?;
+        Ok(row.map(|r| r.status))
+    }
+
+    /// What `service` of `module` answers. Only for services that read: one refused as its session is over is asked
+    /// again in a new one.
     pub(super) async fn ask(&self, module: &str, service: &str, mut fields: Map<String, Value>) -> Result<Value, Refused> {
+        let sessions = &self.app.connections.dia;
         let mut session = self.session(None).await?;
         let mut renewed = false;
         loop {
             fields.insert("session_id".into(), json!(session));
             let v = send(&self.client, &self.base, module, &json!({ service: fields })).await?;
             if worked(&v) {
+                sessions.answered(&self.row.id, &session);
                 return Ok(v);
             }
-            if v.get("msg").and_then(Value::as_str) != Some("INVALID_SESSION") {
+            if !over(&v, sessions.quiet(&self.row.id, &session)) {
                 return Err(Refused::Said(why(&v).replace(&session, "[secret]")));
             }
             if renewed {
@@ -177,6 +226,24 @@ fn worked(v: &Value) -> bool {
         Some(Value::Number(n)) => n.as_i64() == Some(200),
         _ => false,
     }
+}
+
+/// Whether the answer to a sign-in refuses what it was made with, rather than telling of trouble at DİA.
+fn refuses(v: &Value) -> bool {
+    let code = match v.get("code") {
+        Some(Value::String(s)) => s.trim().parse().ok(),
+        Some(other) => other.as_i64(),
+        None => None,
+    };
+    code.is_some_and(|c| (400..500).contains(&c) && c != 408 && c != 429)
+}
+
+/// Whether a refused request was refused as its session is over, `quiet` being how long ago DİA last did something in
+/// it (none when it was given up since). Besides the word DİA is known to say of a session it does not know, a 401
+/// after a while is taken for it; right after an answer, it speaks of what the user may not see.
+fn over(v: &Value, quiet: Option<Duration>) -> bool {
+    let unauthorized = v.get("code").is_some_and(|c| c.as_str() == Some("401") || c.as_i64() == Some(401));
+    v.get("msg").and_then(Value::as_str) == Some("INVALID_SESSION") || (unauthorized && quiet.is_none_or(|q| q >= LIVELY))
 }
 
 /// Why DİA refused, in its own words.
@@ -219,6 +286,23 @@ mod tests {
         }
         for given in ["", "attacker.example", "attacker.example/x#", "user@attacker.example#", "a:443/", "a\\x", "günay", "-a", "a b", "a?"] {
             assert_eq!(server_code(given), None, "{given}");
+        }
+    }
+
+    #[test]
+    fn a_session_is_over_when_dia_says_so_or_refuses_it_after_a_while() {
+        let (lately, long) = (Some(Duration::from_secs(1)), Some(LIVELY));
+        assert!(over(&json!({ "code": "401", "msg": "INVALID_SESSION" }), lately));
+        assert!(over(&json!({ "code": "401", "msg": "SESSION_EXPIRED" }), long) && over(&json!({ "code": 401 }), None));
+        assert!(!over(&json!({ "code": "401", "msg": "NO_RIGHT" }), lately), "the user may not see it, in a session that lives");
+        assert!(!over(&json!({ "code": "500", "msg": "ERROR" }), long));
+    }
+
+    #[test]
+    fn trouble_at_dia_is_no_refused_sign_in() {
+        assert!(refuses(&json!({ "code": "401", "msg": "NOUSER" })) && refuses(&json!({ "code": 403 })));
+        for v in [json!({ "code": "500", "msg": "ERROR" }), json!({ "code": "429" }), json!({ "msg": "?" })] {
+            assert!(!refuses(&v), "{v}");
         }
     }
 

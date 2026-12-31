@@ -101,6 +101,13 @@ fn typed<'a>(s: &'a Host, e: &'a CatalogConnection) -> impl Iterator<Item = (&'a
     e.fields.iter().zip(a.wanted_fields.iter().zip(&a.wanted_secrets)).map(|(f, (plain, secret))| (f, if f.secret { secret } else { plain }))
 }
 
+/// What was typed in a service's own field, when anything was. A password goes as it was typed: a space at its end is
+/// part of it.
+fn given(f: &protocol::CatalogField, edit: &TextEdit) -> Option<String> {
+    let trimmed = opt(edit)?;
+    Some(if f.secret { edit.text.to_string() } else { trimmed })
+}
+
 /// The fields a new account of `e` needs, in the order they are filled.
 fn form(s: &Host, p: &Pal, list: &Connections, e: &CatalogConnection, further: bool) -> Vec<El> {
     let a = &s.discover.apps;
@@ -247,9 +254,9 @@ impl Host {
             name: opt(&a.name).filter(|_| further),
             token: opt(&a.token).filter(|_| e.auth == ConnectionAuth::Token),
             // Left empty, the server says which value is missing.
-            headers: (e.header.iter().map(|h| (&h.name, &a.wanted_header)))
-                .chain(typed(self, e).map(|(f, edit)| (&f.name, edit)))
-                .filter_map(|(name, edit)| Some(protocol::RequestHeader { name: name.clone(), value: opt(edit)? }))
+            headers: (e.header.iter().filter_map(|h| Some((&h.name, opt(&a.wanted_header)?))))
+                .chain(typed(self, e).filter_map(|(f, edit)| Some((&f.name, given(f, edit)?))))
+                .map(|(name, value)| protocol::RequestHeader { name: name.clone(), value })
                 .collect(),
             client_id: opt(&a.client_id).filter(|_| asks_client),
             client_secret: opt(&a.client_secret).filter(|_| asks_client),
@@ -323,6 +330,14 @@ mod tests {
 
     fn account(id: &str, catalog: Option<&str>) -> Connection {
         Connection { id: id.into(), name: id.into(), catalog: catalog.map(Into::into), ..Default::default() }
+    }
+
+    #[test]
+    fn a_password_goes_as_it_was_typed() {
+        let field = |secret| protocol::CatalogField { name: "Password".into(), secret, ..Default::default() };
+        assert_eq!(given(&field(true), &TextEdit::new(" pass ")).as_deref(), Some(" pass "));
+        assert_eq!(given(&field(false), &TextEdit::new(" acme ")).as_deref(), Some("acme"));
+        assert_eq!(given(&field(true), &TextEdit::new("  ")), None);
     }
 
     #[test]

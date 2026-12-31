@@ -213,8 +213,13 @@ struct ConnectSheet: View {
             return t.isEmpty ? nil : t
         }
         let new = entry.map { e in
-            let wanted = (e.header.map { [($0.name, header)] } ?? []) + (e.fields ?? []).map { ($0.name, fields[$0.name] ?? "") }
-            let headers = wanted.compactMap { name, value in trimmed(value).map { RequestHeader(name: name, value: $0) } }
+            var headers: [RequestHeader] = []
+            if let h = e.header, let value = trimmed(header) { headers.append(RequestHeader(name: h.name, value: value)) }
+            for field in e.fields ?? [] {
+                guard let typed = fields[field.name], let value = trimmed(typed) else { continue }
+                // A password goes as it was typed: a space at its end is part of it.
+                headers.append(RequestHeader(name: field.name, value: field.secret == true ? typed : value))
+            }
             var lender: String?
             if !asksClient, case .of(let id) = app { lender = id }
             return NewConnection(catalog: e.id, name: further ? trimmed(name) : nil, token: asksToken ? trimmed(token) : nil, headers: headers, clientId: asksClient ? trimmed(clientId) : nil, clientSecret: asksClient ? trimmed(clientSecret) : nil, sameAppAs: lender)

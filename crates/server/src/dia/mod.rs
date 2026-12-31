@@ -27,6 +27,10 @@ pub(crate) const FIELDS: [&str; 3] = [SERVER, USERNAME, PASSWORD];
 const ROWS: u32 = 25;
 const ROWS_MAX: u32 = 1000;
 
+/// How a filter compares. DİA also has IN and NOT IN, but how it wants their values is told only behind its sign-in, and
+/// values written wrongly may give an empty list that reads as an answer.
+const OPERATORS: [&str; 6] = ["=", "!", "<", ">", "<=", ">="];
+
 /// How the names of the services that list and that read one record end.
 const LISTS: [&str; 3] = ["_listele", "_listele_ayrintili", "_listele_sontarih"];
 const GETS: [&str; 1] = ["_getir"];
@@ -69,7 +73,7 @@ pub fn tools() -> Vec<StoredTool> {
                         "type": "object",
                         "properties": {
                             "field": { "type": "string", "description": "A field of the rows, as unvan or tarih." },
-                            "operator": { "type": "string", "enum": ["=", "!", "<", ">", "<=", ">=", "IN", "NOT IN"], "description": "! is not equal." },
+                            "operator": { "type": "string", "enum": OPERATORS, "description": "! is not equal. For any of several values, make a call for each." },
                             "value": { "type": "string", "description": "Dates are YYYY-MM-DD." },
                         },
                         "required": ["field", "operator", "value"],
@@ -198,6 +202,12 @@ fn request(name: &str, args: &Value) -> anyhow::Result<(String, String, Map<Stri
             if limit == 0 || limit > ROWS_MAX {
                 bail!("limit is 1 to {ROWS_MAX}; go on with offset for more");
             }
+            if let Some(f) = filters.iter().find(|f| !OPERATORS.contains(&f.operator.as_str())) {
+                bail!("a filter's operator is one of {}, not {:?}", OPERATORS.join(" "), f.operator);
+            }
+            if let Some(f) = filters.iter().find(|f| f.value.is_array() || f.value.is_object()) {
+                bail!("the filter on {} takes one value; for any of several, make a call for each", f.field);
+            }
             let mut fields = place(&company, period.as_ref());
             let filters: Vec<Value> = filters
                 .into_iter()
@@ -228,11 +238,13 @@ fn request(name: &str, args: &Value) -> anyhow::Result<(String, String, Map<Stri
     }
 }
 
-/// Whether DİA takes the connection's sign-in: its companies are asked for in a session it gives.
+/// Whether DİA takes the connection's sign-in: its companies are asked for in a session it gives now. One it gave before
+/// may live on after the password was changed there, and would say that all is well.
 pub(crate) async fn works(app: &App, row: &Row, key: &str) -> Result<(), crate::mcp_client::Failure> {
     // In DİA's words, a wrong password too: there is no sign-in page to offer, only a reason to act on.
     let refused = |e: api::Refused| crate::mcp_client::Failure::Other(e.to_string());
-    let api = api::Api::of(app, row, key).map_err(refused)?;
+    let api = api::Api::of(app, row, key, true).map_err(refused)?;
+    app.connections.dia.leave(&row.id).await;
     match api.ask("sis", "sis_yetkili_firma_donem_sube_depo", Map::new()).await {
         Ok(_) => Ok(()),
         // A sign-in DİA takes and then answers nothing in, as with a key it does not know, is not one that works.
@@ -244,7 +256,7 @@ pub(crate) async fn works(app: &App, row: &Row, key: &str) -> Result<(), crate::
 pub async fn call(app: &App, row: &Row, key: &str, name: &str, args: &Value) -> anyhow::Result<String> {
     let (module, service, fields) = request(name, args)?;
     let limit = fields.get("limit").and_then(Value::as_u64);
-    let api = api::Api::of(app, row, key).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let api = api::Api::of(app, row, key, false).map_err(|e| anyhow::anyhow!("{e}"))?;
     let mut answer = api.ask(&module, &service, fields).await.map_err(|e| anyhow::anyhow!("{e}"))?;
     let o = answer.as_object_mut().context("DİA gave no answer")?;
     o.remove("code");
@@ -300,7 +312,8 @@ mod tests {
             request("list_records", &args)
         };
         assert!(list(json!({})).is_ok());
-        for wrong in [json!({ "filter": [] }), json!({ "limit": 0 }), json!({ "limit": 5000 }), json!({ "company": "acme" }), json!({ "filters": [{ "field": "unvan", "like": "x" }] })] {
+        for wrong in [json!({ "filter": [] }), json!({ "limit": 0 }), json!({ "limit": 5000 }), json!({ "company": "acme" }), json!({ "filters": [{ "field": "unvan", "like": "x" }] }),
+            json!({ "filters": [{ "field": "durum", "operator": "IN", "value": "A,P" }] }), json!({ "filters": [{ "field": "durum", "operator": "=", "value": ["A", "P"] }] })] {
             assert!(list(wrong.clone()).is_err(), "{wrong}");
         }
     }

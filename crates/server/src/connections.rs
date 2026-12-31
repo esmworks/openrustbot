@@ -314,7 +314,7 @@ impl Row {
         out
     }
 
-    fn mask(&self, text: &str) -> String {
+    pub(crate) fn mask(&self, text: &str) -> String {
         let mut text = text.to_owned();
         for s in self.secrets_in_text() {
             text = text.replace(&s, "[secret]");
@@ -622,12 +622,13 @@ pub async fn delete(app: &Arc<App>, me: &Person, id: &str) -> Result<(), Failure
     if let Some(state) = &row.secrets.oauth {
         oauth::revoke(&client_of(app, &row), state).await;
     }
-    crate::here_tools::removed(app, &row).await;
     let groups = app.hub.group_chats_with(id).await?;
     {
         let mut w = app.hub.writer().await;
         sqlx::query("DELETE FROM connections WHERE id = ?").bind(id).execute(&mut *w).await.map_err(anyhow::Error::from)?;
     }
+    // Once the row is gone: a call still signing in then sees that, and one that did before is seen here.
+    crate::here_tools::removed(app, &row).await;
     app.hub.tell_group_chats(&groups).await?;
     crate::big_results::forget(app, &me.id, &row.slug).await;
     app.connections.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);

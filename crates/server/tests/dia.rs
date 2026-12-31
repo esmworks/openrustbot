@@ -23,17 +23,25 @@ struct Fake {
     ends_all: bool,
     /// Signs in, and refuses all that is asked then.
     refuses_all: bool,
+    /// The user has another password now; sessions given before live on.
+    password_changed: bool,
+    /// A sign-in is answered only after a while.
+    slow: bool,
 }
 
 type Shared = Arc<Mutex<Fake>>;
 
 /// Answers as DİA does: HTTP 200 whatever happened, with a code as text.
 async fn api(State(f): State<Shared>, Path((server, module)): Path<(String, String)>, axum::Json(body): axum::Json<Value>) -> axum::Json<Value> {
+    if body.get("login").is_some() && f.lock().unwrap().slow {
+        f.lock().unwrap().asked.push(("slow".into(), Value::Null));
+        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    }
     let mut f = f.lock().unwrap();
     f.asked.push((format!("{server}/{module}"), body.clone()));
     let (service, asked) = body.as_object().unwrap().iter().next().unwrap();
     if service == "login" {
-        if asked["password"] != PASSWORD || asked["params"]["apikey"] != KEY {
+        if f.password_changed || asked["password"] != PASSWORD || asked["params"]["apikey"] != KEY {
             return axum::Json(json!({ "code": "401", "msg": "NOUSER" }));
         }
         f.sessions += 1;
@@ -69,6 +77,14 @@ async fn connect(s: &Server, server: &str, password: Option<&str>) -> (u16, Valu
     let body = json!({ "catalog": "dia", "token": KEY, "headers": headers }).to_string();
     let (status, text) = s.http("POST", "/api/connections", Some(&body), &[]).await;
     (status, serde_json::from_str(&text).unwrap())
+}
+
+/// What an agent of the person's first chat calls tools with.
+async fn key_of(s: &Server) -> String {
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
+    s.app.mcp_keys.issue(server::mcp::Caller { chat, bot: row.bot.id.clone(), person: row.owner.clone() })
 }
 
 /// A tool of the connection called as the agent calls it: its answer, or the words of its refusal.
@@ -117,10 +133,7 @@ async fn dia_is_read_in_one_session_until_it_ends() {
     let dir = tempfile::tempdir().unwrap();
     let (s, f) = started(dir.path()).await;
     let (_, made) = connect(&s, "acme", Some(PASSWORD)).await;
-    let chat = s.chat().await;
-    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
-    s.app.hub.start_turn(&row, &[]).await.unwrap();
-    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat, bot: row.bot.id.clone(), person: row.owner.clone() });
+    let key = key_of(&s).await;
 
     let companies = call(&s, &key, "list_companies", json!({})).await.unwrap();
     assert_eq!(companies["result"][0]["firmakodu"], 34);
@@ -152,5 +165,63 @@ async fn dia_is_read_in_one_session_until_it_ends() {
     let (status, _) = s.http("DELETE", &format!("/api/connections/{}", made["id"].as_str().unwrap()), None, &[]).await;
     assert!(status < 300, "{status}");
     assert_eq!(f.lock().unwrap().asked.last().unwrap().1, json!({ "logout": { "session_id": "session-7" } }));
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_password_changed_at_dia_is_tried_once_and_shown() {
+    let dir = tempfile::tempdir().unwrap();
+    let (s, f) = started(dir.path()).await;
+    let (_, made) = connect(&s, "acme", Some(PASSWORD)).await;
+    let (id, key) = (made["id"].as_str().unwrap().to_owned(), key_of(&s).await);
+    let shown = async || {
+        let (_, text) = s.http("GET", "/api/connections", None, &[]).await;
+        serde_json::from_str::<Value>(&text).unwrap()["connections"][0].clone()
+    };
+    let logins = || f.lock().unwrap().asked.iter().filter(|(_, b)| b.get("login").is_some()).count();
+    let refresh = async || s.http("POST", &format!("/api/connections/{id}/refresh"), None, &[]).await;
+
+    // The session lives on after the change, and would say that all is well.
+    f.lock().unwrap().password_changed = true;
+    assert!(call(&s, &key, "list_companies", json!({})).await.is_ok());
+    refresh().await;
+    let now = shown().await;
+    assert!(now["status"] == "error" && now["error"].as_str().unwrap().contains("NOUSER"), "{now}");
+    f.lock().unwrap().password_changed = false;
+    refresh().await;
+    assert_eq!(shown().await["status"], "connected");
+
+    // Changed again, with the session ended: calls made at once try it one time, and those after it not at all.
+    f.lock().unwrap().password_changed = true;
+    f.lock().unwrap().sessions = 9;
+    let before = logins();
+    let one = || call(&s, &key, "list_companies", json!({}));
+    let (a, b, c) = tokio::join!(one(), one(), one());
+    assert!(a.is_err() && b.is_err() && c.is_err(), "{a:?} {b:?} {c:?}");
+    assert!(one().await.is_err());
+    assert_eq!(logins(), before + 1);
+    let now = shown().await;
+    assert!(now["status"] == "error" && now["error"].as_str().unwrap().contains("NOUSER"), "{now}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_connection_removed_during_a_sign_in_leaves_no_session_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let (s, f) = started(dir.path()).await;
+    let (_, made) = connect(&s, "acme", Some(PASSWORD)).await;
+    let key = key_of(&s).await;
+    f.lock().unwrap().sessions = 5;
+    f.lock().unwrap().slow = true;
+    let remove = async {
+        while !f.lock().unwrap().asked.iter().any(|(at, _)| at == "slow") {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        s.http("DELETE", &format!("/api/connections/{}", made["id"].as_str().unwrap()), None, &[]).await
+    };
+    let (said, (status, _)) = tokio::join!(call(&s, &key, "list_companies", json!({})), remove);
+    assert!(status < 300 && said.unwrap_err().contains("removed"));
+    let left = |id: &str| f.lock().unwrap().asked.iter().any(|(_, b)| b.pointer("/logout/session_id").is_some_and(|s| s == id));
+    assert!(left("session-6"), "{:?}", f.lock().unwrap().asked);
     s.shutdown().await;
 }

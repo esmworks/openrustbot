@@ -25,10 +25,22 @@ pub(crate) async fn allows(app: &App, chat: &str, (bot, owner): (&str, &str), lo
     if !reads || !crate::connection_tools::connection_reads(app, owner, bot, &request.tool).await? {
         return Ok(false);
     }
+    // Nobody asked for this run, so it uses nothing up that the person's company pays for by the call.
+    if look == Look::Assist && counted(app, owner, &request.tool).await? {
+        return Ok(false);
+    }
     let Some((bot_owner, current)) = app.hub.bot(bot).await? else { return Ok(false) };
     let (_, ask, block) = crate::person_rules::with_bot(app, &bot_owner, &current).await?;
     let two = crate::second_yes::rules(app, bot).await?;
     Ok(blocked_by(&block, request, None).is_none() && blocked_by(&two, request, None).is_none() && !asked_by(&ask, request, None))
+}
+
+/// Whether `tool` (`mcp__<slug>__<name>`) is of a connection of `owner`'s whose service may count each call against what
+/// was paid for.
+async fn counted(app: &App, owner: &str, tool: &str) -> anyhow::Result<bool> {
+    let Some((slug, _)) = tool.strip_prefix("mcp__").and_then(|t| t.split_once("__")) else { return Ok(false) };
+    let row = crate::connections::by_slug(app, owner, slug).await?;
+    Ok(row.is_some_and(|r| r.catalog.as_deref() == Some(crate::dia::CATALOG)))
 }
 
 /// Holds a call of the server's own tool `name` in a chat that may only look.
