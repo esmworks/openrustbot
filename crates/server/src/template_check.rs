@@ -317,18 +317,21 @@ pub fn settings_of(s: &TemplateRoutineSettings) -> RoutineSettings {
     }
 }
 
+/// Whether `s` holds what looks like a key, or an address with a password in it.
+pub(crate) fn holds_secret(s: &str) -> bool {
+    let word = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
+    let keyed = s.split(|c| !word(c)).any(crate::redact::looks_like_key);
+    let signed_in = s.split("://").skip(1).any(|rest| {
+        let host = rest.split(|c: char| c.is_whitespace() || matches!(c, '/' | '?' | '#' | '"' | '\'' | ')' | '>')).next().unwrap_or_default();
+        host.split_once('@').is_some_and(|(who, _)| who.split_once(':').is_some_and(|(_, password)| !password.is_empty()))
+    });
+    keyed || signed_in
+}
+
 /// Where a text of `v` holds what looks like a key, or an address with a password in it.
 fn secret_in(v: &Value, at: &str) -> Option<String> {
     match v {
-        Value::String(s) => {
-            let word = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
-            let keyed = s.split(|c| !word(c)).any(crate::redact::looks_like_key);
-            let signed_in = s.split("://").skip(1).any(|rest| {
-                let host = rest.split(|c: char| c.is_whitespace() || matches!(c, '/' | '?' | '#' | '"' | '\'' | ')' | '>')).next().unwrap_or_default();
-                host.split_once('@').is_some_and(|(who, _)| who.split_once(':').is_some_and(|(_, password)| !password.is_empty()))
-            });
-            (keyed || signed_in).then(|| at.to_owned())
-        }
+        Value::String(s) => holds_secret(s).then(|| at.to_owned()),
         Value::Array(list) => list.iter().enumerate().find_map(|(i, v)| secret_in(v, &format!("{at}[{}]", i + 1))),
         Value::Object(o) => o.iter().find_map(|(k, v)| secret_in(v, &if at.is_empty() { k.clone() } else { format!("{at}.{k}") })),
         _ => None,

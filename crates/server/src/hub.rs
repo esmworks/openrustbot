@@ -148,6 +148,7 @@ mod bot_gone;
 mod bots;
 mod cards;
 mod chats;
+mod group_brief;
 mod group_connections;
 mod group_members;
 mod import;

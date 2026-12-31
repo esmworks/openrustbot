@@ -854,3 +854,79 @@ async fn hello_names_the_last_change_the_person_is_sent_not_someone_elses() {
     assert!(hello < server_rev);
     s.shutdown().await;
 }
+
+/// `PUT /api/chats/{chat}/brief` as the owner, or as the holder of `auth`.
+async fn brief(s: &Server, auth: Option<&str>, chat: &str, words: &str) -> (u16, String) {
+    let extra: Vec<(&str, &str)> = auth.map(|a| vec![("Authorization", a)]).unwrap_or_default();
+    s.http("PUT", &format!("/api/chats/{chat}/brief"), Some(&json!({ "brief": words }).to_string()), &extra).await
+}
+
+#[tokio::test]
+async fn every_bot_reads_the_brief_the_owner_wrote_from_its_next_answer_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    people(&s, dir.path()).await;
+    let owner = owner_id(&s).await;
+    let (ada, kodcu) = (bot(&s, &owner, "Ada").await, bot(&s, &owner, "Kodcu").await);
+    share(&s, &[&ada, &kodcu]).await;
+    const TOLD: &str = "written by its owner for every bot in it";
+    // At the bots' desks, and in the chat itself with someone else in it.
+    for with in [&[][..], &["p-ada"]] {
+        let chat = make(&s, "Ekip", &[&ada, &kodcu], with).await;
+        assert_eq!(chat.group.as_ref().unwrap().brief, None);
+        let mut feed = s.connect(None).await;
+        let nonce = |n: &str| format!("{n}-{}", with.len());
+        say(&s, None, &chat.id, &nonce("n1"), "@Ada recall").await;
+        let told = text_of(&answer(&mut feed, &chat.id).await);
+        assert!(!told.contains(TOLD), "{told}");
+
+        let (status, body) = brief(&s, None, &chat.id, " Fiyat listesi.\nAda yazar. ").await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(serde_json::from_str::<Chat>(&body).unwrap().group.unwrap().brief.as_deref(), Some("Fiyat listesi.\nAda yazar."));
+        // The session that began before the brief is told it as well as one that begins now.
+        for (n, name) in [("n2", "Ada"), ("n3", "Kodcu")] {
+            say(&s, None, &chat.id, &nonce(n), &format!("@{name} recall")).await;
+            let told = text_of(&answer(&mut feed, &chat.id).await);
+            assert!(told.contains(TOLD) && told.contains("\n> Fiyat listesi.\n> Ada yazar.\n"), "{told}");
+        }
+        assert_eq!(brief(&s, None, &chat.id, " ").await.0, 200);
+        say(&s, None, &chat.id, &nonce("n4"), "@Kodcu say \"tamam\"").await;
+        answer(&mut feed, &chat.id).await;
+        say(&s, None, &chat.id, &nonce("n5"), "@Ada recall").await;
+        let told = text_of(&answer(&mut feed, &chat.id).await);
+        assert!(!told.contains("[Group chat") || !told.split("Since you last spoke").next().unwrap().contains(TOLD), "{told}");
+    }
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn members_see_the_brief_and_only_the_owner_writes_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    people(&s, dir.path()).await;
+    let owner = owner_id(&s).await;
+    let ada = bot(&s, &owner, "Ada").await;
+    share(&s, &[&ada]).await;
+    let chat = make(&s, "Ekip", &[&ada], &["p-ada"]).await;
+    assert_eq!(brief(&s, None, &chat.id, "Fiyat listesi").await.0, 200);
+    let seen = |state: ServerState| state.chats.into_iter().find(|c| c.id == chat.id).and_then(|c| c.group).and_then(|g| g.brief);
+    assert_eq!(seen(state_as(&s, Some(ADA)).await).as_deref(), Some("Fiyat listesi"));
+    assert_eq!(brief(&s, Some(ADA), &chat.id, "benim").await.0, 403);
+    assert_eq!(brief(&s, Some(BO), &chat.id, "benim").await.0, 404);
+    // What everyone reads holds no key, and a refused brief leaves the one before it.
+    let (status, body) = brief(&s, None, &chat.id, "Anahtar ghp_0123456789abcdefghijABCDEFGHIJ").await;
+    assert_eq!(status, 400, "{body}");
+    assert_eq!(brief(&s, None, &chat.id, &"a".repeat(2_001)).await.0, 400);
+    assert_eq!(seen(state_as(&s, None).await).as_deref(), Some("Fiyat listesi"));
+    // A chat with one bot has none.
+    assert_eq!(brief(&s, None, &s.chat().await, "x").await.0, 400);
+
+    // The log names that it changed and by whom, never its words; saving the same words again is no change.
+    assert_eq!(brief(&s, None, &chat.id, "Fiyat listesi").await.0, 200);
+    assert_eq!(brief(&s, None, &chat.id, "").await.0, 200);
+    let (_, log) = s.http("GET", "/api/access-log", None, &[]).await;
+    let log: protocol::AccessChanges = serde_json::from_str(&log).unwrap();
+    let of: Vec<&Vec<String>> = log.changes.iter().filter(|c| c.action == "group.brief" && c.target == chat.id).map(|c| &c.fields).collect();
+    assert_eq!(of, [&vec!["brief:cleared".to_owned()], &vec!["brief".to_owned()]]);
+    s.shutdown().await;
+}

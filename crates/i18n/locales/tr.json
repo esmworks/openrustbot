@@ -908,5 +908,8 @@
   "bot_match_stricter": "Adımlarından önce ne sorduğu buradaki gibi kalır: buradaki botu daha sıkı tutuyor.",
   "bot_match_locked": "{skill} becerisi olduğu gibi kalır: burada bütün botlara verilmiş ve kilitli.",
   "bot_match_twice": "{routine} rutini olduğu gibi kalır: bu adda birden çok rutin var.",
-  "bot_match_settings": "Diğer ayarları da değişir; örneğin başlamadan önce neye baktığı ve son seferden ne taşıdığı."
+  "bot_match_settings": "Diğer ayarları da değişir; örneğin başlamadan önce neye baktığı ve son seferden ne taşıdığı.",
+  "group_brief_length": "Sohbetin özeti en çok {max} karakter olabilir.",
+  "group_brief_owner_only": "Grup sohbetinin özetini yalnızca sohbeti kuran kişi yazar.",
+  "group_brief_secret": "Özette anahtara ya da parolaya benzeyen bir şey var. Özeti sohbetteki herkes okur; onu kasada ya da bir bağlantıda tutun."
 }

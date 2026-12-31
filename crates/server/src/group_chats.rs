@@ -25,6 +25,7 @@
 //! bots they could talk to on their own (theirs, or shared with them), and a bot answers a run of turns only when the
 //! person who began it may use it. A group chat then lets nobody do through a bot more than sharing already let them.
 
+pub(crate) mod brief;
 pub(crate) mod connections;
 pub(crate) mod desks;
 mod files;

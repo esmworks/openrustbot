@@ -55,6 +55,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/group-chats", post(create_group_chat))
         .route("/api/chats/{chat}/members", axum::routing::put(set_group_members))
         .route("/api/chats/{chat}/connections", axum::routing::put(set_group_connections))
+        .route("/api/chats/{chat}/brief", axum::routing::put(set_group_brief))
         .route("/api/chats/{chat}/together", axum::routing::put(set_together))
         .route("/api/chats/{chat}/typing", post(set_typing))
         .route("/api/chats/{chat}/read", axum::routing::put(set_read))

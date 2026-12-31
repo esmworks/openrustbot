@@ -908,5 +908,8 @@
   "bot_match_stricter": "What it asks before it does stays as it is here: it holds the bot back more.",
   "bot_match_locked": "The skill {skill} stays as it is: it is given to every bot here and locked.",
   "bot_match_twice": "The routine {routine} is left as it is: more than one has that name.",
-  "bot_match_settings": "Its other settings change too, such as what it looks at before it starts and what it keeps from the last time."
+  "bot_match_settings": "Its other settings change too, such as what it looks at before it starts and what it keeps from the last time.",
+  "group_brief_length": "The chat's brief can be at most {max} characters.",
+  "group_brief_owner_only": "Only the person who made the group chat writes its brief.",
+  "group_brief_secret": "The brief holds what looks like a key or a password. Everyone in the chat reads it: keep it in the vault or in a connection instead."
 }

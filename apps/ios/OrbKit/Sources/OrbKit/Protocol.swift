@@ -1450,12 +1450,16 @@ public struct GroupInfo: Codable, Sendable, Equatable {
     public var people: [Person]
     /// The connections of the owner's its bots may use while others are in it; everyone in the chat sees which.
     public var connections: [GroupConnection]?
+    /// What the chat is about, in its owner's words, which every bot of the chat reads with each message. Everyone in
+    /// the chat sees it.
+    public var brief: String?
 
-    public init(owner: Person, bots: [GroupBot], people: [Person], connections: [GroupConnection]? = nil) {
+    public init(owner: Person, bots: [GroupBot], people: [Person], connections: [GroupConnection]? = nil, brief: String? = nil) {
         self.owner = owner
         self.bots = bots
         self.people = people
         self.connections = connections
+        self.brief = brief
     }
 }
 
@@ -6724,6 +6728,16 @@ public struct SetGroupConnections: Codable, Sendable, Equatable {
 
     public init(connections: [String]) {
         self.connections = connections
+    }
+}
+
+/// `PUT /api/chats/{chat}/brief` (the chat's owner): what the chat is about, for every bot in it; empty to take it
+/// away.
+public struct SetGroupBrief: Codable, Sendable, Equatable {
+    public var brief: String
+
+    public init(brief: String) {
+        self.brief = brief
     }
 }
 

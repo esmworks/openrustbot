@@ -2105,6 +2105,13 @@
             "$ref": "#/$defs/GroupConnection"
           },
           "description": "The connections of the owner's its bots may use while others are in it; everyone in the chat sees which."
+        },
+        "brief": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What the chat is about, in its owner's words, which every bot of the chat reads with each message. Everyone in\nthe chat sees it."
         }
       },
       "required": [
@@ -10191,6 +10198,18 @@
         "connections"
       ],
       "description": "`PUT /api/chats/{chat}/connections` (the chat's owner): which of their connections the chat's bots may use while\nothers are in it, as the whole list. Not a part of [`SetGroupMembers`], where a client that does not know it would\nclose them all."
+    },
+    "SetGroupBrief": {
+      "type": "object",
+      "properties": {
+        "brief": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "brief"
+      ],
+      "description": "`PUT /api/chats/{chat}/brief` (the chat's owner): what the chat is about, for every bot in it; empty to take it\naway."
     },
     "BotTables": {
       "type": "object",

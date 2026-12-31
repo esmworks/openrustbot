@@ -64,6 +64,9 @@ pub(super) async fn prompt(app: &App, room: &ChatRow, seat: &Seat, seats: &[Seat
         people.join(", "),
         seats.iter().map(|s| if s.bot.id == seat.bot.id { format!("{} (you)", s.bot.name) } else { s.bot.name.clone() }).collect::<Vec<_>>().join(", ")
     );
+    if let Some(brief) = brief::of(app, &room.id).await {
+        out.push_str(&brief::told(&brief));
+    }
     if matches!(session, Session::Seat) {
         out.push_str(go_on::REMINDER);
     }

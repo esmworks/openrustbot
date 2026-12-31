@@ -398,13 +398,14 @@ fn chat_from(r: &sqlx::sqlite::SqliteRow, running_turn: Option<String>) -> proto
 
 /// Who is in a group chat, as its members see it; none for a chat that is not one.
 pub(crate) async fn group_info(conn: &mut SqliteConnection, chat: &str) -> anyhow::Result<Option<protocol::GroupInfo>> {
-    let Some(owner) = sqlx::query("SELECT p.id, p.name FROM chats c JOIN people p ON p.id = c.owner WHERE c.id = ? AND c.group_chat = 1")
+    let Some(owner) = sqlx::query("SELECT p.id, p.name, c.brief FROM chats c JOIN people p ON p.id = c.owner WHERE c.id = ? AND c.group_chat = 1")
         .bind(chat)
         .fetch_optional(&mut *conn)
         .await?
     else {
         return Ok(None);
     };
+    let brief = owner.get(2);
     let owner = protocol::Person { id: owner.get(0), name: owner.get(1) };
     let bots = sqlx::query("SELECT b.id, b.name, b.avatar, b.color FROM group_chat_bots g JOIN bots b ON b.id = g.bot WHERE g.chat = ? ORDER BY g.added_at, g.rowid")
         .bind(chat)
@@ -427,7 +428,7 @@ pub(crate) async fn group_info(conn: &mut SqliteConnection, chat: &str) -> anyho
         .iter()
         .map(|r| protocol::GroupConnection { id: r.get(0), name: r.get(1), catalog: r.get(2) })
         .collect();
-    Ok(Some(protocol::GroupInfo { owner, bots, people, connections }))
+    Ok(Some(protocol::GroupInfo { owner, bots, people, connections, brief }))
 }
 
 pub(super) fn pinned_of(json: Option<String>) -> Option<protocol::Quoted> {

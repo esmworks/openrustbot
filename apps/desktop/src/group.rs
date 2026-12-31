@@ -18,6 +18,8 @@ pub struct Form {
     /// The chat whose members are changed; none while a new one is made.
     pub chat: Option<String>,
     pub title: TextEdit,
+    /// What the chat is about, for its bots.
+    pub brief: TextEdit,
     pub bots: Vec<String>,
     pub people: Vec<String>,
     /// The person's connections open to the chat.
@@ -349,6 +351,11 @@ pub(crate) fn panel(s: &Host, p: &Pal) -> Option<El> {
     let mine = owns(s, chat);
     let title = |key: &str, words: &str| el().key(key.to_owned()).pt(12.0).pb(4.0).child(text(words.to_owned()).font(style(13.0, 600.0)).color(p.muted));
     let mut list = col().key("group-panel-list").w_full().px(16.0).pb(16.0).gap(2.0);
+    if !brief_of(chat).is_empty() {
+        list = list
+            .child(title("t-brief", t!("group_brief")))
+            .child(text(brief_of(chat).to_owned()).font(style(14.0, 400.0)).color(p.text).w_full().min_w(0.0).wrap_anywhere());
+    }
     list = list.child(title("t-people", t!("group_people")));
     let line = |key: String, lead: El, name: &str, note: Option<&str>| {
         row()
@@ -446,6 +453,7 @@ impl Host {
                 form.bots = g.bots.iter().map(|b| b.id.clone()).collect();
                 form.people = g.people.iter().map(|x| x.id.clone()).collect();
                 form.connections = g.connections.iter().map(|x| x.id.clone()).collect();
+                form.brief = TextEdit::new(g.brief.clone().unwrap_or_default());
             }
         } else if let Some(bot) = self.store.bots().iter().find(|b| b.archived != Some(true)) {
             // A chat of one bot answers everything said in it, so a new group starts with the first bot ticked.
@@ -490,6 +498,7 @@ impl Host {
         let connections: Vec<String> = f.connections.iter().filter(|id| all.is_none_or(|l| l.connections.iter().any(|c| c.id == **id))).cloned().collect();
         let open: Vec<String> = chat.as_deref().and_then(|id| self.store.chats().iter().find(|c| c.id == id)).map(open_in).unwrap_or_default();
         let renamed = chat.as_deref().and_then(|id| self.store.chats().iter().find(|c| c.id == id)).is_some_and(|c| c.title != title) && !title.is_empty();
+        let brief = f.brief.text.trim().to_owned();
         self.group.busy = true;
         self.group.error = None;
         self.spawn(async move {
@@ -514,6 +523,10 @@ impl Host {
             let id = made.as_ref().ok().map(|c| c.id.clone());
             let made = match made {
                 Ok(c) if opens_others(&c, &connections) => api.set_group_connections(&c.id, connections).await,
+                other => other,
+            };
+            let made = match made {
+                Ok(c) if brief_of(&c) != brief => api.set_group_brief(&c.id, &brief).await,
                 other => other,
             };
             Some(match made {
@@ -550,6 +563,11 @@ impl Host {
 /// The connections open to the chat.
 fn open_in(chat: &Chat) -> Vec<String> {
     chat.group.iter().flat_map(|g| g.connections.iter().map(|c| c.id.clone())).collect()
+}
+
+/// What the chat is about, in its owner's words; empty when they wrote nothing.
+fn brief_of(chat: &Chat) -> &str {
+    chat.group.as_ref().and_then(|g| g.brief.as_deref()).unwrap_or_default()
 }
 
 /// Whether `wanted` are other connections than those open to the chat.
@@ -594,6 +612,12 @@ pub(crate) fn view(s: &Host, p: &Pal) -> El {
     sections.push(
         crate::botpage::labelled(p, "title", t!("group_name"), None).child(crate::botpage::input(p, "group-title", t!("group_name"), t!("group_name_placeholder"), &f.title, false, |s| &mut s.group.title)),
     );
+    if mine {
+        sections.push(
+            crate::botpage::labelled(p, "brief", t!("group_brief"), Some(t!("group_brief_hint")))
+                .child(crate::botpage::input(p, "group-brief", t!("group_brief"), t!("group_brief_placeholder"), &f.brief, true, |s| &mut s.group.brief)),
+        );
+    }
     sections.push(crate::botpage::section_title(p, "t-bots", t!("group_bots_title")));
     sections.push(
         text(t!("group_bots_hint"))

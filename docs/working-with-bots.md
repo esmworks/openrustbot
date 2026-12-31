@@ -50,6 +50,10 @@ answered by those with something to say.
   for the files they hand each other.
 - Once someone else joins, the desks close and the bots answer in the chat itself, one after another and without the
   app's tools, so nobody reaches your notes or accounts through a bot. Work under way then is stopped and not told.
+- Say once what the chat is about, and how its bots share the work, in Group settings › What this chat is about on the
+  desktop: every bot reads it with each message, from its next answer on. Everyone in the chat sees it, only the one
+  who made the chat writes it, and it gives the bots no tool or permission. Words that hold a key or a password are
+  refused.
 - Files and pictures go with a message as in any chat. Everyone in the chat can open what people send there, and a bot
   asked about a file later finds it too.
 - For work on something shared, such as a table in Google Sheets, open that connection to the chat: Group settings ›

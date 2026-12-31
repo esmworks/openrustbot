@@ -8,6 +8,12 @@ start.
 
 ## Unreleased
 
+### Added
+
+- A group chat can say what it is about: its owner writes a short text in Group settings, and every bot of the chat reads
+  it with each message, so it need not be said again or stand in each bot's instructions. Everyone in the chat sees it
+  (#160). Needs this version on the server and in the computer app.
+
 ### Fixed
 
 - A chat's goal is no longer said to be reached when its command found nothing (`grep`, `diff`) on a Claude bot, or was

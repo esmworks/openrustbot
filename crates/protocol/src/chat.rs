@@ -319,6 +319,10 @@ pub struct GroupInfo {
     /// The connections of the owner's its bots may use while others are in it; everyone in the chat sees which.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub connections: Vec<GroupConnection>,
+    /// What the chat is about, in its owner's words, which every bot of the chat reads with each message. Everyone in
+    /// the chat sees it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brief: Option<String>,
 }
 
 /// A connection open to a group chat, as much of it as the chat's members may see.
@@ -373,6 +377,14 @@ pub struct SetGroupMembers {
 #[serde(rename_all = "camelCase")]
 pub struct SetGroupConnections {
     pub connections: Vec<String>,
+}
+
+/// `PUT /api/chats/{chat}/brief` (the chat's owner): what the chat is about, for every bot in it; empty to take it
+/// away.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SetGroupBrief {
+    pub brief: String,
 }
 
 /// `POST /api/chats/{chat}/messages`.
