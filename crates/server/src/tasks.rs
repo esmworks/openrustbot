@@ -21,7 +21,7 @@ const REPORT_MAX: usize = 8_000;
 const COLUMNS: &str =
     "id, number, title, description, status, priority, bot, chat, position, labels, created_by_bot, created_at, updated_at, parent";
 
-fn task_of(r: &sqlx::sqlite::SqliteRow, comments: Vec<TaskComment>, needs: Vec<String>) -> Task {
+fn task_of(r: &sqlx::sqlite::SqliteRow, comments: Vec<TaskComment>, needs: Vec<String>, check: Option<protocol::TaskCheckRun>) -> Task {
     Task {
         id: r.get(0),
         number: r.get::<i64, _>(1) as u32,
@@ -39,6 +39,7 @@ fn task_of(r: &sqlx::sqlite::SqliteRow, comments: Vec<TaskComment>, needs: Vec<S
         updated_at: r.get(12),
         parent: r.get(13),
         needs,
+        check,
     }
 }
 
@@ -68,12 +69,13 @@ pub async fn list(app: &App, owner: &str) -> anyhow::Result<Vec<Task>> {
     let ids: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
     let mut comments = comments_of(app, &ids).await?;
     let mut needs = task_links::needs_of(app, owner).await?;
+    let mut checks = crate::task_checks::last_of(app, owner, None).await?;
     Ok(rows
         .iter()
         .map(|r| {
             let id: String = r.get(0);
             let mine = comments.extract_if(.., |(t, _)| *t == id).map(|(_, c)| c).collect();
-            task_of(r, mine, needs.remove(&id).unwrap_or_default())
+            task_of(r, mine, needs.remove(&id).unwrap_or_default(), checks.remove(&id))
         })
         .collect())
 }
@@ -91,7 +93,8 @@ pub async fn get(app: &App, owner: &str, reference: &str) -> anyhow::Result<Opti
     let id: String = r.get(0);
     let comments = comments_of(app, std::slice::from_ref(&id)).await?.into_iter().map(|(_, c)| c).collect();
     let needs = task_links::needs_of(app, owner).await?.remove(&id).unwrap_or_default();
-    Ok(Some(task_of(&r, comments, needs)))
+    let check = crate::task_checks::last_of(app, owner, Some(&id)).await?.remove(&id);
+    Ok(Some(task_of(&r, comments, needs, check)))
 }
 
 /// The task a chat is worked on in, with its owner.
@@ -151,7 +154,7 @@ async fn top(conn: &mut sqlx::SqliteConnection, owner: &str) -> anyhow::Result<f
 }
 
 /// Sends the task as it is now to its person.
-async fn announce(app: &App, owner: &str, id: &str) -> anyhow::Result<Task> {
+pub(crate) async fn announce(app: &App, owner: &str, id: &str) -> anyhow::Result<Task> {
     let task = get(app, owner, id).await?.ok_or_else(|| anyhow::anyhow!("the task is gone"))?;
     let mut conn = app.hub.writer().await;
     let event = write_event(&mut conn, None, Some(owner), |rev| ServerMsg::Task { rev, person: owner.into(), task: Box::new(task.clone()) }).await?;
@@ -269,6 +272,10 @@ pub async fn edit(app: &App, owner: &str, id: &str, change: &EditTask, start: bo
         }
         tx.commit().await.map_err(anyhow::Error::from)?;
     }
+    if bot != before.bot {
+        crate::task_checks::overtaken(&before.id);
+    }
+    crate::task_checks::moved(app, &before, status).await?;
     let given = bot.is_some() && bot != before.bot;
     let reopened = status.open() && !before.status.open();
     let moved_on = status == TaskStatus::InProgress && before.status != TaskStatus::InProgress;
@@ -327,6 +334,7 @@ async fn begin_freed(app: &App, owner: &str, id: &str, itself: bool) -> Result<(
 /// Deletes a task with its comments and the chat its bot worked on it in.
 pub async fn delete(app: &App, owner: &str, id: &str) -> Result<(), Error> {
     let task = get(app, owner, id).await?.ok_or_else(|| Error::Refused(Key::NoSuchTask.into()))?;
+    crate::task_checks::overtaken(&task.id);
     if let Some(chat) = &task.chat {
         app.runners.close(chat).await;
     }
@@ -397,6 +405,7 @@ async fn begin(app: &App, owner: &str, id: &str, comment: Option<&str>) -> Resul
         return Ok(());
     }
     let person = app.hub.person(owner).await?.ok_or_else(|| anyhow::anyhow!("the task's person is gone"))?;
+    crate::task_checks::overtaken(&task.id);
     // Given to another bot since, the new bot works in a chat of its own.
     let kept = match &task.chat {
         Some(chat) => app.hub.chat(chat).await?.filter(|c| c.bot.id == bot.id),
@@ -414,7 +423,7 @@ async fn begin(app: &App, owner: &str, id: &str, comment: Option<&str>) -> Resul
     {
         let mut conn = app.hub.writer().await;
         let position = if task.status == TaskStatus::InProgress { task.position } else { top(&mut conn, owner).await? };
-        sqlx::query("UPDATE tasks SET chat = ?, status = 'in_progress', position = ?, updated_at = ?, put_off = 0 WHERE id = ?")
+        sqlx::query("UPDATE tasks SET chat = ?, status = 'in_progress', position = ?, updated_at = ?, put_off = 0, check_fixes = 0 WHERE id = ?")
             .bind(&chat.id)
             .bind(position)
             .bind(now_ms())
@@ -443,12 +452,13 @@ async fn begin(app: &App, owner: &str, id: &str, comment: Option<&str>) -> Resul
                     .join("\n")
             };
             let around = task_links::told(app, owner, &task).await?;
+            let checks = crate::task_checks::words(app, &bot).await?;
             format!(
                 "Task #{} was given to you.\nTitle: {}\nPriority: {}\n\nDescription:\n{}\n\nComments:\n{comments}{around}\n\n\
                  Do the work. When done, write briefly what you did and the result; what you write is added to the task \
                  as a comment and the task moves to review. Nobody reads this chat while you work, so ask nothing \
                  here: if you cannot go on or need something from the person, set the task to blocked with \
-                 task_update and say in your reply what you need.",
+                 task_update and say in your reply what you need.{checks}",
                 task.number,
                 task.title,
                 task.priority.as_str(),
@@ -463,8 +473,19 @@ async fn begin(app: &App, owner: &str, id: &str, comment: Option<&str>) -> Resul
     // What starts the work shows in the task's chat as the person's, as a routine's prompt does.
     let shown = comment.map(str::to_owned).unwrap_or_else(|| format!("#{} {}", task.number, task.title));
     app.hub.add_person_message(&chat.id, &person, &nonce, &shown).await?;
-    app.runners.send(&chat, crate::runner::Command::Task { prompt, task: task.id.clone() }).await;
+    send_turn(app, &chat, prompt, &task.id).await;
     Ok(())
+}
+
+/// Has the bot of `chat` work on `task` as `prompt` says; once the checks that run in its folder are over.
+pub(crate) async fn send_turn(app: &App, chat: &crate::hub::ChatRow, prompt: String, task: &str) {
+    let (id, at) = (task.to_owned(), chat.id.clone());
+    let still = move |app: std::sync::Arc<App>| async move {
+        let now: Result<Option<i64>, _> = sqlx::query_scalar("SELECT 1 FROM tasks WHERE id = ? AND chat = ? AND status = 'in_progress'").bind(id).bind(at).fetch_optional(&app.hub.read).await;
+        now.is_ok_and(|n| n.is_some())
+    };
+    let command = crate::runner::Command::Task { prompt, task: task.to_owned() };
+    crate::task_checks::folders::start_when_free(app, chat, command, still).await;
 }
 
 /// After a turn in a task's chat: the bot's reply goes on the task as its comment, and a task still in progress
@@ -489,6 +510,7 @@ pub async fn asked_from(app: &App, task: &str, chat: &str) -> anyhow::Result<()>
 /// runs after the turn before it moved the task to review, and its end is recorded only on a task in progress. A task
 /// given to another bot since, or closed, is left as it is.
 pub async fn turn_starts(app: &App, task: &str, chat: &str) {
+    crate::task_checks::overtaken(task);
     let moved: Result<Option<String>, sqlx::Error> = sqlx::query_scalar(
         "UPDATE tasks SET status = 'in_progress', updated_at = ? WHERE id = ? AND chat = ? AND status IN ('in_review', 'blocked') RETURNING owner",
     )
@@ -508,16 +530,15 @@ pub async fn turn_starts(app: &App, task: &str, chat: &str) {
     }
 }
 
-/// What `record` reads of a task: its owner, bot, status, number, title, the chat that asked for it and the chat it
-/// is worked on in.
-type Ended = (String, Option<String>, String, i64, String, Option<String>, Option<String>);
+/// What `record` reads of a task: its owner, bot, status and the chat it is worked on in.
+type Ended = (String, Option<String>, String, Option<String>);
 
 async fn record(app: &App, task: &str, chat: &crate::hub::ChatRow, message: Option<&protocol::ChatMessage>) -> anyhow::Result<()> {
-    let row: Option<Ended> = sqlx::query_as("SELECT owner, bot, status, number, title, asked_from, chat FROM tasks WHERE id = ?")
+    let row: Option<Ended> = sqlx::query_as("SELECT owner, bot, status, chat FROM tasks WHERE id = ?")
         .bind(task)
         .fetch_optional(&app.hub.read)
         .await?;
-    let Some((owner, bot, status, number, title, asked, current)) = row else { return Ok(()) };
+    let Some((owner, bot, status, current)) = row else { return Ok(()) };
     let done = message.is_some_and(|m| m.status == protocol::MessageStatus::Done);
     let text = match message {
         Some(m) if done => crate::runner::answer_text(m),
@@ -538,23 +559,49 @@ async fn record(app: &App, task: &str, chat: &crate::hub::ChatRow, message: Opti
         let kept: String = text.chars().take(REPORT_MAX).collect();
         add_comment(app, task, bot.as_deref(), &kept).await?;
     }
-    if TaskStatus::parse(&status) == TaskStatus::InProgress {
-        let mut conn = app.hub.writer().await;
-        let position = top(&mut conn, &owner).await?;
-        sqlx::query("UPDATE tasks SET status = ?, position = ?, updated_at = ? WHERE id = ?")
+    // Work that has checks to pass stays in progress until they are over.
+    let checked = done && TaskStatus::parse(&status) == TaskStatus::InProgress && crate::task_checks::work_done(app, &owner, task, chat).await?;
+    if !checked {
+        moves_on(app, task, &chat.id, done, &text).await?;
+        announce(app, &owner, task).await?;
+    }
+    Ok(())
+}
+
+/// What the chat that asked for a task is told of it: its owner, bot, number, title and that chat.
+type Moved = (String, Option<String>, i64, String, Option<String>);
+
+/// Moves a task still in progress in `chat` to review, or to blocked when it is not `done`, and tells the chat that
+/// asked for it. `report` is what came of the work.
+async fn moves_on(app: &App, task: &str, chat: &str, done: bool, report: &str) -> anyhow::Result<()> {
+    let mut conn = app.hub.writer().await;
+    let moved: Option<Moved> =
+        sqlx::query_as("UPDATE tasks SET status = ?, updated_at = ? WHERE id = ? AND chat = ? AND status = 'in_progress' RETURNING owner, bot, number, title, asked_from")
             .bind(if done { "in_review" } else { "blocked" })
-            .bind(position)
             .bind(now_ms())
             .bind(task)
-            .execute(&mut *conn)
+            .bind(chat)
+            .fetch_optional(&mut *conn)
             .await?;
-        drop(conn);
-        if let Some(asked) = asked {
-            tell_asker(app, &asked, bot.as_deref(), number, &title, done, &text).await;
-        }
+    let Some((owner, bot, number, title, asked)) = moved else { return Ok(()) };
+    let position = top(&mut conn, &owner).await?;
+    sqlx::query("UPDATE tasks SET position = ? WHERE id = ?").bind(position).bind(task).execute(&mut *conn).await?;
+    drop(conn);
+    if let Some(asked) = asked {
+        tell_asker(app, &asked, bot.as_deref(), number, &title, done, report).await;
     }
-    announce(app, &owner, task).await?;
     Ok(())
+}
+
+/// [`moves_on`] after a task's checks, with the bot's last report; `more` is what the checks add to it.
+pub(crate) async fn settle(app: &App, task: &str, chat: &str, done: bool, more: &str) -> anyhow::Result<()> {
+    let said: Option<String> = sqlx::query_scalar("SELECT text FROM task_comments WHERE task = ? AND bot IS NOT NULL ORDER BY created_at DESC, rowid DESC LIMIT 1")
+        .bind(task)
+        .fetch_optional(&app.hub.read)
+        .await?;
+    // What the checks say goes first: the report is cut at its end.
+    let report = [more, said.as_deref().unwrap_or_default()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n");
+    moves_on(app, task, chat, done, &report).await
 }
 
 /// Tells the chat whose bot opened the task what came of the work, as a turn of its bot.

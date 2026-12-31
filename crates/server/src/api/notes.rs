@@ -147,7 +147,7 @@ pub(super) async fn new_task(
 }
 
 /// One of the person's tasks, or not found.
-pub(super) async fn own_task(app: &App, me: &Person, id: &str) -> Result<protocol::Task, Failure> {
+pub(crate) async fn own_task(app: &App, me: &Person, id: &str) -> Result<protocol::Task, Failure> {
     crate::tasks::get(app, &me.id, id).await?.ok_or_else(|| Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchTask.into()))
 }
 

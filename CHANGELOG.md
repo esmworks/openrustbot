@@ -37,6 +37,14 @@ start.
   says who was asked. Chats that do not turn it on work as before (#159). Needs this version on the server and in the
   computer app.
 
+- A bot's work on a task can have checks to pass: commands you write on the bot's page (tests, a build, a linter), run in
+  its project folder when it says it is done. The task goes to review once each ends with code 0. When one does not, the
+  bot gets what it printed and mends its work, up to the number of times you set (2 at first); after that the task is
+  blocked and shows what failed. You can run the checks again, write to the bot, or move the task on yourself, which is
+  noted. The commands run apart from the server's data and the sign-ins in your home folder, one at a time for a folder,
+  and only one who runs the server can set them. Off until you write one (#152). Needs Linux or macOS on the server, and
+  this version on the server and in the computer app.
+
 ### Fixed
 
 - A chat's goal is no longer said to be reached when its command found nothing (`grep`, `diff`) on a Claude bot, or was

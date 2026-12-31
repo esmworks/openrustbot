@@ -360,7 +360,7 @@ pub const REACT_TOOL: &str = "react";
 /// another bot waits for its answer up to ten minutes.
 pub const MCP_TOOL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(11 * 60);
 
-pub(crate) use passed_env::passed_env;
+pub use passed_env::passed_env;
 pub(crate) use platform::{replace_private, write_private};
 
 /// Work an agent started that goes on with no turn running: a command, or a sub-agent.

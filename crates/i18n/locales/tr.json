@@ -923,5 +923,17 @@
   "group_routing_most": "Mesajın kime sunulacağını ve en çok kaç bota (1 ile {max} arası) gideceğini seç.",
   "group_routing_lead": "Başka kimse seçilmediğinde yanıt verecek bot sohbette olmalı.",
   "ask_key_scope": "Anahtarın neye izin verdiğini listeden seç: ask, read, tasks, routines.",
-  "ask_key_not_for_asking": "Bu anahtar bota soru sormaya izin vermiyor."
+  "ask_key_not_for_asking": "Bu anahtar bota soru sormaya izin vermiyor.",
+  "task_checks_no_project": "Kontroller bir proje klasöründe çalışır. Önce Gelişmiş bölümünden bota bir klasör ver.",
+  "task_checks_no_walls": "Bu bilgisayar bir komutu sunucunun verilerinden uzak tutamıyor, bu yüzden kontroller burada çalışmaz.",
+  "task_checks_too_many": "Bir botun en çok {count} kontrolü olur, her biri en çok {max} karakter.",
+  "task_checks_not_yours": "Kontroller sunucunun kendi bilgisayarında çalışır, bu yüzden onları yalnızca sunucuyu yöneten kişi belirler.",
+  "task_checks_folder_gone": "Botun proje klasörü yerinde yok.",
+  "task_checks_folder_busy": "Proje klasöründe hep başka botlar çalıştı, kontroller başlayamadı.",
+  "task_checks_not_started": "Kontroller başlamadı: {error}",
+  "task_checks_server_stopped": "Kontroller çalışırken sunucu durdu.",
+  "task_checks_sent_back": "Bir kontrol başarısız oldu: {command}. Düzelt (deneme {fix}/{fixes}).",
+  "task_checks_none": "Bu görevin botunun çalıştırılacak kontrolü yok.",
+  "task_checks_no_work": "Bu görevde botun henüz kontrol edilecek bir işi yok.",
+  "task_checks_at_work": "Bot hâlâ bu görev üzerinde çalışıyor."
 }

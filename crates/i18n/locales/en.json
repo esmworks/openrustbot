@@ -923,5 +923,17 @@
   "group_routing_most": "Choose who is offered a message, and from 1 to {max} bots for each.",
   "group_routing_lead": "The bot that answers when nobody else is chosen must be in the chat.",
   "ask_key_scope": "Choose what the key opens from the list: ask, read, tasks, routines.",
-  "ask_key_not_for_asking": "This key does not open asking a bot."
+  "ask_key_not_for_asking": "This key does not open asking a bot.",
+  "task_checks_no_project": "Checks run in a project folder. Give the bot one first, under Advanced.",
+  "task_checks_no_walls": "This computer cannot keep a command away from the server's data, so checks do not run on it.",
+  "task_checks_too_many": "A bot has at most {count} checks of {max} characters.",
+  "task_checks_not_yours": "Checks run on the server's own computer, so only the one who runs the server sets them.",
+  "task_checks_folder_gone": "The bot's project folder is not there.",
+  "task_checks_folder_busy": "Other bots worked in the project folder all along, so the checks did not start.",
+  "task_checks_not_started": "The checks did not start: {error}",
+  "task_checks_server_stopped": "The server stopped while the checks ran.",
+  "task_checks_sent_back": "A check failed: {command}. Mend it (attempt {fix} of {fixes}).",
+  "task_checks_none": "The bot of this task has no checks to run.",
+  "task_checks_no_work": "There is no work of the bot's on this task to check yet.",
+  "task_checks_at_work": "The bot is still at work on this task."
 }

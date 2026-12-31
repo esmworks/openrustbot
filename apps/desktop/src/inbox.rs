@@ -203,6 +203,7 @@ impl Host {
                 Incoming::CodeBegun(id, name, now) => self.code_begun(id, name, now),
                 Incoming::CodeSignIn(id, read) => self.code_read(id, read),
                 Incoming::BotWebhooks(bot, read) => self.webhooks_read(&bot, read),
+                Incoming::TaskChecks(bot, page) => self.checks_read(bot, page),
                 Incoming::Delegation(bot, sent, page) => self.delegation_read(&bot, sent, page),
                 Incoming::DelegationRefused(bot, sent, before, why) => {
                     self.delegation_refused(&bot, sent, before);
@@ -436,6 +437,7 @@ pub(crate) enum Incoming {
     /// A bot's web addresses, by the bot's id.
     BotWebhooks(String, crate::bot_webhooks::Read),
     /// Whom a bot gives work to, and which change it answers.
+    TaskChecks(String, protocol::TaskChecksPage),
     Delegation(String, u32, protocol::DelegationPage),
     DelegationRefused(String, u32, protocol::Delegation, crate::panels::Loaded),
     /// What a bot may do on the server, and why the last change was not kept.

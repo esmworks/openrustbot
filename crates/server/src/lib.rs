@@ -306,6 +306,7 @@ pub mod vault;
 pub mod bot_webhooks;
 mod hook_calls;
 pub mod delegation;
+mod task_checks;
 pub mod bot_admin;
 mod template_check;
 mod template_export;
@@ -712,6 +713,7 @@ pub async fn serve_on(
     });
     tokio::spawn(plan_gate::rearm(app.clone()));
     tokio::spawn(outage_retry::rearm(app.clone()));
+    tokio::spawn(task_checks::resume(app.clone()));
     let limits = limit_watch::spawn(app.clone());
     tokio::spawn(vault_notes::seal_plain(app.clone()));
     let scheduler = routines::spawn_scheduler(app.clone());

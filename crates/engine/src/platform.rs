@@ -208,7 +208,7 @@ pub fn own_group(command: &mut tokio::process::Command) -> &mut tokio::process::
 /// The kernel sends that signal when the *thread* that started the program ends, not the process, and an async
 /// runtime ends threads it has no use for. So one thread, which lives as long as the server, starts them all.
 #[cfg(target_os = "linux")]
-pub(crate) fn spawn_tied(command: &mut tokio::process::Command) -> io::Result<tokio::process::Child> {
+pub fn spawn_tied(command: &mut tokio::process::Command) -> io::Result<tokio::process::Child> {
     use std::sync::{OnceLock, mpsc};
     type Job = Box<dyn FnOnce() + Send>;
     static STARTER: OnceLock<Option<mpsc::Sender<Job>>> = OnceLock::new();
@@ -248,7 +248,7 @@ pub(crate) fn spawn_tied(command: &mut tokio::process::Command) -> io::Result<to
 }
 
 #[cfg(not(target_os = "linux"))]
-pub(crate) fn spawn_tied(command: &mut tokio::process::Command) -> io::Result<tokio::process::Child> {
+pub fn spawn_tied(command: &mut tokio::process::Command) -> io::Result<tokio::process::Child> {
     command.spawn()
 }
 

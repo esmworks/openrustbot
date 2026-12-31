@@ -4612,6 +4612,18 @@
           },
           "default": []
         },
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskCheckRun"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The checks last run on its bot's work, with the output of a failed one cut short.",
+          "default": null
+        },
         "createdAt": {
           "type": "integer",
           "format": "int64"
@@ -4681,6 +4693,177 @@
         "text",
         "createdAt"
       ]
+    },
+    "TaskCheckRun": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/CheckState"
+        },
+        "by": {
+          "$ref": "#/$defs/CheckedBy"
+        },
+        "fix": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "How many times the bot had been sent back to mend its work by then.",
+          "default": 0
+        },
+        "at": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "endedAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "default": null
+        },
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The commit the project was on, where it is a git repository.",
+          "default": null
+        },
+        "changes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A digest of what was changed since that commit, the same for the same changes; none without changes.",
+          "default": null
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CheckResult"
+          },
+          "default": []
+        },
+        "overriddenAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "When the person moved the task on though the checks had not passed.",
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "state",
+        "by",
+        "at"
+      ],
+      "description": "The checks run once for a task."
+    },
+    "CheckState": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "running",
+            "unknown"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "passed",
+          "description": "Every command ended with code 0."
+        },
+        {
+          "type": "string",
+          "const": "failed",
+          "description": "A command ended with another code or took too long; those after it were not run."
+        },
+        {
+          "type": "string",
+          "const": "stopped",
+          "description": "The person stopped it, or the work went on before it ended."
+        },
+        {
+          "type": "string",
+          "const": "could_not_run",
+          "description": "The commands could not be run; `note` says why. It says nothing of the work."
+        }
+      ]
+    },
+    "CheckedBy": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "unknown"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "done",
+          "description": "The bot said its work was done."
+        },
+        {
+          "type": "string",
+          "const": "bot",
+          "description": "The bot asked for them while it worked."
+        },
+        {
+          "type": "string",
+          "const": "person",
+          "description": "The person asked for them."
+        }
+      ],
+      "description": "What had the checks run."
+    },
+    "CheckResult": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "code": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32",
+          "description": "None when it was ended from outside: it took too long, or a signal ended it.",
+          "default": null
+        },
+        "timedOut": {
+          "type": "boolean",
+          "default": false
+        },
+        "ms": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "output": {
+          "type": "string",
+          "description": "The end of what it printed.",
+          "default": ""
+        }
+      },
+      "required": [
+        "command",
+        "ms"
+      ],
+      "description": "What one command gave."
     },
     "ComputerState": {
       "type": "object",
@@ -15052,6 +15235,87 @@
         "bot",
         "labels"
       ]
+    },
+    "TaskChecksPage": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "$ref": "#/$defs/TaskChecks"
+        },
+        "whyNot": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why no check can run for this bot as things are: it has no project folder, or this computer cannot keep a\ncommand from the server's data.",
+          "default": null
+        }
+      },
+      "required": [
+        "rule"
+      ],
+      "description": "`GET /api/bots/{bot}/checks`."
+    },
+    "TaskChecks": {
+      "type": "object",
+      "properties": {
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskCheck"
+          },
+          "default": []
+        },
+        "totalSeconds": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The seconds all of them may take together.",
+          "default": 1800
+        },
+        "fixes": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "How many times the bot is sent back by itself to mend what failed.",
+          "default": 2
+        }
+      },
+      "description": "`PUT /api/bots/{bot}/checks`: what a bot's work on a task has to pass before the task goes to review, in the order\nit is run. None, and tasks go to review as they are."
+    },
+    "TaskCheck": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "seconds": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The seconds it may take."
+        }
+      },
+      "required": [
+        "command",
+        "seconds"
+      ],
+      "description": "One command run in the bot's project folder; the work passes it when it ends with code 0."
+    },
+    "TaskCheckRuns": {
+      "type": "object",
+      "properties": {
+        "runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskCheckRun"
+          }
+        }
+      },
+      "required": [
+        "runs"
+      ],
+      "description": "`GET /api/tasks/{task}/checks`, the newest first."
     },
     "Fallbacks": {
       "type": "object",

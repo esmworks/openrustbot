@@ -37,6 +37,7 @@ pub async fn list(app: &App, caller: &Caller) -> Vec<Tool> {
     }
     tools.extend(crate::bot_mail::offered(app, caller).await);
     tools.extend(crate::task_tools::tools());
+    tools.extend(crate::task_checks::offered(app, caller).await);
     tools.extend(crate::documents::tools());
     if crate::image_create::offered(app, caller).await {
         tools.push(crate::image_create::tool());
@@ -479,7 +480,7 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
         }
         "followup_list" => crate::followup_tools::list(app, caller).await,
         "followup_drop" => crate::followup_tools::drop(app, caller, &args).await,
-        "tasks_list" | "task_create" | "task_update" | "task_delete" => crate::task_tools::call(app, caller, name, &args).await,
+        "tasks_list" | "task_create" | "task_update" | "task_delete" | "task_check" => crate::task_tools::call(app, caller, name, &args).await,
         n if crate::whatsapp::tools::names().contains(&n) => crate::whatsapp::tools::call(app, caller, n, &args).await,
         n if crate::chatapp_tools::names().contains(&n) => crate::chatapp_tools::call(app, caller, n, &args).await,
         n if crate::waits::names().contains(&n) => crate::waits::call(app, caller, n, &args).await,

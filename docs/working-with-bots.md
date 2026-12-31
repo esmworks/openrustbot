@@ -163,6 +163,31 @@ person are linked.
 Bots read and set the same with their task tools, so a bot asked to plan a job can write the parts, put them in order
 and hand them to other bots.
 
+### Checks on a bot's work
+
+A bot that works in a project folder can have checks: commands you write on its page under **Checks on its work**, one to
+a line, such as `cargo test` or `npm run lint`. When the bot says a task is done they run in that folder in order, and
+the task goes to review once each ends with code 0. At the first one that does not, the bot is sent back with the end of
+what it printed and mends its work, up to the number of times you choose; after that the task is **Blocked** and shows
+the command, its code and its output. Nothing is guessed from the project, and without commands tasks go to review as
+they are.
+
+- In the open task you can run the checks again, stop them, or write a comment, which sends the bot back with its tries
+  counted anew. Moving the task on yourself is always possible; that the checks had not passed is noted with it. A bot
+  cannot do that.
+- The bot can run the same commands while it works (`task_check`), for at most nine minutes. It cannot change them.
+- A command is the project's own code, which the bot can change, so it runs without the server's keys and settings, and
+  cannot read the server's data or the sign-ins in your home folder (`.ssh`, `.aws`, `.gnupg` and the like). It can use
+  the network and write elsewhere in your home, as builds need. What it started ends with it.
+- One folder is checked by one bot at a time: the checks wait for the bots at work there, at most half an hour, and
+  tasks and routine runs that would start there wait for the checks. A message you write in a chat waits for nothing, so
+  what a bot changes then may show in the result.
+- Checks the server stopped under pass nothing; they run again once when it is back.
+- Only one who runs or administers the server can set them, as they run on its computer; it has to be Linux or macOS.
+
+A passed check says the command ended well, not that the work is right: a bot could have changed the test. The bot is
+told not to, and the review is still yours.
+
 ## Skills
 
 A skill is an Agent Skills folder: a `SKILL.md` saying when to use it and what to do. The server writes it into the

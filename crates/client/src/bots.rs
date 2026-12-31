@@ -75,6 +75,25 @@ impl crate::Api {
         self.call(self.http.put(self.url(&format!("/api/bots/{bot}/server-admin"))).json(set)).await
     }
 
+    /// The commands the bot's work on a task has to pass; only one who runs the server gets an answer.
+    pub async fn task_checks(&self, bot: &str) -> anyhow::Result<protocol::TaskChecksPage> {
+        self.call(self.http.get(self.url(&format!("/api/bots/{bot}/checks")))).await
+    }
+
+    /// Keeps the whole rule, in place of the one before.
+    pub async fn set_task_checks(&self, bot: &str, rule: &protocol::TaskChecks) -> anyhow::Result<protocol::TaskChecksPage> {
+        self.call(self.http.put(self.url(&format!("/api/bots/{bot}/checks"))).json(rule)).await
+    }
+
+    /// Runs them again on the task's work, with its bot's tries counted anew.
+    pub async fn run_task_checks(&self, task: &str) -> anyhow::Result<protocol::Task> {
+        self.call(self.http.post(self.url(&format!("/api/tasks/{task}/checks")))).await
+    }
+
+    pub async fn stop_task_checks(&self, task: &str) -> anyhow::Result<()> {
+        self.call_empty(self.http.delete(self.url(&format!("/api/tasks/{task}/checks")))).await
+    }
+
     /// Whom the bot may give work to.
     pub async fn delegation(&self, bot: &str) -> anyhow::Result<protocol::DelegationPage> {
         self.call(self.http.get(self.url(&format!("/api/bots/{bot}/delegation")))).await

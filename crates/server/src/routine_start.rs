@@ -317,7 +317,13 @@ async fn hand_over(
     for told in [crate::waits::for_run(app, routine).await?, crate::routine_scripting::offer(app, routine, &run.id).await].into_iter().flatten() {
         prompt.push_str(&format!("\n\n{told}"));
     }
-    app.runners.send(chat, crate::runner::Command::Routine { prompt, run: run.id.clone() }).await;
+    let id = run.id.clone();
+    let still = move |app: std::sync::Arc<App>| async move {
+        let now: Result<Option<i64>, _> = sqlx::query_scalar("SELECT 1 FROM routine_runs WHERE id = ? AND status = 'running'").bind(id).fetch_optional(&app.hub.read).await;
+        now.is_ok_and(|n| n.is_some())
+    };
+    let command = crate::runner::Command::Routine { prompt, run: run.id.clone() };
+    crate::task_checks::folders::start_when_free(app, chat, command, still).await;
     Ok(())
 }
 

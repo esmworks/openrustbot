@@ -100,7 +100,7 @@ pub fn signal_of(status: &std::process::ExitStatus) -> Option<i32> {
 }
 
 /// `line` without terminal colour and cursor codes.
-fn plain(line: &str) -> String {
+pub fn plain(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut chars = line.chars().peekable();
     while let Some(c) = chars.next() {

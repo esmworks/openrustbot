@@ -31,7 +31,7 @@ const EXCEPT: &[&str] = &["NO_PROXY"];
 const HERE: [&str; 3] = ["localhost", "127.0.0.1", "::1"];
 
 /// The variables an agent, or a command of one, is started with.
-pub(crate) fn passed_env() -> Vec<(&'static str, OsString)> {
+pub fn passed_env() -> Vec<(&'static str, OsString)> {
     passed(system_proxy::var)
 }
 

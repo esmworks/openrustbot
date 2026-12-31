@@ -113,6 +113,9 @@ pub struct Task {
     pub needs: Vec<String>,
     #[serde(default)]
     pub comments: Vec<TaskComment>,
+    /// The checks last run on its bot's work, with the output of a failed one cut short.
+    #[serde(default)]
+    pub check: Option<crate::TaskCheckRun>,
     pub created_at: i64,
     pub updated_at: i64,
 }

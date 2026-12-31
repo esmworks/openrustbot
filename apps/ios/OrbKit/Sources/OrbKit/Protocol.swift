@@ -3153,10 +3153,12 @@ public struct BoardTask: Codable, Sendable, Equatable {
     /// The tasks it waits for: its bot starts on it by itself once all of them are done.
     public var needs: [String]?
     public var comments: [TaskComment]?
+    /// The checks last run on its bot's work, with the output of a failed one cut short.
+    public var check: TaskCheckRun?
     public var createdAt: Int64
     public var updatedAt: Int64
 
-    public init(id: String, number: UInt32, title: String, description: String? = nil, status: TaskStatus, priority: TaskPriority, bot: String? = nil, chat: String? = nil, position: Double, labels: [String]? = nil, createdByBot: String? = nil, parent: String? = nil, needs: [String]? = nil, comments: [TaskComment]? = nil, createdAt: Int64, updatedAt: Int64) {
+    public init(id: String, number: UInt32, title: String, description: String? = nil, status: TaskStatus, priority: TaskPriority, bot: String? = nil, chat: String? = nil, position: Double, labels: [String]? = nil, createdByBot: String? = nil, parent: String? = nil, needs: [String]? = nil, comments: [TaskComment]? = nil, check: TaskCheckRun? = nil, createdAt: Int64, updatedAt: Int64) {
         self.id = id
         self.number = number
         self.title = title
@@ -3171,6 +3173,7 @@ public struct BoardTask: Codable, Sendable, Equatable {
         self.parent = parent
         self.needs = needs
         self.comments = comments
+        self.check = check
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
@@ -3257,6 +3260,127 @@ public struct TaskComment: Codable, Sendable, Equatable {
         self.bot = bot
         self.text = text
         self.createdAt = createdAt
+    }
+}
+
+/// The checks run once for a task.
+public struct TaskCheckRun: Codable, Sendable, Equatable {
+    public var id: String
+    public var state: CheckState
+    public var by: CheckedBy
+    /// How many times the bot had been sent back to mend its work by then.
+    public var fix: UInt32?
+    public var at: Int64
+    public var endedAt: Int64?
+    /// The commit the project was on, where it is a git repository.
+    public var base: String?
+    /// A digest of what was changed since that commit, the same for the same changes; none without changes.
+    public var changes: String?
+    public var note: String?
+    public var results: [CheckResult]?
+    /// When the person moved the task on though the checks had not passed.
+    public var overriddenAt: Int64?
+
+    public init(id: String, state: CheckState, by: CheckedBy, fix: UInt32? = nil, at: Int64, endedAt: Int64? = nil, base: String? = nil, changes: String? = nil, note: String? = nil, results: [CheckResult]? = nil, overriddenAt: Int64? = nil) {
+        self.id = id
+        self.state = state
+        self.by = by
+        self.fix = fix
+        self.at = at
+        self.endedAt = endedAt
+        self.base = base
+        self.changes = changes
+        self.note = note
+        self.results = results
+        self.overriddenAt = overriddenAt
+    }
+}
+
+public enum CheckState: Codable, Sendable, Equatable {
+    case running
+    case unknown
+    case passed
+    case failed
+    case stopped
+    case couldNotRun
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "running": self = .running
+        case "unknown": self = .unknown
+        case "passed": self = .passed
+        case "failed": self = .failed
+        case "stopped": self = .stopped
+        case "could_not_run": self = .couldNotRun
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .running: try c.encode("running")
+        case .unknown: try c.encode("unknown")
+        case .passed: try c.encode("passed")
+        case .failed: try c.encode("failed")
+        case .stopped: try c.encode("stopped")
+        case .couldNotRun: try c.encode("could_not_run")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// What had the checks run.
+public enum CheckedBy: Codable, Sendable, Equatable {
+    case unknown
+    case done
+    case bot
+    case person
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "unknown": self = .unknown
+        case "done": self = .done
+        case "bot": self = .bot
+        case "person": self = .person
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .unknown: try c.encode("unknown")
+        case .done: try c.encode("done")
+        case .bot: try c.encode("bot")
+        case .person: try c.encode("person")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// What one command gave.
+public struct CheckResult: Codable, Sendable, Equatable {
+    public var command: String
+    /// None when it was ended from outside: it took too long, or a signal ended it.
+    public var code: Int32?
+    public var timedOut: Bool?
+    public var ms: Int64
+    /// The end of what it printed.
+    public var output: String?
+
+    public init(command: String, code: Int32? = nil, timedOut: Bool? = nil, ms: Int64, output: String? = nil) {
+        self.command = command
+        self.code = code
+        self.timedOut = timedOut
+        self.ms = ms
+        self.output = output
     }
 }
 
@@ -9682,6 +9806,56 @@ public struct LabelledBot: Codable, Sendable, Equatable {
     public init(bot: String, labels: [String]) {
         self.bot = bot
         self.labels = labels
+    }
+}
+
+/// `GET /api/bots/{bot}/checks`.
+public struct TaskChecksPage: Codable, Sendable, Equatable {
+    public var rule: TaskChecks
+    /// Why no check can run for this bot as things are: it has no project folder, or this computer cannot keep a
+    /// command from the server's data.
+    public var whyNot: String?
+
+    public init(rule: TaskChecks, whyNot: String? = nil) {
+        self.rule = rule
+        self.whyNot = whyNot
+    }
+}
+
+/// `PUT /api/bots/{bot}/checks`: what a bot's work on a task has to pass before the task goes to review, in the order
+/// it is run. None, and tasks go to review as they are.
+public struct TaskChecks: Codable, Sendable, Equatable {
+    public var checks: [TaskCheck]?
+    /// The seconds all of them may take together.
+    public var totalSeconds: UInt32?
+    /// How many times the bot is sent back by itself to mend what failed.
+    public var fixes: UInt32?
+
+    public init(checks: [TaskCheck]? = nil, totalSeconds: UInt32? = nil, fixes: UInt32? = nil) {
+        self.checks = checks
+        self.totalSeconds = totalSeconds
+        self.fixes = fixes
+    }
+}
+
+/// One command run in the bot's project folder; the work passes it when it ends with code 0.
+public struct TaskCheck: Codable, Sendable, Equatable {
+    public var command: String
+    /// The seconds it may take.
+    public var seconds: UInt32
+
+    public init(command: String, seconds: UInt32) {
+        self.command = command
+        self.seconds = seconds
+    }
+}
+
+/// `GET /api/tasks/{task}/checks`, the newest first.
+public struct TaskCheckRuns: Codable, Sendable, Equatable {
+    public var runs: [TaskCheckRun]
+
+    public init(runs: [TaskCheckRun]) {
+        self.runs = runs
     }
 }
 

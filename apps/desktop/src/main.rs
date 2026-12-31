@@ -50,6 +50,7 @@ mod typing_line;
 mod bot_mail;
 mod bot_webhooks;
 mod delegation;
+mod task_checks;
 mod fallbacks;
 mod bot_admin;
 mod bot_history;

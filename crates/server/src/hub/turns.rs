@@ -56,6 +56,12 @@ impl Hub {
         self.inner.lock().await.live.iter().any(|(chat, l)| l.bot.engine.as_deref() == Some(engine) && besides != Some(chat.as_str()))
     }
 
+    /// Whether a bot works now in the project folder `dir`, in one inside it or around it, in another chat than `besides`.
+    pub async fn works_in(&self, dir: &std::path::Path, besides: &str) -> bool {
+        let near = |b: &protocol::Bot| b.project_dir.as_deref().filter(|d| !d.is_empty()).map(std::path::Path::new).is_some_and(|d| d.starts_with(dir) || dir.starts_with(d));
+        self.inner.lock().await.live.iter().any(|(chat, l)| besides != chat && near(&l.bot))
+    }
+
     /// The id of the chat's running turn, if one runs.
     pub async fn running_turn(&self, chat: &str) -> Option<String> {
         self.inner.lock().await.live.get(chat).map(|l| l.turn.clone())

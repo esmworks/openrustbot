@@ -492,6 +492,8 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<BotChanges>();
     generator.subschema_for::<ExportedTemplate>();
     generator.subschema_for::<DelegationPage>();
+    generator.subschema_for::<TaskChecksPage>();
+    generator.subschema_for::<TaskCheckRuns>();
     generator.subschema_for::<Fallbacks>();
     generator.subschema_for::<BotWebhooks>();
     generator.subschema_for::<SecondFactor>();
@@ -676,6 +678,7 @@ mod bot_links;
 mod bot_versions;
 mod routine_events;
 mod delegation;
+mod task_checks;
 mod fallbacks;
 mod vault_access;
 pub mod vault_import;
@@ -711,6 +714,7 @@ pub use bot_links::{BotChange, BotChanges, BotPart, LinkBot, LinkedBot, LinkedBo
 pub use routine_events::{EventOutcome, RoutineEvent, RoutineEventTaken};
 pub use bot_versions::{BotVersion, BotVersionContent, BotVersionWhole, BotVersions, RestoreBotVersion};
 pub use templates::{ExportTemplate, ExportedTemplate, TEMPLATE_VERSION, TeamTemplate, TemplateAgent, TemplateAnswer, TemplateDelegate, TemplateEntry, TemplateGates, TemplateHandover, TemplateMade, TemplateParam, TemplateRoutine, TemplateRoutineSettings, TemplateSkill, TemplateTask, Templates, UseTemplate};
+pub use task_checks::{CheckResult, CheckState, CheckedBy, TaskCheck, TaskCheckRun, TaskCheckRuns, TaskChecks, TaskChecksPage};
 pub use delegation::{DelegateTo, DelegateWay, Delegation, DelegationPage, EscalateOn, Escalation, LabelledBot};
 pub use vault_access::{GrantVaultItem, LimitVault, ServerVault, ServerVaultBot, VaultAccess, VaultAccessItem, VaultKind, VaultUse, VaultUses};
 pub use vault_import::{VaultImport, VaultImportAdd, VaultImportReason, VaultImportResult, VaultImportSkip};

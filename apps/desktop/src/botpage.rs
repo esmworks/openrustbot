@@ -10,6 +10,7 @@ pub(crate) mod picture;
 #[derive(Default)]
 pub(crate) struct RulePages {
     pub delegation: crate::delegation::Page,
+    pub checks: crate::task_checks::Page,
     pub fallbacks: crate::fallbacks::Page,
     pub admin: crate::bot_admin::Page,
     pub history: crate::bot_history::Page,

@@ -22,6 +22,7 @@ pub(crate) async fn stopped(app: &App, chat: &ChatRow, nonce: &str, text: &str, 
     crate::person_goal::stopped(app, &chat.id).await;
     app.runners.send(chat, crate::runner::Command::Stop).await;
     crate::routine_command::stop_in_chat(app, &chat.id).await;
+    crate::task_checks::stop_in_chat(&chat.id);
     true
 }
 
@@ -35,9 +36,9 @@ pub(crate) async fn stops_chat_app(app: &App, text: &str, chat: Option<&str>) ->
     is_stop(text) && at_work(app, chat).await
 }
 
-/// Whether there is something to stop in `chat`: a running turn, or a goal its bot goes on toward.
+/// Whether there is something to stop in `chat`: a running turn, the checks of its work, or a goal its bot goes on toward.
 async fn at_work(app: &App, chat: &str) -> bool {
-    app.goals.has(chat) || app.hub.running_turn(chat).await.is_some()
+    app.goals.has(chat) || crate::task_checks::runs_in(chat) || app.hub.running_turn(chat).await.is_some()
 }
 
 /// Whether `text` is one of the stop words and nothing else.

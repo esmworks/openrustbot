@@ -343,6 +343,7 @@ pub(super) async fn stop(State(app): State<AppState>, axum::Extension(me): axum:
     app.runners.send(&chat, Command::Stop).await;
     // A routine's command step has no turn to stop: it is stopped here.
     crate::routine_command::stop_in_chat(&app, &chat.id).await;
+    crate::task_checks::stop_in_chat(&chat.id);
     Ok(StatusCode::NO_CONTENT)
 }
 

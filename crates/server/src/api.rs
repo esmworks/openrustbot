@@ -35,6 +35,7 @@ pub(crate) use chats::*;
 use connections::*;
 pub(crate) use messages::*;
 use notes::*;
+pub(crate) use notes::own_task;
 pub(crate) use people::*;
 use routines::*;
 pub(crate) use routines::own_routine;
@@ -270,6 +271,7 @@ pub fn router(app: AppState) -> Router {
         .merge(crate::bot_webhooks::routes())
         .merge(crate::person_goal::routes())
         .merge(crate::delegation::routes())
+        .merge(crate::task_checks::routes())
         .merge(crate::bot_admin::routes())
         .merge(crate::templates::routes())
         .merge(crate::bot_links::routes())

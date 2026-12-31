@@ -756,7 +756,7 @@ fn task_body(s: &Host, p: &Pal, t: &Task) -> El {
     } else if t.bot.is_some() && !closed(t.status) && t.status != TaskStatus::InProgress {
         c = c.child(text(t!("board_start_hint")).font(type_::LABEL).color(p.muted).wrap());
     }
-    c.child(description(s, p, t)).child(crate::board_links::parts_section(s, p, t)).child(activity(s, p, t))
+    c.child(description(s, p, t)).children(crate::task_checks::section(s, p, t)).child(crate::board_links::parts_section(s, p, t)).child(activity(s, p, t))
 }
 
 /// The task's labels as chips with a cross each, then a field where a word and Return adds one.
@@ -804,7 +804,7 @@ fn labels(s: &Host, p: &Pal, t: &Task) -> El {
     r
 }
 
-fn small_heading(p: &Pal, words: &str) -> El {
+pub(crate) fn small_heading(p: &Pal, words: &str) -> El {
     text(words.to_owned()).font(TextStyle::new(12.0, 500.0)).color(p.muted)
 }
 

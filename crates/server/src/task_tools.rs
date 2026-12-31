@@ -79,6 +79,7 @@ pub(crate) async fn call(app: &App, caller: &Caller, name: &str, args: &Value) -
         "task_create" => task_create(app, caller, args).await,
         "task_update" => task_update(app, caller, args).await,
         "task_delete" => task_delete(app, caller, args).await,
+        "task_check" => crate::task_checks::call(app, caller).await,
         _ => bail!("There is no tool {name}."),
     }
 }
@@ -248,6 +249,7 @@ async fn task_update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result
         needs,
         position: None,
     };
+    crate::task_checks::hold(app, &task, change.status).await?;
     let start = may_start(app, caller).await;
     let fields = change != protocol::EditTask::default();
     // A comment saved before an edit that is then refused would be saved again when the bot retries.
