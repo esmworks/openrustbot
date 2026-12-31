@@ -43,7 +43,8 @@ impl Drop for Link {
 impl Host {
     /// Keeps the offer open to the server the window is on while the setting is on, and closes it otherwise.
     pub(crate) fn exit_sync(&mut self) {
-        let wanted = self.prefs.route && self.me.is_some();
+        // A guest's bots are someone else's, and the server refuses the offer.
+        let wanted = self.prefs.route && self.me.is_some() && !self.is_guest();
         let base = self.endpoint.base.clone();
         if self.exit.link.as_ref().is_some_and(|l| wanted && l.base == base) {
             return;

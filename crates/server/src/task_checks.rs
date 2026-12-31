@@ -98,6 +98,12 @@ fn run_of(r: &sqlx::sqlite::SqliteRow, from: usize) -> TaskCheckRun {
     }
 }
 
+/// What a guest is told of a run: how it went. The commands, what they printed and where the project stands are its
+/// owner's, as the rest of how the bot is set up.
+fn for_guest(run: TaskCheckRun) -> TaskCheckRun {
+    TaskCheckRun { base: None, changes: None, results: vec![], ..run }
+}
+
 async fn runs(app: &App, task: &str) -> anyhow::Result<Vec<TaskCheckRun>> {
     let rows = sqlx::query(&format!("SELECT {COLUMNS} FROM task_check_runs WHERE task = ? ORDER BY at DESC, rowid DESC")).bind(task).fetch_all(&app.hub.read).await?;
     Ok(rows.iter().map(|r| run_of(r, 0)).collect())
@@ -114,6 +120,7 @@ pub(crate) async fn last_of(app: &App, owner: &str, task: Option<&str>) -> anyho
     .bind(task)
     .fetch_all(&app.hub.read)
     .await?;
+    let guest = app.hub.is_guest(owner);
     Ok(rows
         .iter()
         .map(|r| {
@@ -122,7 +129,7 @@ pub(crate) async fn last_of(app: &App, owner: &str, task: Option<&str>) -> anyho
                 let count = c.output.chars().count();
                 c.output = if c.code == Some(0) { String::new() } else { c.output.chars().skip(count.saturating_sub(ON_TASK)).collect() };
             }
-            (r.get(0), run)
+            (r.get(0), if guest { for_guest(run) } else { run })
         })
         .collect())
 }
@@ -360,6 +367,8 @@ async fn after(app: &App, owner: &str, task: &str, chat: &ChatRow, rule: &TaskCh
             .fetch_optional(&mut *app.hub.writer().await)
             .await?;
             match fix {
+                // The one who asked is told in a turn of their bot, which would pass the output on.
+                None if app.hub.is_guest(owner) => crate::tasks::settle(app, task, &chat.id, false, "Its work did not pass its checks.").await?,
                 None => crate::tasks::settle(app, task, &chat.id, false, &format!("Its work did not pass its checks: {}", told(&result))).await?,
                 Some(fix) => send_back(app, owner, task, chat, rule, &result, fix).await?,
             }
@@ -372,17 +381,24 @@ async fn after(app: &App, owner: &str, task: &str, chat: &ChatRow, rule: &TaskCh
 async fn send_back(app: &App, owner: &str, task: &str, chat: &ChatRow, rule: &TaskChecks, result: &CheckResult, fix: i64) -> anyhow::Result<()> {
     let Some(person) = app.hub.person(owner).await? else { return Ok(()) };
     let left = i64::from(rule.fixes) - fix;
+    let guest = app.hub.is_guest(owner);
     let prompt = format!(
         "Your work on this task did not pass its checks. {}\n\nFind the cause, mend the work and finish as before; the checks run again when you are done{}. \
          Do not make a check pass by weakening it: change a test only when it is the test that is wrong, and say so. If you cannot mend it, set the task to \
-         blocked with task_update and say in your reply what stands in the way.",
+         blocked with task_update and say in your reply what stands in the way.{}",
         told(result),
         if left > 0 { String::new() } else { ", for the last time: after that the person decides".to_owned() },
+        if guest { " The person is a guest here: do not tell them the command or what it printed." } else { "" },
     );
     let by_key = crate::asked_words::on_task(app, task).await;
     let prompt = format!("{}{prompt}", crate::asked_words::aside(by_key));
     let nonce = if by_key { format!("{}{}", crate::ask_api::NONCE_PREFIX, new_id()) } else { new_id() };
-    let shown = Text::with(Key::TaskChecksSentBack, [("command", result.command.clone()), ("fix", fix.to_string()), ("fixes", rule.fixes.to_string())]);
+    let times = [("fix", fix.to_string()), ("fixes", rule.fixes.to_string())];
+    let shown = if guest {
+        Text::with(Key::TaskChecksSentBackGuest, times)
+    } else {
+        Text::with(Key::TaskChecksSentBack, times.into_iter().chain([("command", result.command.clone())]))
+    };
     app.hub.add_person_message(&chat.id, &person, &nonce, &shown.render(app.locale_of(owner))).await?;
     crate::tasks::send_turn(app, chat, prompt, task).await;
     Ok(())

@@ -2,7 +2,7 @@
 //! crossed out once GitHub took it, so a server that stopped or could not reach GitHub goes on with it later. A comment
 //! carries a mark of its own, by which one that went out just before a crash is found and not written a second time.
 
-use super::{Repo, Trouble, address, api_of, problem_of, problem_words, repo_of, show};
+use super::{HERE, Repo, Trouble, address, api_of, problem_of, problem_words, repo_of, show};
 use crate::{App, new_id, now_ms};
 use i18n::{Key, Text};
 use reqwest::Method;
@@ -17,10 +17,10 @@ const GIVE_UP: i64 = 7 * 86_400_000;
 
 pub(super) async fn round(app: &App) -> anyhow::Result<()> {
     note_done(app).await?;
-    let due: Vec<String> = sqlx::query_scalar(
+    let due: Vec<String> = sqlx::query_scalar(&format!(
         "SELECT o.id FROM github_outbox o JOIN github_repos r ON r.person = o.person AND r.repo = o.repo
-          WHERE o.state = 'waiting' AND o.next_at <= ? AND r.enabled = 1 ORDER BY o.created_at LIMIT 50",
-    )
+          WHERE o.state = 'waiting' AND o.next_at <= ? AND r.enabled = 1 AND {HERE} ORDER BY o.created_at LIMIT 50"
+    ))
     .bind(now_ms())
     .fetch_all(&app.hub.read)
     .await?;
@@ -44,11 +44,11 @@ async fn note_done(app: &App) -> anyhow::Result<()> {
         sqlx::query("DELETE FROM github_outbox WHERE person = ? AND repo = ? AND issue = ? AND state = 'waiting' AND begun = 0").bind(&person).bind(repo).bind(number).execute(&mut *conn).await?;
         sqlx::query("UPDATE github_issues SET told = 0 WHERE person = ? AND repo = ? AND number = ?").bind(&person).bind(repo).bind(number).execute(&mut *conn).await?;
     }
-    let done = sqlx::query(
+    let done = sqlx::query(&format!(
         "SELECT r.*, i.number AS issue, i.open AS issue_open, i.commented, t.id AS task, t.number AS task_number
            FROM github_issues i JOIN tasks t ON t.id = i.task JOIN github_repos r ON r.person = i.person AND r.repo = i.repo
-          WHERE i.told = 0 AND t.status = 'done' AND r.enabled = 1",
-    )
+          WHERE i.told = 0 AND t.status = 'done' AND r.enabled = 1 AND {HERE}"
+    ))
     .fetch_all(&app.hub.read)
     .await?;
     for r in &done {

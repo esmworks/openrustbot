@@ -121,5 +121,8 @@
   "botpage_draw": "Gambar",
   "botpage_drawing": "Menggambar…",
   "botpage_draw_again": "Gambar ulang",
-  "botpage_picture_not_kept": "Bot sudah dibuat, tetapi gambarnya tidak tersimpan: {{error}}"
+  "botpage_picture_not_kept": "Bot sudah dibuat, tetapi gambarnya tidak tersimpan: {{error}}",
+  "botpage_guest_email": "Bagikan lewat email",
+  "botpage_guest_hint": "Orang yang tidak ada di server ini menerima undangan dan masuk sebagai tamu: ia hanya berbicara dengan bot ini dan tidak melihat bot, ruang, atau orang lain di sini selain Anda. Jika obrolan utama bot terbuka bagi yang dibagikan, ia juga membacanya.",
+  "botpage_guest_send": "Undang"
 }

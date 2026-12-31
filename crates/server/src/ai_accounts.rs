@@ -126,9 +126,12 @@ fn clean_secret(secret: &str) -> Result<String, Failure> {
 /// `GET /api/accounts`: the default sign-in first, then the others. Anyone signed in may list them, as a bot's owner
 /// picks its accounts on the bot's page; what is listed is only names, never a secret, and the default sign-in is
 /// open to every bot already. Adding, changing and removing stay with the server's managers.
-pub async fn list_route(State(app): State<Arc<App>>) -> Result<Json<Vec<AiAccount>>, Failure> {
+pub async fn list_route(State(app): State<Arc<App>>, axum::Extension(caller): axum::Extension<Caller>) -> Result<Json<Vec<AiAccount>>, Failure> {
     let mut out = vec![default_view()];
-    out.extend(list(&app).await?.iter().map(view));
+    // Whose accounts the server runs on is not a guest's to know.
+    if !app.hub.is_guest(&caller.person.id) {
+        out.extend(list(&app).await?.iter().map(view));
+    }
     Ok(Json(out))
 }
 

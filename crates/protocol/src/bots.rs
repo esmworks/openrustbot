@@ -208,6 +208,14 @@ pub struct BotShares {
     pub together: bool,
 }
 
+/// `POST /api/bots/{bot}/guests`: shares the bot, to talk with, with whoever has the address. Someone who is not on the
+/// server is sent an invite and comes in as a guest.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct InviteGuest {
+    pub email: String,
+}
+
 /// Where one person keeps a bot in their sidebar: pinned among the large faces at the top or not, and its order
 /// there or in its section. It is that person's alone; the bot's group is its owner's and is on the bot.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]

@@ -198,8 +198,13 @@ pub(super) async fn usage_csv(
     Ok(r)
 }
 
-pub(super) async fn server_settings(State(app): State<AppState>) -> Result<Json<protocol::ServerSettings>, Failure> {
-    Ok(Json(crate::usage::settings(&app).await?))
+pub(super) async fn server_settings(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>) -> Result<Json<protocol::ServerSettings>, Failure> {
+    let mut settings = crate::usage::settings(&app).await?;
+    // What the server spends is not a guest's to know.
+    if app.hub.is_guest(&me.id) {
+        (settings.daily_limit_usd, settings.monthly_limit_usd, settings.plans_monthly_usd) = (None, None, None);
+    }
+    Ok(Json(settings))
 }
 
 pub(super) async fn edit_server_settings(

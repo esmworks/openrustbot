@@ -31,9 +31,10 @@ pub fn manageable(s: &Host, x: &PersonInfo) -> bool {
     may && Some(x.id.as_str()) != me && x.role != Role::Owner
 }
 
-/// Whether the person may be invited to the account: someone without an account whom the viewer may change.
+/// Whether the person may be invited to the account: someone without an account whom the viewer may change. A guest has
+/// their invite already, and gets it anew from the bot's page.
 pub fn invitable(s: &Host, x: &PersonInfo) -> bool {
-    manageable(s, x) && x.linked != Some(true)
+    manageable(s, x) && !x.guest && x.linked != Some(true)
 }
 
 /// The control that takes the person off the server, after asking.
@@ -69,6 +70,22 @@ pub fn role(s: &Host, p: &Pal, x: &PersonInfo) -> Option<El> {
     Some(button(p, &format!("person-role-{}", x.id), words, Variant::Ghost, None, true).on_press(move |s: &mut Host| {
         // A role is easy to give by a slip of the mouse and opens the server's settings to someone: it is asked first.
         s.asking = Some(crate::ui::Ask::Yes { title: title.clone(), words: said.clone(), yes, then: crate::ui::YesFor::SetPersonRole(id.clone(), to) });
+    }))
+}
+
+/// The control that makes a guest a member of the server, for those who manage it.
+pub fn member(s: &Host, p: &Pal, x: &PersonInfo) -> Option<El> {
+    if !x.guest || x.linked != Some(true) || !manageable(s, x) {
+        return None;
+    }
+    let (id, name) = (x.id.clone(), x.name.clone());
+    Some(button(p, &format!("person-member-{}", x.id), t!("settings_people_make_member"), Variant::Ghost, None, true).on_press(move |s: &mut Host| {
+        s.asking = Some(crate::ui::Ask::Yes {
+            title: t!("settings_people_make_member_title", name = name.as_str()),
+            words: t!("settings_people_guest_member_words", name = name.as_str()),
+            yes: t!("settings_people_make_member"),
+            then: crate::ui::YesFor::SetPersonRole(id.clone(), Role::Member),
+        });
     }))
 }
 
@@ -174,6 +191,7 @@ impl Host {
     pub(crate) fn person_role_set(&mut self, person: &str, role: Role) {
         if let Some(x) = self.people.iter_mut().find(|x| x.id == person) {
             x.role = role;
+            x.guest = false;
         }
     }
 

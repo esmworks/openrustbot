@@ -213,6 +213,9 @@ async fn check(app: &App, owner: &str, bots: &[String], people: &[String]) -> Re
         let Some((_, person)) = known.iter().find(|(k, _)| k == id) else {
             return Err(failure(StatusCode::NOT_FOUND, protocol::ErrorCode::NotFound, Key::NoSuchPersonHere));
         };
+        if app.hub.is_guest(id) {
+            return Err(failure(StatusCode::BAD_REQUEST, protocol::ErrorCode::BadRequest, Key::GuestNotHere));
+        }
         // Each bot runs its engine's own shell as the server's user: only someone who may already talk to it alone
         // is let talk to it here.
         for bot in &ids {

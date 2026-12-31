@@ -51,7 +51,7 @@ const MESSAGE_LETTERS: usize = 2;
 /// How many chats opened last show before anything is written.
 pub(crate) const RECENT: usize = 8;
 
-fn commands() -> Vec<(Command, String)> {
+fn commands(s: &Host) -> Vec<(Command, String)> {
     let mut out = vec![
         (Command::NewBot, t!("palette_new_bot").to_owned()),
         (Command::Shortcuts, t!("palette_shortcuts").to_owned()),
@@ -60,7 +60,10 @@ fn commands() -> Vec<(Command, String)> {
         (Command::StopAll, t!("menu_stop_all").to_owned()),
         (Command::CheckUpdates, t!("menu_check_updates").trim_end_matches('…').to_owned()),
     ];
-    out.extend(crate::today::Tool::ALL.iter().map(|&tool| (Command::Tool(tool), t!("palette_open_page", name = tool.name()))));
+    if s.is_guest() {
+        out.retain(|(command, _)| !matches!(command, Command::NewBot));
+    }
+    out.extend(crate::today::Tool::of(s).iter().map(|&tool| (Command::Tool(tool), t!("palette_open_page", name = tool.name()))));
     out.extend(settings::SECTIONS.iter().map(|x| (Command::Settings(x.tab), t!("palette_settings", name = x.name))));
     out
 }
@@ -73,7 +76,7 @@ impl Host {
             return self.recent_found();
         }
         let hits = |words: &str| query.split_whitespace().all(|w| fold(words).contains(w));
-        let mut out: Vec<Found> = commands()
+        let mut out: Vec<Found> = commands(self)
             .into_iter()
             .filter(|(_, t)| hits(t))
             .take(6)

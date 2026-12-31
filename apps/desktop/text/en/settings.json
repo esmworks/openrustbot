@@ -316,5 +316,8 @@
   "settings_access_group_routing": "Changed who is asked in a group chat",
   "settings_access_ask_key_created": "Made an ask key",
   "settings_access_ask_key_deleted": "Deleted an ask key",
-  "settings_access_bot_suggestion": "Accepted a suggested change to a bot's instructions"
+  "settings_access_bot_suggestion": "Accepted a suggested change to a bot's instructions",
+  "settings_people_guest": "Guest",
+  "settings_people_guest_waiting": "Guest · has not accepted the invite yet",
+  "settings_people_guest_member_words": "{{name}} will be able to make bots of their own on this server and will see what is open to everyone here."
 }

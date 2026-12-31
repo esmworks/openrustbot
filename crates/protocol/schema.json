@@ -5428,6 +5428,10 @@
             "null"
           ],
           "description": "Whether the person signs in with an account. Someone brought from a backup of the earlier app has none until\nthey accept an invite made for them; none from a server too old to say."
+        },
+        "guest": {
+          "type": "boolean",
+          "description": "Invited to a bot, not to the server: they talk with what is shared with them by name and have nothing else here."
         }
       },
       "required": [
@@ -19128,6 +19132,18 @@
         "shares"
       ],
       "description": "`PUT /api/bots/{bot}/shares`: everyone the bot is shared with, replacing the list."
+    },
+    "InviteGuest": {
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "email"
+      ],
+      "description": "`POST /api/bots/{bot}/guests`: shares the bot, to talk with, with whoever has the address. Someone who is not on the\nserver is sent an invite and comes in as a guest."
     },
     "SetTogether": {
       "type": "object",

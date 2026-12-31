@@ -51,7 +51,9 @@ pub fn right_panel(s: &Host, p: &Pal) -> Option<El> {
         .child(el().key("name-gap").h(2.0))
         .child(text(bot.name.clone()).font(style(20.0, 600.0)).color(p.text))
         .children(about.map(|a| text(a).font(style(14.0, 400.0)).color(p.muted).truncate().w_full().align(rune::Align::Center)));
-    let library = s.prefs.library;
+    // The bot's computer, routines and skills are its owner's to work; a guest has what their own chats made.
+    let guest = s.is_guest();
+    let library = s.library_shown();
     let tabs = SegmentedControl::new(&[t!("shell_tab_activity"), t!("shell_tab_library")], Some(usize::from(library)))
         .label(t!("shell_tab_activity"))
         .as_tabs()
@@ -73,7 +75,7 @@ pub fn right_panel(s: &Host, p: &Pal) -> Option<El> {
                     .w_full()
                     .grow(1.0)
                     .scroll(ScrollSpec { stick_bottom: false })
-                    .child(col().key("panel-body").w_full().child(head).child(tabs).child(sections)),
+                    .child(col().key("panel-body").w_full().child(head).children((!guest).then_some(tabs)).child(sections)),
             ),
     )
 }

@@ -176,7 +176,9 @@ async fn by_key(app: &App, given: &str) -> anyhow::Result<Option<Client>> {
     if row.get::<Option<i64>, _>(1).is_none_or(|at| now - at > USED_EVERY_MS) {
         sqlx::query("UPDATE ask_keys SET last_used_at = ? WHERE id = ?").bind(now).bind(id).execute(&mut *app.hub.writer().await).await?;
     }
-    let key = ClientKey { id: id.to_owned(), name: row.get(4), scopes: scopes_of(row.get(5)) };
+    // A guest makes no key; one left from when they were on the server opens no more than talking with their bot.
+    let scopes = if app.hub.is_guest(row.get(2)) { vec![KeyScope::Ask] } else { scopes_of(row.get(5)) };
+    let key = ClientKey { id: id.to_owned(), name: row.get(4), scopes };
     Ok(Some(Client { person: Person { id: row.get(2), name: row.get(3) }, key: Some(key) }))
 }
 

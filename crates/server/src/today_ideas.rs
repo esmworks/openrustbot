@@ -63,6 +63,10 @@ impl Asked {
 /// are shared ([`Asked::alike`]). A routine's own run puts its words in the chat as the person's, with the run as the
 /// message's nonce (`run`, or `run:step` for a later bot step): those are left out.
 pub async fn routine_ideas(app: &App, person: &str, now: i64, timezone: Option<&str>) -> anyhow::Result<Vec<RoutineIdea>> {
+    // A guest makes no routines.
+    if app.hub.is_guest(person) {
+        return Ok(vec![]);
+    }
     // The person's own zone as their app gives it, else the zone of the routine they made last.
     let timezone = match timezone.filter(|t| crate::schedule::time_zone(t).is_ok()) {
         Some(t) => t.to_owned(),
@@ -157,10 +161,11 @@ pub async fn decline(app: &App, person: &str, bot: &str, text: &str) -> anyhow::
     Ok(())
 }
 
-/// The people who joined the server in the last days, the newest first, and not taken off since.
+/// The people who joined the server in the last days, the newest first, and not taken off since. A guest came for a bot
+/// already chosen for them, so they are not among them.
 pub async fn arrivals(app: &App, me: &str, now: i64) -> anyhow::Result<Vec<Arrival>> {
     let rows: Vec<(String, String, i64)> = sqlx::query_as(
-        "SELECT id, name, created_at FROM people WHERE removed_at IS NULL AND id != ? AND created_at >= ? ORDER BY created_at DESC LIMIT 20",
+        "SELECT id, name, created_at FROM people WHERE removed_at IS NULL AND guest = 0 AND id != ? AND created_at >= ? ORDER BY created_at DESC LIMIT 20",
     )
     .bind(me)
     .bind(now - ARRIVAL_DAYS * DAY_MS)

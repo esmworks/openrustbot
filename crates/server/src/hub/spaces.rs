@@ -43,6 +43,8 @@ impl Owners {
     /// members and those who manage the server.
     pub(super) fn sees_group(&self, person: &str, group: &str) -> bool {
         match self.spaces.get(group) {
+            // A team's spaces are not for someone who came for one bot.
+            Some(_) if self.guests.contains(person) => false,
             Some(s) => s.kind != SpaceKind::Secret || self.managers.contains(person) || s.has(person),
             None => self.groups.get(group).is_some_and(|o| o == person),
         }
@@ -69,13 +71,28 @@ impl Owners {
     }
 
     /// A bot as `person` is told it. Someone else's folder and where the bot works on its owner's computer are the
-    /// owner's; a space stays on the bot for those who see the space.
+    /// owner's; a space stays on the bot for those who see the space. A guest is not told how the bot is set up either,
+    /// nor who else has it.
     fn bot_for(&self, person: &str, bot: &protocol::Bot) -> protocol::Bot {
         if bot.owner.as_deref().is_none_or(|o| o == person) {
             return bot.clone();
         }
         let group = bot.group.clone().filter(|g| self.spaces.contains_key(g) && self.sees_group(person, g));
-        protocol::Bot { group, project_dir: None, locked_dirs: vec![], ..bot.clone() }
+        let seen = protocol::Bot { group, project_dir: None, locked_dirs: vec![], ..bot.clone() };
+        if !self.guests.contains(person) {
+            return seen;
+        }
+        protocol::Bot {
+            shares: seen.shares.into_iter().filter(|s| s.person.as_deref() == Some(person)).collect(),
+            instructions: None,
+            instructions_doc: None,
+            allow_rules: vec![],
+            ask_rules: vec![],
+            block_rules: vec![],
+            account: None,
+            backup_accounts: vec![],
+            ..seen
+        }
     }
 }
 
@@ -99,6 +116,7 @@ pub(super) async fn load(read: &SqlitePool, owners: &mut Owners) -> anyhow::Resu
         owners.space_bots.insert(r.get(0), r.get(1));
     }
     owners.managers = sqlx::query_scalar("SELECT id FROM people WHERE role IN ('owner', 'admin') AND removed_at IS NULL").fetch_all(read).await?.into_iter().collect();
+    owners.guests = super::guests::load(read).await?;
     Ok(())
 }
 
@@ -134,11 +152,15 @@ impl Hub {
         }
     }
 
-    /// Reads who runs or administers the server again, after roles changed without a request of the people's own, as
-    /// when the account's member list moves someone: an open live feed goes by this, not by the next request.
+    /// Reads who runs or administers the server, and who is a guest, again, after roles changed without a request of the
+    /// people's own, as when the account's member list moves someone: an open live feed goes by this, not by the next
+    /// request.
     pub async fn reload_managers(&self) -> anyhow::Result<()> {
         let managers = sqlx::query_scalar("SELECT id FROM people WHERE role IN ('owner', 'admin') AND removed_at IS NULL").fetch_all(&self.read).await?;
-        self.owners.write().unwrap_or_else(std::sync::PoisonError::into_inner).managers = managers.into_iter().collect();
+        let guests = super::guests::load(&self.read).await?;
+        let mut owners = self.owners.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+        owners.managers = managers.into_iter().collect();
+        owners.guests = guests;
         Ok(())
     }
 

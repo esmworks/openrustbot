@@ -316,5 +316,8 @@
   "settings_access_group_routing": "Grup sohbetinde kime sorulacağını değiştirdi",
   "settings_access_ask_key_created": "Soru anahtarı oluşturdu",
   "settings_access_ask_key_deleted": "Soru anahtarını sildi",
-  "settings_access_bot_suggestion": "Bir botun yönergeleri için önerilen değişikliği kabul etti"
+  "settings_access_bot_suggestion": "Bir botun yönergeleri için önerilen değişikliği kabul etti",
+  "settings_people_guest": "Misafir",
+  "settings_people_guest_waiting": "Misafir · daveti henüz kabul etmedi",
+  "settings_people_guest_member_words": "{{name}} bu sunucuda kendi botlarını kurabilecek ve burada herkese açık olanları görecek."
 }

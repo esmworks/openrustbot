@@ -32,7 +32,7 @@ pub(crate) async fn called(State(app): State<AppState>, Path(id): Path<String>, 
         .map_err(anyhow::Error::from)?
         .ok_or_else(gone)?;
     let repo = repo_of(&row);
-    if !hook_calls::owner_here(&app, &repo.person).await? {
+    if !hook_calls::owner_here(&app, &repo.person).await? || app.hub.is_guest(&repo.person) {
         return Err(gone());
     }
     let bytes = hook_calls::body(sent).await?;

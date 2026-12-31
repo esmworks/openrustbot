@@ -175,7 +175,16 @@ struct MainView: View {
         .onChange(of: store.skillSuggestionsChanges) { Task { await refreshSuggestions() } }
         // The person's own name stands under the list, whichever device it was changed on.
         .onChange(of: store.profileChanges) { Task { await refreshCatalog() } }
-        .onChange(of: store.peopleChanges) { Task { if let now = try? await api.people() { people = now } } }
+        .onChange(of: store.peopleChanges) {
+            Task {
+                guard let now = try? await api.people() else { return }
+                let guest = { (list: [PersonInfo]) in list.first { $0.id == me?.id }?.guest == true }
+                let turned = guest(people) != guest(now)
+                people = now
+                // Made a member, or no longer one: the bots and spaces open to them are others now.
+                if turned { await refreshCatalog() }
+            }
+        }
         // What the phone keeps of the server is written when the app leaves the screen, the moment it may be ended.
         .onChange(of: scenePhase) { before, _ in
             // Before anything else asks the server: a request sent over the way that died meanwhile would wait it out.

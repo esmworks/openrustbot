@@ -23,6 +23,9 @@ pub struct PersonInfo {
     /// they accept an invite made for them; none from a server too old to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub linked: Option<bool>,
+    /// Invited to a bot, not to the server: they talk with what is shared with them by name and have nothing else here.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub guest: bool,
 }
 
 /// `POST /api/sessions/pair`: a device trades the code from the QR code for a session of its own.

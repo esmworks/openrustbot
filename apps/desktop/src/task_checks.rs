@@ -127,7 +127,10 @@ fn result_words(r: &CheckResult) -> String {
 pub(crate) fn section(s: &Host, p: &Pal, t: &Task) -> Option<El> {
     let run = t.check.as_ref()?;
     let id = t.id.clone();
-    let act = if run.state == CheckState::Running {
+    // A guest is shown how it went; the server runs nothing at their word.
+    let act = if s.is_guest() {
+        None
+    } else if run.state == CheckState::Running {
         Some(button(p, "checks-stop", t!("checks_stop"), Variant::GhostMuted, None, true).on_press(move |s: &mut Host| s.stop_checks(&id)))
     } else if matches!(t.status, TaskStatus::Blocked | TaskStatus::InReview) {
         Some(button(p, "checks-again", t!("checks_again"), Variant::GhostMuted, None, true).on_press(move |s: &mut Host| s.run_checks(&id)))

@@ -1,6 +1,6 @@
 //! The apps' side of a task's checks: a bot's commands, what they gave for a task, and running or stopping them.
 
-use super::{again, cleaned, end, rule, runs, why_not};
+use super::{again, cleaned, end, for_guest, rule, runs, why_not};
 use crate::App;
 use crate::api::{Body, Failure, body, own_bot, own_task, who_is};
 use axum::Json;
@@ -55,7 +55,11 @@ async fn write(State(app): State<Arc<App>>, axum::Extension(me): axum::Extension
 
 async fn list(State(app): State<Arc<App>>, axum::Extension(me): axum::Extension<Person>, Path(task): Path<String>) -> Result<Json<TaskCheckRuns>, Failure> {
     let task = own_task(&app, &me, &task).await?;
-    Ok(Json(TaskCheckRuns { runs: runs(&app, &task.id).await? }))
+    let mut runs = runs(&app, &task.id).await?;
+    if app.hub.is_guest(&me.id) {
+        runs = runs.into_iter().map(for_guest).collect();
+    }
+    Ok(Json(TaskCheckRuns { runs }))
 }
 
 async fn start(State(app): State<Arc<App>>, axum::Extension(me): axum::Extension<Person>, Path(task): Path<String>) -> Result<Json<Task>, Failure> {

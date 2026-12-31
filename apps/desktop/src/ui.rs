@@ -739,9 +739,8 @@ fn new_items(s: &Host, m: Menu) -> Menu {
 fn list_menu(s: &Host, m: Menu) -> Menu {
     let bots: Vec<String> = s.store.bots().iter().filter(|b| b.archived != Some(true)).map(|b| b.id.clone()).collect();
     let unread = bots.iter().any(|b| !s.unread_chats(b).is_empty());
-    new_items(s, m)
-    .separator()
-    .item(
+    let m = if s.is_guest() { m } else { new_items(s, m).separator() };
+    m.item(
         item(t!("ui_mark_all_read"), &shell::MAIL_OPEN)
             .disabled(!unread)
             .on_select(move |s: &mut Host| s.mark_read(&bots)),

@@ -108,6 +108,9 @@ pub(crate) async fn set_members(
         if !known.iter().any(|k| k.id == p) {
             return Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchPersonHere.into()));
         }
+        if app.hub.is_guest(&p) {
+            return Err(bad(Key::GuestNotHere));
+        }
         if !people.contains(&p) {
             people.push(p);
         }

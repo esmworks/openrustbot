@@ -313,5 +313,8 @@
   "settings_memory_loose_ends_hint": "Minutę po tym, jak czat ucichnie, mały model czyta ostatnie wiadomości i zapisuje w Dziś terminy, odpowiedzi do wysłania, następne kroki i pomysły. O terminie przypomina w tym czacie przed czasem. Najwyżej 12 przeglądów twoich czatów dziennie, reszta następnego dnia; to, co wygląda na klucz lub token, jest ukrywane.",
   "settings_memory_remind_from": "Przypominaj od",
   "settings_memory_remind_until": "Przypominaj do",
-  "settings_memory_remind_hint": "Godziny dnia, w których przypomina się o terminach i obietnicach, w strefie czasowej ostatnio używanej aplikacji."
+  "settings_memory_remind_hint": "Godziny dnia, w których przypomina się o terminach i obietnicach, w strefie czasowej ostatnio używanej aplikacji.",
+  "settings_people_guest": "Gość",
+  "settings_people_guest_waiting": "Gość · nie przyjął jeszcze zaproszenia",
+  "settings_people_guest_member_words": "{{name}} będzie móc tworzyć własne boty na tym serwerze i zobaczy to, co jest tu otwarte dla wszystkich."
 }

@@ -588,6 +588,7 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<LinkAccount>();
     generator.subschema_for::<LinkStatus>();
     generator.subschema_for::<BotShares>();
+    generator.subschema_for::<InviteGuest>();
     generator.subschema_for::<SetTogether>();
     generator.subschema_for::<SetTyping>();
     generator.subschema_for::<ReadChat>();

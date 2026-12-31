@@ -154,6 +154,11 @@ impl Host {
     }
 
     /// Opens the panel on its activity or its library, kept for the next start; the library is read again.
+    /// Whether the panel shows the library: chosen by the person, and all a guest has there.
+    pub(crate) fn library_shown(&self) -> bool {
+        self.prefs.library || self.is_guest()
+    }
+
     pub(crate) fn show_library(&mut self, on: bool) {
         if self.prefs.library != on {
             self.prefs.library = on;

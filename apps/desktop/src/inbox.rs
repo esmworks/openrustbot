@@ -53,7 +53,14 @@ impl Host {
         for item in items {
             match item {
                 Incoming::Catalog(state) => self.catalog_read_again(state),
-                Incoming::People(people) => self.people = people,
+                Incoming::People(people) => {
+                    let guest = self.is_guest();
+                    self.people = people;
+                    // Made a member, or no longer one: the bots and spaces open to them are others now.
+                    if self.is_guest() != guest {
+                        self.read_catalog_again();
+                    }
+                }
                 Incoming::State(state) => {
                     // Back on the server: what could not be fetched before is asked for again.
                     self.media.forget_missing();
@@ -77,6 +84,7 @@ impl Host {
                     let first = self.me.replace(state.me).is_none();
                     if first {
                         self.bring_words_back();
+                        self.open_what_a_guest_came_for();
                     }
                     self.send_written_offline();
                     // The chat shown on arriving is not opened through `select`, so its bot's list is read here.
@@ -160,13 +168,14 @@ impl Host {
                             self.settings.tab = panels::Tab::Connection;
                             self.pair();
                         }
-                        Some(bot) if bot.starts_with("bot:") || bot.starts_with("bot-advanced:") || bot.starts_with("bot-servers:") => {
+                        Some(bot) if bot.starts_with("bot:") || bot.starts_with("bot-advanced:") || bot.starts_with("bot-servers:") || bot.starts_with("bot-sharing:") => {
                             let (kind, name) = bot.split_once(':').unwrap_or((bot, ""));
                             let id = self.store.bots().iter().find(|b| b.name == name).map(|b| b.id.clone());
                             if let Some(id) = id {
                                 self.open_bot(&id);
                                 self.bot_part = match kind {
                                     "bot-advanced" => Some((id.clone(), crate::botpage::layout::Part::Advanced)),
+                                    "bot-sharing" => Some((id.clone(), crate::botpage::layout::Part::Sharing)),
                                     "bot-servers" => Some((id.clone(), crate::botpage::layout::Part::Servers)),
                                     _ => None,
                                 };

@@ -286,10 +286,12 @@ pub async fn on_route(State(app): State<Arc<App>>, axum::Extension(caller): axum
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `GET /api/shared-skills`: what every bot on the server is given and what the caller's bots are.
+/// `GET /api/shared-skills`: what every bot on the server is given and what the caller's bots are. A guest has no
+/// bots, so what the server gives its own is not told them.
 pub async fn list_route(State(app): State<Arc<App>>, axum::Extension(caller): axum::Extension<Caller>) -> Result<Json<Vec<SharedSkill>>, Failure> {
     let rows: Vec<(Option<String>, String, String, bool)> =
-        sqlx::query_as("SELECT owner, name, description, locked FROM shared_skills WHERE owner IS NULL OR owner = ? ORDER BY owner IS NOT NULL, name")
+        sqlx::query_as("SELECT owner, name, description, locked FROM shared_skills WHERE (owner IS NULL AND NOT ?) OR owner = ? ORDER BY owner IS NOT NULL, name")
+            .bind(app.hub.is_guest(&caller.person.id))
             .bind(&caller.person.id)
             .fetch_all(&app.hub.read)
             .await

@@ -147,6 +147,9 @@ struct BotList: View {
         return calendar.date(bySettingHour: 8, minute: 0, second: 0, of: tomorrow) ?? tomorrow
     }
 
+    /// The person came for a bot shared with them: what makes bots and connects apps is refused to them, so it is not shown.
+    var isGuest: Bool { people.contains { $0.id == me?.id && $0.guest == true } }
+
     var header: some View {
         HStack(spacing: 4) {
             Text(verbatim: "OpenRustBot")
@@ -158,28 +161,32 @@ struct BotList: View {
                 searching.toggle()
                 if searching { searchFocused = true } else { query = "" }
             }
-            let discover: LocalizedStringKey = suggestions == 0 ? "Discover" : "Discover, \(suggestions) skill suggestions waiting"
-            IconButton(symbol: .compass, label: discover, filled: true) {
-                show(.discover(suggestions > 0 ? .skills : .connections))
-            }
-            .overlay(alignment: .topTrailing) {
-                // The count of skills bots proposed, which wait for the person's answer.
-                if suggestions > 0 {
-                    Text(verbatim: "\(suggestions)")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(minWidth: 18, minHeight: 18)
-                        .padding(.horizontal, 3)
-                        .background(Palette.unread, in: Capsule())
-                        .allowsHitTesting(false)
-                }
-            }
-            .disabled(!ready)
+            if !isGuest { discover }
             plus.disabled(!ready)
         }
         .padding(.leading, 16)
         .padding(.trailing, 8)
         .frame(height: 56)
+    }
+
+    @ViewBuilder var discover: some View {
+        let label: LocalizedStringKey = suggestions == 0 ? "Discover" : "Discover, \(suggestions) skill suggestions waiting"
+        IconButton(symbol: .compass, label: label, filled: true) {
+            show(.discover(suggestions > 0 ? .skills : .connections))
+        }
+        .overlay(alignment: .topTrailing) {
+            // The count of skills bots proposed, which wait for the person's answer.
+            if suggestions > 0 {
+                Text(verbatim: "\(suggestions)")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(minWidth: 18, minHeight: 18)
+                    .padding(.horizontal, 3)
+                    .background(Palette.unread, in: Capsule())
+                    .allowsHitTesting(false)
+            }
+        }
+        .disabled(!ready)
     }
 
     var searchField: some View {

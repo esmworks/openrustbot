@@ -122,6 +122,10 @@ pub(crate) async fn make_assistant_bot(app: &App, me: &Person, new: CreateBot) -
 }
 
 async fn make(app: &App, me: &Person, mut new: CreateBot, assistant: bool) -> Result<protocol::Created, Failure> {
+    // Here and not only at the routes: bots and team files make bots too.
+    if app.hub.is_guest(&me.id) {
+        return Err(crate::guests::only_talks());
+    }
     new.name = name(&new.name, Key::BotNameLength, 80)?;
     check_bot_fields(&new.avatar, &new.color, &new.description, &new.instructions, &new.model)?;
     crate::bot_pictures::check(app, new.avatar.as_deref()).await?;
@@ -553,8 +557,10 @@ pub(super) async fn set_bot_shares(
             None => shares.push((person, share.level)),
         }
     }
-    // The first share opens the main chat too, before anyone has the bot; one shared before stays as its owner said.
+    // The first share opens the main chat too, before anyone has the bot; one shared before stays as its owner said. Not
+    // to a guest: they came for the bot, not for what its owner wrote to it.
     if given.together
+        && !shares.iter().any(|(p, _)| app.hub.is_guest(p))
         && !shares.is_empty()
         && current.shares.is_empty()
         && let Some(main) = app.hub.open_main_together(&me.id, &bot).await?

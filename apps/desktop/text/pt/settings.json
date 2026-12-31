@@ -307,5 +307,8 @@
   "settings_memory_loose_ends_hint": "Um minuto depois de uma conversa ficar em silêncio, um modelo pequeno lê as últimas mensagens e coloca em Hoje prazos, respostas pendentes, próximos passos e ideias. Um prazo é lembrado nessa conversa antes de vencer. No máximo 12 leituras das suas conversas por dia, o resto no dia seguinte; o que parece uma chave ou um token é ocultado.",
   "settings_memory_remind_from": "Lembrar a partir de",
   "settings_memory_remind_until": "Lembrar até",
-  "settings_memory_remind_hint": "As horas do seu dia em que prazos e promessas são lembrados, no fuso horário do último app usado."
+  "settings_memory_remind_hint": "As horas do seu dia em que prazos e promessas são lembrados, no fuso horário do último app usado.",
+  "settings_people_guest": "Convidado",
+  "settings_people_guest_waiting": "Convidado · ainda não aceitou o convite",
+  "settings_people_guest_member_words": "{{name}} poderá criar os próprios bots neste servidor e verá o que está aberto a todos aqui."
 }

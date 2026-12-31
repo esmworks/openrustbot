@@ -68,6 +68,17 @@ start.
   the computer app: the lists are as wide as their names, the chat's model menu breaks a long one into lines, and a
   field shows the model's own name, with the whole one when the pointer rests on it (#163).
 
+## 0.83.0 — 2026-12-31
+
+### Added
+
+- One bot can be shared with someone who is not on the server: on the bot's page, under Sharing, the owner or an admin
+  writes their email address. Whoever accepts the invite comes in as a guest. They talk with that bot, in chats of their
+  own, keep their own tasks and reminders, and have nothing else there: no bots of their own, no assistant, no team
+  spaces, nothing that is open to everyone, and no list of the server's people. A second bot shared with the same
+  address needs no second invite, and Settings › People makes a guest a member. Needs a server linked to
+  openrustbot.com, this version on it and in the app the invite is sent from.
+
 ## 0.82.0 — 2026-12-31
 
 ### Added

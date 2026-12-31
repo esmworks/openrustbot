@@ -20,9 +20,9 @@ pub(super) struct Readers {
 impl Owners {
     /// Whether `bot` is shared with `person`: by name, with everyone, or through a space they are a member of. Someone
     /// who only manages the server may use a space's bot, but its shared chat is its members'.
-    fn reaches(&self, person: &str, bot: &str) -> bool {
-        self.shares.get(bot).into_iter().flatten().any(|(p, level)| (p == person || p == "*") && *level != ShareLevel::Unknown)
-            || self.space_bots.get(bot).and_then(|s| self.spaces.get(s)).is_some_and(|s| s.members.iter().any(|m| m == person))
+    pub(super) fn reaches(&self, person: &str, bot: &str) -> bool {
+        self.shares.get(bot).into_iter().flatten().any(|(p, level)| self.meant_for(person, p) && *level != ShareLevel::Unknown)
+            || !self.guests.contains(person) && self.space_bots.get(bot).and_then(|s| self.spaces.get(s)).is_some_and(|s| s.members.iter().any(|m| m == person))
     }
 
     /// Whether `person` reads `chat` because it is its bot's shared one.

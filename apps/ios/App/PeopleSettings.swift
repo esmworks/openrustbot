@@ -47,12 +47,19 @@ struct PeopleSettings: View {
 
     @ViewBuilder func row(_ p: PersonInfo) -> some View {
         let role = roles[p.id] ?? p.role
-        let detail = invited.contains(p.id) ? String(localized: "Invite sent")
-            : p.linked == false && role != .owner ? String(localized: "\(roleWords(role)) · no account") : roleWords(role)
+        let guest = roles[p.id] == nil ? p.guestWords : nil
+        let detail = guest ?? (invited.contains(p.id) ? String(localized: "Invite sent")
+            : p.linked == false && role != .owner ? String(localized: "\(roleWords(role)) · no account") : roleWords(role))
         if manageable(p) {
             Menu {
-                if p.linked != true, !invited.contains(p.id) {
+                if p.linked != true, guest == nil, !invited.contains(p.id) {
                     Button("Invite to account", glyph: .userRound) { inviting = p }
+                }
+                if guest != nil, p.linked == true {
+                    Button("Make member", glyph: .userRound) {
+                        change(p, .member, String(localized: "Make \(p.name) a member?"), String(localized: "Make member"),
+                               String(localized: "\(p.name) will be able to make bots of their own on this server and will see what is open to everyone here."))
+                    }
                 }
                 if myRole == .owner, p.linked == true {
                     if role == .admin {

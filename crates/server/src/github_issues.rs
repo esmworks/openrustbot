@@ -158,12 +158,16 @@ pub(crate) fn spawn(app: Arc<App>) -> tokio::task::JoinHandle<()> {
     })
 }
 
+/// Whether the person of a repository `r` is on the server as more than a guest: someone taken off who came back for one
+/// bot has their old bindings still, and a guest's issues are not worked here.
+const HERE: &str = "EXISTS (SELECT 1 FROM people p WHERE p.id = r.person AND p.removed_at IS NULL AND NOT (p.guest = 1 AND p.role = 'member'))";
+
 /// Reads the repositories whose time has come, then deals with what follows from it and from the tasks done since.
 /// Each step starts from what is kept, so one cut off is taken up again.
 async fn round(app: &Arc<App>) {
     let due = sqlx::query(&format!(
         "SELECT {COLUMNS} FROM github_repos r WHERE enabled = 1 AND next_at <= ?
-            AND EXISTS (SELECT 1 FROM people p WHERE p.id = r.person AND p.removed_at IS NULL)
+            AND {HERE}
             AND EXISTS (SELECT 1 FROM bots b WHERE b.id = r.bot AND b.archived_at IS NULL)
           ORDER BY next_at"
     ))
