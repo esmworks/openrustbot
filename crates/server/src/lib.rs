@@ -768,6 +768,7 @@ pub async fn serve_on(
     let _ = reviews.await;
     let _ = loose_ends.await;
     app.runners.close_all().await;
+    app.connections.dia.close_all().await;
     app.browsers.close_all().await;
     app.computers.stop_all(&app).await;
     Ok(())

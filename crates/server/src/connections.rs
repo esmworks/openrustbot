@@ -47,6 +47,7 @@ pub struct Connections {
     /// The clients that trust a connection's own authority, by its certificate and whether private addresses are
     /// reached, so connections are kept open between calls as the usual clients keep them.
     with_authority: Mutex<HashMap<(String, bool), reqwest::Client>>,
+    pub(crate) dia: crate::dia::Sessions,
 }
 
 impl Connections {
@@ -64,6 +65,7 @@ impl Connections {
             refreshing: Default::default(),
             addresses: Default::default(),
             with_authority: Default::default(),
+            dia: Default::default(),
         })
     }
 

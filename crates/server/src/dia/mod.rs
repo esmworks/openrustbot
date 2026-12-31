@@ -7,6 +7,7 @@
 
 mod api;
 
+pub use api::Sessions;
 use crate::App;
 use crate::connections::{Row, StoredTool};
 use anyhow::{Context, bail};
@@ -233,8 +234,8 @@ pub(crate) async fn works(app: &App, row: &Row, key: &str) -> Result<(), crate::
     let refused = |e: api::Refused| crate::mcp_client::Failure::Other(e.to_string());
     let api = api::Api::of(app, row, key).map_err(refused)?;
     match api.ask("sis", "sis_yetkili_firma_donem_sube_depo", Map::new()).await {
-        // Signed in, but the user may not see this; what they may still works.
-        Ok(_) | Err(api::Refused::Said(_)) => Ok(()),
+        Ok(_) => Ok(()),
+        // A sign-in DİA takes and then answers nothing in, as with a key it does not know, is not one that works.
         Err(e) => Err(refused(e)),
     }
 }
@@ -252,11 +253,6 @@ pub async fn call(app: &App, row: &Row, key: &str, name: &str, args: &Value) -> 
         o.insert("note".into(), json!("There may be more rows: go on with offset."));
     }
     Ok(answer.to_string())
-}
-
-/// The person removed the connection.
-pub(crate) async fn removed(app: &App, row: &Row) {
-    api::leave(app, row).await;
 }
 
 #[cfg(test)]

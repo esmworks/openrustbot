@@ -39,7 +39,7 @@ pub async fn sign_in_works(app: &App, row: &Row, remote: &crate::mcp_client::Rem
 /// The person removed the connection `row`: what this server keeps open at its service is closed.
 pub async fn removed(app: &App, row: &Row) {
     if row.catalog.as_deref() == Some(crate::dia::CATALOG) {
-        crate::dia::removed(app, row).await;
+        app.connections.dia.leave(&row.id).await;
     }
 }
 

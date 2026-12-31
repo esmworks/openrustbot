@@ -10,29 +10,57 @@ use crate::outbound;
 use serde_json::{Map, Value, json};
 use sha2::Digest;
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// The most one answer may take here.
 const ANSWER_MAX: usize = 40 * 1024 * 1024;
 /// The most of DİA's own words about a refusal that are passed on.
 const WHY_MAX: usize = 1000;
-/// How long a removed connection waits for DİA to end its session.
+/// How long DİA is waited for to end a session no longer needed.
 const LEAVING: Duration = Duration::from_secs(5);
 
 /// A session DİA gave, and what it was given for.
 struct Session {
     given: String,
+    client: reqwest::Client,
     base: String,
     id: String,
 }
 
+impl Session {
+    /// Ends it, so that it does not stay open at DİA.
+    async fn end(self) {
+        let logout = json!({ "logout": { "session_id": self.id } });
+        if !matches!(tokio::time::timeout(LEAVING, send(&self.client, &self.base, "sis", &logout)).await, Ok(Ok(_))) {
+            tracing::info!("DİA did not answer a sign-out; the session ends there by itself");
+        }
+    }
+}
+
 /// The sessions open now, by the connection. A sign-in before each call would leave a session open at DİA each time,
 /// and may count against what the company paid for.
-static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Default::default);
+#[derive(Default)]
+pub struct Sessions(Mutex<HashMap<String, Session>>);
 
-fn sessions() -> std::sync::MutexGuard<'static, HashMap<String, Session>> {
-    SESSIONS.lock().unwrap_or_else(PoisonError::into_inner)
+impl Sessions {
+    fn kept(&self) -> std::sync::MutexGuard<'_, HashMap<String, Session>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The connection `id` was removed.
+    pub(crate) async fn leave(&self, id: &str) {
+        let session = self.kept().remove(id);
+        if let Some(s) = session {
+            s.end().await;
+        }
+    }
+
+    /// The server stops: what it opened is not left open.
+    pub(crate) async fn close_all(&self) {
+        let open = std::mem::take(&mut *self.kept());
+        futures_util::future::join_all(open.into_values().map(Session::end)).await;
+    }
 }
 
 /// Why DİA did not do it.
@@ -89,7 +117,8 @@ impl<'a> Api<'a> {
         let lock = self.app.connections.secrets_lock(&self.row.id);
         let _held = lock.lock().await;
         let given = format!("{:x}", sha2::Sha256::digest(json!([self.base, self.user, self.password, self.key]).to_string().as_bytes()));
-        if let Some(s) = sessions().get(&self.row.id).filter(|s| s.given == given && Some(s.id.as_str()) != ended) {
+        let sessions = &self.app.connections.dia;
+        if let Some(s) = sessions.kept().get(&self.row.id).filter(|s| s.given == given && Some(s.id.as_str()) != ended) {
             return Ok(s.id.clone());
         }
         // As DİA's own example has it. Nothing asks it to end the user's other sessions: another program of the
@@ -100,7 +129,12 @@ impl<'a> Api<'a> {
         if !worked(&v) || id.is_empty() {
             return Err(Refused::SignIn(why(&v)));
         }
-        sessions().insert(self.row.id.clone(), Session { given, base: self.base.clone(), id: id.clone() });
+        let session = Session { given, client: self.client.clone(), base: self.base.clone(), id: id.clone() };
+        // One DİA did not end itself was opened with a key given before.
+        let before = sessions.kept().insert(self.row.id.clone(), session).filter(|s| Some(s.id.as_str()) != ended);
+        if let Some(before) = before {
+            before.end().await;
+        }
         Ok(id)
     }
 
@@ -124,15 +158,6 @@ impl<'a> Api<'a> {
             session = self.session(Some(&session)).await?;
             renewed = true;
         }
-    }
-}
-
-/// Ends the session of a connection the person removed, so that it does not stay open at DİA.
-pub(super) async fn leave(app: &App, row: &Row) {
-    let Some(s) = sessions().remove(&row.id) else { return };
-    let (client, logout) = (crate::connections::client_of(app, row), json!({ "logout": { "session_id": s.id } }));
-    if !matches!(tokio::time::timeout(LEAVING, send(&client, &s.base, "sis", &logout)).await, Ok(Ok(_))) {
-        tracing::info!(connection = row.id, "DİA did not answer the sign-out; the session ends there by itself");
     }
 }
 

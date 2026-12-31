@@ -21,6 +21,8 @@ struct Fake {
     sessions: usize,
     /// Every session is refused.
     ends_all: bool,
+    /// Signs in, and refuses all that is asked then.
+    refuses_all: bool,
 }
 
 type Shared = Arc<Mutex<Fake>>;
@@ -39,6 +41,9 @@ async fn api(State(f): State<Shared>, Path((server, module)): Path<(String, Stri
     }
     if f.ends_all || asked["session_id"] != format!("session-{}", f.sessions) {
         return axum::Json(json!({ "code": "401", "msg": "INVALID_SESSION" }));
+    }
+    if f.refuses_all {
+        return axum::Json(json!({ "code": "403", "msg": "APIKEY_UNKNOWN" }));
     }
     axum::Json(match service.as_str() {
         "sis_yetkili_firma_donem_sube_depo" => json!({ "code": "200", "result": [{ "firmakodu": 34, "donemler": [{ "donemkodu": 2 }] }] }),
@@ -86,13 +91,25 @@ async fn dia_wants_a_server_a_user_a_password_and_a_key() {
     let (_, made) = connect(&s, "acme", Some("wrong")).await;
     assert!(made["status"] == "error" && made["error"].as_str().unwrap().contains("NOUSER"), "{made}");
 
+    // Signing in is not enough when nothing can be read.
+    f.lock().unwrap().refuses_all = true;
+    let (_, made) = connect(&s, "acme", Some(PASSWORD)).await;
+    assert!(made["status"] == "error" && made["error"].as_str().unwrap().contains("APIKEY_UNKNOWN"), "{made}");
+    f.lock().unwrap().refuses_all = false;
+
     let (_, made) = connect(&s, "[acme]", Some(PASSWORD)).await;
     assert_eq!(made["status"], "connected", "{made}");
     assert!(made["tools"].as_array().unwrap().iter().all(|t| t["reads"] == true), "{made}");
     assert!(!made.to_string().contains(PASSWORD), "{made}");
     let login = f.lock().unwrap().asked.iter().rfind(|(_, b)| b.get("login").is_some()).unwrap().clone();
     assert_eq!(login, ("acme/sis".to_owned(), json!({ "login": { "username": "ws", "password": PASSWORD, "params": { "apikey": KEY } } })));
+
+    // A server that stops leaves no session open at DİA.
+    let outs = || f.lock().unwrap().asked.iter().filter_map(|(_, b)| b.pointer("/logout/session_id")?.as_str().map(str::to_owned)).collect::<Vec<_>>();
     s.shutdown().await;
+    let mut left = outs();
+    left.sort();
+    assert_eq!(left, ["session-1", "session-2"]);
 }
 
 #[tokio::test]
