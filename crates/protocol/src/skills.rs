@@ -116,6 +116,11 @@ pub struct SkillSuggestion {
     /// How this text did in the bot's cases for the skill, when they ran.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence: Option<crate::CaseEvidence>,
+    /// Why, and the finished work it came from, for one suggested from the bot's tasks and routine runs.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<crate::WorkSource>,
 }
 
 /// `POST /api/skill-suggestions/{id}/accept`: what the person changed in the proposal; a field left out stays as the bot
@@ -177,6 +182,9 @@ pub struct Learned {
     pub flags: Vec<crate::MemoryFlag>,
     /// The skills they propose.
     pub suggestions: Vec<SkillSuggestion>,
+    /// The notes suggested from their finished work.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub note_suggestions: Vec<crate::NoteSuggestion>,
     pub skill_changes: Vec<SkillChange>,
     pub note_changes: Vec<crate::NoteChange>,
 }

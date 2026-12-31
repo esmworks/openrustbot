@@ -109,6 +109,7 @@ impl Host {
         self.load_delegation(id);
         self.load_checks(id);
         self.load_cases(id);
+        self.load_run_lessons(id);
         self.load_fallbacks(id);
         self.load_bot_admin(id);
         self.load_history(id);
@@ -275,7 +276,8 @@ fn part_body(s: &Host, p: &Pal, bot: Option<&Bot>, mine: bool, part: Part) -> Op
         Part::Instructions => Some(crate::instruction_suggestions::on_page(s, p, &f.bot).into_iter().chain(parts::instructions(p, f, bot, s.now_ms)).collect()),
         Part::Model => Some(parts::model(s, p, f, mine)),
         Part::Voice => parts::voice(p, f),
-        Part::Notes => crate::settings::note_rows::bot_card(s, p, f).and_then(one),
+        Part::Notes => crate::settings::note_rows::bot_card(s, p, f)
+            .map(|notes| crate::run_lessons::on_page(s, p, &f.bot).into_iter().chain([notes]).chain(crate::run_lessons::setting(s, p, &f.bot)).collect()),
         Part::Tables => f.tables.as_deref().map(|list| vec![crate::tables::section(p, f, list)]),
         Part::FollowUps => f.follow_ups.as_deref().map(|list| parts::follow_ups(p, list)),
         Part::Mail => crate::bot_mail::section(p, f).and_then(one),

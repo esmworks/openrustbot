@@ -410,7 +410,7 @@ fn learned_from(chat: &ChatRow, op: &Value, messages: &[Option<Said>]) -> Option
 
 /// The words of notes the person forgot or reworded in the last weeks, newest first: theirs or this bot's. The note
 /// history keeps them 90 days.
-async fn removed_by_person(app: &App, owner: &str, bot: &str) -> anyhow::Result<Vec<String>> {
+pub(crate) async fn removed_by_person(app: &App, owner: &str, bot: &str) -> anyhow::Result<Vec<String>> {
     Ok(sqlx::query_scalar(
         "SELECT before FROM note_history WHERE owner = ? AND by = 'person' AND action IN ('forget', 'update') AND before IS NOT NULL
            AND (bot IS NULL OR bot = ?) ORDER BY at DESC LIMIT ?",

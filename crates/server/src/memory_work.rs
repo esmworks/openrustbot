@@ -88,6 +88,15 @@ pub fn spawn(app: Arc<App>) -> tokio::task::JoinHandle<()> {
                     _ = crate::stopped(&mut stopping) => {}
                 }
             });
+            // What the bots' finished tasks and routine runs taught, for the bots whose owner turned that on.
+            let lessons = app.clone();
+            tokio::spawn(async move {
+                let mut stopping = lessons.stopping.subscribe();
+                tokio::select! {
+                    _ = crate::run_lessons::run_due(&lessons) => {}
+                    _ = crate::stopped(&mut stopping) => {}
+                }
+            });
             // How each person writes to others is learned again a week after the last look at what they sent.
             let voice = app.clone();
             tokio::spawn(async move {

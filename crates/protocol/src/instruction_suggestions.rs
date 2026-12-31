@@ -13,7 +13,7 @@ pub struct InstructionSuggestion {
     /// The chat it came from, while that chat is there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat: Option<String>,
-    /// The person's message or the approval card it came from, as `trigger` says.
+    /// The person's message, the approval card, or the task or routine run it came from, as `trigger` says.
     pub source: String,
     pub trigger: SuggestionTrigger,
     /// What the change is, in a few words; empty when it was given none.
@@ -21,7 +21,7 @@ pub struct InstructionSuggestion {
     pub title: String,
     /// Why, written for the person.
     pub reason: String,
-    /// The person's own words, or the step they refused.
+    /// The person's own words, the step they refused, or words of the work it came from.
     pub quote: String,
     /// The text of the instructions that would go, and the one that would take its place.
     pub old: String,
@@ -37,6 +37,8 @@ pub struct InstructionSuggestion {
     /// How the instructions with this change did in the bot's cases, when they ran.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence: Option<crate::CaseEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<crate::WorkSource>,
 }
 
 /// What made the server look for a change.
@@ -45,6 +47,8 @@ pub struct InstructionSuggestion {
 pub enum SuggestionTrigger {
     Correction,
     RefusedApproval,
+    /// The bot's finished work was gone over; `work` says which piece.
+    Work,
     /// One a newer server knows.
     #[serde(other)]
     Unknown,

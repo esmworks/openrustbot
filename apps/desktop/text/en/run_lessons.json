@@ -1,0 +1,18 @@
+{
+  "lessons_daily": "Every day",
+  "lessons_error": "The last look did not end well: {{why}}",
+  "lessons_from_run": "From a run of “{{name}}”",
+  "lessons_from_task": "From the task “{{name}}”",
+  "lessons_hint": "A small model goes over the tasks and routine runs this bot finished, with what failed and what you wrote on them, and suggests notes, skills or a small change to its instructions. Nothing changes until you accept it. Each look counts in the bot's usage.",
+  "lessons_keep": "Keep",
+  "lessons_looked": "Last looked: {{when}}",
+  "lessons_notes_hint": "What your bots' finished work taught. A bot reads a note only after you keep it.",
+  "lessons_notes_title": "Suggested notes",
+  "lessons_off": "Never",
+  "lessons_stale": "The note this would change says something else now.",
+  "lessons_title": "Learn from finished work",
+  "lessons_weekly": "Every week",
+  "lessons_words": "The note in your words",
+  "settings_access_bot_lessons": "Learning from a bot's finished work changed",
+  "suggested_from_work": "Its finished work"
+}

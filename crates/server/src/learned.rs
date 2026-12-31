@@ -33,6 +33,7 @@ pub async fn of(app: &App, person: &str) -> anyhow::Result<Learned> {
     Ok(Learned {
         flags: crate::memory_flags::open(app, person).await?.flags,
         suggestions: crate::skill_suggestions::list(app, person).await?,
+        note_suggestions: crate::run_lessons::list(app, person).await?,
         skill_changes: crate::skill_history::list(app, person, &bots).await?,
         note_changes: crate::note_history::list(app, person).await?.changes,
         bots: bots

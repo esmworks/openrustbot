@@ -17,7 +17,7 @@ use sqlx::Row;
 /// Open proposals of one person for one bot, so a bot cannot bury the person in them.
 pub const OPEN_MAX: i64 = 5;
 
-const COLUMNS: &str = "id, bot, chat, name, description, body, created_at, updates";
+const COLUMNS: &str = "id, bot, chat, name, description, body, created_at, updates, reason, work";
 
 fn suggestion_of(r: &sqlx::sqlite::SqliteRow) -> SkillSuggestion {
     SkillSuggestion {
@@ -30,7 +30,15 @@ fn suggestion_of(r: &sqlx::sqlite::SqliteRow) -> SkillSuggestion {
         created_at: r.get(6),
         updates: r.get::<i64, _>(7) != 0,
         evidence: None,
+        reason: r.get(8),
+        work: None,
     }
+}
+
+/// The finished work a proposal came from, as JSON, and why it is made.
+pub(crate) struct Found<'a> {
+    pub reason: &'a str,
+    pub work: &'a str,
 }
 
 /// Why an answer was not carried out.
@@ -61,8 +69,10 @@ fn target_of(name: &str, updates: bool) -> Option<protocol::CaseTarget> {
     updates.then(|| protocol::CaseTarget { kind: protocol::CaseKind::Skill, of: Some(name.to_owned()) })
 }
 
-/// The proposal with how its text did in the bot's cases.
-async fn with_evidence(app: &App, person: &str, mut s: SkillSuggestion) -> anyhow::Result<SkillSuggestion> {
+/// The proposal with the work it came from and how its text did in the bot's cases.
+async fn with_evidence(app: &App, person: &str, r: &sqlx::sqlite::SqliteRow) -> anyhow::Result<SkillSuggestion> {
+    let mut s = suggestion_of(r);
+    s.work = crate::run_lessons::work_of(app, r.get(9)).await?;
     if let Some(target) = target_of(&s.name, s.updates) {
         s.evidence = proposals::evidence(app, person, &s.bot, &target, &crate::skills::text(&s.name, &s.description, &s.body)).await?;
     }
@@ -77,7 +87,7 @@ pub async fn list(app: &App, person: &str) -> anyhow::Result<Vec<SkillSuggestion
         .await?;
     let mut out = vec![];
     for r in &rows {
-        out.push(with_evidence(app, person, suggestion_of(r)).await?);
+        out.push(with_evidence(app, person, r).await?);
     }
     Ok(out)
 }
@@ -141,6 +151,11 @@ pub(crate) async fn try_waiting(app: &App, caller: &Caller, name: &str) {
 /// has. A new one close to a skill the bot has or a proposal that waits is refused unless `not_repeating` names that
 /// one, as the bot's word that it is a different task. The refusals are for the bot to read.
 pub async fn propose(app: &App, caller: &Caller, name: &str, description: &str, body: &str, updates: bool, not_repeating: Option<&str>) -> anyhow::Result<String> {
+    propose_found(app, caller, name, description, body, updates, not_repeating, None).await
+}
+
+#[expect(clippy::too_many_arguments)]
+pub(crate) async fn propose_found(app: &App, caller: &Caller, name: &str, description: &str, body: &str, updates: bool, not_repeating: Option<&str>, found: Option<&Found<'_>>) -> anyhow::Result<String> {
     if app.hub.use_of(&caller.person, &caller.bot) < Some(Use::Edit) {
         bail!(
             "The person you work for may not change this bot's skills, so a skill cannot be proposed to them. \
@@ -205,7 +220,7 @@ pub async fn propose(app: &App, caller: &Caller, name: &str, description: &str, 
         if same > 0 {
             bail!("A skill named {name} is waiting for the person already. Wait for their answer, or propose a different skill.");
         }
-        sqlx::query("INSERT INTO skill_suggestions (id, person, bot, chat, name, description, body, created_at, updates, base) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        sqlx::query("INSERT INTO skill_suggestions (id, person, bot, chat, name, description, body, created_at, updates, base, reason, work) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .bind(&id)
             .bind(&caller.person)
             .bind(&caller.bot)
@@ -216,6 +231,8 @@ pub async fn propose(app: &App, caller: &Caller, name: &str, description: &str, 
             .bind(now_ms())
             .bind(updates)
             .bind(&base)
+            .bind(found.map_or("", |f| f.reason))
+            .bind(found.map(|f| f.work))
             .execute(&mut *conn)
             .await?;
     }
@@ -282,6 +299,12 @@ pub async fn dismiss(app: &App, person: &str, id: &str) -> Result<(), Refused> {
     .bind(person)
     .execute(&mut *app.hub.writer().await)
     .await?;
+    // A new text the bot itself proposed may be needed later; one its finished work brought would only come again.
+    let from_work: Option<(String, String, String, String)> =
+        sqlx::query_as("SELECT bot, name, description, body FROM skill_suggestions WHERE id = ? AND person = ? AND updates = 1 AND work IS NOT NULL").bind(id).bind(person).fetch_optional(&app.hub.read).await?;
+    if let Some((bot, name, description, body)) = from_work {
+        crate::run_lessons::skill_dismissed(app, person, &bot, &name, &description, &body).await?;
+    }
     if close(app, person, id).await? { Ok(()) } else { Err(Refused::NotFound) }
 }
 

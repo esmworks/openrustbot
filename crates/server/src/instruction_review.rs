@@ -248,7 +248,7 @@ async fn review(app: &App, signal: &Signal) -> anyhow::Result<()> {
         (step, "") => step.to_owned(),
         (step, said) => format!("{step}\n\n{said}"),
     };
-    let from = From { person, bot: &bot.id, chat: &chat.id, signal: &signal.id, kind: &signal.kind, quote: &quote, instructions, version: version.as_deref() };
+    let from = From { person, bot: &bot.id, chat: Some(&chat.id), signal: &signal.id, kind: &signal.kind, quote: &quote, instructions, version: version.as_deref(), work: None };
     // An answer that breaks a rule is let go: asked again, the same model answers much the same.
     if let Err(e) = instruction_suggestions::propose(app, &from, &Change { title: &title, reason: &reason, old: &old, new: &new }).await {
         tracing::debug!(bot = bot.id, "a change to the instructions was not proposed: {e:#}");

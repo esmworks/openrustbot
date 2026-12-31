@@ -274,6 +274,16 @@ public struct ServerMsgInstructionSuggestionsChanged: Codable, Sendable, Equatab
     }
 }
 
+public struct ServerMsgNoteSuggestionsChanged: Codable, Sendable, Equatable {
+    public var rev: UInt64
+    public var person: String
+
+    public init(rev: UInt64, person: String) {
+        self.rev = rev
+        self.person = person
+    }
+}
+
 public struct ServerMsgBehaviourCasesChanged: Codable, Sendable, Equatable {
     public var rev: UInt64
     public var person: String
@@ -478,6 +488,9 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// The changes suggested to the instructions of a bot changed (one came, or one was answered); only `person`, whose
     /// they are, is sent it. A client reads `GET /api/instruction-suggestions` again.
     case instructionSuggestionsChanged(ServerMsgInstructionSuggestionsChanged)
+    /// The notes suggested to `person` from their bots' finished work changed; only they are sent it. A client reads
+    /// `GET /api/note-suggestions` again.
+    case noteSuggestionsChanged(ServerMsgNoteSuggestionsChanged)
     /// The cases of `bot`, or how `person`'s last run of them goes, changed; only `person` is sent it. A client that
     /// shows them reads `GET /api/bots/{bot}/cases` again.
     case behaviourCasesChanged(ServerMsgBehaviourCasesChanged)
@@ -563,6 +576,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case "messages.deleted": self = .messagesDeleted(try ServerMsgMessagesDeleted(from: decoder))
         case "skill_suggestions.changed": self = .skillSuggestionsChanged(try ServerMsgSkillSuggestionsChanged(from: decoder))
         case "instruction_suggestions.changed": self = .instructionSuggestionsChanged(try ServerMsgInstructionSuggestionsChanged(from: decoder))
+        case "note_suggestions.changed": self = .noteSuggestionsChanged(try ServerMsgNoteSuggestionsChanged(from: decoder))
         case "behaviour_cases.changed": self = .behaviourCasesChanged(try ServerMsgBehaviourCasesChanged(from: decoder))
         case "connections.changed": self = .connectionsChanged(try ServerMsgConnectionsChanged(from: decoder))
         case "profile.changed": self = .profileChanged(try ServerMsgProfileChanged(from: decoder))
@@ -607,6 +621,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case .messagesDeleted(let v): try c.encode("messages.deleted", forKey: .tag); try v.encode(to: encoder)
         case .skillSuggestionsChanged(let v): try c.encode("skill_suggestions.changed", forKey: .tag); try v.encode(to: encoder)
         case .instructionSuggestionsChanged(let v): try c.encode("instruction_suggestions.changed", forKey: .tag); try v.encode(to: encoder)
+        case .noteSuggestionsChanged(let v): try c.encode("note_suggestions.changed", forKey: .tag); try v.encode(to: encoder)
         case .behaviourCasesChanged(let v): try c.encode("behaviour_cases.changed", forKey: .tag); try v.encode(to: encoder)
         case .connectionsChanged(let v): try c.encode("connections.changed", forKey: .tag); try v.encode(to: encoder)
         case .profileChanged(let v): try c.encode("profile.changed", forKey: .tag); try v.encode(to: encoder)
@@ -4301,13 +4316,16 @@ public struct Learned: Codable, Sendable, Equatable {
     public var flags: [MemoryFlag]
     /// The skills they propose.
     public var suggestions: [SkillSuggestion]
+    /// The notes suggested from their finished work.
+    public var noteSuggestions: [NoteSuggestion]?
     public var skillChanges: [SkillChange]
     public var noteChanges: [NoteChange]
 
-    public init(bots: [LearnedBot], flags: [MemoryFlag], suggestions: [SkillSuggestion], skillChanges: [SkillChange], noteChanges: [NoteChange]) {
+    public init(bots: [LearnedBot], flags: [MemoryFlag], suggestions: [SkillSuggestion], noteSuggestions: [NoteSuggestion]? = nil, skillChanges: [SkillChange], noteChanges: [NoteChange]) {
         self.bots = bots
         self.flags = flags
         self.suggestions = suggestions
+        self.noteSuggestions = noteSuggestions
         self.skillChanges = skillChanges
         self.noteChanges = noteChanges
     }
@@ -4378,8 +4396,11 @@ public struct SkillSuggestion: Codable, Sendable, Equatable {
     public var updates: Bool?
     /// How this text did in the bot's cases for the skill, when they ran.
     public var evidence: CaseEvidence?
+    /// Why, and the finished work it came from, for one suggested from the bot's tasks and routine runs.
+    public var reason: String?
+    public var work: WorkSource?
 
-    public init(id: String, bot: String, chat: String? = nil, name: String, description: String, body: String, createdAt: Int64, updates: Bool? = nil, evidence: CaseEvidence? = nil) {
+    public init(id: String, bot: String, chat: String? = nil, name: String, description: String, body: String, createdAt: Int64, updates: Bool? = nil, evidence: CaseEvidence? = nil, reason: String? = nil, work: WorkSource? = nil) {
         self.id = id
         self.bot = bot
         self.chat = chat
@@ -4389,6 +4410,8 @@ public struct SkillSuggestion: Codable, Sendable, Equatable {
         self.createdAt = createdAt
         self.updates = updates
         self.evidence = evidence
+        self.reason = reason
+        self.work = work
     }
 }
 
@@ -4416,6 +4439,89 @@ public struct CaseEvidence: Codable, Sendable, Equatable {
         self.model = model
         self.tokens = tokens
         self.costUsd = costUsd
+    }
+}
+
+/// The finished work a suggestion came from.
+public struct WorkSource: Codable, Sendable, Equatable {
+    public var kind: WorkKind
+    /// The task or the run.
+    public var id: String
+    /// The routine a run is of.
+    public var routine: String?
+    /// The task's title or the routine's name, as it was.
+    public var name: String
+    /// The chat the work was done in, while it is there, and the message that ended it.
+    public var chat: String?
+    public var message: String?
+    /// When it ended (Unix milliseconds).
+    public var at: Int64
+
+    public init(kind: WorkKind, id: String, routine: String? = nil, name: String, chat: String? = nil, message: String? = nil, at: Int64) {
+        self.kind = kind
+        self.id = id
+        self.routine = routine
+        self.name = name
+        self.chat = chat
+        self.message = message
+        self.at = at
+    }
+}
+
+public enum WorkKind: Codable, Sendable, Equatable {
+    case task
+    case run
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "task": self = .task
+        case "run": self = .run
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .task: try c.encode("task")
+        case .run: try c.encode("run")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// One of `GET /api/note-suggestions`: a note for the bot that waits for its owner.
+public struct NoteSuggestion: Codable, Sendable, Equatable {
+    public var id: String
+    public var bot: String
+    public var text: String
+    /// The note whose words it would replace, and what that says; none for a new one.
+    public var note: String?
+    public var before: String?
+    /// Why, written for the person.
+    public var reason: String
+    public var work: WorkSource
+    /// The words of that work it rests on.
+    public var quote: String
+    /// The note it would replace changed or went since, so it can no longer be accepted.
+    public var stale: Bool?
+    /// Unix milliseconds.
+    public var createdAt: Int64
+
+    public init(id: String, bot: String, text: String, note: String? = nil, before: String? = nil, reason: String, work: WorkSource, quote: String, stale: Bool? = nil, createdAt: Int64) {
+        self.id = id
+        self.bot = bot
+        self.text = text
+        self.note = note
+        self.before = before
+        self.reason = reason
+        self.work = work
+        self.quote = quote
+        self.stale = stale
+        self.createdAt = createdAt
     }
 }
 
@@ -4546,14 +4652,14 @@ public struct InstructionSuggestion: Codable, Sendable, Equatable {
     public var bot: String
     /// The chat it came from, while that chat is there.
     public var chat: String?
-    /// The person's message or the approval card it came from, as `trigger` says.
+    /// The person's message, the approval card, or the task or routine run it came from, as `trigger` says.
     public var source: String
     public var trigger: SuggestionTrigger
     /// What the change is, in a few words; empty when it was given none.
     public var title: String?
     /// Why, written for the person.
     public var reason: String
-    /// The person's own words, or the step they refused.
+    /// The person's own words, the step they refused, or words of the work it came from.
     public var quote: String
     /// The text of the instructions that would go, and the one that would take its place.
     public var old: String
@@ -4566,8 +4672,9 @@ public struct InstructionSuggestion: Codable, Sendable, Equatable {
     public var createdAt: Int64
     /// How the instructions with this change did in the bot's cases, when they ran.
     public var evidence: CaseEvidence?
+    public var work: WorkSource?
 
-    public init(id: String, bot: String, chat: String? = nil, source: String, trigger: SuggestionTrigger, title: String? = nil, reason: String, quote: String, old: String, new: String, baseVersion: String? = nil, stale: Bool? = nil, createdAt: Int64, evidence: CaseEvidence? = nil) {
+    public init(id: String, bot: String, chat: String? = nil, source: String, trigger: SuggestionTrigger, title: String? = nil, reason: String, quote: String, old: String, new: String, baseVersion: String? = nil, stale: Bool? = nil, createdAt: Int64, evidence: CaseEvidence? = nil, work: WorkSource? = nil) {
         self.id = id
         self.bot = bot
         self.chat = chat
@@ -4582,6 +4689,7 @@ public struct InstructionSuggestion: Codable, Sendable, Equatable {
         self.stale = stale
         self.createdAt = createdAt
         self.evidence = evidence
+        self.work = work
     }
 }
 
@@ -4589,6 +4697,7 @@ public struct InstructionSuggestion: Codable, Sendable, Equatable {
 public enum SuggestionTrigger: Codable, Sendable, Equatable {
     case correction
     case refusedApproval
+    case work
     case unknown
     /// A value this app does not know yet.
     case unknown(String)
@@ -4598,6 +4707,7 @@ public enum SuggestionTrigger: Codable, Sendable, Equatable {
         switch s {
         case "correction": self = .correction
         case "refusedApproval": self = .refusedApproval
+        case "work": self = .work
         case "unknown": self = .unknown
         default: self = .unknown(s)
         }
@@ -4608,6 +4718,7 @@ public enum SuggestionTrigger: Codable, Sendable, Equatable {
         switch self {
         case .correction: try c.encode("correction")
         case .refusedApproval: try c.encode("refusedApproval")
+        case .work: try c.encode("work")
         case .unknown: try c.encode("unknown")
         case .unknown(let s): try c.encode(s)
         }
@@ -4929,6 +5040,70 @@ public struct TrialStep: Codable, Sendable, Equatable {
         self.tool = tool
         self.summary = summary
         self.done = done
+    }
+}
+
+/// `GET /api/bots/{bot}/run-lessons`, for the bot's owner.
+public struct RunLessons: Codable, Sendable, Equatable {
+    public var every: LessonsEvery
+    /// When its work was last gone over (Unix milliseconds), and why that did not come to an end, when it did not.
+    public var lookedAt: Int64?
+    public var error: String?
+    /// Why nothing is gone over for this bot, in the person's language.
+    public var whyNot: String?
+
+    public init(every: LessonsEvery, lookedAt: Int64? = nil, error: String? = nil, whyNot: String? = nil) {
+        self.every = every
+        self.lookedAt = lookedAt
+        self.error = error
+        self.whyNot = whyNot
+    }
+}
+
+/// How often a bot's finished work is gone over.
+public enum LessonsEvery: Codable, Sendable, Equatable {
+    case off
+    case daily
+    case weekly
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "off": self = .off
+        case "daily": self = .daily
+        case "weekly": self = .weekly
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .off: try c.encode("off")
+        case .daily: try c.encode("daily")
+        case .weekly: try c.encode("weekly")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// `PUT /api/bots/{bot}/run-lessons`.
+public struct SetRunLessons: Codable, Sendable, Equatable {
+    public var every: LessonsEvery
+
+    public init(every: LessonsEvery) {
+        self.every = every
+    }
+}
+
+/// `POST /api/note-suggestions/{id}/accept`: with `text`, the note is kept in the person's own words.
+public struct AcceptNoteSuggestion: Codable, Sendable, Equatable {
+    public var text: String?
+
+    public init(text: String? = nil) {
+        self.text = text
     }
 }
 

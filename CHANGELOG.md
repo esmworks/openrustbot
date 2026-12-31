@@ -53,6 +53,10 @@ start.
   A bot whose text fails one mends it before you are asked, and the proposal comes with what passed and what did not. A
   bot can propose a case after a mistake, which waits for your yes. Needs this version on the server and in the computer
   app (#153).
+- A bot can learn from its finished work: turned on under its notes, a small model goes over its tasks and routine runs
+  every day or week, failures and your comments among them, and suggests notes, skills or a small change to its
+  instructions, each with the work it came from. Nothing changes until you accept it, and what you dismiss is not
+  suggested again. Off until you turn it on. Needs this version on the server and in the computer app (#162).
 
 ### Fixed
 

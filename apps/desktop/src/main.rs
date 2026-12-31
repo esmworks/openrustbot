@@ -52,6 +52,7 @@ mod bot_webhooks;
 mod delegation;
 mod task_checks;
 mod behaviour_cases;
+mod run_lessons;
 mod fallbacks;
 mod bot_admin;
 mod bot_history;
@@ -524,6 +525,7 @@ struct Host {
     /// The skills bots proposed to the person, and the one being changed before it is accepted.
     suggestions: Vec<protocol::SkillSuggestion>,
     suggested: instruction_suggestions::Suggested,
+    lessons: run_lessons::Lessons,
     suggestion_form: Option<skills::SuggestionForm>,
     /// How far what is read beside the feed was brought up to what the server said of it.
     told: told::Told,
@@ -742,6 +744,7 @@ impl Host {
             skill_form: None,
             suggestions: Vec::new(),
             suggested: Default::default(),
+            lessons: Default::default(),
             suggestion_form: None,
             told: told::Told::default(),
             place_open: false,

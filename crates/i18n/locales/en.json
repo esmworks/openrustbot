@@ -956,5 +956,10 @@
   "cases_time_up": "The time for one run was up before every case ran.",
   "cases_tokens": "{tokens} tokens",
   "cases_all_passed": "Behaviour checks: all {count} passed ({ran}).",
-  "cases_some_passed": "Behaviour checks: {passed} of {count} passed ({ran}). Not passed: {names}."
+  "cases_some_passed": "Behaviour checks: {passed} of {count} passed ({ran}). Not passed: {names}.",
+  "no_such_note_suggestion": "There is no such suggested note.",
+  "note_suggestion_stale": "The note this would change says something else now. Dismiss the suggestion, or change the note yourself.",
+  "run_lessons_no_memory": "This bot keeps no notes, so its work is not gone over.",
+  "run_lessons_no_reviews": "Updating notes from conversations is off, so the bots' work is not gone over either.",
+  "run_lessons_no_model": "This bot's agent cannot be asked on the side, so its work is not gone over."
 }

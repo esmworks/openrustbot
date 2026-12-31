@@ -342,6 +342,7 @@ pub(crate) fn suggestion(s: &Host, p: &Pal, found: &SkillSuggestion, bot: Option
         .radius(16.0)
         .border(1.0, p.border_muted)
         .child(text(said).font(type_::LABEL).color(p.muted))
+        .children(found.work.as_ref().map(|w| text(format!("{} · {}", crate::run_lessons::from(w), found.reason)).font(type_::LABEL).color(p.muted).wrap()))
         .children(found.evidence.as_ref().map(|e| crate::behaviour_cases::evidence(p, e)));
     match s.suggestion_form.as_ref().filter(|f| f.id == found.id) {
         Some(edit) => c = c.child(proposal_form(p, found, edit)),

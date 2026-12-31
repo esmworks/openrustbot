@@ -58,9 +58,10 @@ fn one(s: &Host, p: &Pal, x: &InstructionSuggestion, bot: Option<String>) -> El 
     let from = match x.trigger {
         SuggestionTrigger::Correction => t!("suggested_from_correction"),
         SuggestionTrigger::RefusedApproval => t!("suggested_from_refusal"),
+        SuggestionTrigger::Work => t!("suggested_from_work"),
         SuggestionTrigger::Unknown => t!("suggested_from_other"),
     };
-    let said = [bot, Some(from.to_owned()), Some(crate::shell::day_label(x.created_at, s.now_ms))].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+    let said = [bot, Some(from.to_owned()), x.work.as_ref().map(crate::run_lessons::from), Some(crate::shell::day_label(x.created_at, s.now_ms))].into_iter().flatten().collect::<Vec<_>>().join(" · ");
     let mut c = col().key(key("card")).w_full().gap(10.0).child(text(said).font(type_::LABEL).color(p.muted));
     if !x.title.is_empty() {
         c = c.child(text(x.title.clone()).font(TextStyle::new(14.0, 600.0)).color(p.text).wrap());
@@ -202,6 +203,7 @@ mod tests {
             stale: false,
             created_at: 0,
             evidence: None,
+            work: None,
         };
         let (before, now) = ("Hi. Be brief.", "Hi. Two sentences.");
         assert_eq!(follow(before, Some(before), &x, now).as_deref(), Some(now), "nothing was being written");

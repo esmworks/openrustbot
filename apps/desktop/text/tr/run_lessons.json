@@ -1,0 +1,18 @@
+{
+  "lessons_daily": "Her gün",
+  "lessons_error": "Son bakış düzgün bitmedi: {{why}}",
+  "lessons_from_run": "“{{name}}” rutininin bir çalışmasından",
+  "lessons_from_task": "“{{name}}” görevinden",
+  "lessons_hint": "Küçük bir model bu botun bitirdiği görevlere ve rutin çalışmalarına, neyin başarısız olduğuna ve onlara ne yazdığına bakar; not, beceri ya da talimatlarında küçük bir değişiklik önerir. Sen kabul edene kadar hiçbir şey değişmez. Her bakış botun kullanımına yazılır.",
+  "lessons_keep": "Sakla",
+  "lessons_looked": "Son bakış: {{when}}",
+  "lessons_notes_hint": "Botlarının biten işlerinden çıkan dersler. Bot bir notu ancak sen sakladıktan sonra okur.",
+  "lessons_notes_title": "Önerilen notlar",
+  "lessons_off": "Hiçbir zaman",
+  "lessons_stale": "Bunun değiştireceği not artık başka bir şey söylüyor.",
+  "lessons_title": "Biten işlerden öğren",
+  "lessons_weekly": "Her hafta",
+  "lessons_words": "Not, senin sözlerinle",
+  "settings_access_bot_lessons": "Bir botun biten işlerinden öğrenme ayarı değişti",
+  "suggested_from_work": "Biten işleri"
+}

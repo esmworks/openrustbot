@@ -633,6 +633,29 @@
             "person": {
               "type": "string"
             },
+            "type": {
+              "type": "string",
+              "const": "note_suggestions.changed"
+            }
+          },
+          "required": [
+            "type",
+            "rev",
+            "person"
+          ],
+          "description": "The notes suggested to `person` from their bots' finished work changed; only they are sent it. A client reads\n`GET /api/note-suggestions` again."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "rev": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "person": {
+              "type": "string"
+            },
             "bot": {
               "type": "string"
             },
@@ -6278,6 +6301,13 @@
           },
           "description": "The skills they propose."
         },
+        "noteSuggestions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NoteSuggestion"
+          },
+          "description": "The notes suggested from their finished work."
+        },
         "skillChanges": {
           "type": "array",
           "items": {
@@ -6443,6 +6473,20 @@
             }
           ],
           "description": "How this text did in the bot's cases for the skill, when they ran."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why, and the finished work it came from, for one suggested from the bot's tasks and routine runs."
+        },
+        "work": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -6510,6 +6554,126 @@
         "count"
       ],
       "description": "How a proposed text did in its cases, shown with the proposal."
+    },
+    "WorkSource": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/WorkKind"
+        },
+        "id": {
+          "type": "string",
+          "description": "The task or the run."
+        },
+        "routine": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The routine a run is of."
+        },
+        "name": {
+          "type": "string",
+          "description": "The task's title or the routine's name, as it was."
+        },
+        "chat": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The chat the work was done in, while it is there, and the message that ended it."
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "at": {
+          "type": "integer",
+          "format": "int64",
+          "description": "When it ended (Unix milliseconds)."
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "name",
+        "at"
+      ],
+      "description": "The finished work a suggestion came from."
+    },
+    "WorkKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "task"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "run",
+          "description": "A run of a routine."
+        }
+      ]
+    },
+    "NoteSuggestion": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "bot": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The note whose words it would replace, and what that says; none for a new one."
+        },
+        "before": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why, written for the person."
+        },
+        "work": {
+          "$ref": "#/$defs/WorkSource"
+        },
+        "quote": {
+          "type": "string",
+          "description": "The words of that work it rests on."
+        },
+        "stale": {
+          "type": "boolean",
+          "description": "The note it would replace changed or went since, so it can no longer be accepted."
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Unix milliseconds."
+        }
+      },
+      "required": [
+        "id",
+        "bot",
+        "text",
+        "reason",
+        "work",
+        "quote",
+        "createdAt"
+      ],
+      "description": "One of `GET /api/note-suggestions`: a note for the bot that waits for its owner."
     },
     "NoteChange": {
       "type": "object",
@@ -6731,7 +6895,7 @@
         },
         "source": {
           "type": "string",
-          "description": "The person's message or the approval card it came from, as `trigger` says."
+          "description": "The person's message, the approval card, or the task or routine run it came from, as `trigger` says."
         },
         "trigger": {
           "$ref": "#/$defs/SuggestionTrigger"
@@ -6746,7 +6910,7 @@
         },
         "quote": {
           "type": "string",
-          "description": "The person's own words, or the step they refused."
+          "description": "The person's own words, the step they refused, or words of the work it came from."
         },
         "old": {
           "type": "string",
@@ -6782,6 +6946,16 @@
             }
           ],
           "description": "How the instructions with this change did in the bot's cases, when they ran."
+        },
+        "work": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorkSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -6805,6 +6979,11 @@
             "correction",
             "refusedApproval"
           ]
+        },
+        {
+          "type": "string",
+          "const": "work",
+          "description": "The bot's finished work was gone over; `work` says which piece."
         },
         {
           "type": "string",
@@ -7236,6 +7415,72 @@
         "summary"
       ],
       "description": "A step the bot took in a trial."
+    },
+    "RunLessons": {
+      "type": "object",
+      "properties": {
+        "every": {
+          "$ref": "#/$defs/LessonsEvery"
+        },
+        "lookedAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "When its work was last gone over (Unix milliseconds), and why that did not come to an end, when it did not."
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "whyNot": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why nothing is gone over for this bot, in the person's language."
+        }
+      },
+      "required": [
+        "every"
+      ],
+      "description": "`GET /api/bots/{bot}/run-lessons`, for the bot's owner."
+    },
+    "LessonsEvery": {
+      "type": "string",
+      "enum": [
+        "off",
+        "daily",
+        "weekly"
+      ],
+      "description": "How often a bot's finished work is gone over."
+    },
+    "SetRunLessons": {
+      "type": "object",
+      "properties": {
+        "every": {
+          "$ref": "#/$defs/LessonsEvery"
+        }
+      },
+      "required": [
+        "every"
+      ],
+      "description": "`PUT /api/bots/{bot}/run-lessons`."
+    },
+    "AcceptNoteSuggestion": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "description": "`POST /api/note-suggestions/{id}/accept`: with `text`, the note is kept in the person's own words."
     },
     "SaveCase": {
       "type": "object",

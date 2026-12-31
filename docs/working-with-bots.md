@@ -215,6 +215,41 @@ in the bot's Version history like any other.
 `GET /api/instruction-suggestions` lists yours, `POST /api/instruction-suggestions/<id>/accept` with an empty body or
 `{"new": "<your text>"}` takes one, and `POST …/<id>/dismiss` lets it go.
 
+## Learning from finished work
+
+A task that failed, a run that went wrong for the same reason twice or a comment you wrote on the board holds something
+a bot could know the next time. Under a bot's notes (Settings › Memory › Advanced, then the bot) its owner can turn on
+**Learn from finished work**, every day or every week; it is off until then. A small model then goes over what the bot
+finished since the last look and suggests at most three things: a note, a skill, or a small change to its instructions.
+Most looks suggest nothing.
+
+Suggested notes show there and in Settings › Memory; a skill and a change of instructions wait with the others of their
+kind. Each says which task or run it came from, quotes the words it rests on and tells why. **Keep** or **Accept** puts
+it in, also in your own words, and **Dismiss** takes it away; the same is then not suggested again for 180 days. Nothing
+changes by itself.
+
+What is read, at most a dozen tasks and forty runs a look, the first time from the last two weeks:
+
+- tasks of yours the bot worked on that wait for review, are blocked, done or dropped: what was asked, what was written
+  on them, the end of their chat, and turns that failed;
+- runs of your routines with the bot: how they ended, why, which steps failed, and the report. Of a routine with many
+  runs the last four are read and the rest are counted. The outputs of steps are not read.
+
+Not read are chats, group chats, guests' and shared chats, meetings, other bots' chats and your assistant's own looks
+over your work; what another program wrote or made with an ask key; and what came from outside. An answer from a turn
+that read a page or a mail is left out, and of a run that a mail or a call started only how it ended is told. A routine's
+own instructions are not changed from here: its bot is asked for advice when it keeps failing, as before.
+
+- A look comes in the hours you chose to hear from your bots, only when there is something to learn from (five finished
+  pieces of work, or one that failed or that you wrote on), and at most six such suggestions wait for one bot.
+- Each look is counted in the bot's usage and stops at its spending limit. Turning it off also stops a look under way.
+- A paused or archived bot is left alone, and so is everyone's while **Update notes from conversations** is off. A bot on
+  an agent the server cannot ask on the side gets none: Claude, Codex and codezal bots do.
+
+`GET` and `PUT /api/bots/<bot>/run-lessons` with `{"every": "off" | "daily" | "weekly"}` read and set it.
+`GET /api/note-suggestions` lists the notes, `POST /api/note-suggestions/<id>/accept` with an empty body or
+`{"text": "<your text>"}` keeps one, and `POST …/<id>/dismiss` lets it go.
+
 ## Behaviour checks
 
 Instructions, skills and routines grow, and a change that mends one thing can break another without anyone seeing it. A

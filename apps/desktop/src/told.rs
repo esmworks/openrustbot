@@ -12,6 +12,7 @@ pub(crate) struct Told {
     suggestions: Option<u64>,
     suggested: Option<u64>,
     cases: u64,
+    lessons: Option<u64>,
     connections: u64,
     profile: u64,
     people: u64,
@@ -30,6 +31,11 @@ impl Host {
         if self.told.suggested != Some(version) {
             self.told.suggested = Some(version);
             self.load_suggested();
+        }
+        let version = self.store.note_suggestions_changes();
+        if self.told.lessons != Some(version) {
+            self.told.lessons = Some(version);
+            self.load_note_suggestions();
         }
         let version = self.store.behaviour_cases_changes();
         if self.told.cases != version {

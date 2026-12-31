@@ -956,5 +956,10 @@
   "cases_time_up": "Bütün denemeler çalışmadan bir çalıştırmanın süresi doldu.",
   "cases_tokens": "{tokens} token",
   "cases_all_passed": "Davranış kontrolleri: {count} denemenin hepsi geçti ({ran}).",
-  "cases_some_passed": "Davranış kontrolleri: {count} denemeden {passed} tanesi geçti ({ran}). Geçmeyenler: {names}."
+  "cases_some_passed": "Davranış kontrolleri: {count} denemeden {passed} tanesi geçti ({ran}). Geçmeyenler: {names}.",
+  "no_such_note_suggestion": "Böyle bir not önerisi yok.",
+  "note_suggestion_stale": "Bunun değiştireceği not artık başka bir şey söylüyor. Öneriyi kapat ya da notu kendin değiştir.",
+  "run_lessons_no_memory": "Bu bot not tutmuyor, bu yüzden işleri gözden geçirilmiyor.",
+  "run_lessons_no_reviews": "Notları konuşmalardan güncelleme kapalı, bu yüzden botların işleri de gözden geçirilmiyor.",
+  "run_lessons_no_model": "Bu botun aracısına arka planda soru sorulamıyor, bu yüzden işleri gözden geçirilmiyor."
 }

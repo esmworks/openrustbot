@@ -84,6 +84,7 @@ mod memory_work;
 mod behaviour_cases;
 mod instruction_review;
 mod instruction_suggestions;
+pub mod run_lessons;
 mod one_shot;
 mod kolaybi;
 mod outlook;

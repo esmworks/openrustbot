@@ -1,5 +1,5 @@
 //! Changes to a bot's instructions that wait for a person. The server proposes them after that person corrected the bot
-//! or refused it a step (`instruction_review.rs`); a proposal is only text kept for them, and the instructions change
+//! or refused it a step (`instruction_review.rs`), or its finished work was gone over (`run_lessons.rs`); a proposal is only text kept for them, and the instructions change
 //! when they accept it, through the same path as an edit on the bot's page. No tool of a bot reaches this.
 //!
 //! They are told to the person they came from and nobody else: a proposal quotes that person's conversation, which the
@@ -49,13 +49,15 @@ pub(crate) struct Change<'a> {
 pub(crate) struct From<'a> {
     pub person: &'a str,
     pub bot: &'a str,
-    pub chat: &'a str,
-    /// The message or card, which has one proposal at most.
+    pub chat: Option<&'a str>,
+    /// The message, card or piece of work, which has one proposal at most.
     pub signal: &'a str,
     pub kind: &'a str,
     pub quote: &'a str,
     pub instructions: &'a str,
     pub version: Option<&'a str>,
+    /// The finished work it came from, as JSON.
+    pub work: Option<&'a str>,
 }
 
 /// `instructions` with `old` replaced by `new`, or why it cannot be.
@@ -105,8 +107,8 @@ pub(crate) async fn propose(app: &App, from: &From<'_>, change: &Change<'_>) -> 
         anyhow::ensure!(!open.iter().any(|(o, n)| same(o) == old && same(n) == new), "the same change is waiting already");
         anyhow::ensure!(!refused.iter().any(|(o, n)| same(o) == old && same(n) == new), "the person dismissed the same change");
         sqlx::query(
-            "INSERT OR IGNORE INTO instruction_suggestions (id, person, bot, chat, signal, kind, title, reason, quote, old, new, base, base_version, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO instruction_suggestions (id, person, bot, chat, signal, kind, title, reason, quote, old, new, base, base_version, work, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(new_id())
         .bind(from.person)
@@ -121,6 +123,7 @@ pub(crate) async fn propose(app: &App, from: &From<'_>, change: &Change<'_>) -> 
         .bind(change.new)
         .bind(&base)
         .bind(from.version)
+        .bind(from.work)
         .bind(now_ms())
         .execute(&mut *conn)
         .await?;
@@ -182,6 +185,7 @@ async fn open(app: &App, person: &str, id: Option<&str>) -> anyhow::Result<Vec<I
         };
         out.push(InstructionSuggestion {
             evidence,
+            work: crate::run_lessons::work_of(app, r.get("work")).await?,
             id: r.get("id"),
             bot: r.get("bot"),
             chat: r.get("chat"),
@@ -189,6 +193,7 @@ async fn open(app: &App, person: &str, id: Option<&str>) -> anyhow::Result<Vec<I
             trigger: match r.get("kind") {
                 "correction" => SuggestionTrigger::Correction,
                 "refused" => SuggestionTrigger::RefusedApproval,
+                "work" => SuggestionTrigger::Work,
                 _ => SuggestionTrigger::Unknown,
             },
             title: r.get("title"),

@@ -180,6 +180,29 @@ impl crate::Api {
         self.call_empty(self.http.post(self.url(&format!("/api/instruction-suggestions/{id}/dismiss")))).await
     }
 
+    /// Whether and how often a bot's finished work is gone over for what it taught.
+    pub async fn run_lessons(&self, bot: &str) -> anyhow::Result<protocol::RunLessons> {
+        self.call(self.http.get(self.url(&format!("/api/bots/{bot}/run-lessons")))).await
+    }
+
+    pub async fn set_run_lessons(&self, bot: &str, every: protocol::LessonsEvery) -> anyhow::Result<protocol::RunLessons> {
+        self.call(self.http.put(self.url(&format!("/api/bots/{bot}/run-lessons"))).json(&protocol::SetRunLessons { every })).await
+    }
+
+    /// The notes suggested from the bots' finished work.
+    pub async fn note_suggestions(&self) -> anyhow::Result<Vec<protocol::NoteSuggestion>> {
+        self.call(self.http.get(self.url("/api/note-suggestions"))).await
+    }
+
+    /// Keeps a suggested note, in the person's own words when they gave some.
+    pub async fn accept_note_suggestion(&self, id: &str, edit: &protocol::AcceptNoteSuggestion) -> anyhow::Result<protocol::Note> {
+        self.call(self.http.post(self.url(&format!("/api/note-suggestions/{id}/accept"))).json(edit)).await
+    }
+
+    pub async fn dismiss_note_suggestion(&self, id: &str) -> anyhow::Result<()> {
+        self.call_empty(self.http.post(self.url(&format!("/api/note-suggestions/{id}/dismiss")))).await
+    }
+
     /// A bot's cases, and how the person's last runs of them went.
     pub async fn behaviour_cases(&self, bot: &str) -> anyhow::Result<protocol::BehaviourCases> {
         self.call(self.http.get(self.url(&format!("/api/bots/{bot}/cases")))).await

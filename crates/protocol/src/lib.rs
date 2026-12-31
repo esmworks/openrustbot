@@ -121,6 +121,10 @@ pub enum ServerMsg {
     /// they are, is sent it. A client reads `GET /api/instruction-suggestions` again.
     #[serde(rename = "instruction_suggestions.changed")]
     InstructionSuggestionsChanged { rev: u64, person: String },
+    /// The notes suggested to `person` from their bots' finished work changed; only they are sent it. A client reads
+    /// `GET /api/note-suggestions` again.
+    #[serde(rename = "note_suggestions.changed")]
+    NoteSuggestionsChanged { rev: u64, person: String },
     /// The cases of `bot`, or how `person`'s last run of them goes, changed; only `person` is sent it. A client that
     /// shows them reads `GET /api/bots/{bot}/cases` again.
     #[serde(rename = "behaviour_cases.changed")]
@@ -220,6 +224,7 @@ impl ServerMsg {
             | ServerMsg::SkillSuggestionsChanged { rev, .. }
             | ServerMsg::InstructionSuggestionsChanged { rev, .. }
             | ServerMsg::BehaviourCasesChanged { rev, .. }
+            | ServerMsg::NoteSuggestionsChanged { rev, .. }
             | ServerMsg::ConnectionsChanged { rev, .. }
             | ServerMsg::ProfileChanged { rev, .. }
             | ServerMsg::Chat { rev, .. } => Some(*rev),
@@ -351,6 +356,10 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<InstructionSuggestion>();
     generator.subschema_for::<AcceptInstructionSuggestion>();
     generator.subschema_for::<BehaviourCases>();
+    generator.subschema_for::<RunLessons>();
+    generator.subschema_for::<SetRunLessons>();
+    generator.subschema_for::<NoteSuggestion>();
+    generator.subschema_for::<AcceptNoteSuggestion>();
     generator.subschema_for::<SaveCase>();
     generator.subschema_for::<StartCases>();
     generator.subschema_for::<AnswerCard>();
@@ -672,6 +681,7 @@ pub mod password_managers;
 pub mod database;
 mod behaviour_cases;
 mod instruction_suggestions;
+mod run_lessons;
 pub mod items;
 mod card_words;
 pub mod library;
@@ -715,6 +725,7 @@ pub use routine_parts::{CheckKind, FindingAction, HealthFinding, NumberRule, Rou
 pub use behaviour_cases::{
     BehaviourCase, BehaviourCases, CaseEvidence, CaseExpect, CaseKind, CaseProblem, CaseProblemKind, CaseResult, CaseRun, CaseRunStatus, CaseStatus, CaseTarget, SaveCase, StartCases,
 };
+pub use run_lessons::{AcceptNoteSuggestion, LessonsEvery, NoteSuggestion, RunLessons, SetRunLessons, WorkKind, WorkSource};
 pub use instruction_suggestions::{AcceptInstructionSuggestion, InstructionSuggestion, SuggestionTrigger};
 pub use items::{CardItem, ItemsLayout, ItemsTotal};
 pub use card_words::written_number;
