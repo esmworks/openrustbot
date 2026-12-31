@@ -6,7 +6,7 @@ use crate::panels::{self, Loaded, Screen};
 use crate::shell::{self, hex};
 use crate::text::{plural, t};
 use crate::{Host, Incoming};
-use protocol::{Chat, GroupBot};
+use protocol::{Chat, GroupBot, GroupRoute};
 use rune::tok::type_;
 use rune::{El, TextEdit, TextStyle, Tx, col, el, icon, row, spacer, text};
 use session_view::dock::{Variant, button};
@@ -20,6 +20,8 @@ pub struct Form {
     pub title: TextEdit,
     /// What the chat is about, for its bots.
     pub brief: TextEdit,
+    /// Whom a message that names no bot is offered to.
+    pub route: GroupRoute,
     pub bots: Vec<String>,
     pub people: Vec<String>,
     /// The person's connections open to the chat.
@@ -454,6 +456,7 @@ impl Host {
                 form.people = g.people.iter().map(|x| x.id.clone()).collect();
                 form.connections = g.connections.iter().map(|x| x.id.clone()).collect();
                 form.brief = TextEdit::new(g.brief.clone().unwrap_or_default());
+                form.route = g.route.clone().unwrap_or_default();
             }
         } else if let Some(bot) = self.store.bots().iter().find(|b| b.archived != Some(true)) {
             // A chat of one bot answers everything said in it, so a new group starts with the first bot ticked.
@@ -499,6 +502,7 @@ impl Host {
         let open: Vec<String> = chat.as_deref().and_then(|id| self.store.chats().iter().find(|c| c.id == id)).map(open_in).unwrap_or_default();
         let renamed = chat.as_deref().and_then(|id| self.store.chats().iter().find(|c| c.id == id)).is_some_and(|c| c.title != title) && !title.is_empty();
         let brief = f.brief.text.trim().to_owned();
+        let route = crate::group_route::of(f);
         self.group.busy = true;
         self.group.error = None;
         self.spawn(async move {
@@ -527,6 +531,10 @@ impl Host {
             };
             let made = match made {
                 Ok(c) if brief_of(&c) != brief => api.set_group_brief(&c.id, &brief).await,
+                other => other,
+            };
+            let made = match made {
+                Ok(c) if c.group.as_ref().and_then(|g| g.route.clone()).unwrap_or_default() != route => api.set_group_routing(&c.id, &route).await,
                 other => other,
             };
             Some(match made {
@@ -637,6 +645,9 @@ pub(crate) fn view(s: &Host, p: &Pal) -> El {
         list = list.child(toggle_row(format!("gbot-{}", bot.id), lead, bot.name.clone(), on, flip));
     }
     sections.push(list);
+    if mine {
+        sections.extend(crate::group_route::sections(s, p));
+    }
     sections.push(crate::botpage::section_title(p, "t-people", t!("group_people")));
     if people.is_empty() {
         sections.push(panels::faint(p, t!("group_no_people")));

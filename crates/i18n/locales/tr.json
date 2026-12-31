@@ -915,5 +915,11 @@
   "no_such_bot_version": "Bu sürüm artık saklanmıyor.",
   "bot_changed_since": "Bot bu arada değişti. Bir sürümü geri getirmeden önce sürümlerine yeniden bak.",
   "bot_version_owner_only": "Bu sürümün izin kuralları veya iş devri farklı; bunları yalnızca botun sahibi değiştirebilir.",
-  "routine_event_bad": "Olay alınamadı: {why}."
+  "routine_event_bad": "Olay alınamadı: {why}.",
+  "group_offered_by_label": "{bots} için sunuldu (etiketine göre).",
+  "group_offered_by_model": "{bots} için sunuldu (küçük bir model seçti).",
+  "group_offered_to_lead": "{bots} için sunuldu (başka kimse seçilmedi).",
+  "group_routing_owner_only": "Mesajların kime sunulacağını yalnızca sohbeti başlatan kişi seçer.",
+  "group_routing_most": "Mesajın kime sunulacağını ve en çok kaç bota (1 ile {max} arası) gideceğini seç.",
+  "group_routing_lead": "Başka kimse seçilmediğinde yanıt verecek bot sohbette olmalı."
 }

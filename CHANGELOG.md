@@ -25,6 +25,10 @@ start.
   they ask a bot, give it a task and wait for it, or make a team from a file, print one JSON object, write out the files
   the bot made, and end with a code that tells done, waiting for you, failed and late apart. See `docs/scripts.md`
   (#156).
+- A group chat can have fewer bots asked about a message that names none: those whose labels stand in it, or those a
+  small model chooses, and otherwise the chat's lead. Its owner turns this on in Group settings, and a line in the chat
+  says who was asked. Chats that do not turn it on work as before (#159). Needs this version on the server and in the
+  computer app.
 
 ### Fixed
 

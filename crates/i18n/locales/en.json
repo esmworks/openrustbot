@@ -915,5 +915,11 @@
   "no_such_bot_version": "That version is no longer kept.",
   "bot_changed_since": "The bot was changed in the meantime. Look at its versions again before you bring one back.",
   "bot_version_owner_only": "This version has other permission rules or another handover, which only the bot's owner may change.",
-  "routine_event_bad": "The event cannot be taken: {why}."
+  "routine_event_bad": "The event cannot be taken: {why}.",
+  "group_offered_by_label": "Offered to {bots} (by label).",
+  "group_offered_by_model": "Offered to {bots} (chosen by a small model).",
+  "group_offered_to_lead": "Offered to {bots} (nobody else was chosen).",
+  "group_routing_owner_only": "Only the person who started the chat chooses who is offered its messages.",
+  "group_routing_most": "Choose who is offered a message, and from 1 to {max} bots for each.",
+  "group_routing_lead": "The bot that answers when nobody else is chosen must be in the chat."
 }

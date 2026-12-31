@@ -149,6 +149,7 @@ mod bots;
 mod cards;
 mod chats;
 mod group_brief;
+mod group_routing;
 mod group_connections;
 mod group_members;
 mod import;

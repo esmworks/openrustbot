@@ -1453,13 +1453,16 @@ public struct GroupInfo: Codable, Sendable, Equatable {
     /// What the chat is about, in its owner's words, which every bot of the chat reads with each message. Everyone in
     /// the chat sees it.
     public var brief: String?
+    /// Whom a message that names no bot is offered to; every bot when none.
+    public var route: GroupRoute?
 
-    public init(owner: Person, bots: [GroupBot], people: [Person], connections: [GroupConnection]? = nil, brief: String? = nil) {
+    public init(owner: Person, bots: [GroupBot], people: [Person], connections: [GroupConnection]? = nil, brief: String? = nil, route: GroupRoute? = nil) {
         self.owner = owner
         self.bots = bots
         self.people = people
         self.connections = connections
         self.brief = brief
+        self.route = route
     }
 }
 
@@ -1499,6 +1502,50 @@ public struct GroupConnection: Codable, Sendable, Equatable {
         self.id = id
         self.name = name
         self.catalog = catalog
+    }
+}
+
+/// `PUT /api/chats/{chat}/routing` (the chat's owner): whom a message that names no bot is offered to.
+public struct GroupRoute: Codable, Sendable, Equatable {
+    public var routing: GroupRouting?
+    /// How many bots are offered one message at most.
+    public var maxCandidates: UInt32?
+    /// The bot that answers when nobody else is chosen; the last of the chat when none.
+    public var lead: String?
+
+    public init(routing: GroupRouting? = nil, maxCandidates: UInt32? = nil, lead: String? = nil) {
+        self.routing = routing
+        self.maxCandidates = maxCandidates
+        self.lead = lead
+    }
+}
+
+/// How a group chat's message that names no bot, asks not everyone and replies to no bot finds who is offered it.
+public enum GroupRouting: Codable, Sendable, Equatable {
+    case all
+    case rules
+    case model
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "all": self = .all
+        case "rules": self = .rules
+        case "model": self = .model
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .all: try c.encode("all")
+        case .rules: try c.encode("rules")
+        case .model: try c.encode("model")
+        case .unknown(let s): try c.encode(s)
+        }
     }
 }
 

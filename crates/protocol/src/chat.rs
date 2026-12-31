@@ -323,6 +323,60 @@ pub struct GroupInfo {
     /// the chat sees it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brief: Option<String>,
+    /// Whom a message that names no bot is offered to; every bot when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<GroupRoute>,
+}
+
+/// How a group chat's message that names no bot, asks not everyone and replies to no bot finds who is offered it.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GroupRouting {
+    /// Every bot is, in turn.
+    #[default]
+    All,
+    /// The bots whose labels stand in it, else the lead.
+    Rules,
+    /// As `Rules`, but a small model chooses before it falls to the lead.
+    Model,
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
+}
+
+impl GroupRouting {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GroupRouting::All => "all",
+            GroupRouting::Rules => "rules",
+            GroupRouting::Model => "model",
+            GroupRouting::Unknown => "unknown",
+        }
+    }
+}
+
+/// `PUT /api/chats/{chat}/routing` (the chat's owner): whom a message that names no bot is offered to.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupRoute {
+    #[serde(default)]
+    pub routing: GroupRouting,
+    /// How many bots are offered one message at most.
+    #[serde(default = "two")]
+    pub max_candidates: u32,
+    /// The bot that answers when nobody else is chosen; the last of the chat when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead: Option<String>,
+}
+
+fn two() -> u32 {
+    2
+}
+
+impl Default for GroupRoute {
+    fn default() -> Self {
+        GroupRoute { routing: GroupRouting::All, max_candidates: two(), lead: None }
+    }
 }
 
 /// A connection open to a group chat, as much of it as the chat's members may see.

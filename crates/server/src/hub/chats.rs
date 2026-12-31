@@ -398,7 +398,7 @@ fn chat_from(r: &sqlx::sqlite::SqliteRow, running_turn: Option<String>) -> proto
 
 /// Who is in a group chat, as its members see it; none for a chat that is not one.
 pub(crate) async fn group_info(conn: &mut SqliteConnection, chat: &str) -> anyhow::Result<Option<protocol::GroupInfo>> {
-    let Some(owner) = sqlx::query("SELECT p.id, p.name, c.brief FROM chats c JOIN people p ON p.id = c.owner WHERE c.id = ? AND c.group_chat = 1")
+    let Some(owner) = sqlx::query("SELECT p.id, p.name, c.brief, c.group_routing FROM chats c JOIN people p ON p.id = c.owner WHERE c.id = ? AND c.group_chat = 1")
         .bind(chat)
         .fetch_optional(&mut *conn)
         .await?
@@ -406,8 +406,9 @@ pub(crate) async fn group_info(conn: &mut SqliteConnection, chat: &str) -> anyho
         return Ok(None);
     };
     let brief = owner.get(2);
+    let route = super::group_routing::read(owner.get(3));
     let owner = protocol::Person { id: owner.get(0), name: owner.get(1) };
-    let bots = sqlx::query("SELECT b.id, b.name, b.avatar, b.color FROM group_chat_bots g JOIN bots b ON b.id = g.bot WHERE g.chat = ? ORDER BY g.added_at, g.rowid")
+    let bots: Vec<protocol::GroupBot> = sqlx::query("SELECT b.id, b.name, b.avatar, b.color FROM group_chat_bots g JOIN bots b ON b.id = g.bot WHERE g.chat = ? ORDER BY g.added_at, g.rowid")
         .bind(chat)
         .fetch_all(&mut *conn)
         .await?
@@ -428,7 +429,9 @@ pub(crate) async fn group_info(conn: &mut SqliteConnection, chat: &str) -> anyho
         .iter()
         .map(|r| protocol::GroupConnection { id: r.get(0), name: r.get(1), catalog: r.get(2) })
         .collect();
-    Ok(Some(protocol::GroupInfo { owner, bots, people, connections, brief }))
+    // A lead taken out of the chat leads it no more.
+    let route = route.map(|r| protocol::GroupRoute { lead: r.lead.filter(|l| bots.iter().any(|b| b.id == *l)), ..r });
+    Ok(Some(protocol::GroupInfo { owner, bots, people, connections, brief, route }))
 }
 
 pub(super) fn pinned_of(json: Option<String>) -> Option<protocol::Quoted> {

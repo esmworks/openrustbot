@@ -312,5 +312,6 @@
   "settings_access_bot_restored": "Bir botun eski sürümünü geri getirdi",
   "doctor_events": "Hiçbir rutinin almadığı betik olayları",
   "doctor_events_ok": "Yok",
-  "doctor_events_found": "{{count}} olay kenara ayrıldı: sunucu açıldığında rutinleri kapalıydı veya silinmişti"
+  "doctor_events_found": "{{count}} olay kenara ayrıldı: sunucu açıldığında rutinleri kapalıydı veya silinmişti",
+  "settings_access_group_routing": "Grup sohbetinde kime sorulacağını değiştirdi"
 }

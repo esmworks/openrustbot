@@ -4,7 +4,8 @@
 //! something to add, and otherwise answers [`QUIET`], which nobody sees. When every bot before it stayed quiet the
 //! last one answers, so a person is not left unanswered. A message naming no bot that replies to a bot's message goes
 //! to that bot alone, and one that follows a bot's question has that bot answer first (`addressed`), so the bot the
-//! person answers is the one that hears them, and the others spend no turn on it. A bot's answer may `@` another bot of the chat, which then
+//! person answers is the one that hears them, and the others spend no turn on it. The chat's owner may have fewer bots
+//! asked ([`route`]). A bot's answer may `@` another bot of the chat, which then
 //! answers, up to [`hand_over::MAX_HOPS`] times without a person's message in between.
 //!
 //! One runner serves the whole chat. While others are in it with the owner it runs one turn at a time, so the chat has
@@ -31,6 +32,7 @@ pub(crate) mod desks;
 mod files;
 pub mod go_on;
 pub mod hand_over;
+pub(crate) mod route;
 mod telling;
 
 use crate::App;
@@ -402,6 +404,8 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
     let mut asked: Option<String> = None;
     // The turns running at the bots' desks, when the owner is alone in the chat.
     let mut desks = desks::Desks::default();
+    // A person's message a model is choosing the bots for; a later one takes its place.
+    let mut choosing: Option<Choosing> = None;
     // Keeps the running turn to its bot's limit on one turn.
     let mut watch = crate::turn_limit::Watch::default();
     let idle = app.config.idle_close;
@@ -445,6 +449,7 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                     // The person speaking takes the floor: a bot still waiting only to see whether it has something
                     // to say about an earlier message reads it with this one instead.
                     queue.retain(|t| t.ask != Ask::Open);
+                    choosing = None;
                     let bots = bots_of(&app, &room.id).await;
                     let text = text_of(&message);
                     let replied = match &message.reply_to {
@@ -466,26 +471,25 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                     // some bot still answers it.
                     let usable = |bot: Option<String>| bot.filter(|b| app.hub.use_of(author, b).is_some());
                     let (replied, asked) = (usable(replied), usable(asked.take()));
-                    let (budget, went_on, hops) = (Budget::new(crate::tools::SENDS_IN_ALL.into()), go_on::Times::default(), hand_over::hops());
                     let to = addressed(&text, &bots, replied.as_deref(), asked.as_deref());
+                    let to = match route::of(&app, &room, author, &message.id, &text, to).await {
+                        route::Routed::To(to) => to,
+                        route::Routed::Asking(who) => {
+                            choosing = Some(Choosing { message: (*message).clone(), who });
+                            continue;
+                        }
+                    };
                     // Work a bot was to go on with by itself waits behind the message, and is left when that is for it.
                     let mut left: VecDeque<Turn>;
                     (left, queue) = std::mem::take(&mut queue).into_iter().partition(|t| t.again.is_some());
                     left.retain(|t| !to.iter().any(|(bot, ask)| *bot == t.bot && *ask != Ask::Open));
-                    for (bot, ask) in to {
-                        // A share taken back since the person joined: that bot no longer answers them.
-                        if app.hub.use_of(author, &bot).is_none() {
-                            continue;
-                        }
-                        if !enqueue(&app, &room, &mut queue, Turn { bot, chain: message.id.clone(), message: (*message).clone(), hops: hops.clone(), author: author.clone(), ask, renewed: false, again: None, went_on: went_on.clone(), budget: budget.clone() }).await {
-                            break;
-                        }
-                    }
+                    give(&app, &room, &mut queue, &message, to).await;
                     queue.append(&mut left);
                 }
                 Some(Command::Stop) => {
                     // What is stopped is not followed by the turns it would have started.
                     queue.clear();
+                    choosing = None;
                     desks.stop(&app, &room.id).await;
                     crate::cards::skip_approvals(&app, &room.id).await;
                     if let Some(r) = &mut running {
@@ -572,6 +576,11 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                     }
                 }
             }
+            to = async { match choosing.as_mut() { Some(c) => (&mut c.who).await, None => std::future::pending().await } }, if choosing.is_some() => {
+                if let Some(Choosing { message, .. }) = choosing.take() {
+                    give(&app, &room, &mut queue, &message, to).await;
+                }
+            }
             (turn, answer) = desks.ended(), if !desks.idle() => {
                 if let Some(message) = desks.post(&app, &room, &turn, answer).await && message.status == MessageStatus::Done {
                     asked = asks(&text_of(&message)).then(|| turn.bot.clone());
@@ -588,11 +597,33 @@ async fn run(app: Arc<App>, room: ChatRow, mut rx: mpsc::UnboundedReceiver<Comma
                 open.retain(|_, o| !o.session_saved && crate::runner_leave::only_here(&o.driver));
             }
             // Which bot asked last is known only here, so it answers first; without that a new runner does as well.
-            _ = tokio::time::sleep(idle), if running.is_none() && desks.idle() && queue.is_empty() && open.is_empty() && asked.is_none() => {
+            _ = tokio::time::sleep(idle), if running.is_none() && desks.idle() && queue.is_empty() && open.is_empty() && asked.is_none() && choosing.is_none() => {
                 if app.runners.leave(&room.id, &mut rx).await {
                     return;
                 }
             }
+        }
+    }
+}
+
+/// A message whose bots are being chosen.
+struct Choosing {
+    message: ChatMessage,
+    who: std::pin::Pin<Box<dyn Future<Output = route::To> + Send>>,
+}
+
+/// Queues a turn for each bot a person's `message` goes to: one run of turns, which shares what its bots may spend.
+async fn give(app: &App, room: &ChatRow, queue: &mut VecDeque<Turn>, message: &ChatMessage, to: route::To) {
+    let Author::Person { id: author, .. } = &message.author else { return };
+    let (budget, went_on, hops) = (Budget::new(crate::tools::SENDS_IN_ALL.into()), go_on::Times::default(), hand_over::hops());
+    for (bot, ask) in to {
+        // A share taken back since the person joined: that bot no longer answers them.
+        if app.hub.use_of(author, &bot).is_none() {
+            continue;
+        }
+        let turn = Turn { bot, chain: message.id.clone(), message: message.clone(), hops: hops.clone(), author: author.clone(), ask, renewed: false, again: None, went_on: went_on.clone(), budget: budget.clone() };
+        if !enqueue(app, room, queue, turn).await {
+            break;
         }
     }
 }

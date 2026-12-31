@@ -24,6 +24,11 @@ impl Api {
         self.call(self.http.put(self.url(&format!("/api/chats/{chat}/connections"))).json(&protocol::SetGroupConnections { connections })).await
     }
 
+    /// Whom a group chat's messages that name no bot are offered to.
+    pub async fn set_group_routing(&self, chat: &str, route: &protocol::GroupRoute) -> anyhow::Result<Chat> {
+        self.call(self.http.put(self.url(&format!("/api/chats/{chat}/routing"))).json(route)).await
+    }
+
     /// Says what a group chat the person made is about, for every bot in it; empty words take that away.
     pub async fn set_group_brief(&self, chat: &str, brief: &str) -> anyhow::Result<Chat> {
         self.call(self.http.put(self.url(&format!("/api/chats/{chat}/brief"))).json(&protocol::SetGroupBrief { brief: brief.to_owned() })).await

@@ -156,6 +156,17 @@ pub(super) async fn set_group_brief(
     Ok(Json(crate::group_chats::brief::set(&app, &me, &chat, body(b)?).await?))
 }
 
+/// `PUT /api/chats/{chat}/routing`.
+pub(super) async fn set_group_routing(
+    State(app): State<AppState>,
+    axum::Extension(me): axum::Extension<Person>,
+    Path(chat): Path<String>,
+    b: Body<protocol::GroupRoute>,
+) -> Result<Json<protocol::Chat>, Failure> {
+    let chat = member_chat(&app, &me, &chat).await?;
+    Ok(Json(crate::group_chats::route::set(&app, &me, &chat, body(b)?).await?))
+}
+
 /// `DELETE /api/chats/{chat}`. The person's own chat goes with all it holds. A group chat's owner deletes it for
 /// everyone, a member leaves it.
 pub(super) async fn delete_chat(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(chat): Path<String>) -> Result<StatusCode, Failure> {

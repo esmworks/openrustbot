@@ -54,6 +54,13 @@ answered by those with something to say.
   desktop: every bot reads it with each message, from its next answer on. Everyone in the chat sees it, only the one
   who made the chat writes it, and it gives the bots no tool or permission. Words that hold a key or a password are
   refused.
+- A message that names no bot is offered to every bot, one after another. With many bots in a chat that is slow and
+  costs a turn of each, so the one who made the chat can choose in Group settings › A message that names no bot that
+  only some are asked: *by label* offers it to the bots with a label standing in the message (a bot's labels are on its
+  page, under whom it gives work to), and *by label, then a small model* has a small model choose when no label does.
+  At most as many bots as you set are asked, 2 unless you change it, and when nobody is chosen the lead answers. A line
+  in the chat says who was asked and why. `@Name`, `@everyone` and replies go where they went before. The small model is
+  one of a Claude, Codex or Codezal bot of the chat and counts as its use; without such a bot, only labels choose.
 - Files and pictures go with a message as in any chat. Everyone in the chat can open what people send there, and a bot
   asked about a file later finds it too.
 - For work on something shared, such as a table in Google Sheets, open that connection to the chat: Group settings ›

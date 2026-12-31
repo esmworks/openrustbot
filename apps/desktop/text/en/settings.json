@@ -312,5 +312,6 @@
   "settings_access_bot_restored": "Brought back a version of a bot",
   "doctor_events": "Script events no routine took",
   "doctor_events_ok": "None",
-  "doctor_events_found": "{{count}} event(s) set aside: their routine was off, or gone, when the server started"
+  "doctor_events_found": "{{count}} event(s) set aside: their routine was off, or gone, when the server started",
+  "settings_access_group_routing": "Changed who is asked in a group chat"
 }

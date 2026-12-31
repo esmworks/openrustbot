@@ -171,6 +171,7 @@ mod talk;
 mod bot_index;
 mod goal_bar;
 mod group;
+mod group_route;
 mod media_viewer;
 mod meetings;
 mod motion;
