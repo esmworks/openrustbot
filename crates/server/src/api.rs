@@ -268,6 +268,7 @@ pub fn router(app: AppState) -> Router {
         .merge(crate::person_goal::routes())
         .merge(crate::delegation::routes())
         .merge(crate::bot_admin::routes())
+        .merge(crate::guests::routes())
         .merge(crate::templates::routes())
         .merge(crate::bot_links::routes())
         .merge(crate::fallback_chain::routes())
@@ -453,6 +454,9 @@ async fn authenticate(State(app): State<AppState>, mut req: Request, next: Next)
         Ok(c) => c,
         Err(e) => return Failure::from(e).into_response(),
     };
+    if app.hub.is_guest(&caller.person.id) && !crate::guests::may(req.method(), req.extensions().get::<axum::extract::MatchedPath>().map(axum::extract::MatchedPath::as_str)) {
+        return crate::guests::only_talks().into_response();
+    }
     // The language this device speaks: its notices are in it, and, as the device used last, what the server says to
     // the person outside a request (card buttons, bots). A computer's word that it is in use, in any app, is not use of
     // this one.
@@ -484,7 +488,9 @@ async fn health() -> Json<serde_json::Value> {
 
 async fn state(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>) -> Result<Json<protocol::ServerState>, Failure> {
     // Without one the rest of the state still stands, and the next read tries again.
+    // Nor is a guest given one: it would be a bot of their own.
     if app.config.assistants
+        && !app.hub.is_guest(&me.id)
         && let Err(e) = crate::assistant::ensure(&app, &me).await
     {
         tracing::warn!(person = me.id, "cannot give a person their assistant: {e:#}");
@@ -494,7 +500,7 @@ async fn state(State(app): State<AppState>, axum::Extension(me): axum::Extension
         groups: app.hub.groups(&me.id).await?,
         chats: app.hub.chats(&me.id).await?,
         routines: crate::routines::list(&app, &me.id).await?,
-        people: crate::access::people(&app).await?,
+        people: crate::guests::people_for(&app, &me.id).await?,
         places: app.hub.places(&me.id).await?,
         me,
         server_version: env!("CARGO_PKG_VERSION").into(),

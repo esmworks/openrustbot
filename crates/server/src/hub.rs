@@ -45,6 +45,8 @@ struct Owners {
     space_bots: HashMap<String, String>,
     /// Those who manage the server: the owner and the admins.
     managers: std::collections::HashSet<String>,
+    /// Those invited to a bot rather than to the server (`guests`).
+    guests: std::collections::HashSet<String>,
     /// The chats their owners opened to those the bot is shared with, each with its bot (`together`).
     together: HashMap<String, String>,
 }
@@ -64,9 +66,12 @@ impl Owners {
         self.chats.get(chat).is_some_and(|o| o == person) || self.members.get(chat).is_some_and(|m| m.iter().any(|p| p == person)) || self.reads_together(person, chat)
     }
 
-    /// What `person` may do with `bot`: the most of owning it, its shares and the space it is in. The one rule for
-    /// who uses a bot.
+    /// What `person` may do with `bot`: the most of owning it, its shares and the space it is in; a guest talks with
+    /// what is shared with them by name, and no more. The one rule for who uses a bot.
     fn use_of(&self, person: &str, bot: &str) -> Option<Use> {
+        if self.guests.contains(person) {
+            return self.reaches(person, bot).then_some(Use::Talk);
+        }
         if self.bots.get(bot).is_some_and(|o| o == person) {
             return Some(Use::Own);
         }
@@ -150,6 +155,7 @@ mod cards;
 mod chats;
 mod group_connections;
 mod group_members;
+mod guests;
 mod import;
 mod live_words;
 mod marks;
@@ -256,8 +262,9 @@ impl Hub {
             ServerMsg::Routine { routine, .. } => is(&owners.bots, &routine.bot),
             // A bot's computer shows the sites its owner is signed in to: only the owner sees it.
             ServerMsg::Computer { state } => is(&owners.bots, &state.bot),
-            // A plan of a person's own key goes to that person alone; the logins' plans go to everyone.
-            ServerMsg::Plan { account, .. } => protocol::plan::plan_owner(account).is_none_or(|owner| owner == person),
+            // A plan of a person's own key goes to that person alone; the logins' plans go to everyone
+            // but the guests, who are not told how the server pays.
+            ServerMsg::Plan { account, .. } => protocol::plan::plan_owner(account).map_or_else(|| !owners.guests.contains(person), |owner| owner == person),
             // The group is gone from the map by now; only its owner had it, and an unknown id harms nobody.
             ServerMsg::RoutineDeleted { .. } | ServerMsg::Hello { .. } => true,
             // Everyone on the server may read who else is on it.

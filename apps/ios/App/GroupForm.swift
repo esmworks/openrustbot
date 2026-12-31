@@ -99,7 +99,7 @@ struct GroupForm: View {
     }
 
     @ViewBuilder private var peopleSection: some View {
-        let others = people.filter { $0.id != me.id }.map { Person(id: $0.id, name: $0.name) }
+        let others = people.filter { $0.id != me.id && $0.guest != true }.map { Person(id: $0.id, name: $0.name) }
         // Those in the chat already who are no longer on the server's list are still shown, to be taken out.
         let shown = mine ? others + (group?.people ?? []).filter { p in !others.contains { $0.id == p.id } } : [group?.owner].compactMap { $0 } + (group?.people ?? [])
         PageSection(title: String(localized: "People"),

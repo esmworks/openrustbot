@@ -159,6 +159,7 @@ mod mail_words;
 pub mod mail_recipients;
 pub mod hosted;
 pub mod group_chats;
+mod guests;
 pub mod hub;
 pub mod leafbot;
 pub mod leafbot_import;

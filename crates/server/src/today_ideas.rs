@@ -157,10 +157,11 @@ pub async fn decline(app: &App, person: &str, bot: &str, text: &str) -> anyhow::
     Ok(())
 }
 
-/// The people who joined the server in the last days, the newest first, and not taken off since.
+/// The people who joined the server in the last days, the newest first, and not taken off since. A guest came for a bot
+/// already chosen for them, so they are not among them.
 pub async fn arrivals(app: &App, me: &str, now: i64) -> anyhow::Result<Vec<Arrival>> {
     let rows: Vec<(String, String, i64)> = sqlx::query_as(
-        "SELECT id, name, created_at FROM people WHERE removed_at IS NULL AND id != ? AND created_at >= ? ORDER BY created_at DESC LIMIT 20",
+        "SELECT id, name, created_at FROM people WHERE removed_at IS NULL AND guest = 0 AND id != ? AND created_at >= ? ORDER BY created_at DESC LIMIT 20",
     )
     .bind(me)
     .bind(now - ARRIVAL_DAYS * DAY_MS)

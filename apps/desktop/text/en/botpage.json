@@ -121,5 +121,8 @@
   "botpage_draw": "Draw",
   "botpage_drawing": "Drawing…",
   "botpage_draw_again": "Draw again",
-  "botpage_picture_not_kept": "The bot was made, but its picture was not kept: {{error}}"
+  "botpage_picture_not_kept": "The bot was made, but its picture was not kept: {{error}}",
+  "botpage_guest_email": "Share by email",
+  "botpage_guest_hint": "Someone who is not on this server gets an invite and comes in as a guest: they only talk with this bot and see no other bot, space or person here except you. If the bot's main chat is open to those it is shared with, they read it too.",
+  "botpage_guest_send": "Invite"
 }

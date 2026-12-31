@@ -7,7 +7,7 @@
 use super::{Host, Incoming};
 pub use crate::settings::Tab;
 use crate::text::{plural, t};
-use protocol::{BotShare, ShareLevel};
+use protocol::BotShare;
 use rune::tok::type_;
 use rune::{Color, El, TextEdit, col, el, row, text, text_input};
 use session_view::palette::Pal;
@@ -118,6 +118,7 @@ pub struct BotPanel {
     /// A save or a making is on its way, so a second press does not send it again.
     pub busy: bool,
     pub shares: Vec<BotShare>,
+    pub guest: crate::sharing::Form,
     pub notes: Option<protocol::Notes>,
     pub note: TextEdit,
     /// The bot's spending limits and what it spent, once read; only its owner and the server's managers get them.
@@ -299,6 +300,8 @@ pub enum Loaded {
     /// The invite for this person went out.
     PersonInvited(String),
     PersonInviteFailed(String),
+    /// Whom this bot is shared with once an address was invited to it, or why it was not.
+    GuestInvited(String, Result<Vec<BotShare>, String>),
     /// Someone taken off the server, by id.
     PersonRemoved(String),
     /// Someone's role on the server changed.
@@ -558,6 +561,7 @@ impl Host {
             Loaded::ProfileFailed(why) => self.profile_failed(why),
             Loaded::PersonInvited(person) => self.person_invited(person),
             Loaded::PersonInviteFailed(why) => self.person_invite_failed(why),
+            Loaded::GuestInvited(bot, said) => self.guest_invited(&bot, said),
             Loaded::PersonRemoved(person) => self.person_removed(&person),
             Loaded::PersonRole(person, role) => self.person_role_set(&person, role),
             Loaded::Memory(m) => {
@@ -940,24 +944,6 @@ impl Host {
     pub(crate) fn load_notes(&self, bot: Option<String>) {
         let api = self.api.clone();
         self.job(async move { Ok(Loaded::Notes(bot.clone(), api.notes(bot.as_deref()).await?)) });
-    }
-
-    pub(crate) fn share_level(&self, person: Option<&str>) -> Option<ShareLevel> {
-        self.bot_panel.shares.iter().find(|s| s.person.as_deref() == person).map(|s| s.level)
-    }
-
-    pub(crate) fn set_share(&mut self, person: Option<String>, level: Option<ShareLevel>) {
-        let shares = &mut self.bot_panel.shares;
-        shares.retain(|s| s.person != person);
-        if let Some(level) = level {
-            shares.push(BotShare { person, level });
-        }
-        let body = crate::together::with_main_chat(shares.clone());
-        let (api, bot) = (self.api.clone(), self.bot_panel.bot.clone());
-        self.job(async move {
-            api.set_bot_shares(&bot, &body).await?;
-            Ok(Loaded::Said(t!("panels_share_saved").into()))
-        });
     }
 
     pub(crate) fn add_note(&mut self, bot: Option<String>) {

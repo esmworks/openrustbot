@@ -121,5 +121,8 @@
   "botpage_draw": "Dessiner",
   "botpage_drawing": "Dessin en cours…",
   "botpage_draw_again": "Redessiner",
-  "botpage_picture_not_kept": "Le bot a été créé, mais son image n’a pas été gardée : {{error}}"
+  "botpage_picture_not_kept": "Le bot a été créé, mais son image n’a pas été gardée : {{error}}",
+  "botpage_guest_email": "Partager par e-mail",
+  "botpage_guest_hint": "Une personne absente de ce serveur reçoit une invitation et entre comme invité : elle ne parle qu’avec ce bot et ne voit ici aucun autre bot, espace ni personne, sauf vous. Si la discussion principale du bot est ouverte à ceux avec qui il est partagé, elle la lit aussi.",
+  "botpage_guest_send": "Inviter"
 }

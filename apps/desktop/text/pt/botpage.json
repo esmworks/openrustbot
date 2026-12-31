@@ -121,5 +121,8 @@
   "botpage_draw": "Desenhar",
   "botpage_drawing": "Desenhando…",
   "botpage_draw_again": "Desenhar de novo",
-  "botpage_picture_not_kept": "O bot foi criado, mas a imagem dele não foi guardada: {{error}}"
+  "botpage_picture_not_kept": "O bot foi criado, mas a imagem dele não foi guardada: {{error}}",
+  "botpage_guest_email": "Compartilhar por e-mail",
+  "botpage_guest_hint": "Quem não está neste servidor recebe um convite e entra como convidado: só fala com este bot e não vê outros bots, espaços nem pessoas aqui, exceto você. Se o chat principal do bot estiver aberto a quem ele é compartilhado, também o lê.",
+  "botpage_guest_send": "Convidar"
 }

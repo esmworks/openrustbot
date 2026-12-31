@@ -95,6 +95,7 @@ struct SharesSection: View {
     let updated: (Bot) -> Void
     @State private var shares: [BotShare]
     @State private var problem: String?
+    @State private var inviting = false
 
     init(api: Api, bot: Bot, me: Person?, people: [PersonInfo], updated: @escaping (Bot) -> Void) {
         self.api = api
@@ -106,6 +107,12 @@ struct SharesSection: View {
     }
 
     var others: [PersonInfo] { people.filter { $0.id != me?.id } }
+
+    /// Those who manage the server invite to it.
+    var invites: Bool {
+        let role = people.first { $0.id == me?.id }?.role
+        return role == .owner || role == .admin
+    }
 
     var owner: String {
         let id = bot.owner ?? me?.id
@@ -121,7 +128,11 @@ struct SharesSection: View {
                 row(person: nil, name: String(localized: "Everyone"))
                 ForEach(others, id: \.id) { person in
                     RowDivider()
-                    row(person: person.id, name: person.name)
+                    row(person: person.id, name: person.name, guest: person.guestWords)
+                }
+                if invites {
+                    RowDivider()
+                    PageRow(label: String(localized: "Share by email"), symbol: .plus) { inviting = true }
                 }
             }
             if others.isEmpty {
@@ -130,21 +141,33 @@ struct SharesSection: View {
             }
             if let problem { ProblemLine(text: problem, comes: true) }
         }
+        .sheet(isPresented: $inviting) {
+            GuestInviteForm { email in
+                let now = try await api.inviteGuest(bot: bot.id, email: email)
+                shares = now.shares ?? []
+                updated(now)
+            }
+        }
     }
 
     /// What `person` may do: everyone's own level for none, else the person's, none where they follow everyone.
     func level(_ person: String?) -> ShareLevel? { shares.first { $0.person == person }?.level }
 
-    func row(person: String?, name: String) -> some View {
+    /// `guest` says that the person is one: "Everyone" leaves them out, and they only talk.
+    func row(person: String?, name: String, guest: String? = nil) -> some View {
         let levels: [(String, ShareLevel?)] = [
-            (person == nil ? String(localized: "Cannot see") : String(localized: "Same as everyone"), nil),
+            (person == nil || guest != nil ? String(localized: "Cannot see") : String(localized: "Same as everyone"), nil),
             (String(localized: "Can talk"), .talk),
             (String(localized: "Can edit"), .edit),
-        ]
+        ].filter { guest == nil || $0.1 != .edit }
         let now = level(person)
         return HStack(spacing: 12) {
             if person != nil { Initials(name: name) }
-            Text(name).font(.system(size: 17)).foregroundStyle(Palette.foreground).lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.system(size: 17)).foregroundStyle(Palette.foreground).lineLimit(1)
+                if let guest { Text(guest).font(.system(size: 13)).foregroundStyle(Palette.mutedText) }
+            }
+            .padding(.vertical, 8)
             Spacer(minLength: 8)
             Menu {
                 ForEach(levels, id: \.0) { words, l in
@@ -173,6 +196,30 @@ struct SharesSection: View {
             } catch {
                 shares = before
                 problem = error.localizedDescription
+            }
+        }
+    }
+}
+
+extension PersonInfo {
+    /// What a guest is, said under their name; none for anyone else.
+    var guestWords: String? {
+        guard guest == true else { return nil }
+        return linked == false ? String(localized: "Guest · has not accepted the invite yet") : String(localized: "Guest")
+    }
+}
+
+/// The address a bot is shared with.
+private struct GuestInviteForm: View {
+    let send: @MainActor (String) async throws -> Void
+    @State private var email = ""
+
+    var body: some View {
+        VaultForm(title: String(localized: "Share by email"), save: String(localized: "Invite"), ready: email.typed.contains("@")) {
+            try await send(email.typed)
+        } fields: {
+            PageSection(footer: String(localized: "guest.invite.hint", defaultValue: "Someone who is not on this server gets an invite and comes in as a guest: they only talk with this bot and see no other bot, space or person here except you. If the bot's main chat is open to those it is shared with, they read it too.")) {
+                VaultFieldRow(label: String(localized: "Email address"), text: $email, keyboard: .emailAddress)
             }
         }
     }

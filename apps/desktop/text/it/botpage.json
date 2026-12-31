@@ -121,5 +121,8 @@
   "botpage_draw": "Disegna",
   "botpage_drawing": "Disegno in corso…",
   "botpage_draw_again": "Ridisegna",
-  "botpage_picture_not_kept": "Il bot è stato creato, ma la sua immagine non è stata salvata: {{error}}"
+  "botpage_picture_not_kept": "Il bot è stato creato, ma la sua immagine non è stata salvata: {{error}}",
+  "botpage_guest_email": "Condividi via email",
+  "botpage_guest_hint": "Chi non è su questo server riceve un invito ed entra come ospite: parla solo con questo bot e qui non vede altri bot, spazi o persone tranne te. Se la chat principale del bot è aperta a chi è condiviso, legge anche quella.",
+  "botpage_guest_send": "Invita"
 }

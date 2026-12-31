@@ -121,5 +121,8 @@
   "botpage_draw": "Vẽ",
   "botpage_drawing": "Đang vẽ…",
   "botpage_draw_again": "Vẽ lại",
-  "botpage_picture_not_kept": "Đã tạo bot nhưng chưa lưu được ảnh của nó: {{error}}"
+  "botpage_picture_not_kept": "Đã tạo bot nhưng chưa lưu được ảnh của nó: {{error}}",
+  "botpage_guest_email": "Chia sẻ qua email",
+  "botpage_guest_hint": "Người chưa có trên máy chủ này sẽ nhận lời mời và vào với tư cách khách: họ chỉ trò chuyện với bot này và không thấy bot, không gian hay người nào khác ở đây ngoài bạn. Nếu cuộc trò chuyện chính của bot mở cho những người được chia sẻ, họ cũng đọc được.",
+  "botpage_guest_send": "Mời"
 }

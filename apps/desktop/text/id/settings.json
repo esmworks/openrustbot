@@ -304,5 +304,8 @@
   "settings_memory_loose_ends_hint": "Semenit setelah obrolan sepi, model kecil membaca pesan terakhir dan mencatat di Hari Ini tenggat, balasan yang perlu Anda kirim, langkah berikutnya, dan ide. Tenggat diingatkan di obrolan itu sebelum jatuh tempo. Obrolan Anda dibaca paling banyak 12 kali sehari, sisanya esok hari; apa pun yang tampak seperti kunci atau token disamarkan.",
   "settings_memory_remind_from": "Ingatkan mulai",
   "settings_memory_remind_until": "Ingatkan sampai",
-  "settings_memory_remind_hint": "Jam dalam hari Anda saat tenggat dan janji diingatkan, menurut zona waktu aplikasi yang terakhir Anda pakai."
+  "settings_memory_remind_hint": "Jam dalam hari Anda saat tenggat dan janji diingatkan, menurut zona waktu aplikasi yang terakhir Anda pakai.",
+  "settings_people_guest": "Tamu",
+  "settings_people_guest_waiting": "Tamu · belum menerima undangan",
+  "settings_people_guest_member_words": "{{name}} dapat membuat bot sendiri di server ini dan melihat yang terbuka untuk semua orang di sini."
 }

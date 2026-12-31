@@ -121,6 +121,10 @@ pub(crate) async fn make_assistant_bot(app: &App, me: &Person, new: CreateBot) -
 }
 
 async fn make(app: &App, me: &Person, mut new: CreateBot, assistant: bool) -> Result<protocol::Created, Failure> {
+    // Here and not only at the routes: bots and team files make bots too.
+    if app.hub.is_guest(&me.id) {
+        return Err(crate::guests::only_talks());
+    }
     new.name = name(&new.name, Key::BotNameLength, 80)?;
     check_bot_fields(&new.avatar, &new.color, &new.description, &new.instructions, &new.model)?;
     crate::bot_pictures::check(app, new.avatar.as_deref()).await?;

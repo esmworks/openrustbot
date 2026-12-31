@@ -160,13 +160,14 @@ impl Host {
                             self.settings.tab = panels::Tab::Connection;
                             self.pair();
                         }
-                        Some(bot) if bot.starts_with("bot:") || bot.starts_with("bot-advanced:") || bot.starts_with("bot-servers:") => {
+                        Some(bot) if bot.starts_with("bot:") || bot.starts_with("bot-advanced:") || bot.starts_with("bot-servers:") || bot.starts_with("bot-sharing:") => {
                             let (kind, name) = bot.split_once(':').unwrap_or((bot, ""));
                             let id = self.store.bots().iter().find(|b| b.name == name).map(|b| b.id.clone());
                             if let Some(id) = id {
                                 self.open_bot(&id);
                                 self.bot_part = match kind {
                                     "bot-advanced" => Some((id.clone(), crate::botpage::layout::Part::Advanced)),
+                                    "bot-sharing" => Some((id.clone(), crate::botpage::layout::Part::Sharing)),
                                     "bot-servers" => Some((id.clone(), crate::botpage::layout::Part::Servers)),
                                     _ => None,
                                 };

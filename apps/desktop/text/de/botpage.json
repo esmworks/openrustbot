@@ -121,5 +121,8 @@
   "botpage_draw": "Zeichnen",
   "botpage_drawing": "Wird gezeichnet…",
   "botpage_draw_again": "Neu zeichnen",
-  "botpage_picture_not_kept": "Der Bot wurde erstellt, sein Bild aber nicht gespeichert: {{error}}"
+  "botpage_picture_not_kept": "Der Bot wurde erstellt, sein Bild aber nicht gespeichert: {{error}}",
+  "botpage_guest_email": "Per E-Mail teilen",
+  "botpage_guest_hint": "Wer nicht auf diesem Server ist, erhält eine Einladung und kommt als Gast: Er spricht nur mit diesem Bot und sieht hier keine anderen Bots, Bereiche oder Personen außer dir. Ist der Hauptchat des Bots für die Mitnutzer offen, liest er ihn auch.",
+  "botpage_guest_send": "Einladen"
 }

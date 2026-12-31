@@ -111,7 +111,7 @@ pub async fn by_token(app: &App, token: &str) -> anyhow::Result<Option<Caller>> 
     let Some((id, secret)) = token.split_once('.') else { return Ok(None) };
     let now = now_ms();
     let row = sqlx::query(
-        "SELECT d.secret_hash, d.last_seen_at, p.id, p.name, p.role, d.expires_at FROM device_sessions d JOIN people p ON p.id = d.person
+        "SELECT d.secret_hash, d.last_seen_at, p.id, p.name, p.role, d.expires_at, p.guest FROM device_sessions d JOIN people p ON p.id = d.person
          WHERE d.id = ? AND d.ended_at IS NULL AND (d.expires_at IS NULL OR d.expires_at > ?) AND p.removed_at IS NULL",
     )
     .bind(id)
@@ -128,6 +128,7 @@ pub async fn by_token(app: &App, token: &str) -> anyhow::Result<Option<Caller>> 
     }
     let role = role_of(row.get(4));
     app.hub.note_role(row.get(2), role);
+    app.hub.note_guest(row.get(2), role == Role::Member && row.get(6));
     Ok(Some(Caller {
         person: Person { id: row.get(2), name: row.get(3) },
         role,
@@ -232,8 +233,8 @@ pub async fn end_session(app: &App, caller: &Caller, id: &str) -> Result<(), Fai
 
 /// Everyone on the server who has not been removed.
 pub async fn people(app: &App) -> anyhow::Result<Vec<PersonInfo>> {
-    let rows = sqlx::query("SELECT id, name, role, account IS NOT NULL FROM people WHERE removed_at IS NULL ORDER BY created_at").fetch_all(&app.hub.read).await?;
-    Ok(rows.iter().map(|r| PersonInfo { id: r.get(0), name: r.get(1), role: role_of(r.get(2)), linked: Some(r.get(3)) }).collect())
+    let rows = sqlx::query("SELECT id, name, role, account IS NOT NULL, guest = 1 AND role = 'member' FROM people WHERE removed_at IS NULL ORDER BY created_at").fetch_all(&app.hub.read).await?;
+    Ok(rows.iter().map(|r| PersonInfo { id: r.get(0), name: r.get(1), role: role_of(r.get(2)), linked: Some(r.get(3)), guest: r.get(4) }).collect())
 }
 
 /// The address a phone is given: `--public-url`, else the first extra host name on the port the server listens on.

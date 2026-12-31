@@ -485,7 +485,7 @@ fn space_settings(s: &Host, p: &Pal, g: &Group) -> El {
         );
     }
     out = out.child(people);
-    let others: Vec<&protocol::PersonInfo> = s.people.iter().filter(|x| !g.members.contains(&x.id)).collect();
+    let others: Vec<&protocol::PersonInfo> = s.people.iter().filter(|x| !x.guest && !g.members.contains(&x.id)).collect();
     if !others.is_empty() {
         let mut add = row().key("add-member").gap(6.0).center_y().flex_wrap().child(text(t!("spaces_add_member")).font(type_::LABEL).color(p.muted).w(140.0));
         for x in others {

@@ -121,5 +121,8 @@
   "botpage_draw": "Dibujar",
   "botpage_drawing": "Dibujando…",
   "botpage_draw_again": "Dibujar de nuevo",
-  "botpage_picture_not_kept": "El bot se creó, pero su imagen no se guardó: {{error}}"
+  "botpage_picture_not_kept": "El bot se creó, pero su imagen no se guardó: {{error}}",
+  "botpage_guest_email": "Compartir por correo",
+  "botpage_guest_hint": "Quien no está en este servidor recibe una invitación y entra como invitado: solo habla con este bot y no ve otros bots, espacios ni personas aquí, salvo a ti. Si el chat principal del bot está abierto a quienes se comparte, también lo lee.",
+  "botpage_guest_send": "Invitar"
 }

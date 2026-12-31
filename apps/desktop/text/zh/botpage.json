@@ -121,5 +121,8 @@
   "botpage_draw": "绘制",
   "botpage_drawing": "正在绘制…",
   "botpage_draw_again": "重新绘制",
-  "botpage_picture_not_kept": "机器人已创建，但其图片未能保存：{{error}}"
+  "botpage_picture_not_kept": "机器人已创建，但其图片未能保存：{{error}}",
+  "botpage_guest_email": "通过邮箱共享",
+  "botpage_guest_hint": "不在此服务器上的人会收到邀请并以访客身份加入：只能与此机器人对话，看不到这里的其他机器人、空间或除你之外的人。如果机器人的主对话向共享对象开放，访客也能阅读。",
+  "botpage_guest_send": "邀请"
 }

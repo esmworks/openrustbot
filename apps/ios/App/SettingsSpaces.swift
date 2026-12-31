@@ -82,7 +82,7 @@ struct SpaceSettings: View {
                     if i > 0 { RowDivider() }
                     member(space, person)
                 }
-                let others = people.filter { p in !members.contains(p.id) && !asked.contains(p.id) }
+                let others = people.filter { p in p.guest != true && !members.contains(p.id) && !asked.contains(p.id) }
                 if !others.isEmpty {
                     RowDivider()
                     MenuRow(label: String(localized: "Add someone"), value: "") {

@@ -624,10 +624,12 @@ fn people(s: &Host, p: &Pal) -> Vec<El> {
                 controls.push(tag(p, "you", t!("settings_you_tag")));
             }
             controls.extend(crate::person_invite::control(s, p, x));
+            controls.extend(crate::person_invite::member(s, p, x));
             controls.extend(crate::person_invite::role(s, p, x));
             controls.extend(crate::person_invite::remove(s, p, x));
             // Someone brought from a backup signs in with no account until they accept an invite.
             let words = match x.linked {
+                _ if x.guest => crate::sharing::guest_words(x).unwrap_or_default().to_owned(),
                 Some(false) if x.role != protocol::account::Role::Owner => t!("settings_people_no_account", role = role_words(&x.role)),
                 _ => role_words(&x.role).to_owned(),
             };

@@ -184,6 +184,11 @@ public struct Api: Sendable {
         try await call("PUT", "/api/bots/\(bot)/shares", body: shares)
     }
 
+    /// Shares the bot with whoever has the address, inviting them when they are not on the server.
+    public func inviteGuest(bot: String, email: String) async throws -> Bot {
+        try await call("POST", "/api/bots/\(bot)/guests", body: InviteGuest(email: email))
+    }
+
     public func newRoutine(bot: String, _ routine: NewRoutine) async throws -> Routine {
         try await call("POST", "/api/bots/\(bot)/routines", body: routine)
     }

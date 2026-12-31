@@ -21,8 +21,8 @@ pub(super) struct BeforeQuery {
     before: Option<i64>,
 }
 
-pub(super) async fn list_people(State(app): State<AppState>) -> Result<Json<Vec<protocol::PersonInfo>>, Failure> {
-    Ok(Json(crate::access::people(&app).await?))
+pub(super) async fn list_people(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>) -> Result<Json<Vec<protocol::PersonInfo>>, Failure> {
+    Ok(Json(crate::guests::people_for(&app, &me.id).await?))
 }
 
 pub(super) async fn new_pair_code(State(app): State<AppState>, axum::Extension(caller): axum::Extension<Caller>, bytes: axum::body::Bytes) -> Result<Json<protocol::account::PairCode>, Failure> {

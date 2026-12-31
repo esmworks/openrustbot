@@ -338,6 +338,8 @@ async fn person_for(app: &App, claims: &TicketClaims) -> Result<String, Failure>
     }
     // Whether the list of people reads differently for those who have it open.
     let mut moved = false;
+    // The guest the invite was made for, when who comes is known here already; and whether they had been taken off.
+    let mut settles: Option<(String, bool)> = None;
     let person = if claims.role == Role::Owner {
         sqlx::query("UPDATE people SET account = ?, member = ?, removed_at = NULL WHERE id = ?")
             .bind(&claims.sub)
@@ -356,6 +358,24 @@ async fn person_for(app: &App, claims: &TicketClaims) -> Result<String, Failure>
                 .fetch_one(&mut *tx)
                 .await
                 .map_err(anyhow::Error::from)?;
+            settles = sqlx::query_as(
+                "SELECT i.id, p.removed_at IS NOT NULL FROM people i, people p
+                 WHERE i.id = ? AND i.guest = 1 AND i.account IS NULL AND i.removed_at IS NULL AND p.id = ?",
+            )
+            .bind(&claims.person)
+            .bind(&id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(anyhow::Error::from)?;
+            if let Some((invited, back)) = &settles {
+                sqlx::query("UPDATE people SET guest = guest OR ?, email = (SELECT email FROM people WHERE id = ?) WHERE id = ?")
+                    .bind(back)
+                    .bind(invited)
+                    .bind(&id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(anyhow::Error::from)?;
+            }
             sqlx::query("UPDATE people SET role = ?, member = ?, removed_at = NULL WHERE id = ?")
                 .bind(role)
                 .bind(&claims.mid)
@@ -370,8 +390,11 @@ async fn person_for(app: &App, claims: &TicketClaims) -> Result<String, Failure>
             let mut bound = None;
             if let Some(p) = claims.person.as_deref() {
                 let done = sqlx::query(
-                    "UPDATE people SET account = ?, member = ?, role = ? WHERE id = ? AND account IS NULL AND role != 'owner' AND removed_at IS NULL",
+                    // A guest was named after their address; they come with their own name.
+                    "UPDATE people SET name = CASE WHEN guest = 1 THEN COALESCE(?, name) ELSE name END, account = ?, member = ?, role = ?
+                     WHERE id = ? AND account IS NULL AND role != 'owner' AND removed_at IS NULL",
                 )
+                .bind(claims.name.as_deref().map(str::trim).filter(|n| !n.is_empty()))
                 .bind(&claims.sub)
                 .bind(&claims.mid)
                 .bind(role)
@@ -405,6 +428,12 @@ async fn person_for(app: &App, claims: &TicketClaims) -> Result<String, Failure>
         }
     };
     tx.commit().await.map_err(anyhow::Error::from)?;
+    drop(w);
+    if let Some((invited, back)) = settles {
+        app.hub.reload_managers().await?;
+        crate::guests::settle(app, &invited, &person, back).await?;
+        moved = true;
+    }
     if moved {
         app.hub.publish(ServerMsg::PeopleChanged);
     }
@@ -583,8 +612,10 @@ pub async fn set_role(app: &App, caller: &Caller, person: &str, given: &EditMemb
     }
     {
         let mut w = app.hub.writer().await;
-        sqlx::query("UPDATE people SET role = ? WHERE id = ?").bind(role_text(given.role)).bind(person).execute(&mut *w).await.map_err(anyhow::Error::from)?;
+        // Whoever is given a role on the server is no longer there for one bot.
+        sqlx::query("UPDATE people SET role = ?, guest = 0 WHERE id = ?").bind(role_text(given.role)).bind(person).execute(&mut *w).await.map_err(anyhow::Error::from)?;
     }
+    app.hub.reload_managers().await?;
     app.hub.publish(ServerMsg::PeopleChanged);
     // The account raised its counter: the person's sessions end now rather than at the next read.
     app.access_wake.notify_one();

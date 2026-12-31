@@ -3440,12 +3440,15 @@ public struct PersonInfo: Codable, Sendable, Equatable {
     /// Whether the person signs in with an account. Someone brought from a backup of the earlier app has none until
     /// they accept an invite made for them; none from a server too old to say.
     public var linked: Bool?
+    /// Invited to a bot, not to the server: they talk with what is shared with them by name and have nothing else here.
+    public var guest: Bool?
 
-    public init(id: String, name: String, role: Role, linked: Bool? = nil) {
+    public init(id: String, name: String, role: Role, linked: Bool? = nil, guest: Bool? = nil) {
         self.id = id
         self.name = name
         self.role = role
         self.linked = linked
+        self.guest = guest
     }
 }
 
@@ -10914,6 +10917,16 @@ public struct BotShares: Codable, Sendable, Equatable {
     public init(shares: [BotShare], together: Bool? = nil) {
         self.shares = shares
         self.together = together
+    }
+}
+
+/// `POST /api/bots/{bot}/guests`: shares the bot, to talk with, with whoever has the address. Someone who is not on the
+/// server is sent an invite and comes in as a guest.
+public struct InviteGuest: Codable, Sendable, Equatable {
+    public var email: String
+
+    public init(email: String) {
+        self.email = email
     }
 }
 

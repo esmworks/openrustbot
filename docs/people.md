@@ -111,6 +111,27 @@ edit.
 - A full-access bot can read the server's files whoever talks to it, so share one only with people you trust with the
   server.
 
+### Sharing one bot with someone outside
+
+Someone who should have one bot, not the server, is invited to it: the bot's owner, who is also the server's owner or an
+admin, writes their address on the bot's page (`POST /api/bots/<bot>/guests`). The server must be linked to
+openrustbot.com. Whoever accepts the invite is a **guest**.
+
+- A guest talks with the bots shared with them by name, in chats of their own. A share with everyone and a team space
+  leave guests out, and a bot shared with one to edit is still only talked with.
+- They make and change nothing else: no bots, no assistant, no routines, connections or vault through the apps. The
+  routes a guest may write to are a list in `crates/server/src/guests.rs`, so a route added later is closed to them
+  until it is put there.
+- They are told of themselves and of the owners of the bots they have, not of the server's other people.
+- Inviting someone does not open the owner's main chat with the bot. If that chat is open to those the bot is shared
+  with already, the guest reads it too.
+- An address already on the server gets the bot with no invite. The same address asked for again on the same bot is sent
+  a new invite while the first is not accepted.
+- openrustbot.com knows a guest as a member; that they are a guest is kept on the server and holds until someone makes
+  them a member or an admin under Settings › People. Someone taken off the server and invited to a bot later comes back
+  as a guest, without what they had before.
+- What is said above of a full-access bot holds for guests as well: it reads the server's files whoever talks to it.
+
 ### A bot that looks after the server
 
 A bot can help its person run the server: see how it is doing, repair it and keep an eye on what it costs. This is off

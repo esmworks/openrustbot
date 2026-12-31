@@ -307,5 +307,8 @@
   "settings_memory_loose_ends_hint": "A minute after a chat goes quiet, a small model reads its latest messages and puts deadlines, replies you owe, next steps and ideas on Today. A deadline is brought up in that chat before it is due. At most 12 looks a day at your chats, the rest the next day; what looks like a key or token is masked.",
   "settings_memory_remind_from": "Remind me from",
   "settings_memory_remind_until": "Remind me until",
-  "settings_memory_remind_hint": "The hours of your day in which a deadline or a promise is brought up, in the time zone of the app you used last."
+  "settings_memory_remind_hint": "The hours of your day in which a deadline or a promise is brought up, in the time zone of the app you used last.",
+  "settings_people_guest": "Guest",
+  "settings_people_guest_waiting": "Guest · has not accepted the invite yet",
+  "settings_people_guest_member_words": "{{name}} will be able to make bots of their own on this server and will see what is open to everyone here."
 }

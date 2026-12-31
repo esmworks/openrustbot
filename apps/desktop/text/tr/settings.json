@@ -307,5 +307,8 @@
   "settings_memory_loose_ends_hint": "Bir sohbet bir dakika sessiz kalınca küçük bir model son mesajlara bakar; son tarihleri, vermen gereken yanıtları, sonraki adımları ve fikirleri Bugün sayfasına yazar. Son tarihi olan iş, zamanı gelmeden o sohbette hatırlatılır. Sohbetlerine günde en fazla 12 kez bakılır, kalanına ertesi gün; anahtar ya da token'a benzeyenler gizlenir.",
   "settings_memory_remind_from": "Hatırlatma başlangıcı",
   "settings_memory_remind_until": "Hatırlatma bitişi",
-  "settings_memory_remind_hint": "Son tarihlerin ve sözlerin gün içinde hangi saatler arasında hatırlatılacağı; en son kullandığın uygulamanın saat dilimine göre."
+  "settings_memory_remind_hint": "Son tarihlerin ve sözlerin gün içinde hangi saatler arasında hatırlatılacağı; en son kullandığın uygulamanın saat dilimine göre.",
+  "settings_people_guest": "Misafir",
+  "settings_people_guest_waiting": "Misafir · daveti henüz kabul etmedi",
+  "settings_people_guest_member_words": "{{name}} bu sunucuda kendi botlarını kurabilecek ve burada herkese açık olanları görecek."
 }

@@ -565,7 +565,7 @@ pub(crate) fn view(s: &Host, p: &Pal) -> El {
     let mine = f.chat.as_deref().and_then(|id| s.store.chats().iter().find(|c| c.id == id)).is_none_or(|c| owns(s, c));
     let me = s.me.as_ref().map(|m| m.id.as_str());
     let bots: Vec<&protocol::Bot> = s.store.bots().iter().filter(|b| b.archived != Some(true) && b.paused != Some(true) || f.bots.contains(&b.id)).collect();
-    let people: Vec<&protocol::PersonInfo> = s.people.iter().filter(|x| Some(x.id.as_str()) != me).collect();
+    let people: Vec<&protocol::PersonInfo> = s.people.iter().filter(|x| !x.guest && Some(x.id.as_str()) != me).collect();
     let toggle_row = |key: String, lead: El, name: String, on: bool, flip: Box<dyn Fn(&mut Host) + Send + Sync>| {
         row()
             .key(key)

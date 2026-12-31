@@ -120,6 +120,9 @@ async fn new_invite(State((state, _)): State<Shared>, headers: HeaderMap, Json(b
     if !host_of(&state, &headers) {
         return refusal(StatusCode::UNAUTHORIZED, "unauthorized");
     }
+    if body["email"] == "member@example.com" {
+        return refusal(StatusCode::CONFLICT, "already_member");
+    }
     let id = format!("invite-{:04}", state.invites.len() + 1);
     state.invites.push(json!({
         "id": id, "role": body["role"], "email": body["email"], "createdAt": 1, "expiresAt": 2, "undelivered": false,
@@ -703,5 +706,159 @@ async fn a_report_of_a_problem_reaches_the_account_service_as_the_owner_read_it(
         assert_eq!(as_(&s, KEY, "POST", "/api/problems/report", Some(json!({ "text": text }))).await.0, 400);
     }
     assert_eq!(a.state.lock().unwrap().reports.len(), 1);
+    s.shutdown().await;
+}
+
+async fn state(s: &Server, token: &str) -> protocol::ServerState {
+    let (status, text) = as_(s, token, "GET", "/api/state", None).await;
+    assert_eq!(status, 200, "{text}");
+    serde_json::from_str(&text).unwrap()
+}
+
+async fn new_bot(s: &Server, token: &str, name: &str) -> protocol::Created {
+    let (status, text) = as_(s, token, "POST", "/api/bots", Some(json!({ "name": name }))).await;
+    assert_eq!(status, 200, "{text}");
+    serde_json::from_str(&text).unwrap()
+}
+
+/// The names of the bots someone sees.
+async fn bots_of(s: &Server, token: &str) -> Vec<String> {
+    let mut names: Vec<String> = state(s, token).await.bots.into_iter().map(|b| b.name).collect();
+    names.sort();
+    names
+}
+
+#[tokio::test]
+async fn someone_invited_to_a_bot_has_that_bot_and_nothing_else() {
+    let a = Stand::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start_with(dir.path(), |c| c.assistants = true).await;
+    let quotes = new_bot(&s, KEY, "Quotes").await;
+    let stock = new_bot(&s, KEY, "Stock").await;
+    let open = new_bot(&s, KEY, "Open").await;
+    let team = new_bot(&s, KEY, "Team").await;
+    let guests = format!("/api/bots/{}/guests", quotes.bot.id);
+    let bob = json!({ "email": " Bob@Example.com " });
+
+    // Before the server is linked there is nobody to send an invite through, and nothing is left behind.
+    assert_eq!(as_(&s, KEY, "POST", &guests, Some(bob.clone())).await.0, 400);
+    assert_eq!(state(&s, KEY).await.people.len(), 1);
+    let (status, text) = as_(&s, KEY, "POST", "/api/link", Some(json!({ "service": a.url, "token": CODE }))).await;
+    assert_eq!(status, 200, "{text}");
+
+    // What is open to everyone and to a space anyone sees is for the server's people.
+    let (status, text) = as_(&s, KEY, "PUT", &format!("/api/bots/{}/shares", open.bot.id), Some(json!({ "shares": [{ "level": "edit" }] }))).await;
+    assert_eq!(status, 200, "{text}");
+    let (status, text) = as_(&s, KEY, "POST", "/api/groups", Some(json!({ "name": "Sales", "kind": "open" }))).await;
+    assert_eq!(status, 200, "{text}");
+    let space: protocol::Group = serde_json::from_str(&text).unwrap();
+    let (status, text) = as_(&s, KEY, "PATCH", &format!("/api/bots/{}", team.bot.id), Some(json!({ "group": space.id }))).await;
+    assert_eq!(status, 200, "{text}");
+
+    assert_eq!(as_(&s, KEY, "POST", &guests, Some(json!({ "email": "bob" }))).await.0, 400);
+    // An invite the account refuses leaves nobody waiting.
+    let (status, text) = as_(&s, KEY, "POST", &guests, Some(json!({ "email": "member@example.com" }))).await;
+    assert!(status == 400 && text.contains("zaten"), "{status} {text}");
+    assert_eq!(state(&s, KEY).await.people.len(), 1);
+    let (status, text) = as_(&s, KEY, "POST", &guests, Some(bob.clone())).await;
+    assert_eq!(status, 200, "{text}");
+    let invite = a.state.lock().unwrap().invites.last().cloned().unwrap();
+    assert_eq!((invite["email"].as_str(), invite["role"].as_str(), invite["lang"].as_str()), (Some("bob@example.com"), Some("member"), Some("tr")));
+    let invited = invite["person"].as_str().unwrap().to_owned();
+    let waiting = state(&s, KEY).await.people.into_iter().find(|p| p.id == invited).unwrap();
+    assert!(waiting.guest && waiting.linked == Some(false) && waiting.name == "bob", "{waiting:?}");
+
+    // Asked again on the same bot, the invite is sent anew; on another bot the one that waits stands for both.
+    assert_eq!(as_(&s, KEY, "POST", &guests, Some(bob.clone())).await.0, 200);
+    assert_eq!(a.state.lock().unwrap().invites.len(), 1);
+    let come = |c: &mut TicketClaims| c.person = Some(invited.clone());
+
+    let guest = device(&s, &a.ticket(BOB, Role::Member, come)).await;
+    assert_eq!((guest.me.id.as_str(), guest.me.name.as_str()), (invited.as_str(), "Bob"), "whom the invite named, by their own name");
+    assert_eq!(bots_of(&s, &guest.token).await, ["Quotes"], "no assistant, nothing open to everyone or in a space");
+    let seen = state(&s, &guest.token).await;
+    assert!(seen.groups.is_empty(), "{:?}", seen.groups);
+    assert_eq!(seen.people.len(), 2, "themselves and the bot's owner: {:?}", seen.people);
+    assert!(seen.chats.is_empty(), "the owner's chat opens only when they say so: {:?}", seen.chats);
+
+    let (_, text) = as_(&s, &guest.token, "GET", "/api/subscriptions", None).await;
+    let plans: Vec<protocol::subscription::Subscription> = serde_json::from_str(&text).unwrap();
+    assert!(!plans.is_empty() && plans.iter().all(|p| p.accounts.is_empty()), "{plans:?}");
+
+    // They talk with the bot in a chat of their own.
+    let (status, text) = as_(&s, &guest.token, "POST", &format!("/api/bots/{}/chats", quotes.bot.id), Some(json!({}))).await;
+    assert_eq!(status, 200, "{text}");
+    let chat: protocol::Chat = serde_json::from_str(&text).unwrap();
+    let (status, text) = as_(&s, &guest.token, "POST", &format!("/api/chats/{}/messages", chat.id), Some(json!({ "text": "merhaba", "clientNonce": "n1" }))).await;
+    assert_eq!(status, 200, "{text}");
+    assert_eq!(as_(&s, &guest.token, "POST", &format!("/api/bots/{}/chats", stock.bot.id), Some(json!({}))).await.0, 404);
+    assert_eq!(as_(&s, &guest.token, "POST", &format!("/api/bots/{}/chats", open.bot.id), Some(json!({}))).await.0, 404);
+
+    // Nothing is made or changed, whatever the bot's own sharing would say.
+    for (method, path, body) in [
+        ("POST", "/api/bots".to_owned(), json!({ "name": "Mine" })),
+        ("PATCH", format!("/api/bots/{}", quotes.bot.id), json!({ "name": "Mine" })),
+        ("POST", guests.clone(), json!({ "email": "cem@example.com" })),
+        ("POST", "/api/pair".to_owned(), json!({})),
+        ("POST", "/api/ask-keys".to_owned(), json!({ "name": "k" })),
+        ("POST", format!("/api/groups/{}/join", space.id), json!({})),
+    ] {
+        let (status, text) = as_(&s, &guest.token, method, &path, Some(body)).await;
+        assert_eq!(status, 403, "{method} {path}: {text}");
+        assert!(text.contains("Misafir"), "{text}");
+    }
+    let me = protocol::Person { id: guest.me.id.clone(), name: guest.me.name.clone() };
+    assert!(s.app.hub.is_guest(&me.id));
+    let (status, text) = as_(&s, KEY, "PUT", &format!("/api/bots/{}/shares", quotes.bot.id), Some(json!({ "shares": [{ "person": me.id, "level": "edit" }] }))).await;
+    assert_eq!(status, 200, "{text}");
+    assert_eq!(s.app.hub.use_of(&me.id, &quotes.bot.id), Some(server::hub::Use::Talk), "a guest only talks");
+    assert_eq!(as_(&s, KEY, "PUT", &format!("/api/groups/{}/members", space.id), Some(json!({ "people": [me.id] }))).await.0, 400);
+    assert_eq!(as_(&s, KEY, "POST", "/api/group-chats", Some(json!({ "title": "G", "bots": [quotes.bot.id], "people": [me.id] }))).await.0, 400);
+
+    // The next ticket says "member", as the account knows no guests; they stay one, also after a restart.
+    let again = device(&s, &a.ticket(BOB, Role::Member, |_| {})).await;
+    assert_eq!(bots_of(&s, &again.token).await, ["Quotes"]);
+    // A second bot reaches them at once, with no second invite.
+    let sent = a.state.lock().unwrap().invites.len();
+    let (status, text) = as_(&s, KEY, "POST", &format!("/api/bots/{}/guests", stock.bot.id), Some(bob.clone())).await;
+    assert_eq!(status, 200, "{text}");
+    assert_eq!(a.state.lock().unwrap().invites.len(), sent);
+    s.shutdown().await;
+    let s = Server::start_with(dir.path(), |c| c.assistants = true).await;
+    let again = device(&s, &a.ticket(BOB, Role::Member, |_| {})).await;
+    assert_eq!(bots_of(&s, &again.token).await, ["Quotes", "Stock"]);
+
+    // Made a member, they have what the server's people have.
+    let (status, text) = as_(&s, KEY, "PATCH", &format!("/api/account/members/{}", me.id), Some(json!({ "role": "member" }))).await;
+    assert_eq!(status, 204, "{text}");
+    let member = device(&s, &a.ticket(BOB, Role::Member, |_| {})).await;
+    let names = bots_of(&s, &member.token).await;
+    assert!(names.contains(&"Open".to_owned()) && names.len() == 4, "with an assistant of their own: {names:?}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn someone_taken_off_the_server_comes_back_as_a_guest_for_the_bot_alone() {
+    let a = Stand::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let (status, text) = as_(&s, KEY, "POST", "/api/link", Some(json!({ "service": a.url, "token": CODE }))).await;
+    assert_eq!(status, 200, "{text}");
+    let before = new_bot(&s, KEY, "Before").await;
+    let quotes = new_bot(&s, KEY, "Quotes").await;
+    let bob = device(&s, &a.ticket(BOB, Role::Member, |_| {})).await;
+    let shares = json!({ "shares": [{ "person": bob.me.id, "level": "edit" }] });
+    assert_eq!(as_(&s, KEY, "PUT", &format!("/api/bots/{}/shares", before.bot.id), Some(shares)).await.0, 200);
+    assert!(bots_of(&s, &bob.token).await.contains(&"Before".to_owned()));
+    assert_eq!(as_(&s, KEY, "DELETE", &format!("/api/account/members/{}", bob.me.id), None).await.0, 204);
+
+    let (status, text) = as_(&s, KEY, "POST", &format!("/api/bots/{}/guests", quotes.bot.id), Some(json!({ "email": "bob@example.com" }))).await;
+    assert_eq!(status, 200, "{text}");
+    let invited = a.state.lock().unwrap().invites.last().unwrap()["person"].as_str().unwrap().to_owned();
+    let back = device(&s, &a.ticket(BOB, Role::Member, |c| c.person = Some(invited.clone()))).await;
+    assert_eq!(back.me.id, bob.me.id, "the account is the person it was");
+    assert_eq!(bots_of(&s, &back.token).await, ["Quotes"], "what was open to them before is not");
+    let people = state(&s, KEY).await.people;
+    assert!(people.iter().all(|p| p.id != invited), "one person, not two: {people:?}");
     s.shutdown().await;
 }

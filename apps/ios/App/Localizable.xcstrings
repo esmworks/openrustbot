@@ -247000,6 +247000,546 @@
           }
         }
       }
+    },
+    "Share by email" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المشاركة عبر البريد الإلكتروني"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per E-Mail teilen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir por correo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partager par e-mail"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ईमेल से साझा करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bagikan lewat email"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condividi via email"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Udostępnij e-mailem"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartilhar por e-mail"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поделиться по почте"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "E-postayla paylaş"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поділитися поштою"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chia sẻ qua email"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过邮箱共享"
+          }
+        }
+      }
+    },
+    "Invite" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "دعوة"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inviter"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आमंत्रित करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undang"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invita"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaproś"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convidar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пригласить"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Davet et"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запросити"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mời"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "邀请"
+          }
+        }
+      }
+    },
+    "guest.invite.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "من ليس على هذا الخادم تصله دعوة ويدخل ضيفًا: يتحدث مع هذا البوت فقط ولا يرى أي بوت أو مساحة أو شخص آخر هنا سواك. وإذا كانت محادثة البوت الرئيسية مفتوحة لمن شورك معهم فسيقرؤها أيضًا."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wer nicht auf diesem Server ist, erhält eine Einladung und kommt als Gast: Er spricht nur mit diesem Bot und sieht hier keine anderen Bots, Bereiche oder Personen außer dir. Ist der Hauptchat des Bots für die Mitnutzer offen, liest er ihn auch."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quien no está en este servidor recibe una invitación y entra como invitado: solo habla con este bot y no ve otros bots, espacios ni personas aquí, salvo a ti. Si el chat principal del bot está abierto a quienes se comparte, también lo lee."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une personne absente de ce serveur reçoit une invitation et entre comme invité : elle ne parle qu’avec ce bot et ne voit ici aucun autre bot, espace ni personne, sauf vous. Si la discussion principale du bot est ouverte à ceux avec qui il est partagé, elle la lit aussi."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "जो इस सर्वर पर नहीं है उसे निमंत्रण जाता है और वह अतिथि के रूप में आता है: वह केवल इस बॉट से बात करता है और यहाँ आपके अलावा कोई दूसरा बॉट, स्पेस या व्यक्ति नहीं देखता। यदि बॉट की मुख्य चैट साझा लोगों के लिए खुली है, तो वह उसे भी पढ़ता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orang yang tidak ada di server ini menerima undangan dan masuk sebagai tamu: ia hanya berbicara dengan bot ini dan tidak melihat bot, ruang, atau orang lain di sini selain Anda. Jika obrolan utama bot terbuka bagi yang dibagikan, ia juga membacanya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chi non è su questo server riceve un invito ed entra come ospite: parla solo con questo bot e qui non vede altri bot, spazi o persone tranne te. Se la chat principale del bot è aperta a chi è condiviso, legge anche quella."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Osoba spoza tego serwera dostaje zaproszenie i wchodzi jako gość: rozmawia tylko z tym botem i nie widzi tu innych botów, przestrzeni ani osób poza tobą. Jeśli główny czat bota jest otwarty dla tych, którym go udostępniono, też go czyta."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quem não está neste servidor recebe um convite e entra como convidado: só fala com este bot e não vê outros bots, espaços nem pessoas aqui, exceto você. Se o chat principal do bot estiver aberto a quem ele é compartilhado, também o lê."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тот, кого нет на этом сервере, получает приглашение и входит как гость: общается только с этим ботом и не видит здесь других ботов, пространств и людей, кроме вас. Если основной чат бота открыт тем, с кем им поделились, гость читает и его."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sunucuda olmayan kişiye davet gider ve misafir olarak girer: yalnızca bu botla konuşur; buradaki başka botları, alanları ve senden başka kimseyi görmez. Botun ana sohbeti paylaşılanlara açıksa onu da okur."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Той, кого немає на цьому сервері, отримує запрошення й заходить як гість: спілкується лише з цим ботом і не бачить тут інших ботів, просторів чи людей, крім вас. Якщо основний чат бота відкритий тим, з ким ним поділилися, гість читає і його."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Người chưa có trên máy chủ này sẽ nhận lời mời và vào với tư cách khách: họ chỉ trò chuyện với bot này và không thấy bot, không gian hay người nào khác ở đây ngoài bạn. Nếu cuộc trò chuyện chính của bot mở cho những người được chia sẻ, họ cũng đọc được."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不在此服务器上的人会收到邀请并以访客身份加入：只能与此机器人对话，看不到这里的其他机器人、空间或除你之外的人。如果机器人的主对话向共享对象开放，访客也能阅读。"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Someone who is not on this server gets an invite and comes in as a guest: they only talk with this bot and see no other bot, space or person here except you. If the bot's main chat is open to those it is shared with, they read it too."
+          }
+        }
+      }
+    },
+    "Guest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ضيف"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gast"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invité"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अतिथि"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamu"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ospite"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gość"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convidado"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Гость"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Misafir"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Гість"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khách"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "访客"
+          }
+        }
+      }
+    },
+    "Guest · has not accepted the invite yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ضيف · لم يقبل الدعوة بعد"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gast · hat die Einladung noch nicht angenommen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitado · aún no ha aceptado la invitación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invité · n’a pas encore accepté l’invitation"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अतिथि · निमंत्रण अभी स्वीकार नहीं किया"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamu · belum menerima undangan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ospite · non ha ancora accettato l’invito"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gość · nie przyjął jeszcze zaproszenia"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convidado · ainda não aceitou o convite"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Гость · ещё не принял приглашение"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Misafir · daveti henüz kabul etmedi"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Гість · ще не прийняв запрошення"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khách · chưa chấp nhận lời mời"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "访客 · 尚未接受邀请"
+          }
+        }
+      }
+    },
+    "%@ will be able to make bots of their own on this server and will see what is open to everyone here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سيتمكن %@ من إنشاء بوتات خاصة به على هذا الخادم وسيرى ما هو متاح للجميع هنا."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ kann dann eigene Bots auf diesem Server anlegen und sieht, was hier für alle offen ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ podrá crear sus propios bots en este servidor y verá lo que aquí está abierto a todos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ pourra créer ses propres bots sur ce serveur et verra ce qui y est ouvert à tous."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ इस सर्वर पर अपने बॉट बना सकेंगे और यहाँ सबके लिए खुली चीज़ें देख सकेंगे।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ dapat membuat bot sendiri di server ini dan melihat yang terbuka untuk semua orang di sini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ potrà creare bot propri su questo server e vedrà ciò che qui è aperto a tutti."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ będzie móc tworzyć własne boty na tym serwerze i zobaczy to, co jest tu otwarte dla wszystkich."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ poderá criar os próprios bots neste servidor e verá o que está aberto a todos aqui."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ сможет создавать своих ботов на этом сервере и увидит всё, что здесь открыто для всех."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bu sunucuda kendi botlarını kurabilecek ve burada herkese açık olanları görecek."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ зможе створювати власних ботів на цьому сервері й бачитиме все, що тут відкрито для всіх."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sẽ có thể tạo bot riêng trên máy chủ này và thấy những gì mở cho mọi người ở đây."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 将可以在此服务器上创建自己的机器人，并能看到这里对所有人开放的内容。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

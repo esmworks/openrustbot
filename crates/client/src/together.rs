@@ -13,6 +13,11 @@ impl Api {
         self.call(self.http.put(self.url(&format!("/api/bots/{bot}/shares"))).json(shares)).await
     }
 
+    /// Shares the bot with whoever has the address, inviting them when they are not on the server.
+    pub async fn invite_guest(&self, bot: &str, email: &str) -> anyhow::Result<protocol::Bot> {
+        self.call(self.http.post(self.url(&format!("/api/bots/{bot}/guests"))).json(&protocol::InviteGuest { email: email.to_owned() })).await
+    }
+
     /// Opens the person's chat with a bot of theirs to those the bot is shared with, or keeps it to the person.
     pub async fn set_together(&self, chat: &str, together: bool) -> anyhow::Result<Chat> {
         self.call(self.http.put(self.url(&format!("/api/chats/{chat}/together"))).json(&protocol::SetTogether { together })).await

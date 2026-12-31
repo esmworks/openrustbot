@@ -304,5 +304,8 @@
   "settings_memory_loose_ends_hint": "聊天安静一分钟后，一个小模型会读取最近的消息，把截止日期、你欠的回复、下一步和想法记到「今天」页面。截止前会在该聊天里提醒。每天最多查看你的聊天 12 次，其余次日再看；看起来像密钥或令牌的内容会被遮住。",
   "settings_memory_remind_from": "提醒开始时间",
   "settings_memory_remind_until": "提醒结束时间",
-  "settings_memory_remind_hint": "一天中提醒截止日期和承诺的时段，按你最近使用的应用所在时区计算。"
+  "settings_memory_remind_hint": "一天中提醒截止日期和承诺的时段，按你最近使用的应用所在时区计算。",
+  "settings_people_guest": "访客",
+  "settings_people_guest_waiting": "访客 · 尚未接受邀请",
+  "settings_people_guest_member_words": "{{name}} 将可以在此服务器上创建自己的机器人，并能看到这里对所有人开放的内容。"
 }

@@ -121,5 +121,8 @@
   "botpage_draw": "Çiz",
   "botpage_drawing": "Çiziliyor…",
   "botpage_draw_again": "Yeniden çiz",
-  "botpage_picture_not_kept": "Bot oluşturuldu ama görseli kaydedilemedi: {{error}}"
+  "botpage_picture_not_kept": "Bot oluşturuldu ama görseli kaydedilemedi: {{error}}",
+  "botpage_guest_email": "E-postayla paylaş",
+  "botpage_guest_hint": "Bu sunucuda olmayan kişiye davet gider ve misafir olarak girer: yalnızca bu botla konuşur; buradaki başka botları, alanları ve senden başka kimseyi görmez. Botun ana sohbeti paylaşılanlara açıksa onu da okur.",
+  "botpage_guest_send": "Davet et"
 }

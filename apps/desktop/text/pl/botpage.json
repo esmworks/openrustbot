@@ -121,5 +121,8 @@
   "botpage_draw": "Rysuj",
   "botpage_drawing": "Rysowanie…",
   "botpage_draw_again": "Narysuj ponownie",
-  "botpage_picture_not_kept": "Bot został utworzony, ale jego obraz nie został zapisany: {{error}}"
+  "botpage_picture_not_kept": "Bot został utworzony, ale jego obraz nie został zapisany: {{error}}",
+  "botpage_guest_email": "Udostępnij e-mailem",
+  "botpage_guest_hint": "Osoba spoza tego serwera dostaje zaproszenie i wchodzi jako gość: rozmawia tylko z tym botem i nie widzi tu innych botów, przestrzeni ani osób poza tobą. Jeśli główny czat bota jest otwarty dla tych, którym go udostępniono, też go czyta.",
+  "botpage_guest_send": "Zaproś"
 }

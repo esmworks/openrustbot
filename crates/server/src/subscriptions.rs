@@ -265,6 +265,10 @@ pub async fn list_route(State(app): State<Arc<App>>, axum::Extension(caller): ax
             one.install_error = None;
             one.accounts.iter_mut().for_each(|a| a.sign_in = None);
         }
+        // Whose accounts the server runs on is not a guest's to know.
+        if app.hub.is_guest(&caller.person.id) {
+            one.accounts.clear();
+        }
         out.push(one);
     }
     Ok(Json(out))

@@ -116,26 +116,30 @@ pub(super) fn shares(s: &Host, p: &Pal) -> Vec<El> {
         .unwrap_or_default();
     let others: Vec<&protocol::PersonInfo> = s.people.iter().filter(|x| Some(x.id.as_str()) != me).collect();
     let everyone = el().key("everyone-face").w(28.0).h(28.0).center().child(icon(&shell::USERS, 16.0).color(p.muted));
-    let mut rows = vec![share_row(s, p, None, t!("botpage_everyone"), everyone)];
+    let mut rows = vec![share_row(s, p, None, t!("botpage_everyone"), None, everyone)];
     for x in &others {
-        rows.push(share_row(s, p, Some(x.id.clone()), &x.name, person_face(p, &x.name)));
+        rows.push(share_row(s, p, Some(x.id.clone()), &x.name, crate::sharing::guest_words(x), person_face(p, &x.name)));
     }
     if others.is_empty() {
         rows.push(empty(p, "no-people", t!("botpage_no_people")));
     }
+    rows.extend(crate::sharing::invite(s, p));
     vec![card(p, "shares", None, Some(t!("botpage_sharing_hint", owner = owner)), rows)]
 }
 
-/// One row of the share list: who, and a list of what they may do.
-fn share_row(s: &Host, p: &Pal, person: Option<String>, name: &str, face: El) -> El {
+/// One row of the share list: who, what a guest is (`guest`), and a list of what they may do. "Everyone" leaves guests
+/// out, and they only talk.
+fn share_row(s: &Host, p: &Pal, person: Option<String>, name: &str, guest: Option<&str>, face: El) -> El {
     let key = person.clone().unwrap_or_else(|| "all".into());
-    let levels: [(&str, Option<ShareLevel>); 3] = if person.is_none() {
-        [(t!("botpage_level_none"), None), (t!("botpage_level_talk"), Some(ShareLevel::Talk)), (t!("botpage_level_edit"), Some(ShareLevel::Edit))]
+    let levels: Vec<(&str, Option<ShareLevel>)> = if guest.is_some() {
+        vec![(t!("botpage_level_none"), None), (t!("botpage_level_talk"), Some(ShareLevel::Talk))]
+    } else if person.is_none() {
+        vec![(t!("botpage_level_none"), None), (t!("botpage_level_talk"), Some(ShareLevel::Talk)), (t!("botpage_level_edit"), Some(ShareLevel::Edit))]
     } else {
-        [(t!("botpage_level_same"), None), (t!("botpage_level_talk"), Some(ShareLevel::Talk)), (t!("botpage_level_edit"), Some(ShareLevel::Edit))]
+        vec![(t!("botpage_level_same"), None), (t!("botpage_level_talk"), Some(ShareLevel::Talk)), (t!("botpage_level_edit"), Some(ShareLevel::Edit))]
     };
     let level = s.share_level(person.as_deref());
-    let current = levels.iter().find(|(_, l)| *l == level).map_or(levels[0].0, |(w, _)| *w);
+    let current = levels.iter().find(|(_, l)| *l == level).or(levels.first()).map_or("", |(w, _)| *w);
     let options: Vec<String> = levels.iter().map(|(w, _)| (*w).to_owned()).collect();
     let open = s.bot_panel.share_open.as_deref() == Some(key.as_str());
     let (toggle_key, who) = (key.clone(), person.clone());
@@ -157,7 +161,7 @@ fn share_row(s: &Host, p: &Pal, person: Option<String>, name: &str, face: El) ->
         });
     let mut trigger = el();
     ui::mount(p, |k, layer| trigger = select.build(k, layer));
-    item(p, &format!("share-row-{key}"), Some(face), name, None, vec![trigger])
+    item(p, &format!("share-row-{key}"), Some(face), name, guest.map(str::to_owned), vec![trigger])
 }
 
 /// A person's initials in a small circle.
