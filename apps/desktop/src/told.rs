@@ -12,6 +12,7 @@ pub(crate) struct Told {
     suggestions: Option<u64>,
     suggested: Option<u64>,
     cases: u64,
+    github: u64,
     lessons: Option<u64>,
     connections: u64,
     profile: u64,
@@ -36,6 +37,11 @@ impl Host {
         if self.told.lessons != Some(version) {
             self.told.lessons = Some(version);
             self.load_note_suggestions();
+        }
+        let version = self.store.github_repos_changes();
+        if self.told.github != version {
+            self.told.github = version;
+            self.read_github();
         }
         let version = self.store.behaviour_cases_changes();
         if self.told.cases != version {

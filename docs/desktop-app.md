@@ -103,6 +103,7 @@ Pressing a bot's face, or the model in the header, opens the bot's page:
 - its group (or a new one), instructions, engine and model;
 - sharing, and whether it is a manager;
 - its routines and notes;
+- its version history, task checks, behaviour checks and GitHub repositories (`working-with-bots.md`);
 - Archive, which takes it out of the list until it is brought back from the groups in the settings.
 
 Changes wait for Save. The plus at the top of the list opens the same page empty, to make a bot, which then opens in its

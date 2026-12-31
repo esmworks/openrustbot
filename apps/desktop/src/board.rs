@@ -756,7 +756,7 @@ fn task_body(s: &Host, p: &Pal, t: &Task) -> El {
     } else if t.bot.is_some() && !closed(t.status) && t.status != TaskStatus::InProgress {
         c = c.child(text(t!("board_start_hint")).font(type_::LABEL).color(p.muted).wrap());
     }
-    c.child(description(s, p, t)).children(crate::task_checks::section(s, p, t)).child(crate::board_links::parts_section(s, p, t)).child(activity(s, p, t))
+    c.child(description(s, p, t)).children(crate::github_repos::section(p, t)).children(crate::task_checks::section(s, p, t)).child(crate::board_links::parts_section(s, p, t)).child(activity(s, p, t))
 }
 
 /// The task's labels as chips with a cross each, then a field where a word and Return adds one.
@@ -871,7 +871,7 @@ fn activity(s: &Host, p: &Pal, t: &Task) -> El {
             .child(text(format!("{} · {}", t!("board_opened_event", who = who), shell::day_label(t.created_at, s.now_ms))).font(type_::LABEL).color(p.muted)),
     );
     for m in &t.comments {
-        let (face, who) = author(s, p, m.bot.as_deref(), 28.0);
+        let (face, who) = if m.github { (el().w(28.0).h(28.0).radius(14.0).center().fill(shell::soft(p)).child(icon(&shell::WEBHOOK, 14.0).color(p.muted)), "GitHub".to_owned()) } else { author(s, p, m.bot.as_deref(), 28.0) };
         let bubble = col()
             .key("comment-bubble")
             .grow(1.0)
@@ -889,7 +889,7 @@ fn activity(s: &Host, p: &Pal, t: &Task) -> El {
                     .child(text(shell::day_label(m.created_at, s.now_ms)).font(type_::LABEL).color(p.faint)),
             )
             .child(el().key("comment-text").w_full().child(session_view::timeline::markdown_view::<Host>(p, &m.text, 1.0, false)));
-        let bubble = if m.bot.is_some() { bubble.fill(p.layer1).border(1.0, p.border_muted) } else { bubble.fill(shell::soft(p)) };
+        let bubble = if m.bot.is_some() || m.github { bubble.fill(p.layer1).border(1.0, p.border_muted) } else { bubble.fill(shell::soft(p)) };
         c = c.child(row().key(format!("comment-{}", m.id)).w_full().gap(12.0).child(face).child(bubble));
     }
     c

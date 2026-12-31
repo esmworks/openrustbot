@@ -170,6 +170,21 @@ pub(crate) fn page(s: &Host, p: &Pal, bot: &str) -> Option<Vec<El>> {
     Some(out)
 }
 
+/// A value to be taken elsewhere, with a button that copies it.
+pub(crate) fn copy_line(p: &Pal, key: &str, label: &str, value: String) -> El {
+    let copied = value.clone();
+    let boxed = el().w_full().min_w(0.0).px(12.0).py(9.0).radius(12.0).fill(p.layer2).child(text(value).font(TextStyle::new(13.0, 400.0)).color(p.text).truncate().min_w(0.0).selectable(true));
+    crate::botpage::labelled(p, key, label, None).child(
+        row()
+            .key(format!("{key}-row"))
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(boxed.key(format!("{key}-box")).grow(1.0).shrink())
+            .child(small_button(p, &format!("{key}-copy"), t!("routine_settings_copy"), &shell::COPY, true).on_press(move |_: &mut Host, tx: &mut Tx| tx.copy(copied.clone()))),
+    )
+}
+
 /// The address and the secret just made, which no later page can show.
 fn shown_once(s: &Host, p: &Pal, made: &MadeBotWebhook) -> El {
     let base = s.api.endpoint().base;
@@ -191,19 +206,7 @@ fn shown_once(s: &Host, p: &Pal, made: &MadeBotWebhook) -> El {
         .child(text(t!("webhooks_made", name = made.webhook.label)).font(TextStyle::new(14.0, 600.0)).color(p.text).wrap())
         .child(text(t!("webhooks_once")).font(type_::LABEL).color(p.muted).wrap());
     for (label, key, value) in lines {
-        let copied = value.clone();
-        let boxed = el().w_full().min_w(0.0).px(12.0).py(9.0).radius(12.0).fill(p.layer2).child(text(value).font(TextStyle::new(13.0, 400.0)).color(p.text).truncate().min_w(0.0).selectable(true));
-        out = out.child(
-            crate::botpage::labelled(p, key, label, None).child(
-                row()
-                    .key(format!("{key}-row"))
-                    .w_full()
-                    .gap(8.0)
-                    .center_y()
-                    .child(boxed.key(format!("{key}-box")).grow(1.0).shrink())
-                    .child(small_button(p, &format!("{key}-copy"), t!("routine_settings_copy"), &shell::COPY, true).on_press(move |_: &mut Host, tx: &mut Tx| tx.copy(copied.clone()))),
-            ),
-        );
+        out = out.child(copy_line(p, key, label, value));
     }
     let near = made.path.is_some() && crate::routine_settings::local_only(&base);
     out.children(near.then(|| text(t!("routine_hook_local_only")).key("webhook-local").font(type_::LABEL).color(p.warning).wrap()))

@@ -230,3 +230,37 @@ impl crate::Api {
         self.call_empty(self.http.delete(self.url(&format!("/api/bots/{bot}/case-runs/{run}")))).await
     }
 }
+
+/// The GitHub repositories whose issues become tasks of a bot.
+impl crate::Api {
+    pub async fn github_repos(&self, bot: &str) -> anyhow::Result<protocol::GithubRepos> {
+        self.call(self.http.get(self.url(&format!("/api/bots/{bot}/github-repos")))).await
+    }
+
+    pub async fn add_github_repo(&self, bot: &str, new: &protocol::NewGithubRepo) -> anyhow::Result<protocol::GithubRepo> {
+        self.call(self.http.post(self.url(&format!("/api/bots/{bot}/github-repos"))).json(new)).await
+    }
+
+    pub async fn edit_github_repo(&self, bot: &str, id: &str, change: &protocol::EditGithubRepo) -> anyhow::Result<protocol::GithubRepo> {
+        self.call(self.http.patch(self.url(&format!("/api/bots/{bot}/github-repos/{id}"))).json(change)).await
+    }
+
+    /// Takes it off the board; its tasks stay.
+    pub async fn remove_github_repo(&self, bot: &str, id: &str) -> anyhow::Result<()> {
+        self.call_empty(self.http.delete(self.url(&format!("/api/bots/{bot}/github-repos/{id}")))).await
+    }
+
+    /// Has it read now.
+    pub async fn look_at_github_repo(&self, bot: &str, id: &str) -> anyhow::Result<()> {
+        self.call_empty(self.http.post(self.url(&format!("/api/bots/{bot}/github-repos/{id}/look")))).await
+    }
+
+    /// An address GitHub may call for it, with a new secret.
+    pub async fn github_webhook(&self, bot: &str, id: &str) -> anyhow::Result<protocol::GithubWebhook> {
+        self.call(self.http.post(self.url(&format!("/api/bots/{bot}/github-repos/{id}/webhook")))).await
+    }
+
+    pub async fn close_github_webhook(&self, bot: &str, id: &str) -> anyhow::Result<()> {
+        self.call_empty(self.http.delete(self.url(&format!("/api/bots/{bot}/github-repos/{id}/webhook")))).await
+    }
+}

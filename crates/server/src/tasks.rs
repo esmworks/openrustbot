@@ -21,7 +21,7 @@ const REPORT_MAX: usize = 8_000;
 const COLUMNS: &str =
     "id, number, title, description, status, priority, bot, chat, position, labels, created_by_bot, created_at, updated_at, parent";
 
-fn task_of(r: &sqlx::sqlite::SqliteRow, comments: Vec<TaskComment>, needs: Vec<String>, check: Option<protocol::TaskCheckRun>) -> Task {
+fn task_of(r: &sqlx::sqlite::SqliteRow, comments: Vec<TaskComment>, needs: Vec<String>, check: Option<protocol::TaskCheckRun>, issue: Option<protocol::TaskIssue>) -> Task {
     Task {
         id: r.get(0),
         number: r.get::<i64, _>(1) as u32,
@@ -40,6 +40,7 @@ fn task_of(r: &sqlx::sqlite::SqliteRow, comments: Vec<TaskComment>, needs: Vec<S
         parent: r.get(13),
         needs,
         check,
+        issue,
     }
 }
 
@@ -48,7 +49,7 @@ async fn comments_of(app: &App, ids: &[String]) -> anyhow::Result<Vec<(String, T
         return Ok(vec![]);
     }
     let marks = vec!["?"; ids.len()].join(", ");
-    let sql = format!("SELECT task, id, bot, text, created_at FROM task_comments WHERE task IN ({marks}) ORDER BY created_at, rowid");
+    let sql = format!("SELECT task, id, bot, text, created_at, github FROM task_comments WHERE task IN ({marks}) ORDER BY created_at, rowid");
     let mut q = sqlx::query(&sql);
     for id in ids {
         q = q.bind(id);
@@ -56,7 +57,7 @@ async fn comments_of(app: &App, ids: &[String]) -> anyhow::Result<Vec<(String, T
     Ok(q.fetch_all(&app.hub.read)
         .await?
         .iter()
-        .map(|r| (r.get(0), TaskComment { id: r.get(1), bot: r.get(2), text: r.get(3), created_at: r.get(4) }))
+        .map(|r| (r.get(0), TaskComment { id: r.get(1), bot: r.get(2), text: r.get(3), created_at: r.get(4), github: r.get(5) }))
         .collect())
 }
 
@@ -70,12 +71,13 @@ pub async fn list(app: &App, owner: &str) -> anyhow::Result<Vec<Task>> {
     let mut comments = comments_of(app, &ids).await?;
     let mut needs = task_links::needs_of(app, owner).await?;
     let mut checks = crate::task_checks::last_of(app, owner, None).await?;
+    let mut issues = crate::github_issues::of_tasks(app, owner, None).await?;
     Ok(rows
         .iter()
         .map(|r| {
             let id: String = r.get(0);
             let mine = comments.extract_if(.., |(t, _)| *t == id).map(|(_, c)| c).collect();
-            task_of(r, mine, needs.remove(&id).unwrap_or_default(), checks.remove(&id))
+            task_of(r, mine, needs.remove(&id).unwrap_or_default(), checks.remove(&id), issues.remove(&id))
         })
         .collect())
 }
@@ -94,7 +96,8 @@ pub async fn get(app: &App, owner: &str, reference: &str) -> anyhow::Result<Opti
     let comments = comments_of(app, std::slice::from_ref(&id)).await?.into_iter().map(|(_, c)| c).collect();
     let needs = task_links::needs_of(app, owner).await?.remove(&id).unwrap_or_default();
     let check = crate::task_checks::last_of(app, owner, Some(&id)).await?.remove(&id);
-    Ok(Some(task_of(&r, comments, needs, check)))
+    let issue = crate::github_issues::of_tasks(app, owner, Some(&id)).await?.remove(&id);
+    Ok(Some(task_of(&r, comments, needs, check, issue)))
 }
 
 /// The task a chat is worked on in, with its owner.
@@ -166,6 +169,15 @@ pub(crate) async fn announce(app: &App, owner: &str, id: &str) -> anyhow::Result
 /// Opens a task. `by_bot` is the bot that opens it; `start` false keeps a task given to a bot waiting for the
 /// person instead of starting the bot.
 pub async fn create(app: &App, owner: &str, new: &NewTask, by_bot: Option<&str>, start: bool) -> Result<Task, Error> {
+    create_with(app, owner, new, by_bot, start, None).await
+}
+
+/// Opens the task of a GitHub issue, which waits to be started, together with the row that ties the two.
+pub(crate) async fn create_of_issue(app: &App, owner: &str, new: &NewTask, tie: &crate::github_issues::Tie<'_>) -> Result<Task, Error> {
+    create_with(app, owner, new, None, false, Some(tie)).await
+}
+
+async fn create_with(app: &App, owner: &str, new: &NewTask, by_bot: Option<&str>, start: bool, tie: Option<&crate::github_issues::Tie<'_>>) -> Result<Task, Error> {
     let title = checked_title(&new.title)?;
     let description = checked_text(&new.description)?;
     if let Some(bot) = new.bot.as_deref().filter(|b| !b.is_empty()) {
@@ -201,6 +213,9 @@ pub async fn create(app: &App, owner: &str, new: &NewTask, by_bot: Option<&str>,
         .await
         .map_err(anyhow::Error::from)?;
         task_links::set_needs(&mut tx, &id, &new.needs).await?;
+        if let Some(tie) = tie {
+            tie.put(&mut tx, &id).await?;
+        }
         tx.commit().await.map_err(anyhow::Error::from)?;
     }
     if bot.is_some() && start {
@@ -395,6 +410,15 @@ async fn add_comment(app: &App, task: &str, bot: Option<&str>, text: &str) -> an
     Ok(())
 }
 
+/// Notes on a task what happened on GitHub to the issue it came from; nobody is started by it.
+pub(crate) async fn github_says(conn: &mut sqlx::SqliteConnection, task: &str, text: &str) -> anyhow::Result<()> {
+    let now = now_ms();
+    // A task deleted since takes no comment.
+    sqlx::query("INSERT INTO task_comments (id, task, text, created_at, github) SELECT ?, id, ?, ?, 1 FROM tasks WHERE id = ?").bind(new_id()).bind(text).bind(now).bind(task).execute(&mut *conn).await?;
+    sqlx::query("UPDATE tasks SET updated_at = ? WHERE id = ?").bind(now).bind(task).execute(&mut *conn).await?;
+    Ok(())
+}
+
 /// Starts the task's bot on it, in the task's chat, made the first time and again for a new bot. `comment` is the
 /// person's comment that sends the bot back; without one, the bot reads the whole task.
 async fn begin(app: &App, owner: &str, id: &str, comment: Option<&str>) -> Result<(), Error> {
@@ -445,7 +469,7 @@ async fn begin(app: &App, owner: &str, id: &str, comment: Option<&str>) -> Resul
                 task.comments
                     .iter()
                     .map(|c| {
-                        let who = if c.bot.is_some() { "bot" } else { "person" };
+                        let who = if c.github { "GitHub" } else if c.bot.is_some() { "bot" } else { "person" };
                         format!("- {who}: {}", c.text.chars().take(1000).collect::<String>())
                     })
                     .collect::<Vec<_>>()
@@ -467,7 +491,7 @@ async fn begin(app: &App, owner: &str, id: &str, comment: Option<&str>) -> Resul
         }
     };
     // A program's words are told as such, and marked for what reads the chat later (`asked_words`).
-    let by_key = crate::ask_mcp::wrote_task(app, &task.id).await;
+    let by_key = crate::asked_words::on_task(app, &task.id).await;
     let prompt = format!("{}{prompt}", crate::asked_words::aside(by_key));
     let nonce = if by_key { format!("{}{}", crate::ask_api::NONCE_PREFIX, new_id()) } else { new_id() };
     // What starts the work shows in the task's chat as the person's, as a routine's prompt does.

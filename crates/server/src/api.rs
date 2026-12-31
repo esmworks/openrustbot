@@ -279,6 +279,7 @@ pub fn router(app: AppState) -> Router {
         .merge(crate::instruction_suggestions::routes())
         .merge(crate::behaviour_cases::routes())
         .merge(crate::run_lessons::routes())
+        .merge(crate::github_issues::routes())
         .merge(crate::local_events::routes())
         .merge(crate::fallback_chain::routes())
         .merge(crate::second_factor::routes())
@@ -299,6 +300,7 @@ pub fn router(app: AppState) -> Router {
         .route("/api/hooks/routines/{routine}/{token}", post(routine_hook))
         // The same for one address of a bot; see `bot_webhooks`.
         .route(crate::bot_webhooks::CALL_PATH, post(crate::bot_webhooks::called))
+        .route(crate::github_issues::CALL_PATH, post(crate::github_issues::called))
         // A mail relay cannot send the access key: its own secret stands for it, for handing over mail only.
         .route(crate::bot_mail::IN_PATH, post(crate::bot_mail::inbound).layer(axum::extract::DefaultBodyLimit::max(crate::bot_mail::MESSAGE_MAX)))
         // A calendar app cannot send the access key: the secret in the path stands for the person's routine calendar.

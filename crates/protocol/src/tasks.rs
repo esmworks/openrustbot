@@ -116,6 +116,9 @@ pub struct Task {
     /// The checks last run on its bot's work, with the output of a failed one cut short.
     #[serde(default)]
     pub check: Option<crate::TaskCheckRun>,
+    /// The GitHub issue it came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<crate::TaskIssue>,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -127,6 +130,9 @@ pub struct TaskComment {
     /// The bot that wrote it; none for the person.
     #[serde(default)]
     pub bot: Option<String>,
+    /// Neither wrote it: it tells what happened on GitHub to the task's issue.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub github: bool,
     pub text: String,
     pub created_at: i64,
 }

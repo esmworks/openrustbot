@@ -53,6 +53,7 @@ mod delegation;
 mod task_checks;
 mod behaviour_cases;
 mod run_lessons;
+mod github_repos;
 mod fallbacks;
 mod bot_admin;
 mod bot_history;

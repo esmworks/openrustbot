@@ -25,6 +25,7 @@ pub(crate) enum Part {
     Mail,
     ChatApps,
     Webhooks,
+    Github,
     Delegation,
     Sharing,
     Vault,
@@ -70,6 +71,7 @@ impl Part {
             Part::Limits => t!("botpage_limits"),
             Part::Checks => t!("checks_title"),
             Part::Cases => t!("cases_title"),
+            Part::Github => t!("github_title"),
             Part::SecondYes => t!("second_title"),
             Part::Reviews => t!("reviews_title"),
         }
@@ -93,6 +95,7 @@ impl Part {
             Part::Limits => Some(t!("botpage_limits_hint")),
             Part::Checks => Some(t!("checks_hint")),
             Part::Cases => Some(t!("cases_hint")),
+            Part::Github => Some(t!("github_hint")),
             Part::SecondYes => Some(t!("second_hint")),
             Part::Reviews => Some(t!("reviews_hint")),
             _ => None,
@@ -110,6 +113,7 @@ impl Host {
         self.load_checks(id);
         self.load_cases(id);
         self.load_run_lessons(id);
+        self.load_github(id);
         self.load_fallbacks(id);
         self.load_bot_admin(id);
         self.load_history(id);
@@ -287,6 +291,7 @@ fn part_body(s: &Host, p: &Pal, bot: Option<&Bot>, mine: bool, part: Part) -> Op
         Part::Delegation => crate::delegation::page(s, p, &f.bot),
         Part::Checks => crate::task_checks::page(s, p, &f.bot),
         Part::Cases => crate::behaviour_cases::page(s, p, &f.bot),
+        Part::Github => crate::github_repos::page(s, p, &f.bot),
         Part::Fallbacks => crate::fallbacks::page(s, p, &f.bot),
         Part::ServerAdmin => crate::bot_admin::page(s, p, &f.bot),
         Part::Servers => crate::servers::linked::page(s, p, &f.bot).filter(|_| mine),
@@ -322,6 +327,7 @@ fn groups(s: &Host, p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<E
     let (admin, servers) = (crate::bot_admin::of_bot(s, &f.bot), crate::servers::linked::of_bot(s, &f.bot));
     let (history, checks) = (crate::bot_history::of_bot(s, &f.bot), crate::task_checks::of_bot(s, &f.bot));
     let cases = crate::behaviour_cases::of_bot(s, &f.bot);
+    let github = crate::github_repos::of_bot(s, &f.bot);
     let has = |part: Part| {
         part_available(p, f, mine, part)
             && match part {
@@ -335,6 +341,7 @@ fn groups(s: &Host, p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<E
                 Part::History => history.is_some(),
                 Part::Checks => checks.is_some(),
                 Part::Cases => cases.is_some(),
+                Part::Github => github.is_some(),
                 // Every server has an assistant of its own already.
                 Part::Servers => servers.is_some() && !assistant,
                 _ => true,
@@ -361,6 +368,7 @@ fn groups(s: &Host, p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<E
         (Part::ChatApps, Part::ChatApps.title(), &shell::MESSAGE_SQUARE_TEXT, None),
         (Part::Delegation, Part::Delegation.title(), &shell::BOT, delegation.clone()),
         (Part::Webhooks, Part::Webhooks.title(), &shell::WEBHOOK, count(webhooks)),
+        (Part::Github, Part::Github.title(), &shell::LAYOUT_GRID, github.clone()),
         (Part::Sharing, Part::Sharing.title(), &shell::USERS, None),
         (Part::Servers, Part::Servers.title(), &shell::SERVER, servers.clone()),
     ];
@@ -394,7 +402,7 @@ fn groups(s: &Host, p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<E
 /// Whether the bot has this part to open: some are only its owner's, some only on a server that has them.
 fn part_available(p: &Pal, f: &BotPanel, mine: bool, part: Part) -> bool {
     match part {
-        Part::Look | Part::Instructions | Part::Model | Part::Vault | Part::Webhooks | Part::Delegation | Part::Fallbacks | Part::ServerAdmin | Part::History | Part::Checks | Part::Cases => true,
+        Part::Look | Part::Instructions | Part::Model | Part::Vault | Part::Webhooks | Part::Delegation | Part::Fallbacks | Part::ServerAdmin | Part::History | Part::Checks | Part::Cases | Part::Github => true,
         Part::Voice => crate::bot_form::voice(p, f).is_some(),
         Part::Notes => f.notes.is_some(),
         Part::Tables => f.tables.is_some(),

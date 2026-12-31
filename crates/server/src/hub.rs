@@ -247,6 +247,7 @@ impl Hub {
             | ServerMsg::InstructionSuggestionsChanged { person: whose, .. }
             | ServerMsg::BehaviourCasesChanged { person: whose, .. }
             | ServerMsg::NoteSuggestionsChanged { person: whose, .. }
+            | ServerMsg::GithubReposChanged { person: whose, .. }
             | ServerMsg::ConnectionsChanged { person: whose, .. }
             | ServerMsg::ProfileChanged { person: whose, .. }
             | ServerMsg::ChatsRead { person: whose, .. }

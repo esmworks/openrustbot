@@ -656,6 +656,29 @@
             "person": {
               "type": "string"
             },
+            "type": {
+              "type": "string",
+              "const": "github_repos.changed"
+            }
+          },
+          "required": [
+            "type",
+            "rev",
+            "person"
+          ],
+          "description": "The GitHub repositories on `person`'s board, or how reading them goes, changed; only they are sent it. A client\nthat shows them reads `GET /api/bots/{bot}/github-repos` again."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "rev": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "person": {
+              "type": "string"
+            },
             "bot": {
               "type": "string"
             },
@@ -4697,6 +4720,17 @@
           "description": "The checks last run on its bot's work, with the output of a failed one cut short.",
           "default": null
         },
+        "issue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskIssue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The GitHub issue it came from."
+        },
         "createdAt": {
           "type": "integer",
           "format": "int64"
@@ -4752,6 +4786,10 @@
           ],
           "description": "The bot that wrote it; none for the person.",
           "default": null
+        },
+        "github": {
+          "type": "boolean",
+          "description": "Neither wrote it: it tells what happened on GitHub to the task's issue."
         },
         "text": {
           "type": "string"
@@ -4937,6 +4975,103 @@
         "ms"
       ],
       "description": "What one command gave."
+    },
+    "TaskIssue": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string",
+          "description": "`owner/name`."
+        },
+        "number": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "url": {
+          "type": "string"
+        },
+        "open": {
+          "type": "boolean"
+        },
+        "pulls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskPull"
+          },
+          "default": []
+        },
+        "report": {
+          "$ref": "#/$defs/IssueReport",
+          "description": "Whether the issue was told that the task is done.",
+          "default": "none"
+        },
+        "reportError": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why it was not yet.",
+          "default": null
+        }
+      },
+      "required": [
+        "repo",
+        "number",
+        "url",
+        "open"
+      ],
+      "description": "The issue a task came from, with the pull requests that name it."
+    },
+    "TaskPull": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/PullState"
+        },
+        "draft": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "number",
+        "title",
+        "url",
+        "branch",
+        "state"
+      ]
+    },
+    "PullState": {
+      "type": "string",
+      "enum": [
+        "open",
+        "closed",
+        "merged"
+      ]
+    },
+    "IssueReport": {
+      "type": "string",
+      "enum": [
+        "none",
+        "waiting",
+        "sent",
+        "gave_up"
+      ]
     },
     "ComputerState": {
       "type": "object",
@@ -7415,6 +7550,271 @@
         "summary"
       ],
       "description": "A step the bot took in a trial."
+    },
+    "GithubRepos": {
+      "type": "object",
+      "properties": {
+        "repos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GithubRepo"
+          },
+          "default": []
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GithubAccount"
+          },
+          "description": "The GitHub connections the bot may use.",
+          "default": []
+        }
+      },
+      "description": "`GET /api/bots/{bot}/github-repos`: the repositories whose issues become tasks of this bot. Only the bot's owner\nreads and sets them."
+    },
+    "GithubRepo": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "bot": {
+          "type": "string"
+        },
+        "connection": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The connection it is read with; none once that was removed.",
+          "default": null
+        },
+        "name": {
+          "type": "string",
+          "description": "`owner/name`, as GitHub last gave it."
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Only issues with one of these labels; empty takes every issue.",
+          "default": []
+        },
+        "start": {
+          "type": "boolean",
+          "description": "The bot starts on an issue by itself when someone who works on the repository opened it.",
+          "default": false
+        },
+        "close": {
+          "type": "boolean",
+          "description": "Done comments on the issue and closes it.",
+          "default": false
+        },
+        "report": {
+          "type": "boolean",
+          "description": "That comment carries the bot's last report.",
+          "default": false
+        },
+        "mergedDone": {
+          "type": "boolean",
+          "description": "A merged pull request moves the task to done.",
+          "default": false
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "webhook": {
+          "type": "boolean",
+          "description": "GitHub may call the server for it.",
+          "default": false
+        },
+        "polledAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "When it was last read.",
+          "default": null
+        },
+        "nextAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "When it is read next.",
+          "default": null
+        },
+        "problem": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why it could not be read, in the reader's language.",
+          "default": null
+        },
+        "waiting": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Issues that wait to be told that their task is done.",
+          "default": 0
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "id",
+        "bot",
+        "name",
+        "createdAt"
+      ]
+    },
+    "GithubAccount": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The connection's id."
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "NewGithubRepo": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string",
+          "description": "`owner/name`, or the repository's address."
+        },
+        "connection": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The connection to read it with; the first GitHub connection the bot may use when left out.",
+          "default": null
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "start": {
+          "type": "boolean",
+          "default": false
+        },
+        "close": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "On unless told otherwise.",
+          "default": null
+        },
+        "report": {
+          "type": "boolean",
+          "default": false
+        },
+        "mergedDone": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "On unless told otherwise.",
+          "default": null
+        },
+        "backfill": {
+          "type": "boolean",
+          "description": "Brings in the issues that are open now, once. Their tasks wait for the person.",
+          "default": false
+        }
+      },
+      "required": [
+        "repo"
+      ],
+      "description": "`POST /api/bots/{bot}/github-repos`."
+    },
+    "EditGithubRepo": {
+      "type": "object",
+      "properties": {
+        "connection": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "labels": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "start": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "close": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "report": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "mergedDone": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "description": "`PATCH /api/bots/{bot}/github-repos/{id}`: the fields given change."
+    },
+    "GithubWebhook": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Under the server's own address."
+        },
+        "secret": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "secret"
+      ],
+      "description": "`POST /api/bots/{bot}/github-repos/{id}/webhook`: what is written into the repository's webhook settings. The secret\nis given this once; asking again makes a new one."
     },
     "RunLessons": {
       "type": "object",

@@ -88,7 +88,7 @@ async fn tasks(app: &App, person: &str, bot: &str, since: i64) -> anyhow::Result
     let mut out = vec![];
     for r in &rows {
         let (id, chat): (String, String) = (r.get("id"), r.get("chat"));
-        if !alone(app, &chat).await? || crate::ask_mcp::wrote_task(app, &id).await {
+        if !alone(app, &chat).await? || crate::asked_words::on_task(app, &id).await {
             continue;
         }
         let status: String = r.get("status");

@@ -284,6 +284,16 @@ public struct ServerMsgNoteSuggestionsChanged: Codable, Sendable, Equatable {
     }
 }
 
+public struct ServerMsgGithubReposChanged: Codable, Sendable, Equatable {
+    public var rev: UInt64
+    public var person: String
+
+    public init(rev: UInt64, person: String) {
+        self.rev = rev
+        self.person = person
+    }
+}
+
 public struct ServerMsgBehaviourCasesChanged: Codable, Sendable, Equatable {
     public var rev: UInt64
     public var person: String
@@ -491,6 +501,9 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// The notes suggested to `person` from their bots' finished work changed; only they are sent it. A client reads
     /// `GET /api/note-suggestions` again.
     case noteSuggestionsChanged(ServerMsgNoteSuggestionsChanged)
+    /// The GitHub repositories on `person`'s board, or how reading them goes, changed; only they are sent it. A client
+    /// that shows them reads `GET /api/bots/{bot}/github-repos` again.
+    case githubReposChanged(ServerMsgGithubReposChanged)
     /// The cases of `bot`, or how `person`'s last run of them goes, changed; only `person` is sent it. A client that
     /// shows them reads `GET /api/bots/{bot}/cases` again.
     case behaviourCasesChanged(ServerMsgBehaviourCasesChanged)
@@ -577,6 +590,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case "skill_suggestions.changed": self = .skillSuggestionsChanged(try ServerMsgSkillSuggestionsChanged(from: decoder))
         case "instruction_suggestions.changed": self = .instructionSuggestionsChanged(try ServerMsgInstructionSuggestionsChanged(from: decoder))
         case "note_suggestions.changed": self = .noteSuggestionsChanged(try ServerMsgNoteSuggestionsChanged(from: decoder))
+        case "github_repos.changed": self = .githubReposChanged(try ServerMsgGithubReposChanged(from: decoder))
         case "behaviour_cases.changed": self = .behaviourCasesChanged(try ServerMsgBehaviourCasesChanged(from: decoder))
         case "connections.changed": self = .connectionsChanged(try ServerMsgConnectionsChanged(from: decoder))
         case "profile.changed": self = .profileChanged(try ServerMsgProfileChanged(from: decoder))
@@ -622,6 +636,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case .skillSuggestionsChanged(let v): try c.encode("skill_suggestions.changed", forKey: .tag); try v.encode(to: encoder)
         case .instructionSuggestionsChanged(let v): try c.encode("instruction_suggestions.changed", forKey: .tag); try v.encode(to: encoder)
         case .noteSuggestionsChanged(let v): try c.encode("note_suggestions.changed", forKey: .tag); try v.encode(to: encoder)
+        case .githubReposChanged(let v): try c.encode("github_repos.changed", forKey: .tag); try v.encode(to: encoder)
         case .behaviourCasesChanged(let v): try c.encode("behaviour_cases.changed", forKey: .tag); try v.encode(to: encoder)
         case .connectionsChanged(let v): try c.encode("connections.changed", forKey: .tag); try v.encode(to: encoder)
         case .profileChanged(let v): try c.encode("profile.changed", forKey: .tag); try v.encode(to: encoder)
@@ -3202,10 +3217,12 @@ public struct BoardTask: Codable, Sendable, Equatable {
     public var comments: [TaskComment]?
     /// The checks last run on its bot's work, with the output of a failed one cut short.
     public var check: TaskCheckRun?
+    /// The GitHub issue it came from.
+    public var issue: TaskIssue?
     public var createdAt: Int64
     public var updatedAt: Int64
 
-    public init(id: String, number: UInt32, title: String, description: String? = nil, status: TaskStatus, priority: TaskPriority, bot: String? = nil, chat: String? = nil, position: Double, labels: [String]? = nil, createdByBot: String? = nil, parent: String? = nil, needs: [String]? = nil, comments: [TaskComment]? = nil, check: TaskCheckRun? = nil, createdAt: Int64, updatedAt: Int64) {
+    public init(id: String, number: UInt32, title: String, description: String? = nil, status: TaskStatus, priority: TaskPriority, bot: String? = nil, chat: String? = nil, position: Double, labels: [String]? = nil, createdByBot: String? = nil, parent: String? = nil, needs: [String]? = nil, comments: [TaskComment]? = nil, check: TaskCheckRun? = nil, issue: TaskIssue? = nil, createdAt: Int64, updatedAt: Int64) {
         self.id = id
         self.number = number
         self.title = title
@@ -3221,6 +3238,7 @@ public struct BoardTask: Codable, Sendable, Equatable {
         self.needs = needs
         self.comments = comments
         self.check = check
+        self.issue = issue
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
@@ -3299,12 +3317,15 @@ public struct TaskComment: Codable, Sendable, Equatable {
     public var id: String
     /// The bot that wrote it; none for the person.
     public var bot: String?
+    /// Neither wrote it: it tells what happened on GitHub to the task's issue.
+    public var github: Bool?
     public var text: String
     public var createdAt: Int64
 
-    public init(id: String, bot: String? = nil, text: String, createdAt: Int64) {
+    public init(id: String, bot: String? = nil, github: Bool? = nil, text: String, createdAt: Int64) {
         self.id = id
         self.bot = bot
+        self.github = github
         self.text = text
         self.createdAt = createdAt
     }
@@ -3428,6 +3449,107 @@ public struct CheckResult: Codable, Sendable, Equatable {
         self.timedOut = timedOut
         self.ms = ms
         self.output = output
+    }
+}
+
+/// The issue a task came from, with the pull requests that name it.
+public struct TaskIssue: Codable, Sendable, Equatable {
+    /// `owner/name`.
+    public var repo: String
+    public var number: UInt32
+    public var url: String
+    public var open: Bool
+    public var pulls: [TaskPull]?
+    /// Whether the issue was told that the task is done.
+    public var report: IssueReport?
+    /// Why it was not yet.
+    public var reportError: String?
+
+    public init(repo: String, number: UInt32, url: String, open: Bool, pulls: [TaskPull]? = nil, report: IssueReport? = nil, reportError: String? = nil) {
+        self.repo = repo
+        self.number = number
+        self.url = url
+        self.open = open
+        self.pulls = pulls
+        self.report = report
+        self.reportError = reportError
+    }
+}
+
+public struct TaskPull: Codable, Sendable, Equatable {
+    public var number: UInt32
+    public var title: String
+    public var url: String
+    public var branch: String
+    public var state: PullState
+    public var draft: Bool?
+
+    public init(number: UInt32, title: String, url: String, branch: String, state: PullState, draft: Bool? = nil) {
+        self.number = number
+        self.title = title
+        self.url = url
+        self.branch = branch
+        self.state = state
+        self.draft = draft
+    }
+}
+
+public enum PullState: Codable, Sendable, Equatable {
+    case open
+    case closed
+    case merged
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "open": self = .open
+        case "closed": self = .closed
+        case "merged": self = .merged
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .open: try c.encode("open")
+        case .closed: try c.encode("closed")
+        case .merged: try c.encode("merged")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+public enum IssueReport: Codable, Sendable, Equatable {
+    case none
+    case waiting
+    case sent
+    case gaveUp
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "none": self = .none
+        case "waiting": self = .waiting
+        case "sent": self = .sent
+        case "gave_up": self = .gaveUp
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .none: try c.encode("none")
+        case .waiting: try c.encode("waiting")
+        case .sent: try c.encode("sent")
+        case .gaveUp: try c.encode("gave_up")
+        case .unknown(let s): try c.encode(s)
+        }
     }
 }
 
@@ -5040,6 +5162,142 @@ public struct TrialStep: Codable, Sendable, Equatable {
         self.tool = tool
         self.summary = summary
         self.done = done
+    }
+}
+
+/// `GET /api/bots/{bot}/github-repos`: the repositories whose issues become tasks of this bot. Only the bot's owner
+/// reads and sets them.
+public struct GithubRepos: Codable, Sendable, Equatable {
+    public var repos: [GithubRepo]?
+    /// The GitHub connections the bot may use.
+    public var accounts: [GithubAccount]?
+
+    public init(repos: [GithubRepo]? = nil, accounts: [GithubAccount]? = nil) {
+        self.repos = repos
+        self.accounts = accounts
+    }
+}
+
+public struct GithubRepo: Codable, Sendable, Equatable {
+    public var id: String
+    public var bot: String
+    /// The connection it is read with; none once that was removed.
+    public var connection: String?
+    /// `owner/name`, as GitHub last gave it.
+    public var name: String
+    /// Only issues with one of these labels; empty takes every issue.
+    public var labels: [String]?
+    /// The bot starts on an issue by itself when someone who works on the repository opened it.
+    public var start: Bool?
+    /// Done comments on the issue and closes it.
+    public var close: Bool?
+    /// That comment carries the bot's last report.
+    public var report: Bool?
+    /// A merged pull request moves the task to done.
+    public var mergedDone: Bool?
+    public var enabled: Bool?
+    /// GitHub may call the server for it.
+    public var webhook: Bool?
+    /// When it was last read.
+    public var polledAt: Int64?
+    /// When it is read next.
+    public var nextAt: Int64?
+    /// Why it could not be read, in the reader's language.
+    public var problem: String?
+    /// Issues that wait to be told that their task is done.
+    public var waiting: UInt32?
+    public var createdAt: Int64
+
+    public init(id: String, bot: String, connection: String? = nil, name: String, labels: [String]? = nil, start: Bool? = nil, close: Bool? = nil, report: Bool? = nil, mergedDone: Bool? = nil, enabled: Bool? = nil, webhook: Bool? = nil, polledAt: Int64? = nil, nextAt: Int64? = nil, problem: String? = nil, waiting: UInt32? = nil, createdAt: Int64) {
+        self.id = id
+        self.bot = bot
+        self.connection = connection
+        self.name = name
+        self.labels = labels
+        self.start = start
+        self.close = close
+        self.report = report
+        self.mergedDone = mergedDone
+        self.enabled = enabled
+        self.webhook = webhook
+        self.polledAt = polledAt
+        self.nextAt = nextAt
+        self.problem = problem
+        self.waiting = waiting
+        self.createdAt = createdAt
+    }
+}
+
+public struct GithubAccount: Codable, Sendable, Equatable {
+    /// The connection's id.
+    public var id: String
+    public var name: String
+
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+/// `POST /api/bots/{bot}/github-repos`.
+public struct NewGithubRepo: Codable, Sendable, Equatable {
+    /// `owner/name`, or the repository's address.
+    public var repo: String
+    /// The connection to read it with; the first GitHub connection the bot may use when left out.
+    public var connection: String?
+    public var labels: [String]?
+    public var start: Bool?
+    /// On unless told otherwise.
+    public var close: Bool?
+    public var report: Bool?
+    /// On unless told otherwise.
+    public var mergedDone: Bool?
+    /// Brings in the issues that are open now, once. Their tasks wait for the person.
+    public var backfill: Bool?
+
+    public init(repo: String, connection: String? = nil, labels: [String]? = nil, start: Bool? = nil, close: Bool? = nil, report: Bool? = nil, mergedDone: Bool? = nil, backfill: Bool? = nil) {
+        self.repo = repo
+        self.connection = connection
+        self.labels = labels
+        self.start = start
+        self.close = close
+        self.report = report
+        self.mergedDone = mergedDone
+        self.backfill = backfill
+    }
+}
+
+/// `PATCH /api/bots/{bot}/github-repos/{id}`: the fields given change.
+public struct EditGithubRepo: Codable, Sendable, Equatable {
+    public var connection: String?
+    public var labels: [String]?
+    public var start: Bool?
+    public var close: Bool?
+    public var report: Bool?
+    public var mergedDone: Bool?
+    public var enabled: Bool?
+
+    public init(connection: String? = nil, labels: [String]? = nil, start: Bool? = nil, close: Bool? = nil, report: Bool? = nil, mergedDone: Bool? = nil, enabled: Bool? = nil) {
+        self.connection = connection
+        self.labels = labels
+        self.start = start
+        self.close = close
+        self.report = report
+        self.mergedDone = mergedDone
+        self.enabled = enabled
+    }
+}
+
+/// `POST /api/bots/{bot}/github-repos/{id}/webhook`: what is written into the repository's webhook settings. The secret
+/// is given this once; asking again makes a new one.
+public struct GithubWebhook: Codable, Sendable, Equatable {
+    /// Under the server's own address.
+    public var path: String
+    public var secret: String
+
+    public init(path: String, secret: String) {
+        self.path = path
+        self.secret = secret
     }
 }
 

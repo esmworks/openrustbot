@@ -379,7 +379,7 @@ async fn send_back(app: &App, owner: &str, task: &str, chat: &ChatRow, rule: &Ta
         told(result),
         if left > 0 { String::new() } else { ", for the last time: after that the person decides".to_owned() },
     );
-    let by_key = crate::ask_mcp::wrote_task(app, task).await;
+    let by_key = crate::asked_words::on_task(app, task).await;
     let prompt = format!("{}{prompt}", crate::asked_words::aside(by_key));
     let nonce = if by_key { format!("{}{}", crate::ask_api::NONCE_PREFIX, new_id()) } else { new_id() };
     let shown = Text::with(Key::TaskChecksSentBack, [("command", result.command.clone()), ("fix", fix.to_string()), ("fixes", rule.fixes.to_string())]);

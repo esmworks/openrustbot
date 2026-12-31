@@ -51,6 +51,7 @@ pub struct ChatStore {
     instruction_suggestions_seen: u64,
     behaviour_cases_seen: u64,
     note_suggestions_seen: u64,
+    github_repos_seen: u64,
     profile_seen: u64,
     people_seen: u64,
     notice_choices_seen: u64,
@@ -212,6 +213,11 @@ impl ChatStore {
     /// How many times the cases of a bot, or a run of them, changed: a bot's page that shows them reads them again.
     pub fn behaviour_cases_changes(&self) -> u64 {
         self.behaviour_cases_seen
+    }
+
+    /// Moves on when the GitHub repositories on the person's board changed, which are read again then.
+    pub fn github_repos_changes(&self) -> u64 {
+        self.github_repos_seen
     }
 
     /// Moves on when the notes suggested to the person changed, which are read again then.
@@ -496,6 +502,7 @@ impl ChatStore {
             ServerMsg::InstructionSuggestionsChanged { .. } => self.instruction_suggestions_seen += 1,
             ServerMsg::BehaviourCasesChanged { .. } => self.behaviour_cases_seen += 1,
             ServerMsg::NoteSuggestionsChanged { .. } => self.note_suggestions_seen += 1,
+            ServerMsg::GithubReposChanged { .. } => self.github_repos_seen += 1,
             ServerMsg::ConnectionsChanged { .. } => self.connections_seen += 1,
             ServerMsg::ProfileChanged { .. } => self.profile_seen += 1,
             ServerMsg::PeopleChanged => self.people_seen += 1,

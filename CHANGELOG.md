@@ -53,6 +53,11 @@ start.
   A bot whose text fails one mends it before you are asked, and the proposal comes with what passed and what did not. A
   bot can propose a case after a mistake, which waits for your yes. Needs this version on the server and in the computer
   app (#153).
+- Issues of a GitHub repository can become tasks of a bot on your board, each once: the server asks GitHub every five
+  minutes with your connection, so it needs no public address, and can take GitHub's signed calls where it has one. Pull
+  requests that settle an issue show on its task, a merged one can finish it, and a done task comments on its issue and
+  closes it. Off until you add a repository on a bot's page. Needs this version on the server and in the computer app
+  (#158).
 - A bot can learn from its finished work: turned on under its notes, a small model goes over its tasks and routine runs
   every day or week, failures and your comments among them, and suggests notes, skills or a small change to its
   instructions, each with the work it came from. Nothing changes until you accept it, and what you dismiss is not

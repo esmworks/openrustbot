@@ -215,6 +215,49 @@ in the bot's Version history like any other.
 `GET /api/instruction-suggestions` lists yours, `POST /api/instruction-suggestions/<id>/accept` with an empty body or
 `{"new": "<your text>"}` takes one, and `POST …/<id>/dismiss` lets it go.
 
+## GitHub issues as tasks
+
+A repository's issues can come onto your board as tasks of one of your bots: on the bot's page, **GitHub issues** › **Add
+a repository**. The bot needs a GitHub connection it may use (Settings › Connections); only you see and set its
+repositories, a repository stands on your board once, and a board takes at most 20.
+
+The server asks GitHub every five minutes for what changed, with your connection, so it needs no address GitHub can
+reach. A new issue becomes a task with its title, its text and its labels, and a link to it. That happens once: a task
+you delete does not come back, also not after a restart, a rename, or taking the repository off and putting it on again.
+Issues that were open before stay away unless you turn on **Bring in the issues open now**. With labels, only issues
+that have one of them come, an older one too once it changes.
+
+What stands in an issue is written by whoever opened it, so it is held apart from your own words:
+
+- The bot starts by itself only with **Start by itself** on, only on issues opened by an owner, member or collaborator of
+  the repository, and at most five an hour. The others wait on the board for you.
+- In the turns of such a task the bot changes nothing that lasts, such as notes, routines, instructions or other tasks,
+  as with words sent with an ask key. Its approvals, pause and spending limits hold as always. A bot with full access
+  runs its steps unasked here as well, so give issues of a public repository to one that asks.
+- Words GitHub hides in an issue (`<!-- … -->`) are left out. Later changes to its text do not reach the task; that it was
+  closed or opened again is written on the task and moves nothing.
+
+A pull request shows on the task when its title or text closes the issue in GitHub's words (`Fixes #12`) or its branch is
+called `issue-12`. That it was opened, merged or closed is written on the task. With **Done when merged**, a merged one
+moves the task to done, once the bot is through with it and no other pull request for the issue is open; one closed
+without merging leaves the task to you. The server itself opens, reviews and merges none.
+
+With **Close the issue when done**, a task moved to done writes one short comment on its issue, under the name of your
+GitHub account, and closes it. The bot's report goes into the comment only with **Put the bot's report in the comment**,
+as everyone who sees the issue reads it; what looks like a secret is hidden in it and `@names` call nobody. If GitHub
+cannot be reached, the server tries again for a week, also after a restart, and never comments twice for one time the
+task was done. A task you will not do says nothing to its issue.
+
+If a repository cannot be read, the bot's page says why, and Settings › Problems lists it as well. When GitHub
+asks for fewer requests the server waits as long as it says.
+
+A server GitHub can reach may be called as well: **Let GitHub call** gives an address and a secret for the repository's
+webhook settings (content type `application/json`, events Issues and Pull requests). Calls bring news sooner and nothing
+else; each has to be signed with the secret and is taken once.
+
+Over the API: `GET` and `POST /api/bots/<bot>/github-repos`, `PATCH` and `DELETE …/<id>`, `POST …/<id>/look` to read it now,
+and `POST` and `DELETE …/<id>/webhook`.
+
 ## Learning from finished work
 
 A task that failed, a run that went wrong for the same reason twice or a comment you wrote on the board holds something

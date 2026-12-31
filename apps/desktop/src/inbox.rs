@@ -221,6 +221,7 @@ impl Host {
                 Incoming::BotHistory(bot, got) => self.history_got(&bot, *got),
                 Incoming::Suggested(got) => self.suggested_got(got),
                 Incoming::Lessons(got) => self.lessons_got(got),
+                Incoming::Github(got) => self.github_got(got),
                 Incoming::Teams(got) => self.teams_got(*got),
                 Incoming::Links(got) => self.links_got(got),
                 Incoming::Fallbacks(bot, sent, list) => self.fallbacks_read(&bot, sent, list),
@@ -456,6 +457,8 @@ pub(crate) enum Incoming {
     Suggested(crate::instruction_suggestions::Got),
     /// The notes suggested from finished work, and how often it is gone over.
     Lessons(crate::run_lessons::Got),
+    /// The GitHub repositories of the open bot.
+    Github(crate::github_repos::Got),
     /// What the team pages of Keşfet asked for.
     Teams(Box<crate::discover_teams::Got>),
     Links(crate::servers::linked::Got),

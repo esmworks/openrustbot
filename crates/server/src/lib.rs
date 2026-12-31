@@ -85,6 +85,7 @@ mod behaviour_cases;
 mod instruction_review;
 mod instruction_suggestions;
 pub mod run_lessons;
+mod github_issues;
 mod one_shot;
 mod kolaybi;
 mod outlook;
@@ -460,6 +461,8 @@ pub struct App {
     pub routines_changed: tokio::sync::Notify,
     /// What the memory worker has to do (`memory_work`): wakes it when a note was written or a chat is due for review.
     pub memory_work: memory_work::Queue,
+    /// The reading of GitHub issues (`github_issues`).
+    pub(crate) github: github_issues::Reading,
     /// Wakes the look at what a person said against a bot's work (`instruction_review`).
     pub(crate) instruction_signals: tokio::sync::Notify,
     /// The link to the account service.
@@ -608,6 +611,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
         secrets,
         routines_changed: Default::default(),
         memory_work: Default::default(),
+        github: Default::default(),
         instruction_signals: Default::default(),
         link: Default::default(),
         access_changed: tokio::sync::watch::Sender::new(0),
@@ -743,6 +747,7 @@ pub async fn serve_on(
     let unsent_files = files::spawn_upkeep(app.clone());
     let memory = memory_work::spawn(app.clone());
     let instruction_reviews = instruction_review::spawn(app.clone());
+    let github = github_issues::spawn(app.clone());
     let reviews = conversation_reviews::spawn(app.clone());
     let loose_ends = loose_ends::spawn(app.clone());
     let flag = app.clone();
@@ -783,6 +788,7 @@ pub async fn serve_on(
     let _ = unsent_files.await;
     let _ = memory.await;
     let _ = instruction_reviews.await;
+    let _ = github.await;
     let _ = reviews.await;
     let _ = loose_ends.await;
     app.runners.close_all().await;
