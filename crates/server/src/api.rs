@@ -454,8 +454,11 @@ async fn authenticate(State(app): State<AppState>, mut req: Request, next: Next)
         Ok(c) => c,
         Err(e) => return Failure::from(e).into_response(),
     };
-    if app.hub.is_guest(&caller.person.id) && !crate::guests::may(req.method(), req.extensions().get::<axum::extract::MatchedPath>().map(axum::extract::MatchedPath::as_str)) {
-        return crate::guests::only_talks().into_response();
+    if app.hub.is_guest(&caller.person.id) {
+        let path = req.extensions().get::<axum::extract::MatchedPath>().map(axum::extract::MatchedPath::as_str);
+        if !crate::guests::may(req.method(), path, req.headers().contains_key(header::UPGRADE)) {
+            return crate::guests::only_talks().into_response();
+        }
     }
     // The language this device speaks: its notices are in it, and, as the device used last, what the server says to
     // the person outside a request (card buttons, bots). A computer's word that it is in use, in any app, is not use of

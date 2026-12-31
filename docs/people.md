@@ -125,12 +125,16 @@ openrustbot.com. Whoever accepts the invite is a **guest**.
 - They are told of themselves and of the owners of the bots they have, not of the server's other people.
 - Inviting someone does not open the owner's main chat with the bot. If that chat is open to those the bot is shared
   with already, the guest reads it too.
-- An address already on the server gets the bot with no invite. The same address asked for again on the same bot is sent
-  a new invite while the first is not accepted.
+- An address invited to one bot gets the next one with no second invite. The same address asked for again on the same bot
+  is sent a new invite while the first is not accepted. openrustbot.com does not tell the server its members' addresses,
+  so for someone who is on the server already it answers that they are: pick them from the list instead.
 - openrustbot.com knows a guest as a member; that they are a guest is kept on the server and holds until someone makes
   them a member or an admin under Settings › People. Someone taken off the server and invited to a bot later comes back
-  as a guest, without what they had before.
-- What is said above of a full-access bot holds for guests as well: it reads the server's files whoever talks to it.
+  as a guest: what was shared with them before is not again, and the bots they had made are paused and out of their
+  reach. The chats they had stay theirs to read.
+- What is said above of a full-access bot holds for guests as well: it reads the server's files whoever talks to it. The
+  list closes the apps' routes, not the bot's tools: what the bot may do in a chat, such as setting a routine, it may do
+  when a guest asks.
 
 ### A bot that looks after the server
 

@@ -77,6 +77,7 @@ impl Host {
                     let first = self.me.replace(state.me).is_none();
                     if first {
                         self.bring_words_back();
+                        self.open_what_a_guest_came_for();
                     }
                     self.send_written_offline();
                     // The chat shown on arriving is not opened through `select`, so its bot's list is read here.

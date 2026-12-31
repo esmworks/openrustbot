@@ -65,8 +65,16 @@ const OPEN: &[(&str, &[Method])] = &[
     ("/api/problems/crashes", &[Method::POST]),
 ];
 
-/// Whether a guest's request goes on: `path` is the route as it is written, none when it is not known.
-pub(crate) fn may(method: &Method, path: Option<&str>) -> bool {
+/// The WebSockets a guest may open: the live feed and a voice call with the bot. A socket is asked for with a GET but may
+/// do more than read, as the ones that lend a computer or work a bot's screen.
+const SOCKETS: &[&str] = &[protocol::WS_PATH, "/api/chats/{chat}/call"];
+
+/// Whether a guest's request goes on: `path` is the route as it is written, none when it is not known, and `socket` says
+/// that it asks for a WebSocket.
+pub(crate) fn may(method: &Method, path: Option<&str>, socket: bool) -> bool {
+    if socket {
+        return path.is_some_and(|path| SOCKETS.contains(&path));
+    }
     if matches!(*method, Method::GET | Method::HEAD) {
         return true;
     }
@@ -174,10 +182,15 @@ fn named(bot: &protocol::Bot) -> Vec<(String, ShareLevel)> {
 
 /// An invite accepted by someone this server knew under their account already: what waited for the invited person is
 /// theirs. Someone who had been taken off the server (`back`) returns for that bot alone, so what was open to them
-/// before is closed first. The invited person goes last, so one that failed halfway is done again with the next ticket.
+/// before is closed first, and the bots they had stay as they are but do not wake on their own. The invited person goes last, so one that failed halfway is done again with the next ticket.
 pub(crate) async fn settle(app: &App, invited: &str, person: &str, back: bool) -> anyhow::Result<()> {
     if back {
         app.hub.leave_all(person).await?;
+        // Taken off the server, their routines and reminders had stopped; back on it, they would start again unseen.
+        let own: Vec<String> = sqlx::query_scalar("SELECT id FROM bots WHERE owner = ? AND paused_at IS NULL").bind(person).fetch_all(&app.hub.read).await?;
+        for bot in own {
+            app.hub.update_bot(&bot, &protocol::UpdateBot { paused: Some(true), ..Default::default() }).await?;
+        }
         for bot in shared_with(app, person).await? {
             let Some((_, found)) = app.hub.bot(&bot).await? else { continue };
             let left: Vec<_> = named(&found).into_iter().filter(|(p, _)| p != person).collect();
@@ -212,8 +225,8 @@ mod tests {
 
     #[test]
     fn a_guest_changes_only_what_is_listed() {
-        assert!(may(&Method::POST, Some("/api/chats/{chat}/messages")));
-        assert!(may(&Method::GET, Some("/api/settings")), "reading is each person's own");
+        assert!(may(&Method::POST, Some("/api/chats/{chat}/messages"), false));
+        assert!(may(&Method::GET, Some("/api/settings"), false), "reading is each person's own");
         for (method, path) in [
             (Method::POST, "/api/bots"),
             (Method::PATCH, "/api/bots/{bot}"),
@@ -222,9 +235,13 @@ mod tests {
             (Method::PUT, "/api/chats/{chat}/messages"),
             (Method::POST, "/api/a/route/added/later"),
         ] {
-            assert!(!may(&method, Some(path)), "{method} {path}");
+            assert!(!may(&method, Some(path), false), "{method} {path}");
         }
-        assert!(!may(&Method::POST, None));
+        assert!(!may(&Method::POST, None, false));
+        assert!(may(&Method::GET, Some(protocol::WS_PATH), true) && may(&Method::GET, Some(&protocol::call_path("{chat}")), true));
+        for path in [protocol::computer::THIS_MAC_PATH, protocol::computer::ENGINE_PATH, protocol::computer::EGRESS_PATH] {
+            assert!(!may(&Method::GET, Some(path), true), "{path}");
+        }
     }
 
     #[test]

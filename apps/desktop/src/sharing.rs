@@ -47,6 +47,21 @@ pub(crate) fn invite(s: &Host, p: &Pal) -> Option<El> {
 }
 
 impl Host {
+    /// Whether the person is a guest on this server.
+    pub(crate) fn is_guest(&self) -> bool {
+        self.me.as_ref().is_some_and(|me| self.people.iter().any(|x| x.id == me.id && x.guest))
+    }
+
+    /// A guest came for a bot: on their first visit its chat is open, rather than a window with nothing in it.
+    pub(crate) fn open_what_a_guest_came_for(&mut self) {
+        if self.chat.is_none()
+            && self.is_guest()
+            && let Some(bot) = self.store.bots().first().map(|b| b.id.clone())
+        {
+            self.open_bot_chat(&bot);
+        }
+    }
+
     pub(crate) fn share_level(&self, person: Option<&str>) -> Option<ShareLevel> {
         self.bot_panel.shares.iter().find(|s| s.person.as_deref() == person).map(|s| s.level)
     }

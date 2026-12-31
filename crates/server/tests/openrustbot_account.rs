@@ -850,6 +850,7 @@ async fn someone_taken_off_the_server_comes_back_as_a_guest_for_the_bot_alone() 
     let shares = json!({ "shares": [{ "person": bob.me.id, "level": "edit" }] });
     assert_eq!(as_(&s, KEY, "PUT", &format!("/api/bots/{}/shares", before.bot.id), Some(shares)).await.0, 200);
     assert!(bots_of(&s, &bob.token).await.contains(&"Before".to_owned()));
+    let own = new_bot(&s, &bob.token, "Bob's own").await;
     assert_eq!(as_(&s, KEY, "DELETE", &format!("/api/account/members/{}", bob.me.id), None).await.0, 204);
 
     let (status, text) = as_(&s, KEY, "POST", &format!("/api/bots/{}/guests", quotes.bot.id), Some(json!({ "email": "bob@example.com" }))).await;
@@ -858,6 +859,10 @@ async fn someone_taken_off_the_server_comes_back_as_a_guest_for_the_bot_alone() 
     let back = device(&s, &a.ticket(BOB, Role::Member, |c| c.person = Some(invited.clone()))).await;
     assert_eq!(back.me.id, bob.me.id, "the account is the person it was");
     assert_eq!(bots_of(&s, &back.token).await, ["Quotes"], "what was open to them before is not");
+    let hello = json!({ "text": "hello", "clientNonce": "n1" });
+    let (status, text) = as_(&s, &back.token, "POST", &format!("/api/chats/{}/messages", own.chat.id), Some(hello)).await;
+    assert!(status == 403 || status == 404, "their own bot is not a guest's to use: {status} {text}");
+    assert!(s.app.hub.paused_at(&own.bot.id).await.unwrap().is_some(), "nor does it wake on its own");
     let people = state(&s, KEY).await.people;
     assert!(people.iter().all(|p| p.id != invited), "one person, not two: {people:?}");
     s.shutdown().await;
