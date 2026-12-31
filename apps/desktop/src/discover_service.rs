@@ -8,7 +8,7 @@
 
 use protocol::{CatalogConnection, Connection, ConnectionAuth, ConnectionStatus, Connections};
 use rune::tok::type_;
-use rune::{El, TextStyle, Tx, col, row, spacer, text};
+use rune::{El, TextEdit, TextStyle, Tx, col, row, spacer, text};
 use session_view::dock::{Variant, button};
 use session_view::palette::Pal;
 
@@ -87,6 +87,20 @@ pub(crate) fn add_account(s: &Host, p: &Pal, list: &Connections, e: &CatalogConn
     ]
 }
 
+type Typed = fn(&mut Host) -> &mut TextEdit;
+/// Where what is typed in each of a service's own fields is kept, and in each of its secret ones.
+const FIELDS: [(Typed, Typed); protocol::CATALOG_FIELDS_MAX] = [
+    (|s| &mut s.discover.apps.wanted_fields[0], |s| &mut s.discover.apps.wanted_secrets[0]),
+    (|s| &mut s.discover.apps.wanted_fields[1], |s| &mut s.discover.apps.wanted_secrets[1]),
+    (|s| &mut s.discover.apps.wanted_fields[2], |s| &mut s.discover.apps.wanted_secrets[2]),
+];
+
+/// The service's own fields, each with what is typed in it.
+fn typed<'a>(s: &'a Host, e: &'a CatalogConnection) -> impl Iterator<Item = (&'a protocol::CatalogField, &'a TextEdit)> {
+    let a = &s.discover.apps;
+    e.fields.iter().zip(a.wanted_fields.iter().zip(&a.wanted_secrets)).map(|(f, (plain, secret))| (f, if f.secret { secret } else { plain }))
+}
+
 /// The fields a new account of `e` needs, in the order they are filled.
 fn form(s: &Host, p: &Pal, list: &Connections, e: &CatalogConnection, further: bool) -> Vec<El> {
     let a = &s.discover.apps;
@@ -98,6 +112,9 @@ fn form(s: &Host, p: &Pal, list: &Connections, e: &CatalogConnection, further: b
         body.push(text(t!("discover_account_name_hint", name = e.name)).font(type_::LABEL).color(p.muted).wrap());
     }
     if e.auth == ConnectionAuth::Token {
+        for ((f, edit), (plain, secret)) in typed(s, e).zip(FIELDS) {
+            body.push(panels::field(p, &format!("service-field-{}", f.name), &f.label, edit, false, if f.secret { secret } else { plain }));
+        }
         body.push(panels::field(p, "service-token", t!("discover_token"), &a.token, false, |s| &mut s.discover.apps.token));
         if let Some(h) = &e.header {
             body.push(panels::field(p, "service-header", &h.label, &a.wanted_header, false, |s| &mut s.discover.apps.wanted_header));
@@ -230,7 +247,10 @@ impl Host {
             name: opt(&a.name).filter(|_| further),
             token: opt(&a.token).filter(|_| e.auth == ConnectionAuth::Token),
             // Left empty, the server says which value is missing.
-            headers: e.header.iter().filter_map(|h| Some(protocol::RequestHeader { name: h.name.clone(), value: opt(&a.wanted_header)? })).collect(),
+            headers: (e.header.iter().map(|h| (&h.name, &a.wanted_header)))
+                .chain(typed(self, e).map(|(f, edit)| (&f.name, edit)))
+                .filter_map(|(name, edit)| Some(protocol::RequestHeader { name: name.clone(), value: opt(edit)? }))
+                .collect(),
             client_id: opt(&a.client_id).filter(|_| asks_client),
             client_secret: opt(&a.client_secret).filter(|_| asks_client),
             same_app_as,

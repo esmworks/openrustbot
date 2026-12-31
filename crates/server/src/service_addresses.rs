@@ -27,6 +27,8 @@ pub(crate) struct Addresses {
     calendar_api: RwLock<String>,
     microsoft: RwLock<MicrosoftAddresses>,
     kolaybi_api: RwLock<String>,
+    /// `{server}` stands for the company's server code, as each has a host of its own.
+    dia_api: RwLock<String>,
 }
 
 impl Default for Addresses {
@@ -46,6 +48,7 @@ impl Default for Addresses {
                 api: "https://graph.microsoft.com/v1.0/me".into(),
             }),
             kolaybi_api: RwLock::new("https://ofis-api.kolaybi.com/kolaybi/v1".into()),
+            dia_api: RwLock::new("https://{server}.ws.dia.com.tr/api/v3".into()),
         }
     }
 }
@@ -85,5 +88,15 @@ impl Connections {
 
     pub fn kolaybi_api(&self) -> String {
         self.addresses.kolaybi_api.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// For tests: where DİA's web service is, with `{server}` where the server code goes.
+    pub fn set_dia_api(&self, api: &str) {
+        *self.addresses.dia_api.write().unwrap_or_else(PoisonError::into_inner) = api.trim_end_matches('/').to_owned();
+    }
+
+    /// The web service of the company whose server code is `server`.
+    pub fn dia_api(&self, server: &str) -> String {
+        self.addresses.dia_api.read().unwrap_or_else(PoisonError::into_inner).replace("{server}", server)
     }
 }

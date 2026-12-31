@@ -8014,6 +8014,8 @@ public struct CatalogConnection: Codable, Sendable, Equatable {
     public var tokenHelp: String?
     /// A header the service wants with its token, for the person to fill in.
     public var header: CatalogHeader?
+    /// What else the sign-in takes, for the person to fill in; each is given in `NewConnection::headers` by its name.
+    public var fields: [CatalogField]?
     /// Services of one provider that sign in through the same registered app (`google`): an app already given for
     /// one is used for the others, so it is entered once.
     public var family: String?
@@ -8026,7 +8028,7 @@ public struct CatalogConnection: Codable, Sendable, Equatable {
     /// A routine offered once it is connected, to switch on with one press, in the app's language.
     public var starter: CatalogStarter?
 
-    public init(id: String, name: String, description: String? = nil, needsClient: Bool, clientHelp: String? = nil, redirectUrl: String? = nil, url: String? = nil, auth: ConnectionAuth? = nil, category: String? = nil, featured: Bool? = nil, tokenHelp: String? = nil, header: CatalogHeader? = nil, family: String? = nil, secretOptional: Bool? = nil, byCode: Bool? = nil, asks: [String]? = nil, starter: CatalogStarter? = nil) {
+    public init(id: String, name: String, description: String? = nil, needsClient: Bool, clientHelp: String? = nil, redirectUrl: String? = nil, url: String? = nil, auth: ConnectionAuth? = nil, category: String? = nil, featured: Bool? = nil, tokenHelp: String? = nil, header: CatalogHeader? = nil, fields: [CatalogField]? = nil, family: String? = nil, secretOptional: Bool? = nil, byCode: Bool? = nil, asks: [String]? = nil, starter: CatalogStarter? = nil) {
         self.id = id
         self.name = name
         self.description = description
@@ -8039,6 +8041,7 @@ public struct CatalogConnection: Codable, Sendable, Equatable {
         self.featured = featured
         self.tokenHelp = tokenHelp
         self.header = header
+        self.fields = fields
         self.family = family
         self.secretOptional = secretOptional
         self.byCode = byCode
@@ -8055,6 +8058,20 @@ public struct CatalogHeader: Codable, Sendable, Equatable {
     public init(name: String, label: String) {
         self.name = name
         self.label = label
+    }
+}
+
+/// A value a service's sign-in takes beside the token: its name, and what to call it, in the app's language.
+public struct CatalogField: Codable, Sendable, Equatable {
+    public var name: String
+    public var label: String
+    /// Hidden as it is typed.
+    public var secret: Bool?
+
+    public init(name: String, label: String, secret: Bool? = nil) {
+        self.name = name
+        self.label = label
+        self.secret = secret
     }
 }
 
