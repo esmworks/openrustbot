@@ -218,7 +218,7 @@ pub struct Settings {
     pub mail_secret: Option<protocol::MailSecret>,
     /// The keys scripts ask the person's bots with; None until read.
     pub ask_keys: Option<Vec<protocol::AskKey>>,
-    pub ask_key_name: TextEdit,
+    pub ask_key_form: crate::ask_keys::Form,
     /// The key just made, whose secret is shown this once.
     pub ask_key_made: Option<protocol::MadeAskKey>,
     /// What the person's other assistants have set up on this computer; None until they look.
@@ -475,7 +475,7 @@ pub enum Loaded {
     /// A bot's open follow-ups.
     FollowUps(String, Vec<protocol::FollowUp>),
     MailRelay(protocol::MailRelay),
-    AskKeys(Vec<protocol::AskKey>),
+    AskKeys(Vec<protocol::AskKey>, Option<(String, protocol::AskKeyCalls)>),
     /// What the person's other assistants have set up on this computer.
     Assistants(crate::assistant_import::Found),
     AskKeyMade(protocol::MadeAskKey, Vec<protocol::AskKey>),
@@ -757,7 +757,7 @@ impl Host {
                 }
             }
             Loaded::MailRelay(relay) => self.mail_relay_loaded(relay),
-            Loaded::AskKeys(keys) => self.ask_keys_loaded(keys),
+            Loaded::AskKeys(keys, calls) => self.ask_keys_loaded(keys, calls),
             Loaded::Assistants(found) => self.assistants_found(found),
             Loaded::AskKeyMade(made, keys) => self.ask_key_made(made, keys),
             Loaded::PersonRules(r) => self.settings.person_rules = Some(r),

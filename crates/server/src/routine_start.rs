@@ -16,11 +16,21 @@ use crate::routines::{CARRIED_MAX, COLUMNS, RUNNABLE, fill, from_row, given_cut,
 /// Starts a run now, outside the schedule, with `inputs` in place of the routine's own values. Refused while the
 /// previous run still goes.
 pub async fn run_now(app: &App, owner: &str, routine: &Routine, inputs: &[RoutineInput], given: Option<&str>) -> Result<RoutineRun, Error> {
+    run_by_hand(app, owner, routine, inputs, given, false).await
+}
+
+/// [`run_now`] with values and words that a program gave, so the run changes nothing without a card
+/// (`routine_outside`).
+pub(crate) async fn run_with_inputs(app: &App, owner: &str, routine: &Routine, inputs: &[RoutineInput], given: &str) -> Result<RoutineRun, Error> {
+    run_by_hand(app, owner, routine, inputs, Some(given), true).await
+}
+
+async fn run_by_hand(app: &App, owner: &str, routine: &Routine, inputs: &[RoutineInput], given: Option<&str>, outside: bool) -> Result<RoutineRun, Error> {
     if matches!(app.hub.bot(&routine.bot).await?, Some((_, b)) if b.paused == Some(true)) {
         return Err(Error::Refused(Key::BotPaused.into()));
     }
     let given = given.map(str::trim).filter(|g| !g.is_empty()).map(given_cut);
-    let start_with = Start { slot: None, inputs: inputs_for(routine, inputs), given, outside: false, item: None };
+    let start_with = Start { slot: None, inputs: inputs_for(routine, inputs), given, outside, item: None };
     match start(app, owner, routine, start_with).await? {
         Started::Run(run) => Ok(*run),
         Started::Busy => Err(Error::Refused(Key::RunStillGoing.into())),

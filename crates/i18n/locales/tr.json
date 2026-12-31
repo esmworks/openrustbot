@@ -921,5 +921,7 @@
   "group_offered_to_lead": "{bots} için sunuldu (başka kimse seçilmedi).",
   "group_routing_owner_only": "Mesajların kime sunulacağını yalnızca sohbeti başlatan kişi seçer.",
   "group_routing_most": "Mesajın kime sunulacağını ve en çok kaç bota (1 ile {max} arası) gideceğini seç.",
-  "group_routing_lead": "Başka kimse seçilmediğinde yanıt verecek bot sohbette olmalı."
+  "group_routing_lead": "Başka kimse seçilmediğinde yanıt verecek bot sohbette olmalı.",
+  "ask_key_scope": "Anahtarın neye izin verdiğini listeden seç: ask, read, tasks, routines.",
+  "ask_key_not_for_asking": "Bu anahtar bota soru sormaya izin vermiyor."
 }

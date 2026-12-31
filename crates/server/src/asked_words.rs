@@ -6,7 +6,9 @@
 //! mark (`tools::guard`); nor does it use the person's own screen (`this_mac`). The mark goes on to what follows from
 //! it: work the turn left running after it ended, until the chat's next turn; a continue; an answer the agent begins
 //! on its own; a thread it opens and the thread's report; and the other bots it writes to (`runner`, `turn_info`).
-//! Another bot reading the chat sees the words marked as a script's (`bot_chats`). The words answer no card and no
+//! Another bot reading the chat sees the words marked as a script's (`bot_chats`). So are
+//! the turns of a task such a program made or commented on (`ask_mcp`), but that its bot says there how the task stands.
+//! The words answer no card and no
 //! routine run waiting for the person's reply (`api::deliver_with`), and the notes review leaves them out
 //! (`memory_review`); the bot's own answers to them stay in that review, as what a bot says is not taken as the
 //! person's. A message of the person's that is steered into a running marked turn is held to the mark too.
@@ -60,6 +62,24 @@ pub(crate) fn refuse_lasting(app: &App, chat: &str, tool: &str) -> anyhow::Resul
         anyhow::bail!("{REFUSED}");
     }
     Ok(())
+}
+
+/// The marks of a turn started by neither the person nor another turn: a task a program made or wrote on through the
+/// ask MCP is worked on as its words.
+pub(crate) async fn marks_of(app: &App, from: &crate::runner::Origin) -> crate::turn_info::Marks {
+    let asked = if let crate::runner::Origin::Task(task) = from { crate::ask_mcp::wrote_task(app, task).await } else { false };
+    crate::turn_info::Marks { asked, shared: false }
+}
+
+/// Whether the call says how the task the turn works on stands, or comments on it: a program's task has its bot do that
+/// too, as its result is read there. What else a `task_update` changes stays refused.
+pub(crate) async fn on_own_task(app: &App, caller: &crate::mcp::Caller, tool: &str, args: &serde_json::Value) -> bool {
+    if tool != "task_update" || args.as_object().is_none_or(|o| o.keys().any(|k| !matches!(k.as_str(), "task" | "status" | "comment"))) {
+        return false;
+    }
+    let Some(named) = args["task"].as_str() else { return false };
+    let (Ok(Some((_, own))), Ok(Some(task))) = (crate::tasks::of_chat(app, &caller.chat).await, crate::tasks::get(app, &caller.person, named).await) else { return false };
+    task.id == own
 }
 
 /// What the bot reads before words, telling it whether they were sent with an ask key.

@@ -313,5 +313,7 @@
   "doctor_events": "Script events no routine took",
   "doctor_events_ok": "None",
   "doctor_events_found": "{{count}} event(s) set aside: their routine was off, or gone, when the server started",
-  "settings_access_group_routing": "Changed who is asked in a group chat"
+  "settings_access_group_routing": "Changed who is asked in a group chat",
+  "settings_access_ask_key_created": "Made an ask key",
+  "settings_access_ask_key_deleted": "Deleted an ask key"
 }

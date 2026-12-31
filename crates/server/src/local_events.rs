@@ -14,7 +14,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use i18n::{Key, Text};
-use protocol::{ErrorCode, EventOutcome, Person, Routine, RoutineEvent, RoutineEventTaken};
+use protocol::{ErrorCode, EventOutcome, Person, Routine, RoutineEvent, RoutineEventTaken, RoutineInput};
 use std::sync::Arc;
 
 /// The prefix of these keys in `routine_events`, where they are forgotten with the other triggers'.
@@ -25,7 +25,7 @@ fn full() -> Text {
 }
 
 /// Takes the event, and starts its run when nothing is before it.
-async fn take(app: &App, routine: &Routine, event: &RoutineEvent) -> Result<RoutineEventTaken, Failure> {
+pub(crate) async fn take(app: &App, routine: &Routine, event: &RoutineEvent) -> Result<RoutineEventTaken, Failure> {
     crate::hook_calls::ready(app, routine).await?;
     if matches!(app.hub.bot(&routine.bot).await?, Some((_, b)) if b.paused == Some(true)) {
         return Err(Failure(StatusCode::CONFLICT, ErrorCode::Conflict, Key::BotPaused.into()));
@@ -45,6 +45,23 @@ async fn take(app: &App, routine: &Routine, event: &RoutineEvent) -> Result<Rout
     let run = run.filter(|(started, _)| *started == item).map(|(_, run)| run);
     app.routines_changed.notify_one();
     Ok(RoutineEventTaken { outcome: if run.is_some() { EventOutcome::Started } else { EventOutcome::Queued }, run })
+}
+
+/// Takes an event that also gives the routine's inputs other values. Such a run cannot wait in line, which keeps words
+/// only, so while the routine is busy it is refused and its key is free again.
+pub(crate) async fn take_with(app: &App, owner: &str, routine: &Routine, event: &RoutineEvent, inputs: &[RoutineInput]) -> Result<RoutineEventTaken, Failure> {
+    crate::hook_calls::ready(app, routine).await?;
+    let key = format!("{PREFIX}{}", trigger_spool::digest(&event.key));
+    if !crate::routine_triggers::claim(app, &routine.id, &key).await? {
+        return Ok(RoutineEventTaken { outcome: EventOutcome::Duplicate, run: None });
+    }
+    match crate::routine_start::run_with_inputs(app, owner, routine, inputs, &event.payload).await {
+        Ok(run) => Ok(RoutineEventTaken { outcome: EventOutcome::Started, run: Some(run.id) }),
+        Err(e) => {
+            crate::routine_triggers::forget(app, &routine.id, &key).await;
+            Err(e.into())
+        }
+    }
 }
 
 async fn event(

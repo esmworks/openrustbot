@@ -308,6 +308,13 @@ async fn begin_when_free(app: &App, owner: &str, id: &str) -> Result<(), Error> 
     begin(app, owner, id, None).await
 }
 
+/// Has the bot of a task made without starting it begin, as [`create`] would have.
+pub(crate) async fn start(app: &App, owner: &str, id: &str) -> Result<(), Error> {
+    begin_when_free(app, owner, id).await?;
+    announce(app, owner, id).await?;
+    Ok(())
+}
+
 /// Starts the bots of the tasks that waited for `id` and wait for nothing more, or of `id` when `itself`.
 async fn begin_freed(app: &App, owner: &str, id: &str, itself: bool) -> Result<(), Error> {
     for task in task_links::freed(app, id, itself).await? {
@@ -449,9 +456,13 @@ async fn begin(app: &App, owner: &str, id: &str, comment: Option<&str>) -> Resul
             )
         }
     };
+    // A program's words are told as such, and marked for what reads the chat later (`asked_words`).
+    let by_key = crate::ask_mcp::wrote_task(app, &task.id).await;
+    let prompt = format!("{}{prompt}", crate::asked_words::aside(by_key));
+    let nonce = if by_key { format!("{}{}", crate::ask_api::NONCE_PREFIX, new_id()) } else { new_id() };
     // What starts the work shows in the task's chat as the person's, as a routine's prompt does.
     let shown = comment.map(str::to_owned).unwrap_or_else(|| format!("#{} {}", task.number, task.title));
-    app.hub.add_person_message(&chat.id, &person, &new_id(), &shown).await?;
+    app.hub.add_person_message(&chat.id, &person, &nonce, &shown).await?;
     app.runners.send(&chat, crate::runner::Command::Task { prompt, task: task.id.clone() }).await;
     Ok(())
 }

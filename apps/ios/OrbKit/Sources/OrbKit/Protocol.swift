@@ -5086,21 +5086,60 @@ public struct AskKey: Codable, Sendable, Equatable {
     /// Unix milliseconds.
     public var createdAt: Int64
     public var lastUsedAt: Int64?
+    /// What it opens; from a server that knows no scopes empty, which is asking alone.
+    public var scopes: [KeyScope]?
 
-    public init(id: String, name: String, createdAt: Int64, lastUsedAt: Int64? = nil) {
+    public init(id: String, name: String, createdAt: Int64, lastUsedAt: Int64? = nil, scopes: [KeyScope]? = nil) {
         self.id = id
         self.name = name
         self.createdAt = createdAt
         self.lastUsedAt = lastUsedAt
+        self.scopes = scopes
+    }
+}
+
+/// What a key opens at the server's MCP address for other programs (`/api/ask-mcp`). Each opens only what it says; the
+/// list of bots comes with any of them.
+public enum KeyScope: Codable, Sendable, Equatable {
+    case ask
+    case read
+    case tasks
+    case routines
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "ask": self = .ask
+        case "read": self = .read
+        case "tasks": self = .tasks
+        case "routines": self = .routines
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .ask: try c.encode("ask")
+        case .read: try c.encode("read")
+        case .tasks: try c.encode("tasks")
+        case .routines: try c.encode("routines")
+        case .unknown(let s): try c.encode(s)
+        }
     }
 }
 
 /// `POST /api/ask-keys`.
 public struct NewAskKey: Codable, Sendable, Equatable {
     public var name: String
+    /// What it opens; asking alone when none is given.
+    public var scopes: [KeyScope]?
 
-    public init(name: String) {
+    public init(name: String, scopes: [KeyScope]? = nil) {
         self.name = name
+        self.scopes = scopes
     }
 }
 
@@ -5113,6 +5152,33 @@ public struct MadeAskKey: Codable, Sendable, Equatable {
     public init(key: AskKey, secret: String) {
         self.key = key
         self.secret = secret
+    }
+}
+
+/// `GET /api/ask-keys/{id}/calls`: the latest calls made with a key, newest first.
+public struct AskKeyCalls: Codable, Sendable, Equatable {
+    public var calls: [AskKeyCall]
+
+    public init(calls: [AskKeyCall]) {
+        self.calls = calls
+    }
+}
+
+/// One call made with a key: never the words sent or given back.
+public struct AskKeyCall: Codable, Sendable, Equatable {
+    public var tool: String
+    /// The id of the bot, task, routine, run or chat it was about.
+    public var target: String?
+    /// `ok`, `error` when it could not be done, `refused` when the key does not open it.
+    public var outcome: String
+    /// Unix milliseconds.
+    public var at: Int64
+
+    public init(tool: String, target: String? = nil, outcome: String, at: Int64) {
+        self.tool = tool
+        self.target = target
+        self.outcome = outcome
+        self.at = at
     }
 }
 

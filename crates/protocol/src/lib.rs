@@ -370,6 +370,7 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<AskKey>();
     generator.subschema_for::<NewAskKey>();
     generator.subschema_for::<MadeAskKey>();
+    generator.subschema_for::<AskKeyCalls>();
     generator.subschema_for::<Ask>();
     generator.subschema_for::<Asked>();
     generator.subschema_for::<DoctorReport>();

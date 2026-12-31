@@ -17,6 +17,62 @@ pub struct AskKey {
     pub created_at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_used_at: Option<i64>,
+    /// What it opens; from a server that knows no scopes empty, which is asking alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scopes: Vec<KeyScope>,
+}
+
+/// What a key opens at the server's MCP address for other programs (`/api/ask-mcp`). Each opens only what it says; the
+/// list of bots comes with any of them.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyScope {
+    /// Asking a bot, there and at `POST /api/ask/{bot}`.
+    Ask,
+    /// Reading the person's tasks, routines and own chats.
+    Read,
+    /// Making tasks and commenting on them, and following those it made.
+    Tasks,
+    /// Starting routines, and following those runs.
+    Routines,
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
+}
+
+impl KeyScope {
+    pub const ALL: [KeyScope; 4] = [KeyScope::Ask, KeyScope::Read, KeyScope::Tasks, KeyScope::Routines];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            KeyScope::Ask => "ask",
+            KeyScope::Read => "read",
+            KeyScope::Tasks => "tasks",
+            KeyScope::Routines => "routines",
+            KeyScope::Unknown => "unknown",
+        }
+    }
+}
+
+/// `GET /api/ask-keys/{id}/calls`: the latest calls made with a key, newest first.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AskKeyCalls {
+    pub calls: Vec<AskKeyCall>,
+}
+
+/// One call made with a key: never the words sent or given back.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AskKeyCall {
+    pub tool: String,
+    /// The id of the bot, task, routine, run or chat it was about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// `ok`, `error` when it could not be done, `refused` when the key does not open it.
+    pub outcome: String,
+    /// Unix milliseconds.
+    pub at: i64,
 }
 
 /// `POST /api/ask-keys`.
@@ -24,6 +80,9 @@ pub struct AskKey {
 #[serde(rename_all = "camelCase")]
 pub struct NewAskKey {
     pub name: String,
+    /// What it opens; asking alone when none is given.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scopes: Vec<KeyScope>,
 }
 
 /// A key just made: the only time its secret is given.

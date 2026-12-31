@@ -429,7 +429,7 @@ async fn run(app: Arc<App>, mut chat: ChatRow, mut rx: mpsc::UnboundedReceiver<C
                 }
                 Origin::Bot(f) => f.marks,
                 Origin::Thread(_, marks) | Origin::Wake(marks) | Origin::Report(marks) => *marks,
-                _ => Marks::default(),
+                _ => crate::asked_words::marks_of(&app, &from).await,
             };
             let info = TurnInfo { person: matches!(from, Origin::Person), continues: text == CONTINUE_PROMPT, run, page, owed: from.owed(), marks, ..TurnInfo::new(from.depth(), from.budget()) };
             app.runners.begin(&chat.id, info);

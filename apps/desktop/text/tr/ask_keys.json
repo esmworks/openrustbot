@@ -11,5 +11,18 @@
   "ask_keys_none": "Henüz anahtar yok.",
   "ask_keys_used": "Son kullanım {{time}}",
   "ask_keys_unused": "Henüz kullanılmadı",
-  "ask_keys_delete": "Sil"
+  "ask_keys_delete": "Sil",
+  "ask_keys_hint": "Bir betik ya da başka bir program, anahtarla botlarını kullanır ve yanıtı alır. Anahtar yalnızca burada seçtiklerine izin verir; onaylarına, ayarlarına, notlarına ve parolalarına hiçbir zaman ulaşamaz. Anahtarın izinlerini değiştirmek için yenisini oluştur.",
+  "ask_keys_mcp_hint": "Botlarını Claude Code'a araç olarak ekler: anahtarın izin verdiklerini. Claude Desktop, Codex, Cursor ve diğer ajanlar aynı adresi ve anahtarı HTTP üzerinden MCP sunucusu olarak alır.",
+  "ask_keys_scope_ask": "Botlara sor",
+  "ask_keys_scope_read": "Oku",
+  "ask_keys_scope_tasks": "Görev ver",
+  "ask_keys_scope_routines": "Rutin çalıştır",
+  "ask_keys_read_hint": "Oku: Anahtar kimdeyse görevlerini, rutinlerini ve botlarla olan kendi sohbetlerinin tümünü okur. Grup sohbetleri ve başkalarının olduğu sohbetler dışarıda kalır.",
+  "ask_keys_work_hint": "Botlar bir programın sözlerini programın sözü sayar: Bir şeyi değiştiren rutin adımı önce sana sorar, bu yolla verilen görev de not, rutin ya da ayar değiştirmez.",
+  "ask_keys_calls": "Çağrılar",
+  "ask_keys_no_calls": "Son 30 günde çağrı yok.",
+  "ask_keys_call_ok": "yapıldı",
+  "ask_keys_call_error": "olmadı",
+  "ask_keys_call_refused": "izin yok"
 }

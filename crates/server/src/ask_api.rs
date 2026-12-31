@@ -5,9 +5,10 @@
 //! no note, routine or bot setting from them and they answer no card (`asked_words`).
 //!
 //! A script is let in with an ask key the person made for it (`/api/ask-keys`), or with what the apps use. An ask key
-//! stands for its person on this route alone: it reads no chat, changes no setting and opens no socket, so a key left
-//! in a script lets someone list the person's bots (name, id and description) and ask them, and no more. Only a key's hash is kept; the key is shown once, when
-//! it is made, and deleting it shuts it out at once. The same asking is open to coding agents over MCP (`ask_mcp`).
+//! stands for its person on this route and the ask MCP alone: it changes no setting and opens no socket. One made
+//! without scopes only asks, so left in a script it lets someone list the person's bots (name, id and description) and
+//! ask them, and no more; what the other scopes open is in `ask_mcp`. Only a key's hash is kept; the key is shown once,
+//! when it is made, and deleting it shuts it out at once.
 
 use crate::App;
 use crate::api::{Failure, bad};
@@ -16,7 +17,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use i18n::Key;
-use protocol::{Ask, AskKey, Asked, Author, ErrorCode, MadeAskKey, MessageStatus, NewAskKey, Person};
+use protocol::{Ask, AskKey, Asked, Author, ErrorCode, KeyScope, MadeAskKey, MessageStatus, NewAskKey, Person};
 use sha2::{Digest, Sha256};
 use sqlx::Row;
 use std::sync::Arc;
@@ -44,7 +45,19 @@ const USED_EVERY_MS: i64 = 60_000;
 
 /// The routes for the person's own keys, behind the apps' own access.
 pub(crate) fn routes() -> Router<AppState> {
-    Router::new().route("/api/ask-keys", get(list).post(make)).route("/api/ask-keys/{id}", axum::routing::delete(remove))
+    Router::new().route("/api/ask-keys", get(list).post(make)).route("/api/ask-keys/{id}", axum::routing::delete(remove)).route("/api/ask-keys/{id}/calls", get(calls))
+}
+
+/// The scopes as kept; none is asking alone, as every key made before there were scopes.
+fn scopes_of(kept: Option<&str>) -> Vec<KeyScope> {
+    match kept {
+        Some(kept) => KeyScope::ALL.into_iter().filter(|s| kept.split(',').any(|k| k == s.as_str())).collect(),
+        None => vec![KeyScope::Ask],
+    }
+}
+
+async fn calls(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(id): Path<String>) -> Result<Json<protocol::AskKeyCalls>, Failure> {
+    Ok(Json(crate::ask_mcp::log::calls(&app, &me.id, &id).await?))
 }
 
 /// The ask routes, outside the apps' access check: they read the key themselves. Besides the plain route, the same
@@ -58,12 +71,12 @@ fn hash(secret: &str) -> String {
 }
 
 async fn list(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>) -> Result<Json<Vec<AskKey>>, Failure> {
-    let rows = sqlx::query("SELECT id, name, created_at, last_used_at FROM ask_keys WHERE person = ? ORDER BY created_at, rowid")
+    let rows = sqlx::query("SELECT id, name, created_at, last_used_at, scopes FROM ask_keys WHERE person = ? ORDER BY created_at, rowid")
         .bind(&me.id)
         .fetch_all(&app.hub.read)
         .await
         .map_err(anyhow::Error::from)?;
-    Ok(Json(rows.iter().map(|r| AskKey { id: r.get(0), name: r.get(1), created_at: r.get(2), last_used_at: r.get(3) }).collect()))
+    Ok(Json(rows.iter().map(|r| AskKey { id: r.get(0), name: r.get(1), created_at: r.get(2), last_used_at: r.get(3), scopes: scopes_of(r.get(4)) }).collect()))
 }
 
 async fn make(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Json(body): Json<NewAskKey>) -> Result<Json<MadeAskKey>, Failure> {
@@ -71,6 +84,11 @@ async fn make(State(app): State<AppState>, axum::Extension(me): axum::Extension<
     if name.is_empty() {
         return Err(bad(Key::AskKeyNameNeeded));
     }
+    if body.scopes.contains(&KeyScope::Unknown) {
+        return Err(bad(Key::AskKeyScope));
+    }
+    let scopes: Vec<KeyScope> = if body.scopes.is_empty() { vec![KeyScope::Ask] } else { KeyScope::ALL.into_iter().filter(|s| body.scopes.contains(s)).collect() };
+    let names: Vec<String> = scopes.iter().map(|s| s.as_str().to_owned()).collect();
     let held: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ask_keys WHERE person = ?").bind(&me.id).fetch_one(&app.hub.read).await.map_err(anyhow::Error::from)?;
     if held >= KEYS_MAX {
         return Err(bad(i18n::Text::with(Key::AskKeysTooMany, [("max", KEYS_MAX.to_string())])));
@@ -81,39 +99,71 @@ async fn make(State(app): State<AppState>, axum::Extension(me): axum::Extension<
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>())
     };
     let now = crate::now_ms();
-    sqlx::query("INSERT INTO ask_keys (id, person, name, secret_hash, created_at) VALUES (?, ?, ?, ?, ?)")
+    sqlx::query("INSERT INTO ask_keys (id, person, name, secret_hash, created_at, scopes) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(&id)
         .bind(&me.id)
         .bind(&name)
         .bind(hash(&secret))
         .bind(now)
+        .bind(names.join(","))
         .execute(&mut *app.hub.writer().await)
         .await
         .map_err(anyhow::Error::from)?;
-    Ok(Json(MadeAskKey { secret: format!("{id}.{secret}"), key: AskKey { id, name, created_at: now, last_used_at: None } }))
+    crate::access_log::record(&app, Some(&me), "ask_key.created", &id, Some(&name), &names).await;
+    Ok(Json(MadeAskKey { secret: format!("{id}.{secret}"), key: AskKey { id, name, created_at: now, last_used_at: None, scopes } }))
 }
 
 async fn remove(State(app): State<AppState>, axum::Extension(me): axum::Extension<Person>, Path(id): Path<String>) -> Result<StatusCode, Failure> {
-    let gone = sqlx::query("DELETE FROM ask_keys WHERE id = ? AND person = ?")
+    let gone: Option<String> = sqlx::query_scalar("DELETE FROM ask_keys WHERE id = ? AND person = ? RETURNING name")
         .bind(&id)
         .bind(&me.id)
-        .execute(&mut *app.hub.writer().await)
+        .fetch_optional(&mut *app.hub.writer().await)
         .await
         .map_err(anyhow::Error::from)?;
-    if gone.rows_affected() == 0 {
+    let Some(name) = gone else {
         return Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchAskKey.into()));
-    }
+    };
+    crate::access_log::record(&app, Some(&me), "ask_key.deleted", &id, Some(&name), &[]).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The person an ask key `<id>.<secret>` stands for, while they are still on the server.
-async fn by_key(app: &App, given: &str) -> anyhow::Result<Option<Person>> {
+/// Whether a key is still there: a call that waits looks, as deleting a key shuts it out at once.
+pub(crate) async fn key_is_there(app: &App, id: &str) -> anyhow::Result<bool> {
+    Ok(sqlx::query_scalar::<_, i64>("SELECT 1 FROM ask_keys WHERE id = ?").bind(id).fetch_optional(&app.hub.read).await?.is_some())
+}
+
+/// The key a program came with, and what it opens.
+pub(crate) struct ClientKey {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) scopes: Vec<KeyScope>,
+}
+
+/// Who calls from outside the apps.
+pub(crate) struct Client {
+    pub(crate) person: Person,
+    /// None for what the apps use, which here opens no more than asking: the rest needs a key made for it.
+    pub(crate) key: Option<ClientKey>,
+}
+
+impl Client {
+    pub(crate) fn opens(&self, scope: KeyScope) -> bool {
+        self.key.as_ref().map_or(scope == KeyScope::Ask, |k| k.scopes.contains(&scope))
+    }
+
+    pub(crate) fn key_id(&self) -> &str {
+        self.key.as_ref().map_or("", |k| k.id.as_str())
+    }
+}
+
+/// The person an ask key `<id>.<secret>` stands for, while they are still on the server, with the key.
+async fn by_key(app: &App, given: &str) -> anyhow::Result<Option<Client>> {
     let Some((id, secret)) = given.split_once('.') else { return Ok(None) };
     if !id.starts_with(ID_PREFIX) {
         return Ok(None);
     }
     let row = sqlx::query(
-        "SELECT k.secret_hash, k.last_used_at, p.id, p.name FROM ask_keys k JOIN people p ON p.id = k.person WHERE k.id = ? AND p.removed_at IS NULL",
+        "SELECT k.secret_hash, k.last_used_at, p.id, p.name, k.name, k.scopes FROM ask_keys k JOIN people p ON p.id = k.person WHERE k.id = ? AND p.removed_at IS NULL",
     )
     .bind(id)
     .fetch_optional(&app.hub.read)
@@ -126,30 +176,34 @@ async fn by_key(app: &App, given: &str) -> anyhow::Result<Option<Person>> {
     if row.get::<Option<i64>, _>(1).is_none_or(|at| now - at > USED_EVERY_MS) {
         sqlx::query("UPDATE ask_keys SET last_used_at = ? WHERE id = ?").bind(now).bind(id).execute(&mut *app.hub.writer().await).await?;
     }
-    Ok(Some(Person { id: row.get(2), name: row.get(3) }))
+    let key = ClientKey { id: id.to_owned(), name: row.get(4), scopes: scopes_of(row.get(5)) };
+    Ok(Some(Client { person: Person { id: row.get(2), name: row.get(3) }, key: Some(key) }))
 }
 
 /// Who asks: an ask key's person, or whoever the apps' access key or a device's session is.
-pub(crate) async fn asker(app: &App, headers: &HeaderMap) -> Result<Person, Failure> {
+pub(crate) async fn asker(app: &App, headers: &HeaderMap) -> Result<Client, Failure> {
     let refused = || Failure(StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized, Key::KeyNeeded.into());
     let given = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).ok_or_else(refused)?;
     if let Some(via) = app.keys.via(given) {
         crate::second_factor::key_opens(app, via).await?;
-        return Ok(crate::access::owner(app, via).await?.person);
+        return Ok(Client { person: crate::access::owner(app, via).await?.person, key: None });
     }
-    if let Some(person) = by_key(app, given).await? {
-        return Ok(person);
+    if let Some(client) = by_key(app, given).await? {
+        return Ok(client);
     }
     match crate::access::by_token(app, given).await? {
-        Some(caller) => Ok(caller.person),
+        Some(caller) => Ok(Client { person: caller.person, key: None }),
         None => Err(refused()),
     }
 }
 
 async fn ask(State(app): State<AppState>, Path(bot): Path<String>, headers: HeaderMap, body: Result<Json<Ask>, axum::extract::rejection::JsonRejection>) -> Result<Json<Asked>, Failure> {
-    let me = asker(&app, &headers).await?;
+    let client = asker(&app, &headers).await?;
+    if !client.opens(KeyScope::Ask) {
+        return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::AskKeyNotForAsking.into()));
+    }
     let Json(body) = body.map_err(|e| Failure(StatusCode::BAD_REQUEST, ErrorCode::BadRequest, i18n::Text::Raw(e.body_text())))?;
-    Ok(Json(ask_bot(&app, &me, &bot, &body).await?))
+    Ok(Json(ask_bot(&app, &client.person, &bot, &body).await?))
 }
 
 /// Sends `body` to `me`'s main chat with `bot` and waits for its answer as long as the body asks.

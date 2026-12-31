@@ -26,6 +26,7 @@ pub use pictures::NoBotPictures;
 pub mod rfb;
 pub mod store;
 pub mod today;
+mod ask_keys;
 mod together;
 mod voice;
 mod whatsapp;
@@ -391,20 +392,6 @@ impl Api {
     /// What a link leads to, read by the server from the page's head.
     pub async fn link_preview(&self, url: &str) -> anyhow::Result<protocol::LinkPreview> {
         self.call(self.http.get(self.url(&format!("/api/link-preview?url={}", query_name(url))))).await
-    }
-
-    /// The keys the person made to ask their bots from scripts.
-    pub async fn ask_keys(&self) -> anyhow::Result<Vec<protocol::AskKey>> {
-        self.call(self.http.get(self.url("/api/ask-keys"))).await
-    }
-
-    /// Makes an ask key; its secret is given this once.
-    pub async fn make_ask_key(&self, name: &str) -> anyhow::Result<protocol::MadeAskKey> {
-        self.call(self.http.post(self.url("/api/ask-keys")).json(&protocol::NewAskKey { name: name.into() })).await
-    }
-
-    pub async fn delete_ask_key(&self, id: &str) -> anyhow::Result<()> {
-        self.call_empty(self.http.delete(self.url(&format!("/api/ask-keys/{}", query_name(id))))).await
     }
 
     pub async fn note_history(&self) -> anyhow::Result<protocol::NoteHistory> {

@@ -11,5 +11,18 @@
   "ask_keys_none": "No keys yet.",
   "ask_keys_used": "Last used {{time}}",
   "ask_keys_unused": "Not used yet",
-  "ask_keys_delete": "Delete"
+  "ask_keys_delete": "Delete",
+  "ask_keys_hint": "A script or another program uses your bots with a key, and gets the answer back. A key opens only what you choose here, and never your approvals, settings, notes or passwords. To change what a key opens, make a new one.",
+  "ask_keys_mcp_hint": "Adds your bots to Claude Code as tools: the ones the key opens. Claude Desktop, Codex, Cursor and other agents take the same address and key as an MCP server over HTTP.",
+  "ask_keys_scope_ask": "Ask the bots",
+  "ask_keys_scope_read": "Read",
+  "ask_keys_scope_tasks": "Give tasks",
+  "ask_keys_scope_routines": "Run routines",
+  "ask_keys_read_hint": "Read: whoever has the key reads your tasks, your routines and all your own chats with the bots. Group chats and chats others are in stay out.",
+  "ask_keys_work_hint": "The bots take a program's words as a program's: a routine step that changes something asks you first, and a task given this way changes no note, routine or setting.",
+  "ask_keys_calls": "Calls",
+  "ask_keys_no_calls": "No calls in the last 30 days.",
+  "ask_keys_call_ok": "done",
+  "ask_keys_call_error": "did not work",
+  "ask_keys_call_refused": "not allowed"
 }

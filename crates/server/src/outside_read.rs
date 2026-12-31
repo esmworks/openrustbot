@@ -149,7 +149,9 @@ pub(crate) async fn read_outside(app: &App, chat: &str) -> bool {
 /// lasting change made after reading outside by a bot that does not have full access, which waits for the person's yes
 /// (for a bot that decides by itself, only when its approval model doubts it).
 pub(crate) async fn guard(app: &App, caller: &Caller, name: &str, args: &Value) -> anyhow::Result<()> {
-    crate::asked_words::refuse_lasting(app, &caller.chat, name)?;
+    if !crate::asked_words::on_own_task(app, caller, name, args).await {
+        crate::asked_words::refuse_lasting(app, &caller.chat, name)?;
+    }
     let lasting = lasting(name, args);
     if (!NOTES.contains(&name) && !lasting) || app.runners.routine_turn(&caller.chat) {
         return Ok(());

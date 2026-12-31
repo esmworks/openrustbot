@@ -921,5 +921,7 @@
   "group_offered_to_lead": "Offered to {bots} (nobody else was chosen).",
   "group_routing_owner_only": "Only the person who started the chat chooses who is offered its messages.",
   "group_routing_most": "Choose who is offered a message, and from 1 to {max} bots for each.",
-  "group_routing_lead": "The bot that answers when nobody else is chosen must be in the chat."
+  "group_routing_lead": "The bot that answers when nobody else is chosen must be in the chat.",
+  "ask_key_scope": "Choose what the key opens from the list: ask, read, tasks, routines.",
+  "ask_key_not_for_asking": "This key does not open asking a bot."
 }

@@ -167,6 +167,7 @@ are in [Installing the server](docs/install.md#running-the-server-in-docker).
 | [Chat apps](docs/chat-apps.md) | Telegram, Slack, Discord, Microsoft Teams and WhatsApp |
 | [Outlook](docs/outlook.md) | Connecting a Microsoft account's mail and calendar |
 | [From a script](docs/scripts.md) | Asking a bot, giving it a task or making a team from a script or a CI job |
+| [In other programs](docs/other-programs.md) | Your bots, tasks and routines as tools for Claude Desktop, Codex and other agents |
 | [Team files](docs/team-files.md) | Making a team of bots from a file, and what the file holds |
 | [GitHub](docs/github.md) | Connecting with a code or a token, from the apps or a terminal |
 | [People, phones and accounts](docs/people.md) | Pairing a phone, inviting people, sharing bots, the account service |

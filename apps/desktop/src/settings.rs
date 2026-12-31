@@ -696,6 +696,8 @@ fn access_words(action: &str) -> &'static str {
         "mail.recipients" => t!("settings_access_mail"),
         "bot.delegation" => t!("settings_access_bot_delegation"),
         "group.brief" => t!("settings_access_group_brief"),
+        "ask_key.created" => t!("settings_access_ask_key_created"),
+        "ask_key.deleted" => t!("settings_access_ask_key_deleted"),
         "group.routing" => t!("settings_access_group_routing"),
         "bot.fallbacks" => t!("settings_access_bot_fallbacks"),
         "bot.admin" => t!("settings_access_bot_admin"),

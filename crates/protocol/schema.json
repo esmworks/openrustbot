@@ -7650,6 +7650,13 @@
             "null"
           ],
           "format": "int64"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyScope"
+          },
+          "description": "What it opens; from a server that knows no scopes empty, which is asking alone."
         }
       },
       "required": [
@@ -7659,11 +7666,47 @@
       ],
       "description": "A key a person made to ask their bots from a script (`POST /api/ask/{bot}`), as `GET /api/ask-keys` lists it. The\nkey itself is shown once, when it is made."
     },
+    "KeyScope": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "ask",
+          "description": "Asking a bot, there and at `POST /api/ask/{bot}`."
+        },
+        {
+          "type": "string",
+          "const": "read",
+          "description": "Reading the person's tasks, routines and own chats."
+        },
+        {
+          "type": "string",
+          "const": "tasks",
+          "description": "Making tasks and commenting on them, and following those it made."
+        },
+        {
+          "type": "string",
+          "const": "routines",
+          "description": "Starting routines, and following those runs."
+        }
+      ],
+      "description": "What a key opens at the server's MCP address for other programs (`/api/ask-mcp`). Each opens only what it says; the\nlist of bots comes with any of them."
+    },
     "NewAskKey": {
       "type": "object",
       "properties": {
         "name": {
           "type": "string"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyScope"
+          },
+          "description": "What it opens; asking alone when none is given."
         }
       },
       "required": [
@@ -7687,6 +7730,51 @@
         "secret"
       ],
       "description": "A key just made: the only time its secret is given."
+    },
+    "AskKeyCalls": {
+      "type": "object",
+      "properties": {
+        "calls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AskKeyCall"
+          }
+        }
+      },
+      "required": [
+        "calls"
+      ],
+      "description": "`GET /api/ask-keys/{id}/calls`: the latest calls made with a key, newest first."
+    },
+    "AskKeyCall": {
+      "type": "object",
+      "properties": {
+        "tool": {
+          "type": "string"
+        },
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The id of the bot, task, routine, run or chat it was about."
+        },
+        "outcome": {
+          "type": "string",
+          "description": "`ok`, `error` when it could not be done, `refused` when the key does not open it."
+        },
+        "at": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Unix milliseconds."
+        }
+      },
+      "required": [
+        "tool",
+        "outcome",
+        "at"
+      ],
+      "description": "One call made with a key: never the words sent or given back."
     },
     "Ask": {
       "type": "object",
