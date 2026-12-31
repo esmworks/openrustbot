@@ -319,6 +319,7 @@ pub async fn route(
     crate::bot_links::check(&app, &bot, word("link").as_deref().unwrap_or_default()).await?;
     // Read from what was sent and not through its type, which would pass over a field this server does not know.
     let team = template_check::read(given.get("template").cloned().unwrap_or_default(), locale)?;
+    let name = team.name.clone();
     let _one = MATCHING.lock().await;
     let plan = Box::pin(plan(&app, &me, &bot, team, locale)).await?;
     let mut out = BotChanges { changes: plan.changes.clone(), notes: plan.notes.clone(), seen: plan.seen()?, done: false };
@@ -326,7 +327,8 @@ pub async fn route(
         if seen != out.seen {
             return Err(Failure(StatusCode::CONFLICT, ErrorCode::Conflict, Text::with(Key::BotMatchChanged, [("bot", bot.name.clone())])));
         }
-        Box::pin(plan.make(&app, &me, &caller, &bot, word("timezone"))).await?;
+        let who = crate::bot_versions::By::team(&me.id, &name);
+        Box::pin(crate::bot_versions::by(who, plan.make(&app, &me, &caller, &bot, word("timezone")))).await?;
         out.done = true;
     }
     Ok(Json(out))

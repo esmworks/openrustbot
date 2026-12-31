@@ -216,7 +216,8 @@ async fn make(app: &Arc<App>, me: &Person, id: &str, given: UseTemplate, locale:
     };
     if !run.has(DONE) {
         let team = run.team.clone();
-        make_bots(app, me, &mut run, &team).await?;
+        let who = crate::bot_versions::By::team(&me.id, &team.name);
+        crate::bot_versions::by(who, make_bots(app, me, &mut run, &team)).await?;
         make_tasks(app, me, &mut run, &team).await?;
         for routine in &team.routines {
             make_routine(app, me, &mut run, routine).await?;

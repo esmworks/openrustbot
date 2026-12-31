@@ -1,0 +1,20 @@
+{
+  "bot_history_bot_gone": "Artık olmayan bir bot",
+  "bot_history_by_bot": "Bot değiştirdi, {{name}} izin verdi",
+  "bot_history_by_document": "Belgesinden geldi, {{name}} kabul etti",
+  "bot_history_by_restored": "{{name}}, {{when}} sürümünü geri getirdi",
+  "bot_history_by_server": "Sunucu sakladı",
+  "bot_history_by_team": "{{name}}, “{{team}}” ile",
+  "bot_history_count.one": "{{count}} sürüm",
+  "bot_history_count.other": "{{count}} sürüm",
+  "bot_history_document": "Yönergelerin belgesi",
+  "bot_history_first": "Saklanan ilk sürüm",
+  "bot_history_hide": "Gizle",
+  "bot_history_hint": "Botun yönergeleri, izin kuralları ve iş devri, her değişiklikten sonraki hâliyle. Geri getirdiğin sürüm en yeni sürüm olur, ondan sonrakiler de burada kalır. Sürümler yerlerine yenisi geldikten sonra 90 gün saklanır, en çok 50 tane.",
+  "bot_history_nothing": "Burada gösterilecek bir şey yok.",
+  "bot_history_now": "Şu anki",
+  "bot_history_restore": "Bu sürümü geri getir",
+  "bot_history_restored": "Sürüm geri getirildi.",
+  "bot_history_show": "Göster",
+  "bot_history_title": "Sürüm geçmişi"
+}

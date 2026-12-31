@@ -1,0 +1,20 @@
+{
+  "bot_history_bot_gone": "A bot that is gone",
+  "bot_history_by_bot": "The bot, allowed by {{name}}",
+  "bot_history_by_document": "From its document, accepted by {{name}}",
+  "bot_history_by_restored": "{{name}} brought back the version of {{when}}",
+  "bot_history_by_server": "Kept by the server",
+  "bot_history_by_team": "{{name}}, from “{{team}}”",
+  "bot_history_count.one": "{{count}} version",
+  "bot_history_count.other": "{{count}} versions",
+  "bot_history_document": "Instructions' document",
+  "bot_history_first": "First version kept",
+  "bot_history_hide": "Hide",
+  "bot_history_hint": "The bot's instructions, permission rules and handover, as they were after each change. A version you bring back becomes the newest one, and the ones after it stay here. Versions are kept for 90 days after they are replaced, at most 50 of them.",
+  "bot_history_nothing": "Nothing to show here.",
+  "bot_history_now": "Now",
+  "bot_history_restore": "Bring this version back",
+  "bot_history_restored": "The version was brought back.",
+  "bot_history_show": "Show",
+  "bot_history_title": "Version history"
+}

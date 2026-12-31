@@ -311,6 +311,7 @@ mod template_check;
 mod template_export;
 pub mod bot_links;
 pub mod bot_match;
+pub mod bot_versions;
 pub mod templates;
 mod templates_ready;
 pub mod fallback_chain;
@@ -550,6 +551,7 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
     hub.every_bot_has_a_computer.store(!config.local, std::sync::atomic::Ordering::Relaxed);
     let owner = hub.ensure_owner(matches!(config.engine, EngineChoice::Script)).await?;
     hub.load_owners().await?;
+    bot_versions::start(&hub).await?;
     let closed = hub.interrupt_leftover_turns().await?;
     if closed > 0 {
         tracing::info!(closed, "marked turns of the previous run as interrupted");

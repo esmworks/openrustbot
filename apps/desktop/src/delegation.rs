@@ -79,7 +79,7 @@ fn way_name(way: DelegateWay) -> &'static str {
     }
 }
 
-fn line_summary(line: Option<&DelegateTo>) -> String {
+pub(crate) fn line_summary(line: Option<&DelegateTo>) -> String {
     let Some(line) = line else { return t!("delegation_closed").to_owned() };
     let ways = if line.ways.is_empty() { t!("delegation_every_way").to_owned() } else { line.ways.iter().map(|w| way_name(*w)).collect::<Vec<_>>().join(" · ") };
     if line.ask_first { format!("{ways} · {}", t!("delegation_asks_first")) } else { ways }

@@ -271,6 +271,7 @@ pub fn router(app: AppState) -> Router {
         .merge(crate::bot_admin::routes())
         .merge(crate::templates::routes())
         .merge(crate::bot_links::routes())
+        .merge(crate::bot_versions::routes())
         .merge(crate::fallback_chain::routes())
         .merge(crate::second_factor::routes())
         .merge(crate::db_seal::routes())

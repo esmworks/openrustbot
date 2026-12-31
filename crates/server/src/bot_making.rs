@@ -224,7 +224,8 @@ pub async fn call(app: &App, caller: &Caller, _name: &str, args: &Value) -> anyh
     for (b, given) in plan.bots.into_iter().zip(skills) {
         let name = b.name.trim().to_owned();
         let at = made.len();
-        if let Err(e) = set_up(app, caller, &person, &me, b, given, &timezone, engine.clone(), &mut made).await {
+        let one = set_up(app, caller, &person, &me, b, given, &timezone, engine.clone(), &mut made);
+        if let Err(e) = Box::pin(crate::bot_versions::by(crate::bot_versions::By::bot(&caller.person), one)).await {
             // What was made stays, and the bot is told so, or it would make those again.
             let half = if made.len() > at { format!(" {name} was made, but without all its skills and routines.") } else { String::new() };
             let done = if made.is_empty() { "No bot was set up.".to_owned() } else { format!("These were set up; do not set them up again:\n{}", made.join("\n")) };

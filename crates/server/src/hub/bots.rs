@@ -106,6 +106,7 @@ impl Hub {
         .bind(now)
         .execute(&mut *tx)
         .await?;
+        crate::bot_versions::keep(&mut tx, &bot.id).await?;
         insert_chat(&mut tx, owner, &chat, now).await?;
         let e1 = write_event(&mut tx, None, Some(owner), |rev| ServerMsg::Bot { rev, bot: bot.clone() }).await?;
         let e2 = write_event(&mut tx, Some(&chat.id), Some(owner), |rev| ServerMsg::Chat { rev, chat: chat.clone() }).await?;
@@ -126,6 +127,7 @@ impl Hub {
         let mut inner = self.inner.lock().await;
         let mut tx = sqlx::Connection::begin(&mut inner.conn).await?;
         sqlx::query("UPDATE bots SET assistant = 1, name = ?, description = ? WHERE id = ?").bind(name).bind(description).bind(id).execute(&mut *tx).await?;
+        crate::bot_versions::keep(&mut tx, id).await?;
         sqlx::query("UPDATE chats SET title = ? WHERE bot = ? AND title = ?").bind(name).bind(id).bind(crate::assistant::FIRST_NAME).execute(&mut *tx).await?;
         let row = sqlx::query(&format!("SELECT b.owner, {BOT_COLUMNS} FROM bots b WHERE b.id = ?")).bind(id).fetch_one(&mut *tx).await?;
         let owner: String = row.get(0);
@@ -145,6 +147,7 @@ impl Hub {
     pub async fn update_bot(&self, id: &str, change: &protocol::UpdateBot) -> anyhow::Result<protocol::Bot> {
         let mut inner = self.inner.lock().await;
         let mut tx = sqlx::Connection::begin(&mut inner.conn).await?;
+        crate::bot_versions::check(&mut tx, id).await?;
         let clear = |v: &Option<String>| v.as_ref().map(|s| if s.is_empty() { None } else { Some(s.clone()) });
         if let Some(name) = &change.name {
             sqlx::query("UPDATE bots SET name = ? WHERE id = ?").bind(name).bind(id).execute(&mut *tx).await?;
@@ -291,6 +294,7 @@ impl Hub {
                 .execute(&mut *tx)
                 .await?;
         }
+        crate::bot_versions::keep(&mut tx, id).await?;
         let row = sqlx::query(&format!("SELECT b.owner, {BOT_COLUMNS} FROM bots b WHERE b.id = ?")).bind(id).fetch_one(&mut *tx).await?;
         let owner: String = row.get(0);
         let bot = bot_from(&row, 1, self.every_computer());

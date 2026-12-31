@@ -14359,6 +14359,259 @@
         "link"
       ]
     },
+    "BotVersions": {
+      "type": "object",
+      "properties": {
+        "versions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BotVersion"
+          }
+        }
+      },
+      "required": [
+        "versions"
+      ],
+      "description": "`GET /api/bots/{bot}/versions`, newest first: the first one is the bot as it is now."
+    },
+    "BotVersion": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "integer",
+          "format": "int64",
+          "description": "When it was made, in milliseconds since the epoch."
+        },
+        "by": {
+          "type": "string",
+          "description": "Who made it: `person`, `bot` (allowed by its person on a card), `document` (its instructions' document),\n`team` (a team file or the same bot on another server), `restored`, or `server`."
+        },
+        "who": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The person's name, when one did."
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where it came from: the document's address, the team's name, or when the version brought back was made."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The fields of [`BotVersionContent`] that differ from the version before; empty for the first."
+        },
+        "preview": {
+          "type": "string",
+          "description": "How the instructions begin."
+        }
+      },
+      "required": [
+        "id",
+        "at",
+        "by"
+      ],
+      "description": "One change to what a bot does or may do. Its whole text comes one at a time, from\n`GET /api/bots/{bot}/versions/{id}`."
+    },
+    "BotVersionWhole": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "$ref": "#/$defs/BotVersion"
+        },
+        "content": {
+          "$ref": "#/$defs/BotVersionContent"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BotVersionContent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The version before it, to show what it changed; none for the first one kept."
+        }
+      },
+      "required": [
+        "version",
+        "content"
+      ],
+      "description": "`GET /api/bots/{bot}/versions/{id}`."
+    },
+    "BotVersionContent": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "instructions": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "instructionsUrl": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The document the instructions were taken from."
+        },
+        "approval": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "As in [`crate::Bot`]: none for full access."
+        },
+        "reviewer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "allowRules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "askRules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "blockRules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "secondYes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The steps that need a second person's yes. Given only to the bot's owner, as is `delegation`."
+        },
+        "delegation": {
+          "$ref": "#/$defs/Delegation",
+          "default": {
+            "limited": false
+          }
+        }
+      },
+      "description": "What a version holds: what the bot is told, what it asks before it does, and whom it gives work to."
+    },
+    "Delegation": {
+      "type": "object",
+      "properties": {
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What the bot is for in the person's words (\"review\", \"accounting\"); a rule may name bots by it."
+        },
+        "limited": {
+          "type": "boolean",
+          "description": "Whether the bot gives work only to those in `to`; otherwise to any of the person's bots.",
+          "default": false
+        },
+        "to": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DelegateTo"
+          }
+        },
+        "escalate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Escalation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "description": "`PUT /api/bots/{bot}/delegation`: the whole rule, in place of the one before. An empty one takes it away."
+    },
+    "DelegateTo": {
+      "type": "object",
+      "properties": {
+        "bot": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ways": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DelegateWay"
+          },
+          "description": "How it may; empty for every way."
+        },
+        "askFirst": {
+          "type": "boolean",
+          "description": "The person is asked on a card each time."
+        }
+      },
+      "description": "One bot, or every bot with a label."
+    },
+    "Escalation": {
+      "type": "object",
+      "properties": {
+        "bot": {
+          "type": "string"
+        },
+        "on": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EscalateOn"
+          },
+          "description": "When the server hands it over by itself, as the bot's turn has ended."
+        }
+      },
+      "required": [
+        "bot"
+      ],
+      "description": "The bot that gets the work of one that cannot go on. The bot knows of it, and hands over itself what it cannot do."
+    },
+    "RestoreBotVersion": {
+      "type": "object",
+      "properties": {
+        "current": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "current"
+      ],
+      "description": "`POST /api/bots/{bot}/versions/{id}/restore`: the bot does and may do again what it did then. `current` is the\nnewest version the person saw; a bot changed since is left as it is."
+    },
     "LinkBot": {
       "type": "object",
       "properties": {
@@ -14571,88 +14824,6 @@
         "rule"
       ],
       "description": "`GET /api/bots/{bot}/delegation`, for the bot's owner."
-    },
-    "Delegation": {
-      "type": "object",
-      "properties": {
-        "labels": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "What the bot is for in the person's words (\"review\", \"accounting\"); a rule may name bots by it."
-        },
-        "limited": {
-          "type": "boolean",
-          "description": "Whether the bot gives work only to those in `to`; otherwise to any of the person's bots.",
-          "default": false
-        },
-        "to": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/DelegateTo"
-          }
-        },
-        "escalate": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Escalation"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "description": "`PUT /api/bots/{bot}/delegation`: the whole rule, in place of the one before. An empty one takes it away."
-    },
-    "DelegateTo": {
-      "type": "object",
-      "properties": {
-        "bot": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "label": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "ways": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/DelegateWay"
-          },
-          "description": "How it may; empty for every way."
-        },
-        "askFirst": {
-          "type": "boolean",
-          "description": "The person is asked on a card each time."
-        }
-      },
-      "description": "One bot, or every bot with a label."
-    },
-    "Escalation": {
-      "type": "object",
-      "properties": {
-        "bot": {
-          "type": "string"
-        },
-        "on": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/EscalateOn"
-          },
-          "description": "When the server hands it over by itself, as the bot's turn has ended."
-        }
-      },
-      "required": [
-        "bot"
-      ],
-      "description": "The bot that gets the work of one that cannot go on. The bot knows of it, and hands over itself what it cannot do."
     },
     "LabelledBot": {
       "type": "object",

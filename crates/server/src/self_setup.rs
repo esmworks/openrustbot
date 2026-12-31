@@ -71,7 +71,7 @@ pub async fn call(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<St
         instructions: Some(instructions.to_owned()),
         ..Default::default()
     };
-    app.hub.update_bot(&caller.bot, &change).await?;
+    crate::bot_versions::by(crate::bot_versions::By::bot(&caller.person), app.hub.update_bot(&caller.bot, &change)).await?;
     // The agent takes the instructions when it is next started, once this turn ends.
     for chat in app.hub.bot_chats(&caller.bot).await? {
         if let Some(row) = app.hub.chat(&chat).await? {

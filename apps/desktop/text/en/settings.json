@@ -308,5 +308,6 @@
   "settings_memory_remind_from": "Remind me from",
   "settings_memory_remind_until": "Remind me until",
   "settings_memory_remind_hint": "The hours of your day in which a deadline or a promise is brought up, in the time zone of the app you used last.",
-  "settings_access_group_brief": "Changed what a group chat is about"
+  "settings_access_group_brief": "Changed what a group chat is about",
+  "settings_access_bot_restored": "Brought back a version of a bot"
 }

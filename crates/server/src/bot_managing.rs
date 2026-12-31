@@ -310,7 +310,8 @@ async fn update(app: &App, caller: &Caller, me: &protocol::Bot, c: Change) -> an
         }
     }
     let (person, access) = acting(app, caller).await?;
-    let updated = crate::api::change_bot(app, &person, &access, &bot.id, change).await.map_err(refused)?;
+    let who = crate::bot_versions::By::bot(&caller.person);
+    let updated = crate::bot_versions::by(who, crate::api::change_bot(app, &person, &access, &bot.id, change)).await.map_err(refused)?;
     Ok(format!("{} updated.", updated.name))
 }
 

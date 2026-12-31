@@ -128,14 +128,44 @@ pub async fn accept(app: &App, bot: &str, expected: &str) -> anyhow::Result<Sett
     let Some(text) = pending.filter(|p| p == expected) else { return Ok(Settled::Changed) };
     {
         let mut w = app.hub.writer().await;
+        let mut tx = sqlx::Connection::begin(&mut *w).await?;
         sqlx::query("UPDATE bots SET instructions = ?, instructions_pending = NULL, instructions_doc_hash = ? WHERE id = ? AND instructions_pending = ?")
             .bind(&text)
             .bind(digest(&text))
             .bind(bot)
             .bind(&text)
-            .execute(&mut *w)
+            .execute(&mut *tx)
             .await?;
+        crate::bot_versions::keep(&mut tx, bot).await?;
+        tx.commit().await?;
     }
+    Ok(Settled::Done(Box::new(followed(app, bot).await?)))
+}
+
+/// Gives the bot back the document at `url` with the text it once followed from it. The document is read again in a
+/// day, and asked about when it says something else by then.
+pub(crate) async fn put_back(app: &App, bot: &str, url: &str, text: &str) -> anyhow::Result<Bot> {
+    {
+        let mut w = app.hub.writer().await;
+        let mut tx = sqlx::Connection::begin(&mut *w).await?;
+        sqlx::query(
+            "UPDATE bots SET instructions = ?, instructions_url = ?, instructions_checked_at = ?, instructions_error = NULL, instructions_pending = NULL,
+                 instructions_doc_hash = NULL WHERE id = ?",
+        )
+        .bind(text)
+        .bind(url)
+        .bind(crate::now_ms())
+        .bind(bot)
+        .execute(&mut *tx)
+        .await?;
+        crate::bot_versions::keep(&mut tx, bot).await?;
+        tx.commit().await?;
+    }
+    followed(app, bot).await
+}
+
+/// Tells the apps of the bot's new instructions, and starts its chats again with them.
+async fn followed(app: &App, bot: &str) -> anyhow::Result<Bot> {
     let updated = app.hub.update_bot(bot, &protocol::UpdateBot::default()).await?;
     // A running agent keeps the instructions it started with until it is started again.
     for chat in app.hub.bot_chats(bot).await? {
@@ -143,7 +173,7 @@ pub async fn accept(app: &App, bot: &str, expected: &str) -> anyhow::Result<Sett
             app.runners.reload(&row).await;
         }
     }
-    Ok(Settled::Done(Box::new(updated)))
+    Ok(updated)
 }
 
 /// Turns down the waiting text, when it is still `expected`; the document is asked about again only once it changes.
@@ -188,8 +218,9 @@ pub(crate) async fn accept_waiting(
     b: Body<protocol::AcceptInstructions>,
 ) -> Answer {
     let given = body(b)?;
-    usable_bot(&app, &me, &bot, Use::Edit).await?;
-    settled(&me, accept(&app, &bot, &given.expected).await?)
+    let current = usable_bot(&app, &me, &bot, Use::Edit).await?;
+    let who = crate::bot_versions::By::document(&me.id, current.instructions_doc.as_ref().map_or("", |d| d.url.as_str()));
+    settled(&me, crate::bot_versions::by(who, accept(&app, &bot, &given.expected)).await?)
 }
 
 /// Turns the document's waiting text down.

@@ -9217,6 +9217,144 @@ public struct LinkedBot: Codable, Sendable, Equatable {
     }
 }
 
+/// `GET /api/bots/{bot}/versions`, newest first: the first one is the bot as it is now.
+public struct BotVersions: Codable, Sendable, Equatable {
+    public var versions: [BotVersion]
+
+    public init(versions: [BotVersion]) {
+        self.versions = versions
+    }
+}
+
+/// One change to what a bot does or may do. Its whole text comes one at a time, from
+/// `GET /api/bots/{bot}/versions/{id}`.
+public struct BotVersion: Codable, Sendable, Equatable {
+    public var id: String
+    /// When it was made, in milliseconds since the epoch.
+    public var at: Int64
+    /// Who made it: `person`, `bot` (allowed by its person on a card), `document` (its instructions' document),
+    /// `team` (a team file or the same bot on another server), `restored`, or `server`.
+    public var by: String
+    /// The person's name, when one did.
+    public var who: String?
+    /// Where it came from: the document's address, the team's name, or when the version brought back was made.
+    public var source: String?
+    /// The fields of [`BotVersionContent`] that differ from the version before; empty for the first.
+    public var fields: [String]?
+    /// How the instructions begin.
+    public var preview: String?
+
+    public init(id: String, at: Int64, by: String, who: String? = nil, source: String? = nil, fields: [String]? = nil, preview: String? = nil) {
+        self.id = id
+        self.at = at
+        self.by = by
+        self.who = who
+        self.source = source
+        self.fields = fields
+        self.preview = preview
+    }
+}
+
+/// `GET /api/bots/{bot}/versions/{id}`.
+public struct BotVersionWhole: Codable, Sendable, Equatable {
+    public var version: BotVersion
+    public var content: BotVersionContent
+    /// The version before it, to show what it changed; none for the first one kept.
+    public var before: BotVersionContent?
+
+    public init(version: BotVersion, content: BotVersionContent, before: BotVersionContent? = nil) {
+        self.version = version
+        self.content = content
+        self.before = before
+    }
+}
+
+/// What a version holds: what the bot is told, what it asks before it does, and whom it gives work to.
+public struct BotVersionContent: Codable, Sendable, Equatable {
+    public var description: String?
+    public var instructions: String?
+    /// The document the instructions were taken from.
+    public var instructionsUrl: String?
+    /// As in [`crate::Bot`]: none for full access.
+    public var approval: String?
+    public var reviewer: String?
+    public var allowRules: [String]?
+    public var askRules: [String]?
+    public var blockRules: [String]?
+    /// The steps that need a second person's yes. Given only to the bot's owner, as is `delegation`.
+    public var secondYes: [String]?
+    public var delegation: Delegation?
+
+    public init(description: String? = nil, instructions: String? = nil, instructionsUrl: String? = nil, approval: String? = nil, reviewer: String? = nil, allowRules: [String]? = nil, askRules: [String]? = nil, blockRules: [String]? = nil, secondYes: [String]? = nil, delegation: Delegation? = nil) {
+        self.description = description
+        self.instructions = instructions
+        self.instructionsUrl = instructionsUrl
+        self.approval = approval
+        self.reviewer = reviewer
+        self.allowRules = allowRules
+        self.askRules = askRules
+        self.blockRules = blockRules
+        self.secondYes = secondYes
+        self.delegation = delegation
+    }
+}
+
+/// `PUT /api/bots/{bot}/delegation`: the whole rule, in place of the one before. An empty one takes it away.
+public struct Delegation: Codable, Sendable, Equatable {
+    /// What the bot is for in the person's words ("review", "accounting"); a rule may name bots by it.
+    public var labels: [String]?
+    /// Whether the bot gives work only to those in `to`; otherwise to any of the person's bots.
+    public var limited: Bool?
+    public var to: [DelegateTo]?
+    public var escalate: Escalation?
+
+    public init(labels: [String]? = nil, limited: Bool? = nil, to: [DelegateTo]? = nil, escalate: Escalation? = nil) {
+        self.labels = labels
+        self.limited = limited
+        self.to = to
+        self.escalate = escalate
+    }
+}
+
+/// One bot, or every bot with a label.
+public struct DelegateTo: Codable, Sendable, Equatable {
+    public var bot: String?
+    public var label: String?
+    /// How it may; empty for every way.
+    public var ways: [DelegateWay]?
+    /// The person is asked on a card each time.
+    public var askFirst: Bool?
+
+    public init(bot: String? = nil, label: String? = nil, ways: [DelegateWay]? = nil, askFirst: Bool? = nil) {
+        self.bot = bot
+        self.label = label
+        self.ways = ways
+        self.askFirst = askFirst
+    }
+}
+
+/// The bot that gets the work of one that cannot go on. The bot knows of it, and hands over itself what it cannot do.
+public struct Escalation: Codable, Sendable, Equatable {
+    public var bot: String
+    /// When the server hands it over by itself, as the bot's turn has ended.
+    public var on: [EscalateOn]?
+
+    public init(bot: String, on: [EscalateOn]? = nil) {
+        self.bot = bot
+        self.on = on
+    }
+}
+
+/// `POST /api/bots/{bot}/versions/{id}/restore`: the bot does and may do again what it did then. `current` is the
+/// newest version the person saw; a bot changed since is left as it is.
+public struct RestoreBotVersion: Codable, Sendable, Equatable {
+    public var current: String
+
+    public init(current: String) {
+        self.current = current
+    }
+}
+
 /// Says that a bot here is the one with `link` elsewhere; without one, a fresh link is made for the others to take.
 public struct LinkBot: Codable, Sendable, Equatable {
     public var link: String?
@@ -9361,52 +9499,6 @@ public struct DelegationPage: Codable, Sendable, Equatable {
         self.rule = rule
         self.knownLabels = knownLabels
         self.labelled = labelled
-    }
-}
-
-/// `PUT /api/bots/{bot}/delegation`: the whole rule, in place of the one before. An empty one takes it away.
-public struct Delegation: Codable, Sendable, Equatable {
-    /// What the bot is for in the person's words ("review", "accounting"); a rule may name bots by it.
-    public var labels: [String]?
-    /// Whether the bot gives work only to those in `to`; otherwise to any of the person's bots.
-    public var limited: Bool?
-    public var to: [DelegateTo]?
-    public var escalate: Escalation?
-
-    public init(labels: [String]? = nil, limited: Bool? = nil, to: [DelegateTo]? = nil, escalate: Escalation? = nil) {
-        self.labels = labels
-        self.limited = limited
-        self.to = to
-        self.escalate = escalate
-    }
-}
-
-/// One bot, or every bot with a label.
-public struct DelegateTo: Codable, Sendable, Equatable {
-    public var bot: String?
-    public var label: String?
-    /// How it may; empty for every way.
-    public var ways: [DelegateWay]?
-    /// The person is asked on a card each time.
-    public var askFirst: Bool?
-
-    public init(bot: String? = nil, label: String? = nil, ways: [DelegateWay]? = nil, askFirst: Bool? = nil) {
-        self.bot = bot
-        self.label = label
-        self.ways = ways
-        self.askFirst = askFirst
-    }
-}
-
-/// The bot that gets the work of one that cannot go on. The bot knows of it, and hands over itself what it cannot do.
-public struct Escalation: Codable, Sendable, Equatable {
-    public var bot: String
-    /// When the server hands it over by itself, as the bot's turn has ended.
-    public var on: [EscalateOn]?
-
-    public init(bot: String, on: [EscalateOn]? = nil) {
-        self.bot = bot
-        self.on = on
     }
 }
 

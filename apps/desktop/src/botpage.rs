@@ -12,6 +12,7 @@ pub(crate) struct RulePages {
     pub delegation: crate::delegation::Page,
     pub fallbacks: crate::fallbacks::Page,
     pub admin: crate::bot_admin::Page,
+    pub history: crate::bot_history::Page,
 }
 
 use crate::panels::{self, BotPanel, Loaded, Screen};

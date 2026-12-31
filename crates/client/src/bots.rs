@@ -85,6 +85,20 @@ impl crate::Api {
         self.call(self.http.put(self.url(&format!("/api/bots/{bot}/delegation"))).json(rule)).await
     }
 
+    /// What the bot did and might do at each change, the newest first; a server from before versions has no such address.
+    pub async fn bot_versions(&self, bot: &str) -> anyhow::Result<protocol::BotVersions> {
+        self.call(self.http.get(self.url(&format!("/api/bots/{bot}/versions")))).await
+    }
+
+    pub async fn bot_version(&self, bot: &str, id: &str) -> anyhow::Result<protocol::BotVersionWhole> {
+        self.call(self.http.get(self.url(&format!("/api/bots/{bot}/versions/{id}")))).await
+    }
+
+    /// Brings a version back; `current` is the newest one the person saw.
+    pub async fn restore_bot_version(&self, bot: &str, id: &str, current: String) -> anyhow::Result<protocol::Bot> {
+        self.call(self.http.post(self.url(&format!("/api/bots/{bot}/versions/{id}/restore"))).json(&protocol::RestoreBotVersion { current })).await
+    }
+
     /// The person's own bots here that are on another server too; a server from before links has no such address.
     pub async fn linked_bots(&self) -> anyhow::Result<protocol::LinkedBots> {
         self.call(self.http.get(self.url("/api/linked-bots"))).await

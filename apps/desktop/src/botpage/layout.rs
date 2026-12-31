@@ -32,6 +32,7 @@ pub(crate) enum Part {
     ServerAdmin,
     Servers,
     Advanced,
+    History,
     Limits,
     SecondYes,
     Reviews,
@@ -63,6 +64,7 @@ impl Part {
             Part::Sharing => t!("botpage_sharing"),
             Part::Vault => t!("settings_section_vault"),
             Part::Advanced => t!("botpage_advanced"),
+            Part::History => t!("bot_history_title"),
             Part::Limits => t!("botpage_limits"),
             Part::SecondYes => t!("second_title"),
             Part::Reviews => t!("reviews_title"),
@@ -83,6 +85,7 @@ impl Part {
             Part::ServerAdmin => Some(t!("bot_admin_hint")),
             Part::Servers => Some(t!("linked_hint")),
             Part::Vault => Some(t!("access_hint")),
+            Part::History => Some(t!("bot_history_hint")),
             Part::Limits => Some(t!("botpage_limits_hint")),
             Part::SecondYes => Some(t!("second_hint")),
             Part::Reviews => Some(t!("reviews_hint")),
@@ -100,6 +103,7 @@ impl Host {
         self.load_delegation(id);
         self.load_fallbacks(id);
         self.load_bot_admin(id);
+        self.load_history(id);
         self.read_links();
         self.bot_part = None;
     }
@@ -276,6 +280,7 @@ fn part_body(s: &Host, p: &Pal, bot: Option<&Bot>, mine: bool, part: Part) -> Op
         Part::Servers => crate::servers::linked::page(s, p, &f.bot).filter(|_| mine),
         Part::Vault => crate::vault_access::bot_page(s, p, &f.bot),
         Part::Advanced => bot.filter(|_| mine).map(|b| advanced(s, p, f, b)),
+        Part::History => crate::bot_history::page(s, p, &f.bot),
         Part::Limits => f.limits.as_ref().map(|l| parts::limits(p, f, l)),
         Part::SecondYes => crate::second_yes::section(p, f).and_then(one),
         Part::Reviews => crate::conversation_reviews::section(p, f),
@@ -303,6 +308,7 @@ fn groups(s: &Host, p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<E
     let (vault, webhooks) = (crate::vault_access::of_bot(s, &f.bot), crate::bot_webhooks::count(s, &f.bot));
     let (delegation, fallbacks) = (crate::delegation::of_bot(s, &f.bot), crate::fallbacks::of_bot(s, &f.bot));
     let (admin, servers) = (crate::bot_admin::of_bot(s, &f.bot), crate::servers::linked::of_bot(s, &f.bot));
+    let history = crate::bot_history::of_bot(s, &f.bot);
     let has = |part: Part| {
         part_available(p, f, mine, part)
             && match part {
@@ -313,6 +319,7 @@ fn groups(s: &Host, p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<E
                 Part::Delegation => delegation.is_some(),
                 Part::Fallbacks => fallbacks.is_some(),
                 Part::ServerAdmin => admin.is_some(),
+                Part::History => history.is_some(),
                 // Every server has an assistant of its own already.
                 Part::Servers => servers.is_some() && !assistant,
                 _ => true,
@@ -347,6 +354,7 @@ fn groups(s: &Host, p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<E
         (Part::ServerAdmin, Part::ServerAdmin.title(), &shell::SERVER, admin.clone()),
         (Part::Advanced, Part::Advanced.title(), &shell::SLIDERS, None),
         (Part::Limits, Part::Limits.title(), &shell::CREDIT_CARD, None),
+        (Part::History, Part::History.title(), &shell::HISTORY, history.clone()),
         (Part::SecondYes, Part::SecondYes.title(), &shell::SHIELD_CHECK, None),
         (Part::Reviews, Part::Reviews.title(), &shell::HISTORY, None),
     ];
@@ -369,7 +377,7 @@ fn groups(s: &Host, p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<E
 /// Whether the bot has this part to open: some are only its owner's, some only on a server that has them.
 fn part_available(p: &Pal, f: &BotPanel, mine: bool, part: Part) -> bool {
     match part {
-        Part::Look | Part::Instructions | Part::Model | Part::Vault | Part::Webhooks | Part::Delegation | Part::Fallbacks | Part::ServerAdmin => true,
+        Part::Look | Part::Instructions | Part::Model | Part::Vault | Part::Webhooks | Part::Delegation | Part::Fallbacks | Part::ServerAdmin | Part::History => true,
         Part::Voice => crate::bot_form::voice(p, f).is_some(),
         Part::Notes => f.notes.is_some(),
         Part::Tables => f.tables.is_some(),
@@ -392,5 +400,11 @@ fn part_row(p: &Pal, bot: &str, part: Part, label: &str, glyph: &'static Icon, v
         .role("button")
         .label(label.to_owned())
         .hover(p.layer2)
-        .on_press(move |s: &mut Host| s.bot_part = Some((bot.clone(), part)))
+        .on_press(move |s: &mut Host| {
+            // What was changed on this page since it opened is a version too.
+            if part == Part::History {
+                s.load_history(&bot);
+            }
+            s.bot_part = Some((bot.clone(), part));
+        })
 }

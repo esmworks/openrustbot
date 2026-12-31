@@ -78,6 +78,7 @@ pub(crate) async fn set_rules(app: &App, bot: &str, owner: &str, given: &[String
     for rule in &list {
         sqlx::query("INSERT OR IGNORE INTO second_rules (bot, rule) VALUES (?, ?)").bind(bot).bind(rule).execute(&mut *tx).await.map_err(anyhow::Error::from)?;
     }
+    crate::bot_versions::keep(&mut tx, bot).await?;
     tx.commit().await.map_err(anyhow::Error::from)?;
     drop(w);
     // A bot with full access gets or loses its gate as its agents start again.
@@ -271,7 +272,7 @@ pub async fn put_rules(
 ) -> Result<axum::Json<SecondRules>, Failure> {
     let given = crate::api::body(given)?;
     own_bot(&app, &me, &bot).await?;
-    Ok(axum::Json(set_rules(&app, &bot, &me.id, &given.rules).await?))
+    Ok(axum::Json(crate::bot_versions::by(crate::bot_versions::By::person(&me.id), set_rules(&app, &bot, &me.id, &given.rules)).await?))
 }
 
 /// `GET /api/second-yes`: the steps waiting for the caller's second yes.

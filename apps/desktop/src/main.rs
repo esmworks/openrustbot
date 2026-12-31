@@ -52,6 +52,7 @@ mod bot_webhooks;
 mod delegation;
 mod fallbacks;
 mod bot_admin;
+mod bot_history;
 mod bot_models;
 mod second_yes;
 mod conversation_reviews;

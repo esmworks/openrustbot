@@ -698,6 +698,7 @@ fn access_words(action: &str) -> &'static str {
         "group.brief" => t!("settings_access_group_brief"),
         "bot.fallbacks" => t!("settings_access_bot_fallbacks"),
         "bot.admin" => t!("settings_access_bot_admin"),
+        "bot.restored" => t!("settings_access_bot_restored"),
         "bot.admin_ended" => t!("settings_access_bot_admin_ended"),
         "template.used" => t!("settings_access_team"),
         "bot.linked" => t!("linked_access_on"),

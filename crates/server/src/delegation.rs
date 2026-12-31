@@ -312,7 +312,7 @@ async fn read(State(app): State<Arc<App>>, axum::Extension(me): axum::Extension<
 
 async fn write(State(app): State<Arc<App>>, axum::Extension(me): axum::Extension<Person>, Path(bot): Path<String>, b: Body<Delegation>) -> Result<Json<DelegationPage>, Failure> {
     let bot = own_bot(&app, &me, &bot).await?;
-    save(&app, &me, &bot, body(b)?).await?;
+    crate::bot_versions::by(crate::bot_versions::By::person(&me.id), save(&app, &me, &bot, body(b)?)).await?;
     Ok(Json(page(&app, &me, &bot.id).await?))
 }
 
@@ -322,15 +322,18 @@ pub(crate) async fn save(app: &App, me: &Person, bot: &Bot, rule: Delegation) ->
     let before = of(app, &bot.id).await?;
     if rule != before {
         let text = serde_json::to_string(&rule).map_err(anyhow::Error::from)?;
-        sqlx::query("INSERT OR REPLACE INTO bot_delegation (bot, rule, updated_at) VALUES (?, ?, ?)")
-            .bind(&bot.id)
-            .bind(text)
-            .bind(crate::now_ms())
-            .execute(&mut *app.hub.writer().await)
-            .await
-            .map_err(anyhow::Error::from)?;
+        put(app, &bot.id, &text).await?;
         crate::access_log::record(app, Some(&who_is(me)), "bot.delegation", &bot.id, Some(&bot.name), &[]).await;
     }
+    Ok(())
+}
+
+async fn put(app: &App, bot: &str, rule: &str) -> anyhow::Result<()> {
+    let mut w = app.hub.writer().await;
+    let mut tx = sqlx::Connection::begin(&mut *w).await?;
+    sqlx::query("INSERT OR REPLACE INTO bot_delegation (bot, rule, updated_at) VALUES (?, ?, ?)").bind(bot).bind(rule).bind(crate::now_ms()).execute(&mut *tx).await?;
+    crate::bot_versions::keep(&mut tx, bot).await?;
+    tx.commit().await?;
     Ok(())
 }
 

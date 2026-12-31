@@ -13,6 +13,11 @@ start.
 - A group chat can say what it is about: its owner writes a short text in Group settings, and every bot of the chat reads
   it with each message, so it need not be said again or stand in each bot's instructions. Everyone in the chat sees it
   (#160). Needs this version on the server and in the computer app.
+- A bot's page has a Version history: its instructions, permission rules and handover as they were after each change, who
+  changed them, and what each change took out and put in. An earlier version can be brought back, which is itself a new
+  version, so nothing is lost by it. Someone the bot is shared with for editing brings back words only, not the owner's
+  rules. Versions are kept for 90 days after they are replaced, at most 50 of them; what the bots do now is kept as
+  their first version when the server starts with this one (#154).
 
 ### Fixed
 

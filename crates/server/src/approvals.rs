@@ -888,6 +888,8 @@ async fn decide(
         Outcome::Answered(_) => app.hub.person(owner).await.ok().flatten(),
         _ => None,
     };
+    // Only the owner's own card offers a rule to keep.
+    let by_owner = |change| crate::bot_versions::by(crate::bot_versions::By::person(owner), change);
     let decision = match waited {
         Outcome::Answered(a) => match a.text {
             // Words are not a yes; the agent learns them, since they may say what to do instead.
@@ -901,12 +903,12 @@ async fn decide(
                         Decision::Allow
                     }
                     ("always" | "hours", Some(rule), _) => {
-                        if chose == "hours" { crate::timed_allow::keep(app, bot, &rule).await? } else { remember(app, bot, &rule, Kept::Allow).await? }
+                        if chose == "hours" { crate::timed_allow::keep(app, bot, &rule).await? } else { by_owner(remember(app, bot, &rule, Kept::Allow)).await? }
                         allow_covered(app, bot, &rule).await;
                         Decision::Allow
                     }
                     ("never", _, Some(rule)) => {
-                        remember(app, bot, &rule, Kept::Block).await?;
+                        by_owner(remember(app, bot, &rule, Kept::Block)).await?;
                         Decision::Deny("The person did not allow it, and never will: it is refused from now on.".into())
                     }
                     _ => Decision::Deny("The person did not allow it.".into()),

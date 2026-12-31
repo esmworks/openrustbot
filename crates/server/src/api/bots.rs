@@ -1,6 +1,7 @@
 //! Bots and their groups: making, changing and deleting them, their starters, places, limits and who they are shared with.
 
 use super::*;
+use crate::bot_versions::{By, by};
 
 /// The longest instructions a bot takes, in characters, whichever way they are written: on its page, by a bot, by the
 /// bot itself or in a document. One number, so no way refuses what another takes.
@@ -102,7 +103,7 @@ pub(super) async fn create_bot(
 ) -> Result<Json<protocol::Created>, Failure> {
     let new = body(b)?;
     let set_up = new.set_up && new.instructions.as_deref().is_none_or(|i| i.trim().is_empty());
-    let made = make_bot(&app, &me, new).await?;
+    let made = by(By::person(&me.id), make_bot(&app, &me, new)).await?;
     if set_up {
         let language = locale_of(&headers).english_name();
         crate::self_setup::start(&app, &made.chat.id, &made.bot.name, &me.id, language).await?;
@@ -198,7 +199,7 @@ pub(super) async fn add_starter(
         instructions: Some(starter.instructions.clone()),
         ..Default::default()
     };
-    let mut made = make_bot(&app, &me, new).await?;
+    let mut made = by(By::person(&me.id), make_bot(&app, &me, new)).await?;
     if starter.browser {
         let change = UpdateBot { browser: Some(true), ..Default::default() };
         made.bot = app.hub.update_bot(&made.bot.id, &change).await?;
@@ -226,7 +227,7 @@ pub(super) async fn update_bot(
     Path(bot): Path<String>,
     b: Body<UpdateBot>,
 ) -> Result<Json<protocol::Bot>, Failure> {
-    let updated = change_bot(&app, &me, &caller, &bot, body(b)?).await?;
+    let updated = by(By::person(&me.id), change_bot(&app, &me, &caller, &bot, body(b)?)).await?;
     // Where the bot works on its owner's computer is the owner's, as in `/api/state`.
     if updated.owner.as_deref() != Some(me.id.as_str()) {
         return Ok(Json(protocol::Bot { group: None, project_dir: None, locked_dirs: vec![], ..updated }));
@@ -352,7 +353,7 @@ pub(crate) async fn change_bot(app: &App, me: &Person, caller: &Caller, bot: &st
         change.block_rules = Some(crate::approvals::clean_rules(rules, false).map_err(bad)?);
     }
     let paused_at = app.hub.paused_at(&bot).await?;
-    let mut updated = app.hub.update_bot(&bot, &change).await?;
+    let mut updated = app.hub.update_bot(&bot, &change).await.map_err(crate::bot_versions::failed)?;
     crate::bot_pictures::face_changed(app, current.avatar.as_deref(), change.avatar.as_deref()).await;
     // Switched to full access, what the bot waits on would not be asked now.
     if change.approval.as_deref() == Some("full") && current.approval.is_some() {
