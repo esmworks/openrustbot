@@ -21,6 +21,10 @@ start.
 - `openrustbot-server trigger <routine> --key <key>` starts a routine from a script or a CI job on the server's machine,
   with no address open to the outside. The same key starts it once, also across restarts, and an event given while the
   server is stopped waits in its data folder until it runs (#155).
+- `openrustbot-server ask`, `task` and `team apply` do the bots' work from a script or a CI job on the server's machine:
+  they ask a bot, give it a task and wait for it, or make a team from a file, print one JSON object, write out the files
+  the bot made, and end with a code that tells done, waiting for you, failed and late apart. See `docs/scripts.md`
+  (#156).
 
 ### Fixed
 

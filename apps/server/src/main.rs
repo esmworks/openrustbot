@@ -4,6 +4,7 @@
 
 mod access;
 mod github;
+mod headless;
 mod login;
 mod trigger;
 
@@ -129,6 +130,18 @@ enum Command {
     /// Start a routine from a script on this machine, once for each key. With no server answering, the event is written
     /// down in the data folder and taken when the server runs.
     Trigger(trigger::Trigger),
+    /// Ask a bot of the running server and print its answer.
+    Ask(headless::ask::Ask),
+    /// Give a bot of the running server a task, wait for it and read what came of it.
+    Task {
+        #[command(subcommand)]
+        command: headless::task::Task,
+    },
+    /// Make a team of bots on the running server from a file.
+    Team {
+        #[command(subcommand)]
+        command: headless::team::Team,
+    },
     /// Restore an archive into an empty or missing data folder. Stop the server first.
     Restore {
         archive: PathBuf,
@@ -284,9 +297,22 @@ enum EngineArg {
     Script,
 }
 
+/// The command line. The commands scripts tell outcomes by have 2 for work that waits for the person, which is what a
+/// mistyped call would end with too.
+fn parsed() -> Cli {
+    Cli::try_parse().unwrap_or_else(|e| {
+        let scripted = std::env::args().nth(1).is_some_and(|c| headless::COMMANDS.contains(&c.as_str()));
+        if scripted && e.use_stderr() {
+            let _ = e.print();
+            std::process::exit(1);
+        }
+        e.exit()
+    })
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let cli = Cli::parse();
+    let cli = parsed();
     let asked = tracing_subscriber::EnvFilter::try_from_default_env().ok();
     // Whoever sets a filter of their own is looking for something, and sees all of it.
     let tried_ways = server::problems::TriedWays { shown: asked.is_some() };
@@ -377,6 +403,9 @@ async fn main() -> anyhow::Result<()> {
         Some(Command::AccessKey { at, rotate }) => access::access_key(at, rotate).await,
         Some(Command::SecondFactor { at, off }) => access::second_factor(at, off).await,
         Some(Command::Trigger(event)) => trigger::trigger(event).await,
+        Some(Command::Ask(ask)) => std::process::exit(headless::ask::run(ask).await),
+        Some(Command::Task { command }) => std::process::exit(headless::task::run(command).await),
+        Some(Command::Team { command }) => std::process::exit(headless::team::run(command).await),
         Some(Command::Restore { archive, data_dir, password }) => {
             // Held throughout, so a server started meanwhile does not open a database the restore then replaces.
             let _lock = server::lock_data_dir(&data_dir)?;

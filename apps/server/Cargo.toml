@@ -24,6 +24,7 @@ runtimes.workspace = true
 relay.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2 = "0.10"
 system-proxy.workspace = true
 # Finds the server that runs on a data folder and speaks to it, for the commands scripts use.
 client = { path = "../../crates/client" }
