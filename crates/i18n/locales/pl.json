@@ -785,6 +785,7 @@
   "goal_reached": "Cel osiągnięty: {goal}\n{command} zakończyło się pomyślnie.",
   "goal_no_turns": "Cel nie został osiągnięty, a jego tury ({turns}) się skończyły: {goal}",
   "goal_spent": "Cel nie został osiągnięty, a wydano {spent} z {limit}: {goal}",
+  "goal_cost_unknown": "Cel nie został osiągnięty, a jego limitu {limit} nie da się pilnować, bo cena modelu nie jest znana: {goal}",
   "goal_stopped": "Cel został zatrzymany: {goal}",
   "note_keep_after_outside": "Zachować tę notatkę? Ta tura czytała coś spoza rozmowy, co mogło o to poprosić.",
   "note_forget_after_outside": "Zapomnieć tę notatkę? Ta tura czytała coś spoza rozmowy, co mogło o to poprosić.",

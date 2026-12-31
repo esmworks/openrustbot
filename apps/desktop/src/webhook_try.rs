@@ -18,9 +18,8 @@ use std::time::Duration;
 const AGAIN: (Duration, usize) = (Duration::from_millis(400), 10);
 
 pub(crate) struct Trying {
-    /// The address it is for, and the routine it runs.
+    /// The address it is for.
     webhook: String,
-    routine: String,
     body: TextEdit,
     /// Asked for only where the filter reads the event, which these services name in a header the person does not see
     /// in the call's text.
@@ -50,15 +49,15 @@ impl Trying {
 }
 
 fn trying_mut(s: &mut Host) -> &mut Trying {
-    s.webhooks.trying.get_or_insert_with(|| Trying { webhook: String::new(), routine: String::new(), body: TextEdit::new(""), event: None, asking: false, result: None })
+    s.webhooks.trying.get_or_insert_with(|| Trying { webhook: String::new(), body: TextEdit::new(""), event: None, asking: false, result: None })
 }
 
 /// Opens it for `w`, with an example the server makes from the address's filter.
 pub(crate) fn open_button(p: &Pal, w: &BotWebhook) -> El {
-    let (id, routine) = (w.id.clone(), w.routine.clone());
+    let id = w.id.clone();
     button(p, "webhook-try", t!("webhooks_try"), Variant::Neutral, None, true).on_press(move |s: &mut Host| {
-        let (api, bot, id, routine) = (s.api.clone(), s.webhooks.bot.clone(), id.clone(), routine.clone());
-        s.webhook_job(async move { Ok(Read::Example(id.clone(), routine, api.bot_webhook_example(&bot, &id).await?)) });
+        let (api, bot, id) = (s.api.clone(), s.webhooks.bot.clone(), id.clone());
+        s.webhook_job(async move { Ok(Read::Example(id.clone(), api.bot_webhook_example(&bot, &id).await?)) });
     })
 }
 
@@ -115,8 +114,8 @@ impl Host {
     pub(crate) fn webhook_try_read(&mut self, read: Read) {
         let w = &mut self.webhooks;
         match read {
-            Read::Example(id, routine, call) if w.is_open(&id) => {
-                w.trying = Some(Trying { webhook: id, routine, body: TextEdit::new(&call.body), event: call.event.as_deref().map(TextEdit::new), asking: false, result: None });
+            Read::Example(id, call) if w.is_open(&id) => {
+                w.trying = Some(Trying { webhook: id, body: TextEdit::new(&call.body), event: call.event.as_deref().map(TextEdit::new), asking: false, result: None });
             }
             Read::Tried(id, result) => {
                 if let Some(t) = w.trying.as_mut().filter(|t| t.webhook == id) {
@@ -156,7 +155,8 @@ impl Host {
     fn read_webhook_trial(&self) {
         let Some(t) = &self.webhooks.trying else { return };
         let Some(trial) = t.trial().filter(|x| x.status == TrialStatus::Running) else { return };
-        let (api, routine, id) = (self.api.clone(), t.routine.clone(), trial.id.clone());
+        // The routine it was started for, as the address may have been given another since.
+        let (api, routine, id) = (self.api.clone(), trial.routine.clone(), trial.id.clone());
         self.webhook_job(async move {
             let (wait, times) = AGAIN;
             let mut left = times;

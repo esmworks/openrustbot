@@ -896,8 +896,9 @@ fn tool_results(v: &Value) -> Vec<Output> {
         if failed && let Some(error) = crate::step_error::of_result_content(&c["content"]) {
             out.push(Output::Event(Event::ToolError { id: id.clone(), error }));
         }
-        // A command that took too long goes on in the background, and its call is told as done.
-        if !failed && v.pointer("/tool_use_result/backgroundTaskId").is_some_and(Value::is_string) {
+        // A command that took too long goes on in the background, and its call is told as done; one whose exit code is no
+        // error by itself (`grep` that found nothing) is told as done too, with what the code means.
+        if !failed && ["/tool_use_result/backgroundTaskId", "/tool_use_result/returnCodeInterpretation"].iter().any(|at| v.pointer(at).is_some_and(Value::is_string)) {
             out.push(Output::Event(Event::CommandUnsure { id: id.clone() }));
         }
         out.push(Output::Event(Event::ToolEnded { id, failed }));
@@ -1374,6 +1375,17 @@ mod tests {
             Event::ToolEnded { id: "b".into(), failed: true },
             Event::ToolEnded { id: "c".into(), failed: false },
         ]);
+    }
+
+    #[test]
+    fn a_command_told_as_done_though_its_exit_code_means_something_else_is_unsure() {
+        let sure = |result: Value| {
+            let v = json!({ "type": "user", "tool_use_result": result, "message": { "content": [{ "type": "tool_result", "tool_use_id": "a", "is_error": false, "content": "" }] } });
+            !tool_results(&v).iter().any(|o| matches!(o, Output::Event(Event::CommandUnsure { .. })))
+        };
+        assert!(sure(json!({ "stdout": "found" })));
+        assert!(!sure(json!({ "stdout": "", "returnCodeInterpretation": "No matches found" })));
+        assert!(!sure(json!({ "stdout": "", "backgroundTaskId": "b1" })));
     }
 
     #[test]

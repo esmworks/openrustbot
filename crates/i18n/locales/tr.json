@@ -808,6 +808,7 @@
   "goal_reached": "Hedefe ulaşıldı: {goal}\n{command} başarıyla bitti.",
   "goal_no_turns": "Hedefe ulaşılamadı, {turns} turun hepsi kullanıldı: {goal}",
   "goal_spent": "Hedefe ulaşılamadı, {limit} sınırından {spent} harcandı: {goal}",
+  "goal_cost_unknown": "Hedefe ulaşılamadı; modelin fiyatı bilinmediği için {limit} sınırı gözetilemiyor: {goal}",
   "goal_stopped": "Hedef durduruldu: {goal}",
   "note_keep_after_outside": "Bu not kaydedilsin mi? Bu tur sohbetin dışından bir şey okudu; notu o istemiş olabilir.",
   "note_forget_after_outside": "Bu not unutulsun mu? Bu tur sohbetin dışından bir şey okudu; bunu o istemiş olabilir.",

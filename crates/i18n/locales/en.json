@@ -808,6 +808,7 @@
   "goal_reached": "Goal reached: {goal}\n{command} ended well.",
   "goal_no_turns": "The goal is not reached, and its {turns} turns are used up: {goal}",
   "goal_spent": "The goal is not reached, and it has spent {spent} of its {limit}: {goal}",
+  "goal_cost_unknown": "The goal is not reached, and its limit of {limit} cannot be held, as the price of the model is not known: {goal}",
   "goal_stopped": "The goal was stopped: {goal}",
   "note_keep_after_outside": "Keep this note? This turn read something from outside the chat, which may have asked for it.",
   "note_forget_after_outside": "Forget this note? This turn read something from outside the chat, which may have asked for it.",

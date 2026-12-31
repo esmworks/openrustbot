@@ -206,8 +206,21 @@ async fn the_paired_account_talks_to_the_bot_and_nobody_else_does() {
     fake.lock().unwrap().updates.push(message(9, 17, ME, MY_CHAT, "/new"));
     until_said(&fake, MY_CHAT, "Yeni bir sohbet").await;
     assert_ne!(link(&s, &bot).await.unwrap().chat.unwrap(), chat);
+    // A goal that waits between two turns ends with it, as nothing else there could end one.
+    let its_chat = link(&s, &bot).await.unwrap().chat.unwrap();
+    assert_eq!(s.http("PATCH", "/api/settings", Some(&json!({ "monthlyLimitUsd": 0 }).to_string()), &[]).await.0, 200);
+    let goal = json!({ "text": "fail", "command": "make test" }).to_string();
+    assert_eq!(s.http("POST", &format!("/api/chats/{its_chat}/goal"), Some(&goal), &[]).await.0, 200);
+    for _ in 0..500 {
+        if s.app.goals.all().iter().any(|g| matches!(g, protocol::ServerMsg::Goal { goal: Some(g), .. } if g.waits)) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(s.app.goals.all().len(), 1);
     fake.lock().unwrap().updates.push(message(10, 18, ME, MY_CHAT, "/stop"));
     until_said(&fake, MY_CHAT, "Durduruldu").await;
+    assert!(s.app.goals.all().is_empty());
 
     // Telegram's Start button pressed again sends no code: the account is told how the chat works, not left unanswered.
     let greetings = |fake: &Shared| said(fake, MY_CHAT).iter().filter(|s| s.contains("Eşlendi")).count();

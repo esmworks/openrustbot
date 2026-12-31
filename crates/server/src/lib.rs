@@ -699,11 +699,15 @@ pub async fn serve_on(
         tracing::error!("cannot tell the group chats whose bots a restart cut off: {e:#}");
     }
     account_upkeep::at_start(&app).await;
+    // Before any turn starts, as a goal's turn may be the one that goes on.
+    person_goal::load(&app).await;
     tokio::spawn(runner_watch::answer_left_unanswered(app.clone()));
-    tokio::spawn(restart_turns::resume(app.clone()));
+    tokio::spawn({
+        let app = app.clone();
+        async move { person_goal::rearm(app.clone(), restart_turns::resume(app).await).await }
+    });
     tokio::spawn(plan_gate::rearm(app.clone()));
     tokio::spawn(outage_retry::rearm(app.clone()));
-    tokio::spawn(person_goal::rearm(app.clone()));
     let limits = limit_watch::spawn(app.clone());
     tokio::spawn(vault_notes::seal_plain(app.clone()));
     let scheduler = routines::spawn_scheduler(app.clone());

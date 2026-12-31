@@ -6,6 +6,19 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Fixed
+
+- A chat's goal is no longer said to be reached when its command found nothing (`grep`, `diff`) on a Claude bot, or was
+  left in the background on a Codezal bot.
+- A goal ends when its bot is archived or no longer shared with the person, and when a model's price is not known though
+  the goal has a spending limit. "stop" ends one that waits too, as does `/stop` in Telegram, and ending one from its line
+  stops the turn that works on it in every case.
+- A goal set anew while the bot is busy is told alone, without the one before it, and a goal no longer gets stuck after a
+  restart, a crash or a failure in the server.
+- Trying a bot's web address no longer waits without end after the address was given another routine.
+
 ## 0.81.0 — 2026-12-31
 
 ### Added

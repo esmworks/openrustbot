@@ -785,6 +785,7 @@
   "goal_reached": "目标已达成：{goal}\n{command} 已成功结束。",
   "goal_no_turns": "目标未达成，{turns} 轮已用完：{goal}",
   "goal_spent": "目标未达成，已花费 {spent}，上限为 {limit}：{goal}",
+  "goal_cost_unknown": "目标未达成，且因模型价格未知，无法控制 {limit} 的上限：{goal}",
   "goal_stopped": "目标已停止：{goal}",
   "note_keep_after_outside": "保留这条笔记吗？本轮读取了会话之外的内容，可能是那些内容要求这样做的。",
   "note_forget_after_outside": "忘记这条笔记吗？本轮读取了会话之外的内容，可能是那些内容要求这样做的。",

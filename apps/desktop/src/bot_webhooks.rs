@@ -109,8 +109,8 @@ pub(crate) enum Read {
     /// An address changed.
     One(BotWebhook),
     Made(MadeBotWebhook),
-    /// A call to begin a try of the address with; the address and the routine it runs.
-    Example(String, String, protocol::TryBotWebhook),
+    /// A call to begin a try of the address with.
+    Example(String, protocol::TryBotWebhook),
     /// What came of a try of the address, or why it was refused.
     Tried(String, Result<protocol::TriedBotWebhook, String>),
     /// How the rehearsal of a try went on.

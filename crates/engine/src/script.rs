@@ -223,7 +223,8 @@ impl Script {
                 model: "script".into(),
                 input_tokens: text.chars().count() as u64,
                 output_tokens: chars.len() as u64,
-                cost_usd: Some(spend(text).unwrap_or(0.01)),
+                // `unpriced`: a model whose price nobody knows.
+                cost_usd: (!text.contains("unpriced")).then(|| spend(text).unwrap_or(0.01)),
                 ..Default::default()
             }],
         }));
@@ -232,6 +233,8 @@ impl Script {
             End::Failed("You've hit your limit · resets 3pm".into())
         } else if text.contains("lose-session") && !text.contains("continues in a new session") {
             End::Failed("No conversation found with session ID: script".into())
+        } else if text.contains("takes every step") {
+            End::Failed(crate::OUT_OF_STEPS.into())
         } else if let Some((_, said)) = text.split_once("fail-saying:") {
             End::Failed(said.trim().to_owned())
         } else if text.contains("fail") && answer != ADVICE {

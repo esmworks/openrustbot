@@ -785,6 +785,7 @@
   "goal_reached": "Objetivo alcançado: {goal}\n{command} terminou bem.",
   "goal_no_turns": "O objetivo não foi alcançado e seus {turns} turnos acabaram: {goal}",
   "goal_spent": "O objetivo não foi alcançado e já gastou {spent} de {limit}: {goal}",
+  "goal_cost_unknown": "O objetivo não foi alcançado e seu limite de {limit} não pode ser respeitado, porque o preço do modelo não é conhecido: {goal}",
   "goal_stopped": "O objetivo foi interrompido: {goal}",
   "note_keep_after_outside": "Guardar esta nota? Este turno leu algo de fora da conversa, que pode ter pedido por ela.",
   "note_forget_after_outside": "Esquecer esta nota? Este turno leu algo de fora da conversa, que pode ter pedido isso.",

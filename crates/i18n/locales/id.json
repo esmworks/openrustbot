@@ -785,6 +785,7 @@
   "goal_reached": "Tujuan tercapai: {goal}\n{command} berakhir dengan baik.",
   "goal_no_turns": "Tujuan belum tercapai dan {turns} gilirannya sudah habis: {goal}",
   "goal_spent": "Tujuan belum tercapai dan sudah menghabiskan {spent} dari {limit}: {goal}",
+  "goal_cost_unknown": "Tujuan belum tercapai dan batas {limit} tidak bisa dijaga karena harga modelnya tidak diketahui: {goal}",
   "goal_stopped": "Tujuan dihentikan: {goal}",
   "note_keep_after_outside": "Simpan catatan ini? Giliran ini membaca sesuatu dari luar obrolan, yang mungkin memintanya.",
   "note_forget_after_outside": "Lupakan catatan ini? Giliran ini membaca sesuatu dari luar obrolan, yang mungkin memintanya.",

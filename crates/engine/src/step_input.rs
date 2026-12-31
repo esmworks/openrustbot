@@ -145,10 +145,11 @@ fn named(input: &Value) -> Option<String> {
 }
 
 /// What a step of an agent spoken to over ACP is asked, from its call or an update of it; its command counts where it
-/// `runs` one.
+/// `runs` one and waits for it: one left to run in the background is told as done at once.
 pub fn of_acp(id: &str, update: &Value, runs: bool) -> Option<Event> {
     let input = update.get("rawInput").unwrap_or(&Value::Null);
-    asked(id, input, input.get("command").and_then(Value::as_str).filter(|_| runs))
+    let waits = runs && input.get("run_in_background").and_then(Value::as_bool) != Some(true);
+    asked(id, input, input.get("command").and_then(Value::as_str).filter(|_| waits))
 }
 
 /// The exit code an agent spoken to over ACP tells beside a command it calls completed.
@@ -209,5 +210,7 @@ mod tests {
         // More than the one word is another command.
         assert_ne!(codex("/bin/zsh -lc 'cargo test -p server' 'one two'"), want);
         assert_eq!(ran(&of_acp("i", &json!({ "rawInput": { "command": "cargo test -p server 'one two'" } }), true).into_iter().collect::<Vec<_>>()), want);
+        let left = json!({ "rawInput": { "command": "cargo test -p server 'one two'", "run_in_background": true } });
+        assert_eq!(ran(&of_acp("i", &left, true).into_iter().collect::<Vec<_>>()), None);
     }
 }

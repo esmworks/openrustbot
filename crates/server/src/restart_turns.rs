@@ -124,15 +124,19 @@ pub const WAITED_ON: &str = "id NOT IN (SELECT turn FROM turns_to_resume WHERE s
 /// At start, once the turns the last run left are closed: goes on with each turn it cut, once. A turn is taken off the
 /// list before it goes on, so a start that fails while going on does not go on with it again. Not where the person
 /// wrote since (the start answers that instead), nor for a bot paused since, nor for a cut never settled: a step may
-/// have begun after it.
-pub async fn resume(app: Arc<App>) {
+/// have begun after it. The chats whose turn goes on.
+pub async fn resume(app: Arc<App>) -> HashSet<String> {
     let cut: Vec<(String, String, bool, bool, i64, bool)> = match sqlx::query_as("DELETE FROM turns_to_resume RETURNING chat, turn, asked, shared, cut_at, settled")
         .fetch_all(&mut *app.hub.writer().await)
         .await
     {
         Ok(rows) => rows,
-        Err(e) => return tracing::error!("cannot read the turns to go on with: {e:#}"),
+        Err(e) => {
+            tracing::error!("cannot read the turns to go on with: {e:#}");
+            return HashSet::new();
+        }
     };
+    let mut resumed = HashSet::new();
     for (id, turn, asked, shared, cut_at, settled) in cut {
         let Ok(Some(chat)) = app.hub.chat(&id).await else { continue };
         if !settled || crate::now_ms() - cut_at > KEPT_MS || chat.bot.paused == Some(true) || chat.guest.is_some() {
@@ -144,7 +148,9 @@ pub async fn resume(app: Arc<App>) {
         app.runners.mark_last(&id, crate::turn_info::Marks { asked, shared });
         tracing::info!(chat = id, turn, "going on with a turn the restart cut");
         app.runners.send(&chat, crate::runner::Command::Continue).await;
+        resumed.insert(id);
     }
+    resumed
 }
 
 #[cfg(test)]

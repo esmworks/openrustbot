@@ -785,6 +785,7 @@
   "goal_reached": "Objectif atteint : {goal}\n{command} s’est bien terminée.",
   "goal_no_turns": "L’objectif n’est pas atteint et ses {turns} tours sont épuisés : {goal}",
   "goal_spent": "L’objectif n’est pas atteint et {spent} sur {limit} sont dépensés : {goal}",
+  "goal_cost_unknown": "L’objectif n’est pas atteint et sa limite de {limit} ne peut pas être respectée, car le prix du modèle n’est pas connu : {goal}",
   "goal_stopped": "L’objectif a été arrêté : {goal}",
   "note_keep_after_outside": "Conserver cette note ? Ce tour a lu quelque chose d’extérieur à la conversation, qui l’a peut-être demandé.",
   "note_forget_after_outside": "Oublier cette note ? Ce tour a lu quelque chose d’extérieur à la conversation, qui l’a peut-être demandé.",

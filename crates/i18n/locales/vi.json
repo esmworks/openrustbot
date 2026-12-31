@@ -785,6 +785,7 @@
   "goal_reached": "Đã đạt mục tiêu: {goal}\n{command} đã kết thúc tốt.",
   "goal_no_turns": "Chưa đạt mục tiêu và đã dùng hết {turns} lượt: {goal}",
   "goal_spent": "Chưa đạt mục tiêu và đã tiêu {spent} trên {limit}: {goal}",
+  "goal_cost_unknown": "Chưa đạt mục tiêu và không thể giữ giới hạn {limit} vì không biết giá của mô hình: {goal}",
   "goal_stopped": "Mục tiêu đã bị dừng: {goal}",
   "note_keep_after_outside": "Lưu ghi chú này? Lượt này đã đọc nội dung từ bên ngoài cuộc trò chuyện, có thể chính nội dung đó yêu cầu việc này.",
   "note_forget_after_outside": "Quên ghi chú này? Lượt này đã đọc nội dung từ bên ngoài cuộc trò chuyện, có thể chính nội dung đó yêu cầu việc này.",

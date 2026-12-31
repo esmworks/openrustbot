@@ -607,6 +607,7 @@ async fn handle(app: &Arc<App>, bot: &str, client: &Client, update: &Value) -> a
     if command(text, "stop", &link.username).is_some() {
         let chat = if group { places::group(app, bot, tg_chat, thread).await?.map(|p| p.chat) } else { link.chat.clone() };
         if let Some(chat) = chat {
+            crate::person_goal::stopped(app, &chat).await;
             app.runners.stop(&chat).await;
         }
         say(Key::TelegramStopped.into(), locale).await;

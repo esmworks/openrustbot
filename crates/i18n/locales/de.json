@@ -785,6 +785,7 @@
   "goal_reached": "Ziel erreicht: {goal}\n{command} endete erfolgreich.",
   "goal_no_turns": "Das Ziel ist nicht erreicht, und seine {turns} Runden sind aufgebraucht: {goal}",
   "goal_spent": "Das Ziel ist nicht erreicht, und {spent} von {limit} sind ausgegeben: {goal}",
+  "goal_cost_unknown": "Das Ziel ist nicht erreicht, und sein Limit von {limit} lässt sich nicht einhalten, weil der Preis des Modells nicht bekannt ist: {goal}",
   "goal_stopped": "Das Ziel wurde gestoppt: {goal}",
   "note_keep_after_outside": "Diese Notiz behalten? Dieser Durchgang hat etwas von außerhalb des Chats gelesen, das darum gebeten haben könnte.",
   "note_forget_after_outside": "Diese Notiz vergessen? Dieser Durchgang hat etwas von außerhalb des Chats gelesen, das darum gebeten haben könnte.",

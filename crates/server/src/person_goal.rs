@@ -12,14 +12,14 @@
 
 use crate::api::{AppState, Body, Failure, bad, body, member_chat};
 use crate::hub::ChatRow;
-use crate::{App, runner::Command};
+use crate::{App, runner::{CONTINUE_PROMPT, Command}};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Json, Router, routing::post};
 use engine::{End, Event};
 use i18n::{Key, Text};
 use protocol::{ChatGoal, ErrorCode, Person, ServerMsg, SetChatGoal};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -43,14 +43,24 @@ struct Active {
     ended_well: Option<bool>,
     /// What the goal's next turn is told, while it waits to start.
     next: Option<String>,
-    /// The turn that runs is the goal's alone, not one with words of the person's.
+    /// The last turn the person's work started is the goal's alone, not one with words of the person's. It stays so once
+    /// the turn ended, for the one that goes on with it.
+    its_turn: bool,
+}
+
+/// A chat's goal as its row holds it.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct Kept {
+    #[serde(flatten)]
+    goal: ChatGoal,
+    #[serde(default, rename = "itsTurn")]
     its_turn: bool,
 }
 
 impl Active {
-    fn new(goal: ChatGoal) -> Self {
+    fn new(Kept { goal, its_turn }: Kept) -> Self {
         let command = engine::command_digest(&goal.command);
-        Active { goal, command, running: HashMap::new(), ended_well: None, next: None, its_turn: false }
+        Active { goal, command, running: HashMap::new(), ended_well: None, next: None, its_turn }
     }
 }
 
@@ -66,6 +76,8 @@ pub(crate) enum After {
     Reached,
     NoTurnsLeft,
     Spent(f64),
+    /// A turn's cost is not known, so the goal's limit cannot hold it.
+    CostUnknown,
     Stopped,
 }
 
@@ -173,8 +185,11 @@ async fn set(State(app): State<AppState>, axum::Extension(me): axum::Extension<P
         return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, why));
     }
     let goal = ChatGoal { text: text.to_owned(), command: command.to_owned(), turns, max_usd, set_at: crate::now_ms(), ..ChatGoal::default() };
-    save(&app, &chat.id, &goal).await?;
-    app.goals.lock().insert(chat.id.clone(), Active::new(goal.clone()));
+    // A turn of the goal this one takes the place of may still run, and is stopped with this one.
+    let its_turn = app.goals.lock().get(&chat.id).is_some_and(|a| a.its_turn);
+    let kept = Kept { goal: goal.clone(), its_turn };
+    save(&app, &chat.id, &kept).await?;
+    app.goals.lock().insert(chat.id.clone(), Active::new(kept));
     app.goals.tell(&app, &chat.id);
     say(&app, &chat, Text::with(Key::GoalSet, [("goal", goal.text.clone()), ("command", goal.command.clone()), ("turns", turns.to_string())])).await;
     go_on(&app, &chat.id);
@@ -190,19 +205,19 @@ async fn end(State(app): State<AppState>, axum::Extension(me): axum::Extension<P
     if app.goals.has(&chat.id) {
         let its_turn = app.goals.lock().get(&chat.id).is_some_and(|a| a.its_turn);
         over(&app, &chat.id, After::Stopped).await;
-        // The answer to words of the person's own goes on.
-        if its_turn {
+        // The answer to words of the person's own goes on, and so does a routine's run or a bot's question.
+        if its_turn && app.runners.started_by_person(&chat.id) {
             app.runners.send(&chat, Command::Stop).await;
         }
     }
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn save(app: &App, chat: &str, goal: &ChatGoal) -> anyhow::Result<()> {
+async fn save(app: &App, chat: &str, kept: &Kept) -> anyhow::Result<()> {
     sqlx::query("INSERT INTO person_goals (chat, goal, set_at) VALUES (?, ?, ?) ON CONFLICT(chat) DO UPDATE SET goal = excluded.goal, set_at = excluded.set_at")
         .bind(chat)
-        .bind(serde_json::to_string(goal)?)
-        .bind(goal.set_at)
+        .bind(serde_json::to_string(kept)?)
+        .bind(kept.goal.set_at)
         .execute(&mut *app.hub.writer().await)
         .await?;
     Ok(())
@@ -210,8 +225,8 @@ async fn save(app: &App, chat: &str, goal: &ChatGoal) -> anyhow::Result<()> {
 
 /// Saves the goal as it is now and tells the apps.
 async fn keep(app: &App, chat: &str) {
-    let Some(goal) = app.goals.lock().get(chat).map(|a| a.goal.clone()) else { return };
-    if let Err(e) = save(app, chat, &goal).await {
+    let Some(kept) = app.goals.lock().get(chat).map(|a| Kept { goal: a.goal.clone(), its_turn: a.its_turn }) else { return };
+    if let Err(e) = save(app, chat, &kept).await {
         tracing::warn!(chat, "cannot save how far a goal is: {e:#}");
     }
     app.goals.tell(app, chat);
@@ -263,17 +278,29 @@ async fn start_next(app: Arc<App>, chat: String, prompt: String) {
         if app.goals.lock().get(&chat).is_none_or(|a| a.next.as_ref() != Some(&prompt)) {
             return;
         }
-        let Ok(Some(row)) = app.hub.chat(&chat).await else { return };
-        let now = crate::now_ms();
-        let Some(until) = crate::plan_gate::held_until(&app, &row, now).await else {
-            app.runners.send(&row, Command::Message(prompt)).await;
-            return;
+        let wait = match app.hub.chat(&chat).await {
+            // The chat is gone, and its goal with it.
+            Ok(None) => return,
+            // The goal has nothing else to start it again, so the chat is read once more later.
+            Err(e) => {
+                tracing::error!(chat, "cannot read the chat of a goal that goes on: {e:#}");
+                HELD_CHECK
+            }
+            // Nobody sets a goal there now, so one set before does not go on either.
+            Ok(Some(row)) if row.archived || app.hub.use_of(&row.owner, &row.bot.id).is_none() => return over(&app, &chat, After::Stopped).await,
+            Ok(Some(row)) => {
+                let now = crate::now_ms();
+                let Some(until) = crate::plan_gate::held_until(&app, &row, now).await else {
+                    app.runners.send(&row, Command::Message(prompt)).await;
+                    return;
+                };
+                if !std::mem::replace(&mut told, true) {
+                    let when = crate::plan_gate::span_words((until - now) / 60_000, app.locale_of(&row.owner));
+                    say(&app, &row, Text::with(Key::PlanHoldsWork, [("bot", row.bot.name.trim().to_owned()), ("when", when)])).await;
+                }
+                Duration::from_millis(u64::try_from(until - now).unwrap_or(0)).min(HELD_CHECK)
+            }
         };
-        if !std::mem::replace(&mut told, true) {
-            let when = crate::plan_gate::span_words((until - now) / 60_000, app.locale_of(&row.owner));
-            say(&app, &row, Text::with(Key::PlanHoldsWork, [("bot", row.bot.name.trim().to_owned()), ("when", when)])).await;
-        }
-        let wait = Duration::from_millis(u64::try_from(until - now).unwrap_or(0)).min(HELD_CHECK);
         tokio::select! {
             () = tokio::time::sleep(wait) => {}
             () = crate::stopped(&mut stopping) => return,
@@ -281,30 +308,53 @@ async fn start_next(app: Arc<App>, chat: String, prompt: String) {
     }
 }
 
-/// A turn of the person's is about to start with `text`: counts it when the goal's next turn is in it, and takes out
-/// one whose goal ended while it waited. False when nothing is left to start a turn with.
-pub(crate) async fn starts(app: &App, chat: &str, text: &mut String) -> bool {
-    let Some(at) = text.find(FIRST) else { return true };
-    let mine = {
-        let mut goals = app.goals.lock();
-        match goals.get_mut(chat) {
-            Some(a) if a.next.as_ref().is_some_and(|next| text.contains(next)) => {
-                a.its_turn = a.next.take().as_ref() == Some(text);
-                a.goal.turn += 1;
-                a.goal.waits = false;
-                true
-            }
-            _ => false,
+/// Takes the goals' prompts out of `text` but one that is `next`: those of a goal that ended or was set anew while they
+/// waited, which are read together with what waited beside them. Whether `next` is there, and whether any was taken out.
+fn take_out(text: &mut String, next: Option<&str>) -> (bool, bool) {
+    let (mut mine, mut cut, mut from) = (false, false, 0);
+    while let Some(at) = text.get(from..).and_then(|t| t.find(FIRST)).map(|n| from + n) {
+        let rest = text.get(at..).unwrap_or_default();
+        if let Some(next) = next.filter(|next| !mine && rest.starts_with(next)) {
+            (mine, from) = (true, at + next.len());
+            continue;
         }
-    };
-    if mine {
-        keep(app, chat).await;
+        let after = rest.find(LAST).map_or(text.len(), |n| at + n + LAST.len());
+        let before = text.get(..at).unwrap_or_default().trim_end();
+        let left = [before, text.get(after..).unwrap_or_default().trim_start()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n");
+        (cut, from) = (true, before.len());
+        *text = left;
+    }
+    (mine, cut)
+}
+
+/// A turn of the person's is about to start with `text`: counts it when the goal's next turn is in it, and takes out
+/// those whose goal ended or was set anew while they waited. False when nothing is left to start a turn with.
+pub(crate) async fn starts(app: &App, chat: &str, text: &mut String) -> bool {
+    // It goes on with the turn before it, which was the goal's or was not.
+    if text.as_str() == CONTINUE_PROMPT {
         return true;
     }
-    let after = text.get(at..).and_then(|t| t.find(LAST)).map_or(text.len(), |n| at + n + LAST.len());
-    let left = format!("{}\n\n{}", text.get(..at).unwrap_or_default().trim(), text.get(after..).unwrap_or_default().trim());
-    *text = left.trim().to_owned();
-    !text.is_empty()
+    let changed = {
+        let mut goals = app.goals.lock();
+        let active = goals.get_mut(chat);
+        let (mine, cut) = take_out(text, active.as_ref().and_then(|a| a.next.as_deref()));
+        if cut && text.is_empty() {
+            return false;
+        }
+        active.is_some_and(|a| {
+            let its_turn = mine && a.next.as_ref() == Some(&*text);
+            if mine {
+                a.next = None;
+                a.goal.turn += 1;
+                a.goal.waits = false;
+            }
+            std::mem::replace(&mut a.its_turn, its_turn) != its_turn || mine
+        })
+    };
+    if changed {
+        keep(app, chat).await;
+    }
+    true
 }
 
 /// As the chat's turn ends, before its message is saved: what comes of the goal. A routine's run or an answer the agent
@@ -314,7 +364,7 @@ pub(crate) async fn at_end(app: &App, chat: &str, end: &End) -> Option<After> {
         let mut goals = app.goals.lock();
         let a = goals.get_mut(chat)?;
         a.running.clear();
-        (a.goal.clone(), a.ended_well.take(), a.next.is_some(), std::mem::take(&mut a.its_turn))
+        (a.goal.clone(), a.ended_well.take(), a.next.is_some(), a.its_turn)
     };
     if !app.runners.last_by_person(chat) {
         return None;
@@ -327,7 +377,12 @@ pub(crate) async fn at_end(app: &App, chat: &str, end: &End) -> Option<After> {
         // The same turn goes on.
         End::Failed(why) if why == crate::out_of_steps::GOING_ON => return None,
         // Its next turn waits already.
-        _ if waiting => return None,
+        _ if waiting => {
+            if its_turn && *end == End::Done {
+                app.hub.hush(chat).await;
+            }
+            return None;
+        }
         End::Failed(why) if why != engine::OUT_OF_STEPS => {
             if let Some(a) = app.goals.lock().get_mut(chat) {
                 a.goal.waits = true;
@@ -337,7 +392,8 @@ pub(crate) async fn at_end(app: &App, chat: &str, end: &End) -> Option<After> {
         }
         _ if goal.turn >= goal.turns => After::NoTurnsLeft,
         _ => match (goal.max_usd, spent(app, chat, goal.set_at).await) {
-            (Some(max), Ok(spent)) if spent >= max => After::Spent(spent),
+            (Some(max), Ok(Some(spent))) if spent >= max => After::Spent(spent),
+            (Some(_), Ok(None)) => After::CostUnknown,
             // What it spent cannot be told, so it does not go on spending.
             (Some(_), Err(e)) => {
                 tracing::error!(chat, "cannot read what a goal has spent: {e:#}");
@@ -357,8 +413,9 @@ pub(crate) async fn ended(app: &App, chat: &str, after: Option<After>) {
     match after {
         None => {}
         Some(After::GoesOn) => {
-            if let Some(a) = app.goals.lock().get_mut(chat) {
-                a.goal.waits = false;
+            // Kept now, as its next turn may be held for hours, and a restart meanwhile reads what is kept.
+            if app.goals.lock().get_mut(chat).is_some_and(|a| std::mem::take(&mut a.goal.waits)) {
+                keep(app, chat).await;
             }
             go_on(app, chat);
         }
@@ -374,6 +431,16 @@ pub(crate) async fn stopped(app: &App, chat: &str) {
     }
 }
 
+/// The chat's runner failed, and what waited in it is lost, the goal's next turn too: the goal waits for the person, as
+/// going on by itself could fail the same way again.
+pub(crate) async fn runner_lost(app: &App, chat: &str) {
+    if let Some(a) = app.goals.lock().get_mut(chat) {
+        a.next = None;
+        a.goal.waits = true;
+    }
+    keep(app, chat).await;
+}
+
 async fn over(app: &App, chat: &str, after: After) {
     let Some(Active { goal, .. }) = app.goals.lock().remove(chat) else { return };
     let gone = sqlx::query("DELETE FROM person_goals WHERE chat = ?").bind(chat).execute(&mut *app.hub.writer().await).await;
@@ -386,43 +453,53 @@ async fn over(app: &App, chat: &str, after: After) {
         After::Reached => (Key::GoalReached, vec![("command", goal.command)]),
         After::NoTurnsLeft => (Key::GoalNoTurns, vec![("turns", goal.turns.to_string())]),
         After::Spent(spent) => (Key::GoalSpent, vec![("spent", crate::usage::dollars(spent)), ("limit", crate::usage::dollars(goal.max_usd.unwrap_or_default()))]),
+        After::CostUnknown => (Key::GoalCostUnknown, vec![("limit", crate::usage::dollars(goal.max_usd.unwrap_or_default()))]),
         After::Stopped => (Key::GoalStopped, vec![]),
     };
     let Ok(Some(row)) = app.hub.chat(chat).await else { return };
     say(app, &row, Text::with(key, values.into_iter().chain([("goal", goal.text)]))).await;
 }
 
-/// What the chat's turns have cost since the goal was set.
-async fn spent(app: &App, chat: &str, since: i64) -> anyhow::Result<f64> {
-    let sum: Option<f64> = sqlx::query_scalar("SELECT SUM(u.cost_usd) FROM turn_usage u JOIN turns t ON t.id = u.turn WHERE t.chat = ? AND u.at >= ?")
-        .bind(chat)
-        .bind(since)
-        .fetch_one(&app.hub.read)
-        .await?;
-    Ok(sum.unwrap_or(0.0))
+/// What the chat's turns have cost since the goal was set; none when a model's price is not known.
+async fn spent(app: &App, chat: &str, since: i64) -> anyhow::Result<Option<f64>> {
+    let (sum, unknown): (Option<f64>, bool) = sqlx::query_as(
+        "SELECT SUM(u.cost_usd), COALESCE(MAX(u.cost_usd IS NULL AND u.input_tokens + u.output_tokens + u.cache_read_tokens + u.cache_write_tokens > 0), 0)
+         FROM turn_usage u JOIN turns t ON t.id = u.turn WHERE t.chat = ? AND u.at >= ?",
+    )
+    .bind(chat)
+    .bind(since)
+    .fetch_one(&app.hub.read)
+    .await?;
+    Ok((!unknown).then(|| sum.unwrap_or(0.0)))
 }
 
-/// As the server starts: every goal goes on, but one that waits for the person.
-pub(crate) async fn rearm(app: Arc<App>) {
+/// Reads the goals back as the server starts, before any turn does; they go on with [`rearm`].
+pub(crate) async fn load(app: &App) {
     let rows: Vec<(String, String)> = match sqlx::query_as("SELECT chat, goal FROM person_goals").fetch_all(&app.hub.read).await {
         Ok(rows) => rows,
         Err(e) => return tracing::error!("cannot read the goals people set: {e:#}"),
     };
-    for (chat, goal) in rows {
-        let goal: ChatGoal = match serde_json::from_str(&goal) {
-            Ok(goal) => goal,
-            Err(e) => {
-                tracing::error!(chat, "cannot read a goal: {e}");
-                continue;
-            }
-        };
-        let (waits, spent_up) = (goal.waits, goal.turn >= goal.turns);
-        // One set since the server began to listen is newer than the row read.
-        app.goals.lock().entry(chat.clone()).or_insert_with(|| Active::new(goal));
+    for (chat, kept) in rows {
+        match serde_json::from_str::<Kept>(&kept) {
+            Ok(kept) => drop(app.goals.lock().insert(chat, Active::new(kept))),
+            Err(e) => tracing::error!(chat, "cannot read a goal: {e}"),
+        }
+    }
+}
+
+/// As the server starts: every goal goes on, but one that waits for the person. `resumed` are the chats whose turn the
+/// restart cut goes on: a goal on its last turn goes on or not once that turn has ended, and is over when none does.
+pub(crate) async fn rearm(app: Arc<App>, resumed: HashSet<String>) {
+    let goals: Vec<(String, ChatGoal)> = app.goals.lock().iter().map(|(chat, a)| (chat.clone(), a.goal.clone())).collect();
+    for (chat, goal) in goals {
         app.goals.tell(&app, &chat);
-        // Its last turn was cut by the stop; it goes on or not once that turn, taken up again, has ended.
-        if !waits && !spent_up {
+        if goal.waits {
+            continue;
+        }
+        if goal.turn < goal.turns {
             go_on(&app, &chat);
+        } else if !resumed.contains(&chat) && app.hub.running_turn(&chat).await.is_none() {
+            over(&app, &chat, After::NoTurnsLeft).await;
         }
     }
 }
@@ -438,5 +515,22 @@ mod tests {
         assert!(told.starts_with(FIRST) && told.ends_with(LAST), "{told}");
         assert!(told.contains("This is turn 3 of 10") && told.contains("\n\ncargo test -p server 'a b'\n\n") && told.contains("did not end well"), "{told}");
         assert!(!prompt(&ChatGoal { ended_well: None, ..goal }).contains("did not end well"));
+    }
+    #[test]
+    fn only_the_prompt_of_the_goal_as_it_is_now_is_left_beside_what_the_person_wrote() {
+        let goal = |command: &str| prompt(&ChatGoal { text: "The tests pass".into(), command: command.into(), turns: 10, ..ChatGoal::default() });
+        let (old, new) = (goal("make tset"), goal("make test"));
+        let taken = |parts: &[&str], next: Option<&str>| {
+            let mut text = parts.join("\n\n");
+            let found = take_out(&mut text, next);
+            (text, found)
+        };
+        assert_eq!(taken(&[&old, &new], Some(&new)), (new.clone(), (true, true)));
+        assert_eq!(taken(&["hi", &old, &new, "bye"], Some(&new)), (format!("hi\n\n{new}\n\nbye"), (true, true)));
+        // Set twice with the same words, it is still one turn.
+        assert_eq!(taken(&[&new, &new], Some(&new)), (new.clone(), (true, true)));
+        assert_eq!(taken(&[&old, "hi", &new], None), ("hi".to_owned(), (false, true)));
+        assert_eq!(taken(&[&old], None), (String::new(), (false, true)));
+        assert_eq!(taken(&["hi"], Some(&new)), ("hi".to_owned(), (false, false)));
     }
 }

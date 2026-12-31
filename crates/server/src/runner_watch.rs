@@ -107,11 +107,9 @@ pub(crate) async fn supervised(app: Arc<App>, chat: String, run: std::pin::Pin<B
     }
     tracing::error!(chat, "a chat's runner failed: {e}");
     app.runners.turns.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&chat);
-    if app.hub.running_turn(&chat).await.is_some()
-        && let Err(e) = app.hub.end_turn(&chat, &End::Failed("Something went wrong in the server, and the turn was stopped.".into())).await
-    {
-        tracing::error!(chat, "cannot end the turn of a runner that failed: {e:#}");
-        crate::runner_ends::save_ends_later(&app);
+    crate::person_goal::runner_lost(&app, &chat).await;
+    if app.hub.running_turn(&chat).await.is_some() {
+        crate::runner_ends::end_turn(&app, &chat, &End::Failed("Something went wrong in the server, and the turn was stopped.".into())).await;
     }
 }
 
