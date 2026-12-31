@@ -71,13 +71,28 @@ impl Owners {
     }
 
     /// A bot as `person` is told it. Someone else's folder and where the bot works on its owner's computer are the
-    /// owner's; a space stays on the bot for those who see the space.
+    /// owner's; a space stays on the bot for those who see the space. A guest is not told how the bot is set up either,
+    /// nor who else has it.
     fn bot_for(&self, person: &str, bot: &protocol::Bot) -> protocol::Bot {
         if bot.owner.as_deref().is_none_or(|o| o == person) {
             return bot.clone();
         }
         let group = bot.group.clone().filter(|g| self.spaces.contains_key(g) && self.sees_group(person, g));
-        protocol::Bot { group, project_dir: None, locked_dirs: vec![], ..bot.clone() }
+        let seen = protocol::Bot { group, project_dir: None, locked_dirs: vec![], ..bot.clone() };
+        if !self.guests.contains(person) {
+            return seen;
+        }
+        protocol::Bot {
+            shares: seen.shares.into_iter().filter(|s| s.person.as_deref() == Some(person)).collect(),
+            instructions: None,
+            instructions_doc: None,
+            allow_rules: vec![],
+            ask_rules: vec![],
+            block_rules: vec![],
+            account: None,
+            backup_accounts: vec![],
+            ..seen
+        }
     }
 }
 

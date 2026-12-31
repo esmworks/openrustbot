@@ -53,7 +53,14 @@ impl Host {
         for item in items {
             match item {
                 Incoming::Catalog(state) => self.catalog_read_again(state),
-                Incoming::People(people) => self.people = people,
+                Incoming::People(people) => {
+                    let guest = self.is_guest();
+                    self.people = people;
+                    // Made a member, or no longer one: the bots and spaces open to them are others now.
+                    if self.is_guest() != guest {
+                        self.read_catalog_again();
+                    }
+                }
                 Incoming::State(state) => {
                     // Back on the server: what could not be fetched before is asked for again.
                     self.media.forget_missing();

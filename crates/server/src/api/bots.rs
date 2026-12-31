@@ -556,8 +556,10 @@ pub(super) async fn set_bot_shares(
             None => shares.push((person, share.level)),
         }
     }
-    // The first share opens the main chat too, before anyone has the bot; one shared before stays as its owner said.
+    // The first share opens the main chat too, before anyone has the bot; one shared before stays as its owner said. Not
+    // to a guest: they came for the bot, not for what its owner wrote to it.
     if given.together
+        && !shares.iter().any(|(p, _)| app.hub.is_guest(p))
         && !shares.is_empty()
         && current.shares.is_empty()
         && let Some(main) = app.hub.open_main_together(&me.id, &bot).await?

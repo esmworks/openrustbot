@@ -14,8 +14,8 @@ use crate::{App, hosted, new_id};
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, Method, StatusCode, header};
-use i18n::Key;
-use protocol::account::{NewInvite, Role};
+use i18n::{Key, Text};
+use protocol::account::{NewInvite, Role, TicketClaims};
 use protocol::{ErrorCode, InviteGuest, PersonInfo, ServerMsg, ShareLevel};
 use std::collections::HashSet;
 
@@ -25,7 +25,8 @@ const EMAIL_MAX: usize = 254;
 /// One invite at a time, so an address sent twice at once does not make two people.
 static INVITING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// The routes a guest may change something through: talking with the bot, and their own profile, devices and notices.
+/// The routes a guest may change something through: talking with the bot, and their own tasks, reminders,
+/// profile, devices and notices.
 const OPEN: &[(&str, &[Method])] = &[
     ("/api/chats/{chat}/messages", &[Method::POST]),
     ("/api/chats/{chat}/stop", &[Method::POST]),
@@ -50,6 +51,16 @@ const OPEN: &[(&str, &[Method])] = &[
     ("/api/cards/{card}/answer", &[Method::POST]),
     ("/api/cards/{card}/skip", &[Method::POST]),
     ("/api/files", &[Method::POST]),
+    // What stands on their own Today and Tasks pages.
+    ("/api/tasks", &[Method::POST]),
+    ("/api/tasks/{task}", &[Method::PATCH, Method::DELETE]),
+    ("/api/tasks/{task}/comments", &[Method::POST]),
+    ("/api/promises/{id}/done", &[Method::POST]),
+    ("/api/loose-ends/{id}/done", &[Method::POST]),
+    ("/api/loose-ends/{id}/later", &[Method::POST]),
+    ("/api/followups/{id}", &[Method::DELETE]),
+    ("/api/memory-flags/{id}/answer", &[Method::POST]),
+    ("/api/memory-flags/{id}/dismiss", &[Method::POST]),
     ("/api/transcribe", &[Method::POST]),
     ("/api/speech", &[Method::POST]),
     ("/api/places", &[Method::PUT]),
@@ -139,15 +150,22 @@ async fn invite(
                 for old in sent {
                     hosted::revoke_invite(&app, &caller, &old.id).await?;
                 }
-                send(&app, &caller, &email, &id, &headers).await?;
+                send_again(&app, &caller, &email, &id, &headers).await?;
             }
             id
         }
         None => {
-            let id = new_id();
             let name = email.split('@').next().unwrap_or(&email);
+            // Someone invited before and taken back is the same person: they may have accepted that invite meanwhile.
+            let before = app.hub.dropped_guest(&email).await?;
+            if let Some(id) = &before {
+                close(&app, id).await?;
+            }
+            let again = before.is_some();
+            let id = before.unwrap_or_else(new_id);
             app.hub.add_guest(&id, name, &email).await?;
-            if let Err(e) = send(&app, &caller, &email, &id, &headers).await {
+            let sent = if again { send_again(&app, &caller, &email, &id, &headers).await } else { send(&app, &caller, &email, &id, &headers).await };
+            if let Err(e) = sent {
                 app.hub.drop_guest(&id).await?;
                 return Err(e);
             }
@@ -177,28 +195,90 @@ async fn send(app: &App, caller: &Caller, email: &str, person: &str, headers: &H
     Ok(())
 }
 
+/// The same for someone invited before. Whoever accepted that invite and has not opened the app since needs no other:
+/// the account says so, and what is shared with them waits here.
+async fn send_again(app: &App, caller: &Caller, email: &str, person: &str, headers: &HeaderMap) -> Result<(), Failure> {
+    match send(app, caller, email, person, headers).await {
+        Err(Failure(_, _, Text::Key(Key::InviteAlreadyMember, _))) => Ok(()),
+        sent => sent,
+    }
+}
+
 /// Who a bot is shared with, as the hub keeps it.
 fn named(bot: &protocol::Bot) -> Vec<(String, ShareLevel)> {
     bot.shares.iter().map(|s| (s.person.clone().unwrap_or_else(|| "*".into()), s.level)).collect()
 }
 
-/// An invite accepted by someone this server knew under their account already: what waited for the invited person is
-/// theirs. Someone who had been taken off the server (`back`) returns for that bot alone, so what was open to them
-/// before is closed first, and the bots they had stay as they are but do not wake on their own. The invited person goes last, so one that failed halfway is done again with the next ticket.
-pub(crate) async fn settle(app: &App, invited: &str, person: &str, back: bool) -> anyhow::Result<()> {
-    if back {
-        app.hub.leave_all(person).await?;
-        // Taken off the server, their routines and reminders had stopped; back on it, they would start again unseen.
-        let own: Vec<String> = sqlx::query_scalar("SELECT id FROM bots WHERE owner = ? AND paused_at IS NULL").bind(person).fetch_all(&app.hub.read).await?;
-        for bot in own {
-            app.hub.update_bot(&bot, &protocol::UpdateBot { paused: Some(true), ..Default::default() }).await?;
-        }
-        for bot in shared_with(app, person).await? {
-            let Some((_, found)) = app.hub.bot(&bot).await? else { continue };
-            let left: Vec<_> = named(&found).into_iter().filter(|(p, _)| p != person).collect();
-            app.hub.set_shares(&bot, &left).await?;
+/// One ticket at a time, so two of someone who returns do not close and open the same shares across each other.
+pub(crate) static COMING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// What a ticket says of how its person came, read before they are let in.
+#[derive(Default)]
+pub(crate) struct Coming {
+    /// Someone known here under their account, with another membership than the one they had: they were taken off, here
+    /// or on the account's own page, and accepted a new invite since. The membership tells it and not `removed_at`,
+    /// as the account does not say who was taken off there, and linking the server anew takes everyone off for a while.
+    pub back: bool,
+    /// The invite they came with was for a bot. One that names somebody no longer here counts as one: only invites to a
+    /// bot are taken back with their person, and too little is put right with "Make member".
+    pub for_bot: bool,
+    /// The person the invite was made for, while what waits for them is not handed over yet.
+    pub waiting: Option<String>,
+    /// The address the invite went to.
+    pub email: Option<String>,
+}
+
+/// Reads how the person of a ticket came, and closes what was open to someone who returns for a bot alone. Closed
+/// before they are let in: when it fails halfway they are still outside, and the next ticket does it again.
+pub(crate) async fn coming(app: &App, claims: &TicketClaims) -> anyhow::Result<Coming> {
+    if claims.role == Role::Owner {
+        return Ok(Coming::default());
+    }
+    let mut out = Coming::default();
+    if let Some(named) = claims.person.as_deref() {
+        let row: Option<(bool, bool, Option<String>)> =
+            sqlx::query_as("SELECT guest = 1, account IS NULL AND removed_at IS NULL, email FROM people WHERE id = ?").bind(named).fetch_optional(&app.hub.read).await?;
+        (out.for_bot, out.waiting, out.email) = match row {
+            None => (true, None, None),
+            Some((true, waits, email)) => (true, waits.then(|| named.to_owned()), email),
+            Some((false, ..)) => (false, None, None),
+        };
+    }
+    let known: Option<(String, bool)> = sqlx::query_as(
+        "SELECT id, member IS NOT ? AND (member IS NOT NULL OR removed_at IS NOT NULL) FROM people WHERE account = ? AND role != 'owner'",
+    )
+    .bind(&claims.mid)
+    .bind(&claims.sub)
+    .fetch_optional(&app.hub.read)
+    .await?;
+    if let Some((person, back)) = known {
+        out.back = back;
+        if back && out.for_bot {
+            close(app, &person).await?;
         }
     }
+    Ok(out)
+}
+
+/// Closes what was open to someone: their group chats, spaces and shares go. The bots they had stay as they are but do
+/// not wake on their own; their routines and reminders stopped when they were taken off and would start again unseen.
+async fn close(app: &App, person: &str) -> anyhow::Result<()> {
+    app.hub.leave_all(person).await?;
+    let own: Vec<String> = sqlx::query_scalar("SELECT id FROM bots WHERE owner = ? AND paused_at IS NULL").bind(person).fetch_all(&app.hub.read).await?;
+    for bot in own {
+        app.hub.update_bot(&bot, &protocol::UpdateBot { paused: Some(true), ..Default::default() }).await?;
+    }
+    for bot in shared_with(app, person).await? {
+        let Some((_, found)) = app.hub.bot(&bot).await? else { continue };
+        let left: Vec<_> = named(&found).into_iter().filter(|(p, _)| p != person).collect();
+        app.hub.set_shares(&bot, &left).await?;
+    }
+    Ok(())
+}
+
+/// An invite accepted by someone this server knew under their account already: what waited for the invited person is
+/// theirs. The invited person goes last, so a handing over that failed halfway is done again with the next ticket.
+pub(crate) async fn settle(app: &App, invited: &str, person: &str) -> anyhow::Result<()> {
     for bot in shared_with(app, invited).await? {
         let Some((_, found)) = app.hub.bot(&bot).await? else { continue };
         let mut shares = named(&found);
@@ -209,8 +289,7 @@ pub(crate) async fn settle(app: &App, invited: &str, person: &str, back: bool) -
         }
         app.hub.set_shares(&bot, &shares).await?;
     }
-    sqlx::query("UPDATE people SET removed_at = ? WHERE id = ? AND account IS NULL").bind(crate::now_ms()).bind(invited).execute(&mut *app.hub.writer().await).await?;
-    Ok(())
+    app.hub.drop_guest(invited).await
 }
 
 async fn shared_with(app: &App, person: &str) -> anyhow::Result<Vec<String>> {
@@ -235,6 +314,7 @@ mod tests {
             (Method::PUT, "/api/bots/{bot}/shares"),
             (Method::POST, "/api/bots/{bot}/guests"),
             (Method::PUT, "/api/chats/{chat}/messages"),
+            (Method::POST, "/api/chats/{chat}/goal"),
             (Method::POST, "/api/a/route/added/later"),
         ] {
             assert!(!may(&method, Some(path), false), "{method} {path}");

@@ -145,9 +145,9 @@ fn form_card(p: &Pal, f: &Form) -> El {
 }
 
 impl Host {
-    /// Whether the open chat is one a goal is set in: the person's own with a bot.
+    /// Whether the open chat is one a goal is set in: the person's own with a bot. A guest's bot does not go on by itself.
     pub(crate) fn may_set_goal(&self) -> bool {
-        self.open_bot_id().is_some() && self.chat.as_deref().and_then(|id| self.store.chats().iter().find(|c| c.id == id)).is_some_and(own_chat)
+        !self.is_guest() && self.open_bot_id().is_some() && self.chat.as_deref().and_then(|id| self.store.chats().iter().find(|c| c.id == id)).is_some_and(own_chat)
     }
 
     /// Opens the form in the chat on screen, with the words of the goal it has.

@@ -36,6 +36,8 @@ struct Host {
 
 #[derive(Default)]
 struct Account {
+    /// The people whose invites were accepted.
+    accepted: Vec<String>,
     codes: Vec<String>,
     host: Option<Host>,
     invites: Vec<Value>,
@@ -120,7 +122,7 @@ async fn new_invite(State((state, _)): State<Shared>, headers: HeaderMap, Json(b
     if !host_of(&state, &headers) {
         return refusal(StatusCode::UNAUTHORIZED, "unauthorized");
     }
-    if body["email"] == "member@example.com" {
+    if body["email"] == "member@example.com" || body["person"].as_str().is_some_and(|p| state.accepted.iter().any(|a| a == p)) {
         return refusal(StatusCode::CONFLICT, "already_member");
     }
     let id = format!("invite-{:04}", state.invites.len() + 1);
@@ -205,6 +207,22 @@ impl Stand {
 
     fn epoch(&self) -> u64 {
         self.state.lock().unwrap().host.as_ref().unwrap().epoch
+    }
+
+    /// Someone accepts the last invite on the account's page: it is no longer listed, and its person has a member.
+    fn accept(&self) -> String {
+        let mut state = self.state.lock().unwrap();
+        let person = state.invites.pop().unwrap()["person"].as_str().unwrap().to_owned();
+        state.accepted.push(person.clone());
+        person
+    }
+
+    /// Bob's ticket after he accepted an invite: a membership of its own, and the person the invite named.
+    fn bobs(&self, membership: &str, person: Option<&str>) -> String {
+        self.ticket(BOB, Role::Member, |c| {
+            c.mid = membership.into();
+            c.person = person.map(str::to_owned);
+        })
     }
 
     /// A ticket the account would sign for this server, as `account` with `role`.
@@ -856,7 +874,7 @@ async fn someone_taken_off_the_server_comes_back_as_a_guest_for_the_bot_alone() 
     let (status, text) = as_(&s, KEY, "POST", &format!("/api/bots/{}/guests", quotes.bot.id), Some(json!({ "email": "bob@example.com" }))).await;
     assert_eq!(status, 200, "{text}");
     let invited = a.state.lock().unwrap().invites.last().unwrap()["person"].as_str().unwrap().to_owned();
-    let back = device(&s, &a.ticket(BOB, Role::Member, |c| c.person = Some(invited.clone()))).await;
+    let back = device(&s, &a.bobs("second", Some(&invited))).await;
     assert_eq!(back.me.id, bob.me.id, "the account is the person it was");
     assert_eq!(bots_of(&s, &back.token).await, ["Quotes"], "what was open to them before is not");
     let hello = json!({ "text": "hello", "clientNonce": "n1" });
@@ -865,5 +883,122 @@ async fn someone_taken_off_the_server_comes_back_as_a_guest_for_the_bot_alone() 
     assert!(s.app.hub.paused_at(&own.bot.id).await.unwrap().is_some(), "nor does it wake on its own");
     let people = state(&s, KEY).await.people;
     assert!(people.iter().all(|p| p.id != invited), "one person, not two: {people:?}");
+    s.shutdown().await;
+}
+
+/// A server linked to the account with one bot of the owner's, and the path that invites someone to it.
+async fn linked(a: &Stand, dir: &std::path::Path) -> (Server, protocol::Created, String) {
+    let s = Server::start(dir).await;
+    let (status, text) = as_(&s, KEY, "POST", "/api/link", Some(json!({ "service": a.url, "token": CODE }))).await;
+    assert_eq!(status, 200, "{text}");
+    let quotes = new_bot(&s, KEY, "Quotes").await;
+    let guests = format!("/api/bots/{}/guests", quotes.bot.id);
+    (s, quotes, guests)
+}
+
+async fn invite_bob(s: &Server, guests: &str) {
+    let (status, text) = as_(s, KEY, "POST", guests, Some(json!({ "email": "bob@example.com" }))).await;
+    assert_eq!(status, 200, "{text}");
+}
+
+#[tokio::test]
+async fn someone_whose_invite_was_taken_back_after_they_accepted_is_no_member() {
+    let a = Stand::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (s, quotes, guests) = linked(&a, dir.path()).await;
+    let open = new_bot(&s, KEY, "Open").await;
+    assert_eq!(as_(&s, KEY, "PUT", &format!("/api/bots/{}/shares", open.bot.id), Some(json!({ "shares": [{ "level": "talk" }] }))).await.0, 200);
+    invite_bob(&s, &guests).await;
+    let invited = a.accept();
+    assert_eq!(as_(&s, KEY, "DELETE", &format!("/api/account/members/{invited}"), None).await.0, 204);
+
+    let bob = device(&s, &a.bobs("first", Some(&invited))).await;
+    assert!(s.app.hub.is_guest(&bob.me.id));
+    assert!(bots_of(&s, &bob.token).await.is_empty());
+    // Invited to the bot again, they are known by the address and need no other invite.
+    invite_bob(&s, &guests).await;
+    assert_eq!(bots_of(&s, &bob.token).await, ["Quotes"]);
+    assert!(a.state.lock().unwrap().invites.is_empty());
+    assert_eq!(state(&s, KEY).await.people.len(), 2);
+    assert!(s.app.hub.use_of(&bob.me.id, &quotes.bot.id).is_some());
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn someone_who_accepted_and_has_not_come_yet_gets_the_next_bot_too() {
+    let a = Stand::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (s, _, guests) = linked(&a, dir.path()).await;
+    let stock = new_bot(&s, KEY, "Stock").await;
+    invite_bob(&s, &guests).await;
+    let invited = a.accept();
+    invite_bob(&s, &format!("/api/bots/{}/guests", stock.bot.id)).await;
+    let bob = device(&s, &a.bobs("first", Some(&invited))).await;
+    assert_eq!(bots_of(&s, &bob.token).await, ["Quotes", "Stock"]);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn someone_taken_off_on_the_accounts_page_comes_back_for_what_the_new_invite_was_for() {
+    let a = Stand::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (s, _, guests) = linked(&a, dir.path()).await;
+    let before = new_bot(&s, KEY, "Before").await;
+    let bob = device(&s, &a.bobs("first", None)).await;
+    let shares = json!({ "shares": [{ "person": bob.me.id, "level": "edit" }] });
+    assert_eq!(as_(&s, KEY, "PUT", &format!("/api/bots/{}/shares", before.bot.id), Some(shares)).await.0, 200);
+
+    // The server is not told that Bob was taken off there; his new membership says it.
+    invite_bob(&s, &guests).await;
+    let invited = a.accept();
+    let back = device(&s, &a.bobs("second", Some(&invited))).await;
+    assert_eq!(back.me.id, bob.me.id);
+    assert_eq!(bots_of(&s, &back.token).await, ["Quotes"]);
+    // The next ticket of the same membership changes nothing.
+    let again = device(&s, &a.bobs("second", Some(&invited))).await;
+    assert_eq!(bots_of(&s, &again.token).await, ["Quotes"]);
+    assert!(s.app.hub.is_guest(&bob.me.id));
+
+    // Taken off once more and invited to the server itself, he is a member of it.
+    assert_eq!(as_(&s, KEY, "DELETE", &format!("/api/account/members/{}", bob.me.id), None).await.0, 204);
+    let member = device(&s, &a.bobs("third", None)).await;
+    assert_eq!(member.me.id, bob.me.id);
+    assert!(!s.app.hub.is_guest(&bob.me.id));
+    new_bot(&s, &member.token, "Bob's own").await;
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_guest_has_their_own_tasks_and_is_not_told_how_the_bot_or_the_server_is_set_up() {
+    let a = Stand::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (s, quotes, guests) = linked(&a, dir.path()).await;
+    let bot = format!("/api/bots/{}", quotes.bot.id);
+    assert_eq!(as_(&s, KEY, "PATCH", &bot, Some(json!({ "instructions": "Our floor price is 40." }))).await.0, 200);
+    assert_eq!(as_(&s, KEY, "PATCH", "/api/settings", Some(json!({ "monthlyLimitUsd": 500.0 }))).await.0, 200);
+    let hello = json!({ "text": "for me alone", "clientNonce": "n1" });
+    assert_eq!(as_(&s, KEY, "POST", &format!("/api/chats/{}/messages", quotes.chat.id), Some(hello)).await.0, 200);
+    invite_bob(&s, &guests).await;
+    let invited = a.accept();
+    let bob = device(&s, &a.bobs("first", Some(&invited))).await;
+
+    let seen = state(&s, &bob.token).await.bots.remove(0);
+    assert_eq!((seen.instructions, seen.shares.len()), (None, 1));
+    let (_, text) = as_(&s, &bob.token, "GET", "/api/settings", None).await;
+    let settings: protocol::ServerSettings = serde_json::from_str(&text).unwrap();
+    assert_eq!(settings.monthly_limit_usd, None);
+
+    let (status, text) = as_(&s, &bob.token, "POST", "/api/tasks", Some(json!({ "title": "Ask for the price" }))).await;
+    assert_eq!(status, 200, "{text}");
+    let task: protocol::Task = serde_json::from_str(&text).unwrap();
+    assert!(matches!(as_(&s, &bob.token, "DELETE", &format!("/api/tasks/{}", task.id), None).await.0, 200 | 204));
+
+    // Taken from the bot and given it again from the list, as the apps send it, they still do not read the owner's chat.
+    for shares in [json!([]), json!([{ "person": bob.me.id, "level": "talk" }])] {
+        let (status, text) = as_(&s, KEY, "PUT", &format!("{bot}/shares"), Some(json!({ "shares": shares, "together": true }))).await;
+        assert_eq!(status, 200, "{text}");
+    }
+    let seen = state(&s, &bob.token).await;
+    assert_eq!((seen.bots.len(), seen.chats.len()), (1, 0));
     s.shutdown().await;
 }

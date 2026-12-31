@@ -63,6 +63,10 @@ impl Asked {
 /// are shared ([`Asked::alike`]). A routine's own run puts its words in the chat as the person's, with the run as the
 /// message's nonce (`run`, or `run:step` for a later bot step): those are left out.
 pub async fn routine_ideas(app: &App, person: &str, now: i64, timezone: Option<&str>) -> anyhow::Result<Vec<RoutineIdea>> {
+    // A guest makes no routines.
+    if app.hub.is_guest(person) {
+        return Ok(vec![]);
+    }
     // The person's own zone as their app gives it, else the zone of the routine they made last.
     let timezone = match timezone.filter(|t| crate::schedule::time_zone(t).is_ok()) {
         Some(t) => t.to_owned(),

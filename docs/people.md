@@ -119,19 +119,21 @@ openrustbot.com. Whoever accepts the invite is a **guest**.
 
 - A guest talks with the bots shared with them by name, in chats of their own. A share with everyone and a team space
   leave guests out, and a bot shared with one to edit is still only talked with.
-- They make and change nothing else: no bots, no assistant, no routines, connections or vault through the apps. The
-  routes a guest may write to are a list in `crates/server/src/guests.rs`, so a route added later is closed to them
-  until it is put there.
-- They are told of themselves and of the owners of the bots they have, not of the server's other people.
-- Inviting someone does not open the owner's main chat with the bot. If that chat is open to those the bot is shared
+- Their own tasks and reminders are theirs to work. They make and change nothing else: no bots, no assistant, no
+  routines, goals, connections or vault through the apps. The routes a guest may write to are a list in
+  `crates/server/src/guests.rs`, so a route added later is closed to them until it is put there.
+- They are told of themselves and of the owners of the bots they have, not of the server's other people, and not of a
+  bot's instructions, its approval rules, or who else has it.
+- Sharing with a guest does not open the owner's main chat with the bot. If that chat is open to those the bot is shared
   with already, the guest reads it too.
 - An address invited to one bot gets the next one with no second invite. The same address asked for again on the same bot
   is sent a new invite while the first is not accepted. openrustbot.com does not tell the server its members' addresses,
   so for someone who is on the server already it answers that they are: pick them from the list instead.
 - openrustbot.com knows a guest as a member; that they are a guest is kept on the server and holds until someone makes
-  them a member or an admin under Settings › People. Someone taken off the server and invited to a bot later comes back
-  as a guest: what was shared with them before is not again, and the bots they had made are paused and out of their
-  reach. The chats they had stay theirs to read.
+  them a member or an admin under Settings › People. Someone taken off the server, here or on openrustbot.com, comes back
+  as what the new invite is for: invited to the server itself, a member; invited to a bot, a guest. What was shared with
+  them before is not shared with that guest again, and the bots they had made are paused and out of their reach. The
+  chats they had stay theirs to read.
 - What is said above of a full-access bot holds for guests as well: it reads the server's files whoever talks to it. The
   list closes the apps' routes, not the bot's tools: what the bot may do in a chat, such as setting a routine, it may do
   when a guest asks.

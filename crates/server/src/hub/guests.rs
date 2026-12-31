@@ -37,24 +37,35 @@ impl Hub {
         }
     }
 
-    /// Someone invited to a bot, with no account until they accept.
+    /// Someone invited to a bot, with no account until they accept; one taken back before is here again.
     pub(crate) async fn add_guest(&self, id: &str, name: &str, email: &str) -> anyhow::Result<()> {
-        sqlx::query("INSERT INTO people (id, name, created_at, role, email, guest) VALUES (?, ?, ?, 'member', ?, 1)")
-            .bind(id)
-            .bind(name)
-            .bind(now_ms())
-            .bind(email)
-            .execute(&mut *self.writer().await)
-            .await?;
+        sqlx::query(
+            "INSERT INTO people (id, name, created_at, role, email, guest) VALUES (?, ?, ?, 'member', ?, 1)
+             ON CONFLICT (id) DO UPDATE SET removed_at = NULL",
+        )
+        .bind(id)
+        .bind(name)
+        .bind(now_ms())
+        .bind(email)
+        .execute(&mut *self.writer().await)
+        .await?;
         self.note_guest(id, true);
         Ok(())
     }
 
-    /// Takes back [`Self::add_guest`] when the invite could not be made.
+    /// Takes an invited person who has no account off the server. They stay known as a guest: their invite may have gone
+    /// out though the answer to it was lost, and whoever accepts it is told by them from a member.
     pub(crate) async fn drop_guest(&self, id: &str) -> anyhow::Result<()> {
-        sqlx::query("DELETE FROM people WHERE id = ? AND guest = 1 AND account IS NULL").bind(id).execute(&mut *self.writer().await).await?;
-        self.note_guest(id, false);
+        sqlx::query("UPDATE people SET removed_at = ? WHERE id = ? AND guest = 1 AND account IS NULL").bind(now_ms()).bind(id).execute(&mut *self.writer().await).await?;
         Ok(())
+    }
+
+    /// The person last invited to a bot at the address and taken back before they had an account.
+    pub(crate) async fn dropped_guest(&self, email: &str) -> anyhow::Result<Option<String>> {
+        Ok(sqlx::query_scalar("SELECT id FROM people WHERE email = ? AND guest = 1 AND account IS NULL AND removed_at IS NOT NULL ORDER BY removed_at DESC LIMIT 1")
+            .bind(email)
+            .fetch_optional(&self.read)
+            .await?)
     }
 
     /// Takes a person out of every group chat and space.
