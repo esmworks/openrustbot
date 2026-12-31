@@ -48,6 +48,9 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
     // The agent reads its skills as it starts.
     crate::skill_layers::settle_or_log(app, &chat.bot.id).await;
     crate::skill_history::look(app, &chat.bot.id).await;
+    // A case tries text that is not the bot's yet.
+    let tried = crate::behaviour_cases::run::held(chat);
+    let chat = tried.as_ref().unwrap_or(chat);
     // Which agent runs the chat. The script engine answers for the claude engine only (it is for trying the server
     // out); an engine the server cannot run at all fails every turn with the reason, instead of being answered by
     // a script that would hide it.
@@ -137,7 +140,12 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         let place = crate::project_dir::Place { workdir: crate::project_dir::group_dir(data, &chat.id), extra: vec![], note: None };
         (place, data.join("private").join(&chat.id).join(&chat.bot.id))
     } else {
-        (crate::group_chats::desks::place(app, chat).await, data.join("private").join(&chat.id))
+        let place = match crate::behaviour_cases::run::scratch(&chat.id) {
+            // A case runs beside the bot's folder and project, not in them.
+            Some(workdir) => crate::project_dir::Place { workdir, extra: vec![], note: None },
+            None => crate::group_chats::desks::place(app, chat).await,
+        };
+        (place, data.join("private").join(&chat.id))
     };
     let private_dir = match plan.private_sub {
         Some(sub) => private_dir.join(sub),
@@ -159,7 +167,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
     if matches!(agent, Agent::Script) {
         // The model and account the agent would be started on, so a test can ask the script which one a turn ran on.
         let shown = account.map(|(key, c)| (key, c.map_or("sign-in", |c| if c.kind == engine::CredentialKind::ApiKey { "api_key" } else { "token" }).to_owned()));
-        return (Driver::Script(engine::script::Script::with_gate(gate(vec![])).with_model(model).with_account(shown)), None);
+        return (Driver::Script(engine::script::Script::with_gate(gate(vec![])).with_model(model).with_account(shown).with_instructions(chat.bot.instructions.clone())), None);
     }
     // A group chat's agents get none of the server's tools and of the owner's connections only those opened to the chat
     // (the other people in it reach them through the bot), and work in a folder of the chat's own, not the bot's.
@@ -176,7 +184,7 @@ pub(crate) async fn make_driver_with<'a>(app: &'a App, chat: &ChatRow, plan: &Pl
         let runs_on = crate::mcp::RunsOn { engine: chat.engine.clone(), model: model.clone() };
         (url.clone(), McpKey(app, app.mcp_keys.issue_on(caller, Some(runs_on))))
     });
-    let project = place.workdir != crate::project_dir::bot_dir(data, &chat.bot.id) && !apart;
+    let project = place.workdir != crate::project_dir::bot_dir(data, &chat.bot.id) && !apart && crate::behaviour_cases::run::scratch(&chat.id).is_none();
     let whole_computer = crate::project_dir::whole_computer(app, chat, look.is_some() || outside);
     // A fallback run is another model in a session of its own, and a run on a named model is not the bot's own.
     let advisor_model = match (&agent, plan.model.is_none() && plan.private_sub.is_none()) {

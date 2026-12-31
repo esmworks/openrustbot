@@ -204,6 +204,9 @@ impl Host {
                 Incoming::CodeSignIn(id, read) => self.code_read(id, read),
                 Incoming::BotWebhooks(bot, read) => self.webhooks_read(&bot, read),
                 Incoming::TaskChecks(bot, page) => self.checks_read(bot, page),
+                Incoming::Cases(bot, read) => self.cases_read(&bot, *read),
+                Incoming::CaseSkills(bot, names) => self.case_skills_read(&bot, names),
+                Incoming::CaseSaved(refused) => self.case_saved(refused),
                 Incoming::Delegation(bot, sent, page) => self.delegation_read(&bot, sent, page),
                 Incoming::DelegationRefused(bot, sent, before, why) => {
                     self.delegation_refused(&bot, sent, before);
@@ -439,6 +442,10 @@ pub(crate) enum Incoming {
     BotWebhooks(String, crate::bot_webhooks::Read),
     /// Whom a bot gives work to, and which change it answers.
     TaskChecks(String, protocol::TaskChecksPage),
+    /// A bot's cases, the skills one of them may check, and whether a change to them was refused.
+    Cases(String, Box<protocol::BehaviourCases>),
+    CaseSkills(String, Vec<String>),
+    CaseSaved(Option<String>),
     Delegation(String, u32, protocol::DelegationPage),
     DelegationRefused(String, u32, protocol::Delegation, crate::panels::Loaded),
     /// What a bot may do on the server, and why the last change was not kept.

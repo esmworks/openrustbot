@@ -48,6 +48,11 @@ start.
   instructions, with what would go, what would come, why, and your words it rests on. It shows on the bot's page and in
   Settings › Memory, and nothing changes until you accept it; one you dismiss is not suggested again (#161). Needs this
   version on the server and in the computer app.
+- A bot can keep behaviour checks: small cases of what it is told and what it must and must not do, on its page. They run
+  in a trial that changes nothing, when you ask and when a change to its instructions, a skill or a routine is proposed.
+  A bot whose text fails one mends it before you are asked, and the proposal comes with what passed and what did not. A
+  bot can propose a case after a mistake, which waits for your yes. Needs this version on the server and in the computer
+  app (#153).
 
 ### Fixed
 

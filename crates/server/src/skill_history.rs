@@ -284,7 +284,12 @@ pub async fn restore_route(
         // A skill given to every bot would come back at once: taking back that it came turns it off for this bot.
         crate::skill_layers::turn_off(&app, &bot.id, &name).await?;
     }
+    let back_again = before.is_some();
+    let target = protocol::CaseTarget { kind: protocol::CaseKind::Skill, of: Some(name.clone()) };
     record_or_log(&app, &bot.id, &[Change { name, before: after, after: before }], By::Person(&caller.person.id)).await;
     crate::skill_layers::settle_or_log(&app, &bot.id).await;
+    if back_again {
+        crate::behaviour_cases::proposals::in_background(&app, &caller.person.id, &bot, target, None).await;
+    }
     Ok(StatusCode::NO_CONTENT)
 }

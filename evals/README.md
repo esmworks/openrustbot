@@ -9,3 +9,6 @@ OPENRUSTBOT_URL=http://127.0.0.1:7420 OPENRUSTBOT_KEY=<access key> cargo run -p 
 ```
 
 What each check in a scenario's `expect` means is written at the top of `crates/client/examples/behave.rs`.
+
+A bot can also keep cases of its own on its page, which run in a trial that changes nothing (`docs/working-with-bots.md`,
+Behaviour checks). The object of such a file is taken there as it is.

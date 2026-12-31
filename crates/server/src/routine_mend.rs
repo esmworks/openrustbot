@@ -10,6 +10,7 @@
 //! given advice in the last week.
 
 use crate::App;
+use crate::behaviour_cases::proposals::{self, Proposal, Verdict};
 use protocol::{Routine, RoutineAdvice, RoutineStep, RoutineTrial, StartTrial, TrialKind, TrialStatus};
 
 /// What marks a trial as started here, so its end is told in the chat.
@@ -41,31 +42,62 @@ pub(crate) async fn ask(app: &App, owner: &str, routine: &Routine) {
     }
 }
 
-/// After a trial ended: one started here and answered with advice that changes something is told in the chat.
+/// After a trial ended: one started here and answered with advice that changes something is told in the chat, once the
+/// routine's cases, if it has any, ran on the new instructions.
 pub(crate) async fn trial_ended(app: &App, trial: &RoutineTrial) {
-    if crate::routine_triggers::noted(app, &trial.routine, &format!("{MARK}{}", trial.id)).await.is_none() {
+    if crate::routine_triggers::noted(app, &trial.routine, &format!("{MARK}{}", trial.id)).await.is_none() || trial.status != TrialStatus::Done {
         return;
     }
-    let (TrialStatus::Done, Some(advice)) = (trial.status, &trial.advice) else { return };
-    let said = async {
-        let (owner, routine) = crate::routines::get(app, &trial.routine).await?.ok_or_else(|| anyhow::anyhow!("the routine is gone"))?;
-        if changes(&routine.prompt, &routine.steps, advice).is_none() {
-            return anyhow::Ok(());
+    let (Some(advice), Some(app)) = (trial.advice.clone(), app.runners.app()) else { return };
+    settle_apart(app, trial.id.clone(), trial.routine.clone(), advice);
+}
+
+/// [`settle`] on a task of its own: the cases are turns, and the chat the advice was asked in may be needed again.
+fn settle_apart(app: std::sync::Arc<App>, id: String, routine: String, advice: RoutineAdvice) {
+    tokio::spawn(async move {
+        if let Err(e) = settle(&app, &routine, &advice).await {
+            tracing::warn!(trial = id, "cannot tell the advice for a failing routine: {e:#}");
         }
-        let (_, bot) = app.hub.bot(&routine.bot).await?.ok_or_else(|| anyhow::anyhow!("the routine's bot is gone"))?;
-        let chat = crate::run_place::chat_for_run(app, &owner, &routine).await?;
-        let text = if routine.follows_work {
-            i18n::Text::from(i18n::Key::WorkFinderMendAdvice)
-        } else {
-            i18n::Text::with(i18n::Key::RoutineMendAdvice, [("routine", routine.name.clone())])
-        };
-        let text = text.render(app.locale_of(&owner));
-        app.hub.add_bot_message(&chat, &bot, &text).await?;
-        Ok(())
-    };
-    if let Err(e) = said.await {
-        tracing::warn!(trial = trial.id, "cannot tell the advice for a failing routine: {e:#}");
+    });
+}
+
+/// Tells the person of the advice, or asks the bot for another when the routine's cases fail with this one.
+async fn settle(app: &App, routine: &str, advice: &RoutineAdvice) -> anyhow::Result<()> {
+    let (owner, routine) = crate::routines::get(app, routine).await?.ok_or_else(|| anyhow::anyhow!("the routine is gone"))?;
+    if changes(&routine.prompt, &routine.steps, advice).is_none() {
+        return Ok(());
     }
+    let (_, bot) = app.hub.bot(&routine.bot).await?.ok_or_else(|| anyhow::anyhow!("the routine's bot is gone"))?;
+    let target = cases_of(&routine);
+    if advice.prompt.trim() != routine.prompt.trim() {
+        let proposed = Proposal { person: &owner, bot: &bot, target: target.clone(), text: &advice.prompt, card: false };
+        if let Verdict::Back { failed: true, why } = proposals::check(app, &proposed).await? {
+            match crate::routine_trials::advise_again(app, &owner, &routine, &advice.prompt, &why).await {
+                Ok(trial) => {
+                    crate::routine_triggers::note(app, &routine.id, &format!("{MARK}{}", trial.id), crate::now_ms()).await;
+                    return Ok(());
+                }
+                Err(e) => tracing::info!(routine = routine.id, "no second advice for a failing routine: {e:?}"),
+            }
+        }
+    }
+    let chat = crate::run_place::chat_for_run(app, &owner, &routine).await?;
+    let text = if routine.follows_work {
+        i18n::Text::from(i18n::Key::WorkFinderMendAdvice)
+    } else {
+        i18n::Text::with(i18n::Key::RoutineMendAdvice, [("routine", routine.name.clone())])
+    };
+    let mut text = text.render(app.locale_of(&owner));
+    if let Some(e) = proposals::evidence(app, &owner, &bot.id, &target, &advice.prompt).await? {
+        text.push_str(&format!("\n\n{}", proposals::line(app, &owner, &e)));
+    }
+    app.hub.add_bot_message(&chat, &bot, &text).await?;
+    Ok(())
+}
+
+/// What the routine's cases check.
+fn cases_of(routine: &Routine) -> protocol::CaseTarget {
+    protocol::CaseTarget { kind: protocol::CaseKind::Routine, of: Some(routine.id.clone()) }
 }
 
 /// The latest suggestion for `routine` that is not in it yet, as `routine_read` tells the bot; empty without one.

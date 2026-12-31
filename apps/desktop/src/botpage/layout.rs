@@ -35,6 +35,7 @@ pub(crate) enum Part {
     History,
     Limits,
     Checks,
+    Cases,
     SecondYes,
     Reviews,
 }
@@ -68,6 +69,7 @@ impl Part {
             Part::History => t!("bot_history_title"),
             Part::Limits => t!("botpage_limits"),
             Part::Checks => t!("checks_title"),
+            Part::Cases => t!("cases_title"),
             Part::SecondYes => t!("second_title"),
             Part::Reviews => t!("reviews_title"),
         }
@@ -90,6 +92,7 @@ impl Part {
             Part::History => Some(t!("bot_history_hint")),
             Part::Limits => Some(t!("botpage_limits_hint")),
             Part::Checks => Some(t!("checks_hint")),
+            Part::Cases => Some(t!("cases_hint")),
             Part::SecondYes => Some(t!("second_hint")),
             Part::Reviews => Some(t!("reviews_hint")),
             _ => None,
@@ -105,6 +108,7 @@ impl Host {
         self.load_webhooks(id);
         self.load_delegation(id);
         self.load_checks(id);
+        self.load_cases(id);
         self.load_fallbacks(id);
         self.load_bot_admin(id);
         self.load_history(id);
@@ -280,6 +284,7 @@ fn part_body(s: &Host, p: &Pal, bot: Option<&Bot>, mine: bool, part: Part) -> Op
         Part::Webhooks => crate::bot_webhooks::page(s, p, &f.bot),
         Part::Delegation => crate::delegation::page(s, p, &f.bot),
         Part::Checks => crate::task_checks::page(s, p, &f.bot),
+        Part::Cases => crate::behaviour_cases::page(s, p, &f.bot),
         Part::Fallbacks => crate::fallbacks::page(s, p, &f.bot),
         Part::ServerAdmin => crate::bot_admin::page(s, p, &f.bot),
         Part::Servers => crate::servers::linked::page(s, p, &f.bot).filter(|_| mine),
@@ -314,6 +319,7 @@ fn groups(s: &Host, p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<E
     let (delegation, fallbacks) = (crate::delegation::of_bot(s, &f.bot), crate::fallbacks::of_bot(s, &f.bot));
     let (admin, servers) = (crate::bot_admin::of_bot(s, &f.bot), crate::servers::linked::of_bot(s, &f.bot));
     let (history, checks) = (crate::bot_history::of_bot(s, &f.bot), crate::task_checks::of_bot(s, &f.bot));
+    let cases = crate::behaviour_cases::of_bot(s, &f.bot);
     let has = |part: Part| {
         part_available(p, f, mine, part)
             && match part {
@@ -326,6 +332,7 @@ fn groups(s: &Host, p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<E
                 Part::ServerAdmin => admin.is_some(),
                 Part::History => history.is_some(),
                 Part::Checks => checks.is_some(),
+                Part::Cases => cases.is_some(),
                 // Every server has an assistant of its own already.
                 Part::Servers => servers.is_some() && !assistant,
                 _ => true,
@@ -361,6 +368,7 @@ fn groups(s: &Host, p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<E
         (Part::Advanced, Part::Advanced.title(), &shell::SLIDERS, None),
         (Part::Limits, Part::Limits.title(), &shell::CREDIT_CARD, None),
         (Part::Checks, Part::Checks.title(), &shell::CHECK, checks.clone()),
+        (Part::Cases, Part::Cases.title(), &shell::EYE, cases.clone()),
         (Part::History, Part::History.title(), &shell::HISTORY, history.clone()),
         (Part::SecondYes, Part::SecondYes.title(), &shell::SHIELD_CHECK, None),
         (Part::Reviews, Part::Reviews.title(), &shell::HISTORY, None),
@@ -384,7 +392,7 @@ fn groups(s: &Host, p: &Pal, f: &BotPanel, mine: bool, assistant: bool) -> Vec<E
 /// Whether the bot has this part to open: some are only its owner's, some only on a server that has them.
 fn part_available(p: &Pal, f: &BotPanel, mine: bool, part: Part) -> bool {
     match part {
-        Part::Look | Part::Instructions | Part::Model | Part::Vault | Part::Webhooks | Part::Delegation | Part::Fallbacks | Part::ServerAdmin | Part::History | Part::Checks => true,
+        Part::Look | Part::Instructions | Part::Model | Part::Vault | Part::Webhooks | Part::Delegation | Part::Fallbacks | Part::ServerAdmin | Part::History | Part::Checks | Part::Cases => true,
         Part::Voice => crate::bot_form::voice(p, f).is_some(),
         Part::Notes => f.notes.is_some(),
         Part::Tables => f.tables.is_some(),

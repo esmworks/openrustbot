@@ -51,6 +51,7 @@ mod bot_mail;
 mod bot_webhooks;
 mod delegation;
 mod task_checks;
+mod behaviour_cases;
 mod fallbacks;
 mod bot_admin;
 mod bot_history;

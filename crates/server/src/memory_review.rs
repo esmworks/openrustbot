@@ -379,8 +379,10 @@ async fn apply(app: &App, chat: &ChatRow, operations: &[Value], messages: &[Opti
                     Ok(body) => crate::skill_suggestions::propose(app, &caller, field("name"), field("description"), &body, update, None).await,
                     Err(why) => Err(anyhow::anyhow!(why)),
                 };
-                if let Err(e) = proposed {
-                    tracing::debug!(chat = chat.id, "a review's skill was not proposed: {e:#}");
+                match proposed {
+                    Ok(_) if update => crate::skill_suggestions::try_waiting(app, &caller, field("name")).await,
+                    Ok(_) => {}
+                    Err(e) => tracing::debug!(chat = chat.id, "a review's skill was not proposed: {e:#}"),
                 }
                 Ok(false)
             }

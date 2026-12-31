@@ -5,7 +5,8 @@
 //! conversation so far, a routine's run) is written back too, and four characters at a time a test waited half a
 //! minute for a few thousand of them.
 //!
-//! `which model` in what is asked answers `model: <name>` of the model the chat's agent was started on, or `model: none`.
+//! `which model` in what is asked answers `model: <name>` of the model the chat's agent was started on, or `model: none`,
+//! and `which instructions` the bot's own instructions it was started with.
 //!
 //! In a group chat, `say "words"` in what is asked answers exactly those words, `(at)` read as `@` (so a test can make a bot name another), and `recall` answers everything the session was told.
 //! `pass-on (at)Ada (at)Bora` answers the same words, so the bots named ask each other on and on in answers that stay short.
@@ -38,6 +39,8 @@ pub struct Script {
     model: Option<String>,
     /// The account the turns run on, as its key and the kind of credential (`sign-in` for the default).
     account: Option<(String, String)>,
+    /// The bot's own instructions the turns run with, for `which instructions` to answer.
+    instructions: Option<String>,
 }
 
 /// The characters written at a time, and the most pieces an answer is written in before the pieces grow instead.
@@ -83,6 +86,12 @@ impl Script {
         self
     }
 
+    /// A script that says it was given `instructions` when asked `which instructions`.
+    pub fn with_instructions(mut self, instructions: Option<String>) -> Self {
+        self.instructions = instructions;
+        self
+    }
+
     /// A script that says it ran on the account `key` with a credential of `kind` when asked `which account`.
     pub fn with_account(mut self, account: Option<(String, String)>) -> Self {
         self.account = account;
@@ -122,6 +131,8 @@ impl Script {
                 Some((key, kind)) => format!("account: {key}, credential: {kind}"),
                 None => "account: none".to_owned(),
             }
+        } else if text.contains("which instructions") {
+            format!("instructions: {}", self.instructions.as_deref().unwrap_or("none"))
         } else if text.contains("which model") {
             format!("model: {}", self.model.as_deref().unwrap_or("none"))
         } else if text.contains("hush") {

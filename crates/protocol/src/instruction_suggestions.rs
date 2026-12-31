@@ -34,6 +34,9 @@ pub struct InstructionSuggestion {
     pub stale: bool,
     /// Milliseconds since the epoch.
     pub created_at: i64,
+    /// How the instructions with this change did in the bot's cases, when they ran.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<crate::CaseEvidence>,
 }
 
 /// What made the server look for a change.

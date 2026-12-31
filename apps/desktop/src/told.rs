@@ -11,6 +11,7 @@ pub(crate) struct Told {
     /// None before the first read.
     suggestions: Option<u64>,
     suggested: Option<u64>,
+    cases: u64,
     connections: u64,
     profile: u64,
     people: u64,
@@ -28,6 +29,14 @@ impl Host {
         let version = self.store.instruction_suggestions_changes();
         if self.told.suggested != Some(version) {
             self.told.suggested = Some(version);
+            self.load_suggested();
+        }
+        let version = self.store.behaviour_cases_changes();
+        if self.told.cases != version {
+            self.told.cases = version;
+            self.read_cases();
+            // What was found of a text that waits for the person stands with it.
+            self.load_suggestions();
             self.load_suggested();
         }
         // A sign-in finishes in the browser, where the app does not hear it: the server says so, and a list that is

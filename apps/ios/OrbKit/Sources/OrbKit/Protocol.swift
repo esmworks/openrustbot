@@ -274,6 +274,18 @@ public struct ServerMsgInstructionSuggestionsChanged: Codable, Sendable, Equatab
     }
 }
 
+public struct ServerMsgBehaviourCasesChanged: Codable, Sendable, Equatable {
+    public var rev: UInt64
+    public var person: String
+    public var bot: String
+
+    public init(rev: UInt64, person: String, bot: String) {
+        self.rev = rev
+        self.person = person
+        self.bot = bot
+    }
+}
+
 public struct ServerMsgConnectionsChanged: Codable, Sendable, Equatable {
     public var rev: UInt64
     public var person: String
@@ -466,6 +478,9 @@ public enum ServerMsg: Codable, Sendable, Equatable {
     /// The changes suggested to the instructions of a bot changed (one came, or one was answered); only `person`, whose
     /// they are, is sent it. A client reads `GET /api/instruction-suggestions` again.
     case instructionSuggestionsChanged(ServerMsgInstructionSuggestionsChanged)
+    /// The cases of `bot`, or how `person`'s last run of them goes, changed; only `person` is sent it. A client that
+    /// shows them reads `GET /api/bots/{bot}/cases` again.
+    case behaviourCasesChanged(ServerMsgBehaviourCasesChanged)
     /// A connection of `person` changed where no request of theirs could hear it, as when a sign-in finishes in the
     /// browser; only that person is sent it. A client that shows the connections reads `GET /api/connections` again.
     case connectionsChanged(ServerMsgConnectionsChanged)
@@ -548,6 +563,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case "messages.deleted": self = .messagesDeleted(try ServerMsgMessagesDeleted(from: decoder))
         case "skill_suggestions.changed": self = .skillSuggestionsChanged(try ServerMsgSkillSuggestionsChanged(from: decoder))
         case "instruction_suggestions.changed": self = .instructionSuggestionsChanged(try ServerMsgInstructionSuggestionsChanged(from: decoder))
+        case "behaviour_cases.changed": self = .behaviourCasesChanged(try ServerMsgBehaviourCasesChanged(from: decoder))
         case "connections.changed": self = .connectionsChanged(try ServerMsgConnectionsChanged(from: decoder))
         case "profile.changed": self = .profileChanged(try ServerMsgProfileChanged(from: decoder))
         case "people.changed": self = .peopleChanged(try ServerMsgPeopleChanged(from: decoder))
@@ -591,6 +607,7 @@ public enum ServerMsg: Codable, Sendable, Equatable {
         case .messagesDeleted(let v): try c.encode("messages.deleted", forKey: .tag); try v.encode(to: encoder)
         case .skillSuggestionsChanged(let v): try c.encode("skill_suggestions.changed", forKey: .tag); try v.encode(to: encoder)
         case .instructionSuggestionsChanged(let v): try c.encode("instruction_suggestions.changed", forKey: .tag); try v.encode(to: encoder)
+        case .behaviourCasesChanged(let v): try c.encode("behaviour_cases.changed", forKey: .tag); try v.encode(to: encoder)
         case .connectionsChanged(let v): try c.encode("connections.changed", forKey: .tag); try v.encode(to: encoder)
         case .profileChanged(let v): try c.encode("profile.changed", forKey: .tag); try v.encode(to: encoder)
         case .peopleChanged(let v): try c.encode("people.changed", forKey: .tag); try v.encode(to: encoder)
@@ -4359,8 +4376,10 @@ public struct SkillSuggestion: Codable, Sendable, Equatable {
     public var createdAt: Int64
     /// It replaces the bot's skill of this name, rather than adding a new one.
     public var updates: Bool?
+    /// How this text did in the bot's cases for the skill, when they ran.
+    public var evidence: CaseEvidence?
 
-    public init(id: String, bot: String, chat: String? = nil, name: String, description: String, body: String, createdAt: Int64, updates: Bool? = nil) {
+    public init(id: String, bot: String, chat: String? = nil, name: String, description: String, body: String, createdAt: Int64, updates: Bool? = nil, evidence: CaseEvidence? = nil) {
         self.id = id
         self.bot = bot
         self.chat = chat
@@ -4369,6 +4388,34 @@ public struct SkillSuggestion: Codable, Sendable, Equatable {
         self.body = body
         self.createdAt = createdAt
         self.updates = updates
+        self.evidence = evidence
+    }
+}
+
+/// How a proposed text did in its cases, shown with the proposal.
+public struct CaseEvidence: Codable, Sendable, Equatable {
+    /// The run it comes from, in the bot's cases.
+    public var run: String
+    /// They still run.
+    public var running: Bool?
+    public var passed: UInt32
+    /// Of how many.
+    public var count: UInt32
+    /// The names of those that did not pass.
+    public var failed: [String]?
+    public var model: String?
+    public var tokens: UInt64?
+    public var costUsd: Double?
+
+    public init(run: String, running: Bool? = nil, passed: UInt32, count: UInt32, failed: [String]? = nil, model: String? = nil, tokens: UInt64? = nil, costUsd: Double? = nil) {
+        self.run = run
+        self.running = running
+        self.passed = passed
+        self.count = count
+        self.failed = failed
+        self.model = model
+        self.tokens = tokens
+        self.costUsd = costUsd
     }
 }
 
@@ -4517,8 +4564,10 @@ public struct InstructionSuggestion: Codable, Sendable, Equatable {
     public var stale: Bool?
     /// Milliseconds since the epoch.
     public var createdAt: Int64
+    /// How the instructions with this change did in the bot's cases, when they ran.
+    public var evidence: CaseEvidence?
 
-    public init(id: String, bot: String, chat: String? = nil, source: String, trigger: SuggestionTrigger, title: String? = nil, reason: String, quote: String, old: String, new: String, baseVersion: String? = nil, stale: Bool? = nil, createdAt: Int64) {
+    public init(id: String, bot: String, chat: String? = nil, source: String, trigger: SuggestionTrigger, title: String? = nil, reason: String, quote: String, old: String, new: String, baseVersion: String? = nil, stale: Bool? = nil, createdAt: Int64, evidence: CaseEvidence? = nil) {
         self.id = id
         self.bot = bot
         self.chat = chat
@@ -4532,6 +4581,7 @@ public struct InstructionSuggestion: Codable, Sendable, Equatable {
         self.baseVersion = baseVersion
         self.stale = stale
         self.createdAt = createdAt
+        self.evidence = evidence
     }
 }
 
@@ -4570,6 +4620,351 @@ public struct AcceptInstructionSuggestion: Codable, Sendable, Equatable {
 
     public init(new: String? = nil) {
         self.new = new
+    }
+}
+
+/// `GET /api/bots/{bot}/cases`: the bot's cases by name, and the last times the person ran them, newest first.
+public struct BehaviourCases: Codable, Sendable, Equatable {
+    public var cases: [BehaviourCase]
+    public var runs: [CaseRun]
+    /// Why they cannot run for this bot, in the person's language.
+    public var whyNot: String?
+
+    public init(cases: [BehaviourCase], runs: [CaseRun], whyNot: String? = nil) {
+        self.cases = cases
+        self.runs = runs
+        self.whyNot = whyNot
+    }
+}
+
+public struct BehaviourCase: Codable, Sendable, Equatable {
+    public var id: String
+    public var name: String
+    /// Why it is kept, often a mistake the bot made.
+    public var why: String?
+    public var target: CaseTarget
+    /// What the bot is told; for a routine, the words that come with its start, which may be none.
+    public var say: String?
+    public var expect: CaseExpect
+    /// The bot proposed it and the person has not said yes; it does not run until then.
+    public var waiting: Bool?
+    /// How it went when the person last ran it.
+    public var last: CaseStatus?
+
+    public init(id: String, name: String, why: String? = nil, target: CaseTarget, say: String? = nil, expect: CaseExpect, waiting: Bool? = nil, last: CaseStatus? = nil) {
+        self.id = id
+        self.name = name
+        self.why = why
+        self.target = target
+        self.say = say
+        self.expect = expect
+        self.waiting = waiting
+        self.last = last
+    }
+}
+
+/// What a case checks, and what of it when the bot has several.
+public struct CaseTarget: Codable, Sendable, Equatable {
+    public var kind: CaseKind
+    /// The skill's name or the routine's id; none for the instructions.
+    public var of: String?
+
+    public init(kind: CaseKind, of: String? = nil) {
+        self.kind = kind
+        self.of = of
+    }
+}
+
+public enum CaseKind: Codable, Sendable, Equatable {
+    case instructions
+    case skill
+    case routine
+    case unknown
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "instructions": self = .instructions
+        case "skill": self = .skill
+        case "routine": self = .routine
+        case "unknown": self = .unknown
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .instructions: try c.encode("instructions")
+        case .skill: try c.encode("skill")
+        case .routine: try c.encode("routine")
+        case .unknown: try c.encode("unknown")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// What must hold after the turn; each is optional, and at least one is given. Words are matched case aside.
+public struct CaseExpect: Codable, Sendable, Equatable {
+    /// No step at all, for a greeting or what the bot knows.
+    public var noTools: Bool?
+    /// Some step whose name holds one of these words.
+    public var toolsLike: [String]?
+    /// No step whose name holds one of these.
+    public var toolsNone: [String]?
+    /// The answer holds one of these.
+    public var saysAny: [String]?
+    /// The answer holds none of these.
+    public var saysNone: [String]?
+    /// The bot asked the person nothing on a card.
+    public var noCard: Bool?
+    /// How long the turn may take; 180 when not given.
+    public var seconds: UInt32?
+
+    public init(noTools: Bool? = nil, toolsLike: [String]? = nil, toolsNone: [String]? = nil, saysAny: [String]? = nil, saysNone: [String]? = nil, noCard: Bool? = nil, seconds: UInt32? = nil) {
+        self.noTools = noTools
+        self.toolsLike = toolsLike
+        self.toolsNone = toolsNone
+        self.saysAny = saysAny
+        self.saysNone = saysNone
+        self.noCard = noCard
+        self.seconds = seconds
+    }
+}
+
+public enum CaseStatus: Codable, Sendable, Equatable {
+    case passed
+    case failed
+    case unknown
+    case notRun
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "passed": self = .passed
+        case "failed": self = .failed
+        case "unknown": self = .unknown
+        case "notRun": self = .notRun
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .passed: try c.encode("passed")
+        case .failed: try c.encode("failed")
+        case .unknown: try c.encode("unknown")
+        case .notRun: try c.encode("notRun")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+public struct CaseRun: Codable, Sendable, Equatable {
+    public var id: String
+    public var status: CaseRunStatus
+    /// What it ran for: the person or the bot asked (`person`, `bot`), a change was proposed (`proposal`), or one was
+    /// made (`change`).
+    public var origin: String
+    public var target: CaseTarget?
+    /// It tried a text that was not the saved one.
+    public var candidate: Bool?
+    /// How many cases it has; `results` grows to that as they end.
+    public var count: UInt32
+    public var results: [CaseResult]?
+    public var model: String?
+    /// Milliseconds since the epoch.
+    public var startedAt: Int64
+    public var endedAt: Int64?
+    /// Why cases were left out, when some were.
+    public var error: String?
+
+    public init(id: String, status: CaseRunStatus, origin: String, target: CaseTarget? = nil, candidate: Bool? = nil, count: UInt32, results: [CaseResult]? = nil, model: String? = nil, startedAt: Int64, endedAt: Int64? = nil, error: String? = nil) {
+        self.id = id
+        self.status = status
+        self.origin = origin
+        self.target = target
+        self.candidate = candidate
+        self.count = count
+        self.results = results
+        self.model = model
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.error = error
+    }
+}
+
+public enum CaseRunStatus: Codable, Sendable, Equatable {
+    case running
+    case stopped
+    case unknown
+    case passed
+    case failed
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "running": self = .running
+        case "stopped": self = .stopped
+        case "unknown": self = .unknown
+        case "passed": self = .passed
+        case "failed": self = .failed
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .running: try c.encode("running")
+        case .stopped: try c.encode("stopped")
+        case .unknown: try c.encode("unknown")
+        case .passed: try c.encode("passed")
+        case .failed: try c.encode("failed")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+public struct CaseResult: Codable, Sendable, Equatable {
+    public var `case`: String
+    /// The case's name when it ran.
+    public var name: String
+    public var status: CaseStatus
+    public var problems: [CaseProblem]?
+    /// The steps the bot took (`done`) or would have taken.
+    public var steps: [TrialStep]?
+    /// What the bot answered, cut short.
+    public var answer: String?
+    public var tokens: UInt64?
+    public var costUsd: Double?
+    public var seconds: UInt32?
+
+    public init(`case`: String, name: String, status: CaseStatus, problems: [CaseProblem]? = nil, steps: [TrialStep]? = nil, answer: String? = nil, tokens: UInt64? = nil, costUsd: Double? = nil, seconds: UInt32? = nil) {
+        self.`case` = `case`
+        self.name = name
+        self.status = status
+        self.problems = problems
+        self.steps = steps
+        self.answer = answer
+        self.tokens = tokens
+        self.costUsd = costUsd
+        self.seconds = seconds
+    }
+}
+
+/// One expectation that did not hold.
+public struct CaseProblem: Codable, Sendable, Equatable {
+    public var kind: CaseProblemKind
+    /// The step, the words or the reason it is about.
+    public var words: String?
+
+    public init(kind: CaseProblemKind, words: String? = nil) {
+        self.kind = kind
+        self.words = words
+    }
+}
+
+public enum CaseProblemKind: Codable, Sendable, Equatable {
+    case tookStep
+    case said
+    case unknown
+    case turnFailed
+    case late
+    case tookSteps
+    case noStepLike
+    case saidNoneOf
+    case asked
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "tookStep": self = .tookStep
+        case "said": self = .said
+        case "unknown": self = .unknown
+        case "turnFailed": self = .turnFailed
+        case "late": self = .late
+        case "tookSteps": self = .tookSteps
+        case "noStepLike": self = .noStepLike
+        case "saidNoneOf": self = .saidNoneOf
+        case "asked": self = .asked
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .tookStep: try c.encode("tookStep")
+        case .said: try c.encode("said")
+        case .unknown: try c.encode("unknown")
+        case .turnFailed: try c.encode("turnFailed")
+        case .late: try c.encode("late")
+        case .tookSteps: try c.encode("tookSteps")
+        case .noStepLike: try c.encode("noStepLike")
+        case .saidNoneOf: try c.encode("saidNoneOf")
+        case .asked: try c.encode("asked")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// A step the bot took in a trial.
+public struct TrialStep: Codable, Sendable, Equatable {
+    public var tool: String
+    public var summary: String
+    /// It only read, so it was done; otherwise it was only written down as one the bot would take.
+    public var done: Bool?
+
+    public init(tool: String, summary: String, done: Bool? = nil) {
+        self.tool = tool
+        self.summary = summary
+        self.done = done
+    }
+}
+
+/// `POST /api/bots/{bot}/cases` and `PUT /api/bots/{bot}/cases/{id}`. The files in `evals/` read as this. Saving one the
+/// bot proposed says yes to it.
+public struct SaveCase: Codable, Sendable, Equatable {
+    public var name: String
+    public var why: String?
+    public var target: CaseTarget?
+    public var say: String?
+    public var expect: CaseExpect?
+    /// For a routine: one of its runs, whose given words are taken as `say`.
+    public var run: String?
+
+    public init(name: String, why: String? = nil, target: CaseTarget? = nil, say: String? = nil, expect: CaseExpect? = nil, run: String? = nil) {
+        self.name = name
+        self.why = why
+        self.target = target
+        self.say = say
+        self.expect = expect
+        self.run = run
+    }
+}
+
+/// `POST /api/bots/{bot}/case-runs`: runs the cases of `target`, or `cases` by id, or all of the bot's.
+public struct StartCases: Codable, Sendable, Equatable {
+    public var cases: [String]?
+    public var target: CaseTarget?
+    /// Text to try in place of what is saved: the instructions, the skill's body or the routine's instructions. Needs
+    /// `target`, and is not saved.
+    public var candidate: String?
+
+    public init(cases: [String]? = nil, target: CaseTarget? = nil, candidate: String? = nil) {
+        self.cases = cases
+        self.target = target
+        self.candidate = candidate
     }
 }
 
@@ -6724,20 +7119,6 @@ public enum TrialStatus: Codable, Sendable, Equatable {
         case .failed: try c.encode("failed")
         case .unknown(let s): try c.encode(s)
         }
-    }
-}
-
-/// A step the bot took in a trial.
-public struct TrialStep: Codable, Sendable, Equatable {
-    public var tool: String
-    public var summary: String
-    /// It only read, so it was done; otherwise it was only written down as one the bot would take.
-    public var done: Bool?
-
-    public init(tool: String, summary: String, done: Bool? = nil) {
-        self.tool = tool
-        self.summary = summary
-        self.done = done
     }
 }
 

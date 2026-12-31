@@ -38,6 +38,7 @@ pub async fn list(app: &App, caller: &Caller) -> Vec<Tool> {
     tools.extend(crate::bot_mail::offered(app, caller).await);
     tools.extend(crate::task_tools::tools());
     tools.extend(crate::task_checks::offered(app, caller).await);
+    tools.extend(crate::behaviour_cases::tools::offered(app, caller).await);
     tools.extend(crate::documents::tools());
     if crate::image_create::offered(app, caller).await {
         tools.push(crate::image_create::tool());
@@ -476,8 +477,9 @@ pub async fn call(app: &App, caller: &Caller, name: &str, args: Value) -> anyhow
             let text = |key: &str| args.get(key).and_then(Value::as_str).map(str::to_owned).with_context(|| format!("{key} is needed"));
             let body = crate::skill_shape::body_of(&args).map_err(anyhow::Error::msg)?;
             let not_repeating = args.get("not_duplicate_of").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty());
-            crate::skill_suggestions::propose(app, caller, text("name")?.trim(), &text("description")?, &body, args.get("update").and_then(Value::as_bool).unwrap_or(false), not_repeating).await
+            crate::skill_suggestions::propose_checked(app, caller, text("name")?.trim(), &text("description")?, &body, args.get("update").and_then(Value::as_bool).unwrap_or(false), not_repeating).await
         }
+        crate::behaviour_cases::tools::RUN | crate::behaviour_cases::tools::PROPOSE => crate::behaviour_cases::tools::call(app, caller, name, &args).await,
         "followup_list" => crate::followup_tools::list(app, caller).await,
         "followup_drop" => crate::followup_tools::drop(app, caller, &args).await,
         "tasks_list" | "task_create" | "task_update" | "task_delete" | "task_check" => crate::task_tools::call(app, caller, name, &args).await,

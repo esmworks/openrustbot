@@ -121,6 +121,10 @@ pub enum ServerMsg {
     /// they are, is sent it. A client reads `GET /api/instruction-suggestions` again.
     #[serde(rename = "instruction_suggestions.changed")]
     InstructionSuggestionsChanged { rev: u64, person: String },
+    /// The cases of `bot`, or how `person`'s last run of them goes, changed; only `person` is sent it. A client that
+    /// shows them reads `GET /api/bots/{bot}/cases` again.
+    #[serde(rename = "behaviour_cases.changed")]
+    BehaviourCasesChanged { rev: u64, person: String, bot: String },
     /// A connection of `person` changed where no request of theirs could hear it, as when a sign-in finishes in the
     /// browser; only that person is sent it. A client that shows the connections reads `GET /api/connections` again.
     #[serde(rename = "connections.changed")]
@@ -215,6 +219,7 @@ impl ServerMsg {
             | ServerMsg::MessagesDeleted { rev, .. }
             | ServerMsg::SkillSuggestionsChanged { rev, .. }
             | ServerMsg::InstructionSuggestionsChanged { rev, .. }
+            | ServerMsg::BehaviourCasesChanged { rev, .. }
             | ServerMsg::ConnectionsChanged { rev, .. }
             | ServerMsg::ProfileChanged { rev, .. }
             | ServerMsg::Chat { rev, .. } => Some(*rev),
@@ -345,6 +350,9 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<AcceptSkillSuggestion>();
     generator.subschema_for::<InstructionSuggestion>();
     generator.subschema_for::<AcceptInstructionSuggestion>();
+    generator.subschema_for::<BehaviourCases>();
+    generator.subschema_for::<SaveCase>();
+    generator.subschema_for::<StartCases>();
     generator.subschema_for::<AnswerCard>();
     generator.subschema_for::<ApiError>();
     generator.subschema_for::<CreateBot>();
@@ -662,6 +670,7 @@ pub mod payment;
 pub mod api_docs;
 pub mod password_managers;
 pub mod database;
+mod behaviour_cases;
 mod instruction_suggestions;
 pub mod items;
 mod card_words;
@@ -703,6 +712,9 @@ pub use payment::{CardBrand, CardProblem, CardProblemReason, NewPaymentCard, Pay
 pub use computer::{ComputerControl, ComputerPhase, ComputerState};
 pub use hook_apps::{HOOK_APPS, HookApp, HookEvent, HookSign, hook_app_filter, hook_app_of};
 pub use routine_parts::{CheckKind, FindingAction, HealthFinding, NumberRule, RoutineAttention, RoutineCheck, RoutinesHealth, VersionStats, WaitOn};
+pub use behaviour_cases::{
+    BehaviourCase, BehaviourCases, CaseEvidence, CaseExpect, CaseKind, CaseProblem, CaseProblemKind, CaseResult, CaseRun, CaseRunStatus, CaseStatus, CaseTarget, SaveCase, StartCases,
+};
 pub use instruction_suggestions::{AcceptInstructionSuggestion, InstructionSuggestion, SuggestionTrigger};
 pub use items::{CardItem, ItemsLayout, ItemsTotal};
 pub use card_words::written_number;

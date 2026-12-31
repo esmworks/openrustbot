@@ -4,6 +4,7 @@
 //! skills themselves; the bot's owner is never asked in their place, since that would show them this person's
 //! conversation. A proposal is deleted when it is accepted or dismissed, so a row is always an open one.
 
+use crate::behaviour_cases::proposals::{self, Proposal, Verdict};
 use crate::hub::Use;
 use crate::mcp::Caller;
 use crate::skill_history::{By, Change};
@@ -28,6 +29,7 @@ fn suggestion_of(r: &sqlx::sqlite::SqliteRow) -> SkillSuggestion {
         body: r.get(5),
         created_at: r.get(6),
         updates: r.get::<i64, _>(7) != 0,
+        evidence: None,
     }
 }
 
@@ -54,13 +56,30 @@ impl From<sqlx::Error> for Refused {
     }
 }
 
+/// What the bot's cases for a skill check; a new skill has none yet.
+fn target_of(name: &str, updates: bool) -> Option<protocol::CaseTarget> {
+    updates.then(|| protocol::CaseTarget { kind: protocol::CaseKind::Skill, of: Some(name.to_owned()) })
+}
+
+/// The proposal with how its text did in the bot's cases.
+async fn with_evidence(app: &App, person: &str, mut s: SkillSuggestion) -> anyhow::Result<SkillSuggestion> {
+    if let Some(target) = target_of(&s.name, s.updates) {
+        s.evidence = proposals::evidence(app, person, &s.bot, &target, &crate::skills::text(&s.name, &s.description, &s.body)).await?;
+    }
+    Ok(s)
+}
+
 /// The person's open proposals, the newest first.
 pub async fn list(app: &App, person: &str) -> anyhow::Result<Vec<SkillSuggestion>> {
     let rows = sqlx::query(&format!("SELECT {COLUMNS} FROM skill_suggestions WHERE person = ? ORDER BY created_at DESC, rowid DESC"))
         .bind(person)
         .fetch_all(&app.hub.read)
         .await?;
-    Ok(rows.iter().map(suggestion_of).collect())
+    let mut out = vec![];
+    for r in &rows {
+        out.push(with_evidence(app, person, suggestion_of(r)).await?);
+    }
+    Ok(out)
 }
 
 /// One of the person's open proposals; another person's is not found.
@@ -82,6 +101,39 @@ async fn announce(app: &App, person: &str) {
             app.hub.publish(event);
         }
         Err(e) => tracing::warn!("cannot tell clients about a skill suggestion: {e:#}"),
+    }
+}
+
+/// [`propose`], after the cases the bot has for the skill ran on its new text: a text they fail goes back to the bot.
+pub async fn propose_checked(app: &App, caller: &Caller, name: &str, description: &str, body: &str, updates: bool, not_repeating: Option<&str>) -> anyhow::Result<String> {
+    let mut found = None;
+    // One that waits, or cannot be kept, is refused by [`propose`] with the reason, with no cases run for it.
+    let (kept, body_kept) = (crate::redact::redact(description, &[]), crate::redact::redact(body, &[]));
+    let waits: Option<i64> =
+        sqlx::query_scalar("SELECT 1 FROM skill_suggestions WHERE person = ? AND bot = ? AND name = ?").bind(&caller.person).bind(&caller.bot).bind(name).fetch_optional(&app.hub.read).await?;
+    if let (Some(target), None, Ok(kept), Some((_, bot))) = (target_of(name, updates), waits, crate::skills::check(name, &kept, &body_kept), app.hub.bot(&caller.bot).await?) {
+        let text = crate::skills::text(name, &kept, &body_kept);
+        match proposals::check(app, &Proposal { person: &caller.person, bot: &bot, target, text: &text, card: false }).await? {
+            Verdict::Back { why, .. } => return Ok(why),
+            Verdict::Go(evidence) => found = evidence,
+        }
+    }
+    let said = propose(app, caller, name, description, body, updates, not_repeating).await?;
+    Ok(format!("{said}{}", proposals::for_bot(found.as_ref())))
+}
+
+/// Runs the cases for the skill on the new text that waits for the person, whose answer does not wait for them.
+pub(crate) async fn try_waiting(app: &App, caller: &Caller, name: &str) {
+    let done = async {
+        let waiting = list(app, &caller.person).await?.into_iter().find(|s| s.bot == caller.bot && s.name == name);
+        let (Some(s), Some((_, bot))) = (waiting, app.hub.bot(&caller.bot).await?) else { return anyhow::Ok(()) };
+        if let Some(target) = target_of(name, s.updates) {
+            proposals::in_background(app, &caller.person, &bot, target, Some(crate::skills::text(&s.name, &s.description, &s.body))).await;
+        }
+        Ok(())
+    };
+    if let Err(e) = done.await {
+        tracing::warn!(bot = caller.bot, "cannot run the cases of a suggested skill: {e:#}");
     }
 }
 

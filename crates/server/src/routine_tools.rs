@@ -669,6 +669,15 @@ pub async fn update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
         return Ok(format!("The routine {} was not changed. {why}", routine.name));
     }
     let before = routine.clone();
+    let mut passed = String::new();
+    if let Some(text) = change.prompt.as_deref().filter(|p| p.trim() != before.prompt) {
+        use crate::behaviour_cases::proposals::{Proposal, Verdict, check, for_bot};
+        let target = protocol::CaseTarget { kind: protocol::CaseKind::Routine, of: Some(before.id.clone()) };
+        match check(app, &Proposal { person: &caller.person, bot: &whose.bot, target, text, card: false }).await? {
+            Verdict::Back { why, .. } => return Ok(format!("The routine {} was not changed. {why}", before.name)),
+            Verdict::Go(evidence) => passed = for_bot(evidence.as_ref()),
+        }
+    }
     let routine = if change == EditRoutine::default() { routine } else { crate::routines::edit(app, &caller.person, routine, &change).await? };
     crate::routine_undo::keep(app, &caller.chat, &caller.person, &routine.id, RoutineChange::Updated, Some(&before)).await;
     crate::access_log::routine(app, Some(&by_bot(app, caller, &whose).await), &routine, Some(&before), false).await;
@@ -680,7 +689,7 @@ pub async fn update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result<
         (true, None) => "nothing is due".to_owned(),
     };
     Ok(format!(
-        "Changed the routine {}: {} in {}; {state}.{hook}",
+        "Changed the routine {}: {} in {}; {state}.{hook}{passed}",
         routine.name,
         crate::schedule::describe(&routine.schedule),
         routine.timezone,

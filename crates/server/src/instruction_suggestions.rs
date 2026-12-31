@@ -88,7 +88,7 @@ fn cut(text: &str, most: usize) -> String {
 
 /// Keeps a proposal for the person. The error says why it is none, for the log.
 pub(crate) async fn propose(app: &App, from: &From<'_>, change: &Change<'_>) -> anyhow::Result<()> {
-    replaced(from.instructions, change.old, change.new).map_err(anyhow::Error::msg)?;
+    let whole = replaced(from.instructions, change.old, change.new).map_err(anyhow::Error::msg)?;
     // Neither a secret nor the mark it was hidden behind in the person's words belongs in the instructions.
     let hidden = change.new.contains(crate::redact::MASK) && !change.old.contains(crate::redact::MASK);
     anyhow::ensure!(!hidden && crate::redact::redact(change.new, &[]) == change.new, "it looks to hold a secret");
@@ -126,6 +126,10 @@ pub(crate) async fn propose(app: &App, from: &From<'_>, change: &Change<'_>) -> 
         .await?;
     }
     announce(app, from.person).await;
+    // The person can answer it before they end; what they found then stands beside it.
+    if let Some((_, bot)) = app.hub.bot(from.bot).await? {
+        crate::behaviour_cases::proposals::in_background(app, from.person, &bot, Default::default(), Some(whole)).await;
+    }
     Ok(())
 }
 
@@ -169,10 +173,15 @@ async fn open(app: &App, person: &str, id: Option<&str>) -> anyhow::Result<Vec<I
     .bind(id)
     .fetch_all(&app.hub.read)
     .await?;
-    Ok(rows
-        .iter()
-        .filter(|r| app.hub.use_of(person, r.get("bot")) >= Some(Use::Edit))
-        .map(|r| InstructionSuggestion {
+    let mut out = vec![];
+    for r in rows.iter().filter(|r| app.hub.use_of(person, r.get("bot")) >= Some(Use::Edit)) {
+        let whole = replaced(r.get("now"), r.get("old"), r.get("new"));
+        let evidence = match &whole {
+            Ok(whole) => crate::behaviour_cases::proposals::evidence(app, person, r.get("bot"), &Default::default(), whole).await?,
+            Err(_) => None,
+        };
+        out.push(InstructionSuggestion {
+            evidence,
             id: r.get("id"),
             bot: r.get("bot"),
             chat: r.get("chat"),
@@ -190,8 +199,9 @@ async fn open(app: &App, person: &str, id: Option<&str>) -> anyhow::Result<Vec<I
             base_version: r.get("base_version"),
             stale: !r.get::<&str, _>("url").is_empty() || fingerprint(r.get("now")) != r.get::<&str, _>("base"),
             created_at: r.get("created_at"),
-        })
-        .collect())
+        });
+    }
+    Ok(out)
 }
 
 async fn one(app: &App, person: &str, id: &str) -> Result<InstructionSuggestion, Failure> {

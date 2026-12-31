@@ -18,6 +18,7 @@
 //! thread or with another bot, is held the same (`turn_info::others_read`).
 
 use crate::App;
+use crate::behaviour_cases::proposals::{self, Proposal, Verdict};
 use crate::cards::{self, Confirmed};
 use crate::mcp::{Caller, Tool};
 use crate::skill_history::{self, By};
@@ -301,6 +302,11 @@ async fn update(app: &App, caller: &Caller, me: &protocol::Bot, c: Change) -> an
         }
         // The whole instructions, last: the person approves what the bot will do from now on, not how it begins.
         if let Some(i) = &change.instructions {
+            let proposed = Proposal { person: &caller.person, bot: &bot, target: Default::default(), text: i, card: true };
+            match proposals::check(app, &proposed).await? {
+                Verdict::Back { why, .. } => return Ok(format!("{} was not changed. {why}", bot.name)),
+                Verdict::Go(evidence) => lines.extend(evidence.map(|e| proposals::line(app, &caller.person, &e))),
+            }
             lines.push(format!("Instructions:\n{}", i.trim()));
         }
         let detail = lines.join("\n");

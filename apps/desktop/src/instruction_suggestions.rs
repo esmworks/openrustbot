@@ -80,6 +80,7 @@ fn one(s: &Host, p: &Pal, x: &InstructionSuggestion, bot: Option<String>) -> El 
     if x.stale {
         c = c.child(text(t!("suggested_stale")).font(small).color(p.danger).wrap());
     }
+    c = c.children(x.evidence.as_ref().map(|e| crate::behaviour_cases::evidence(p, e)));
     let free = s.suggested.busy.is_none();
     let mut buttons = row().key(key("actions")).w_full().gap(8.0);
     if let Some(chat) = x.chat.clone() {
@@ -200,6 +201,7 @@ mod tests {
             base_version: None,
             stale: false,
             created_at: 0,
+            evidence: None,
         };
         let (before, now) = ("Hi. Be brief.", "Hi. Two sentences.");
         assert_eq!(follow(before, Some(before), &x, now).as_deref(), Some(now), "nothing was being written");

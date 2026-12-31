@@ -40,8 +40,8 @@ pub async fn look_of_chat(app: &App, chat: &str) -> anyhow::Result<Option<Look>>
     Ok(match row {
         Some((_, _, true)) => Some(Look::Trial),
         Some((assists, settings, _)) => look_of(assists, settings.as_deref()),
-        // The main chat between runs' turns is the person's.
-        _ => None,
+        // A chat that runs a bot's cases is held at any time; the main chat between runs' turns is the person's.
+        _ => crate::behaviour_cases::is_case_chat(app, chat).await?.then_some(Look::Trial),
     })
 }
 
@@ -62,9 +62,10 @@ fn look_of(assists: bool, settings: Option<&str>) -> Option<Look> {
     held.then_some(if assists { Look::Assist } else { Look::Report })
 }
 
-/// Whether `chat` is a routine's trial chat: its answers are for the routine's page, not the person's phone.
+/// Whether `chat` is a routine's trial chat, or one a bot's cases run in: its answers are for the routine's or the bot's
+/// page, not the person's phone.
 pub async fn is_trial_chat(app: &App, chat: &str) -> bool {
-    sqlx::query_scalar::<_, i64>("SELECT 1 FROM routines WHERE trial_chat = ?").bind(chat).fetch_optional(&app.hub.read).await.ok().flatten().is_some()
+    sqlx::query_scalar::<_, i64>("SELECT 1 FROM routines WHERE trial_chat = ?1 UNION ALL SELECT 1 FROM bot_case_chats WHERE chat = ?1 LIMIT 1").bind(chat).fetch_optional(&app.hub.read).await.ok().flatten().is_some()
 }
 
 /// Held while a trial is claimed, with its chat.
@@ -179,6 +180,13 @@ pub(crate) async fn rehearse_with(app: &App, owner: &str, routine: &Routine, giv
     begin(app, owner, routine, &protocol::StartTrial::default(), Some(given)).await
 }
 
+/// Asks for the routine's advice anew, telling the bot what was wrong with the instructions it gave.
+pub(crate) async fn advise_again(app: &App, owner: &str, routine: &Routine, gave: &str, why: &str) -> Result<protocol::RoutineTrial, Error> {
+    let told = format!("You gave these instructions a moment ago:\n<gave>\n{}\n</gave>\n\nThey were tried. {why}", gave.replace("</gave", "</ gave"));
+    let start = protocol::StartTrial { kind: protocol::TrialKind::Advice, ..Default::default() };
+    begin(app, owner, routine, &start, Some(&told)).await
+}
+
 async fn begin(app: &App, owner: &str, routine: &Routine, start: &protocol::StartTrial, example: Option<&str>) -> Result<protocol::RoutineTrial, Error> {
     use protocol::TrialKind;
     let kind = match start.kind {
@@ -269,7 +277,10 @@ async fn begin(app: &App, owner: &str, routine: &Routine, start: &protocol::Star
         let chat = app.hub.chat(&chat.id).await?.ok_or_else(|| anyhow::anyhow!("the trial's chat is gone"))?;
         app.runners.reload(&chat).await;
         let (shown, prompt) = match start.kind {
-            TrialKind::Advice => (Text::from(Key::RoutineAdviceAsked).render(app.locale_of(owner)), advice_words(app, routine).await?),
+            TrialKind::Advice => (Text::from(Key::RoutineAdviceAsked).render(app.locale_of(owner)), match (advice_words(app, routine).await?, example) {
+                (words, Some(told)) => format!("{words}\n\n{told}"),
+                (words, None) => words,
+            }),
             _ => {
                 let filled = fill(&instructions, &routine.settings.inputs);
                 let given = example.or(replay.as_ref().map(|(_, given)| given.as_str())).filter(|g| !g.trim().is_empty());
@@ -371,6 +382,9 @@ fn parse_advice(text: &str, current: &str, steps: &[protocol::RoutineStep]) -> O
 
 /// After a trial's turn: what the bot answered is kept, or why there is nothing.
 pub async fn trial_finished(app: &App, id: &str, message: Option<&protocol::ChatMessage>) {
+    if crate::behaviour_cases::run::finished(id, message) {
+        return;
+    }
     let ended = match message {
         Some(m) if m.status == protocol::MessageStatus::Done => Ok(crate::runner::answer_text(m)),
         Some(m) if m.status == protocol::MessageStatus::Stopped => Err("The trial was stopped.".to_owned()),
@@ -438,6 +452,9 @@ async fn end_trial(app: &App, id: &str, ended: Result<String, String>) {
 
 /// Writes down a step the bot of `chat`'s running trial took (`done`) or would take.
 pub async fn note_trial_step(app: &App, chat: &str, tool: &str, summary: &str, done: bool) {
+    if crate::behaviour_cases::run::note(chat, tool, summary, done) {
+        return;
+    }
     let result = async {
         let mut conn = app.hub.writer().await;
         let row: Option<(String, String)> =

@@ -344,7 +344,7 @@ pub(super) async fn after_last(tx: &mut SqliteConnection, message: &mut ChatMess
 
 /// Whether a bot's message is no news for the person, whose apps then make no notice of it. What a bot writes to another
 /// is not: the person hears of what comes of it. Nor is what is said at a desk, which is told of where the person reads
-/// it, in the group chat, or a trial's answer, which is read on the routine's page. The answer of a turn that was
+/// it, in the group chat, or a trial's answer, which is read on the routine's page, or the bot's for its cases. The answer of a turn that was
 /// `hushed` is not either, though its failure is: a bot that only sent its message hears nothing of it.
 async fn is_hushed(tx: &mut SqliteConnection, message: &ChatMessage, hushed: bool) -> anyhow::Result<bool> {
     let Author::Bot { id: bot, .. } = &message.author else { return Ok(false) };
@@ -354,7 +354,8 @@ async fn is_hushed(tx: &mut SqliteConnection, message: &ChatMessage, hushed: boo
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM chats WHERE id = ?1 AND from_bot = ?2)
              OR EXISTS (SELECT 1 FROM group_chat_bots WHERE desk = ?1)
-             OR EXISTS (SELECT 1 FROM routines WHERE trial_chat = ?1)",
+             OR EXISTS (SELECT 1 FROM routines WHERE trial_chat = ?1)
+             OR EXISTS (SELECT 1 FROM bot_case_chats WHERE chat = ?1)",
     )
     .bind(&message.chat)
     .bind(bot)

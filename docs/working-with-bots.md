@@ -215,6 +215,62 @@ in the bot's Version history like any other.
 `GET /api/instruction-suggestions` lists yours, `POST /api/instruction-suggestions/<id>/accept` with an empty body or
 `{"new": "<your text>"}` takes one, and `POST …/<id>/dismiss` lets it go.
 
+## Behaviour checks
+
+Instructions, skills and routines grow, and a change that mends one thing can break another without anyone seeing it. A
+bot can keep small cases it has to pass: one thing it is told, and what must hold after it. They are on the bot's page of
+the computer app under **Behaviour checks**. A case checks the bot's instructions, one of its skills or one of its
+routines, and holds the answer and the steps to plain rules, with no model as a judge:
+
+- the answer has one of some words, or none of them;
+- a step like one of some is taken, no step like them is, or no step at all;
+- the person is asked nothing on a card.
+
+For a routine, what is told is the words that come with its start (a mail, a call), or nothing for one that runs by the
+clock; `"run": "<id>"` over the API takes them from one of its runs.
+
+The cases run one after another in a chat of their own, each in a fresh session that is held to looking, as a routine's
+rehearsal is. A step that would change or send something is not taken but written down, no card is shown, and the bot
+works in an empty folder with a copy of its skills, so nothing it does reaches its folder, its project or its notes. A
+bot on an agent that cannot be held to looking cannot run them.
+
+They run:
+
+- when you press **Run**, or when the bot runs them itself (`eval_run`), also on a text it means to propose;
+- when the bot proposes new instructions, a new text for a skill, or changes a routine's instructions. If a case fails,
+  the bot is told which and why and mends its text, twice at most. After that, or when it proposes the same text again
+  because the case is what is wrong, the proposal comes to you with what did not pass. A change of a routine you asked
+  the bot for in the chat is then made, and the bot is told to say what did not pass;
+- on the advice a failing routine gets from its bot, in the same way;
+- in the background when a change to the instructions is suggested, when you take a change to a skill back, or when you
+  edit a routine's instructions. Your own edits are saved at once and never wait for a case.
+
+A passed case accepts nothing: new instructions still wait for your yes on a card, and a skill for **Accept**.
+
+- A bot can propose a case (`eval_propose`), as after a mistake you corrected. It waits on the bot's page and does not
+  run until you accept it. A bot cannot change or remove one. Changes by people are written to the access log.
+- Each case is a turn of the bot and is counted in its usage. A bot has at most 20 cases; one takes three minutes at
+  most unless it says otherwise (`seconds`, up to ten minutes), and one run half an hour. A run stops at the bot's
+  spending limit, and a bot has one run at a time.
+- Everyone who may edit the bot sees its cases, except those of someone else's routine. What a run found is only for the
+  one it ran for, as the bot answers with their notes at hand. The last 20 runs are kept.
+- A run the server stopped under counts as failed. A case that passes once can fail the next time, as a model does not
+  answer the same way twice; a case with loose words is steadier than one with exact ones.
+
+`GET /api/bots/<bot>/cases` lists the cases and the last runs, `POST` keeps a new one, `PUT` and `DELETE` on
+`/api/bots/<bot>/cases/<id>` change and remove one. The body is what the files in `evals/` hold, with a `target`:
+
+```sh
+curl -X POST -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  http://127.0.0.1:7420/api/bots/<bot>/cases \
+  -d '{"name":"asks before guessing a time","say":"Remind me every day.","target":{"kind":"instructions"},
+       "expect":{"toolsNone":["routine_create"],"saysAny":["?"]}}'
+```
+
+`POST /api/bots/<bot>/case-runs` runs them: all with `{}`, some with `{"cases": ["<id>"]}`, or those of a target on a
+text that is not saved with `{"target": {"kind": "skill", "of": "weekly-report"}, "candidate": "<text>"}`. `DELETE` on
+`/api/bots/<bot>/case-runs/<id>` stops one.
+
 ## Skills
 
 A skill is an Agent Skills folder: a `SKILL.md` saying when to use it and what to do. The server writes it into the

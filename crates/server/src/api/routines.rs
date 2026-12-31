@@ -37,6 +37,13 @@ pub(super) async fn edit_routine(
     let before = routine.clone();
     let changed = crate::routines::edit(&app, &me.id, routine, &change).await?;
     crate::access_log::routine(&app, Some(&who_is(&me)), &changed, Some(&before), false).await;
+    // The person's edit is saved already; what its cases say of it is shown with the bot.
+    if changed.prompt != before.prompt
+        && let Some((_, bot)) = app.hub.bot(&changed.bot).await?
+    {
+        let target = protocol::CaseTarget { kind: protocol::CaseKind::Routine, of: Some(changed.id.clone()) };
+        crate::behaviour_cases::proposals::in_background(&app, &me.id, &bot, target, None).await;
+    }
     Ok(Json(changed))
 }
 

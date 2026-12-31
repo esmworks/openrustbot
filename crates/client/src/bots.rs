@@ -179,4 +179,31 @@ impl crate::Api {
     pub async fn dismiss_instruction_suggestion(&self, id: &str) -> anyhow::Result<()> {
         self.call_empty(self.http.post(self.url(&format!("/api/instruction-suggestions/{id}/dismiss")))).await
     }
+
+    /// A bot's cases, and how the person's last runs of them went.
+    pub async fn behaviour_cases(&self, bot: &str) -> anyhow::Result<protocol::BehaviourCases> {
+        self.call(self.http.get(self.url(&format!("/api/bots/{bot}/cases")))).await
+    }
+
+    /// Keeps a new case, or `id`'s new words; saving one the bot proposed says yes to it.
+    pub async fn save_case(&self, bot: &str, id: Option<&str>, case: &protocol::SaveCase) -> anyhow::Result<protocol::BehaviourCase> {
+        let asked = match id {
+            Some(id) => self.http.put(self.url(&format!("/api/bots/{bot}/cases/{id}"))),
+            None => self.http.post(self.url(&format!("/api/bots/{bot}/cases"))),
+        };
+        self.call(asked.json(case)).await
+    }
+
+    pub async fn delete_case(&self, bot: &str, id: &str) -> anyhow::Result<()> {
+        self.call_empty(self.http.delete(self.url(&format!("/api/bots/{bot}/cases/{id}")))).await
+    }
+
+    /// Starts the cases; how they go is in [`Self::behaviour_cases`].
+    pub async fn run_cases(&self, bot: &str, start: &protocol::StartCases) -> anyhow::Result<protocol::CaseRun> {
+        self.call(self.http.post(self.url(&format!("/api/bots/{bot}/case-runs"))).json(start)).await
+    }
+
+    pub async fn stop_cases(&self, bot: &str, run: &str) -> anyhow::Result<()> {
+        self.call_empty(self.http.delete(self.url(&format!("/api/bots/{bot}/case-runs/{run}")))).await
+    }
 }

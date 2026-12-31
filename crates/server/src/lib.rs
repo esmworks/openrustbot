@@ -81,6 +81,7 @@ mod work_news;
 mod work_unheard;
 pub mod profile;
 mod memory_work;
+mod behaviour_cases;
 mod instruction_review;
 mod instruction_suggestions;
 mod one_shot;
@@ -570,6 +571,10 @@ pub async fn open(config: Config) -> anyhow::Result<Arc<App>> {
     let trials = routine_trials::close_leftover_trials(&hub).await?;
     if trials > 0 {
         tracing::info!(trials, "marked routine trials of the previous run as failed");
+    }
+    let cases = behaviour_cases::close_leftover(&hub).await?;
+    if cases > 0 {
+        tracing::info!(cases, "marked runs of bots' cases of the previous run as failed");
     }
     let meetings = meetings::close_leftover(&hub).await?;
     if meetings > 0 {

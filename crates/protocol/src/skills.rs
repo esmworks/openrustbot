@@ -113,6 +113,9 @@ pub struct SkillSuggestion {
     /// It replaces the bot's skill of this name, rather than adding a new one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub updates: bool,
+    /// How this text did in the bot's cases for the skill, when they ran.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<crate::CaseEvidence>,
 }
 
 /// `POST /api/skill-suggestions/{id}/accept`: what the person changed in the proposal; a field left out stays as the bot
