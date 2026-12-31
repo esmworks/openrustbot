@@ -35,7 +35,9 @@ async fn db(s: &Server) -> sqlx::SqliteConnection {
 }
 
 /// Goes over the work as if the last look were long ago. The worker's own pass, woken by the setting, is waited out.
+/// The person's day is made whole first: nothing is gone over in their night, and the tests run at any hour.
 async fn look(s: &Server) -> usize {
+    sqlx::query("UPDATE people SET remind_from = 0, remind_until = 24").execute(&mut db(s).await).await.unwrap();
     for _ in 0..200 {
         sqlx::query("UPDATE bot_run_lessons SET looked_at = NULL").execute(&mut db(s).await).await.unwrap();
         if let Some(n) = server::run_lessons::run_due(&s.app).await {

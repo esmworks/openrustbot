@@ -241,6 +241,9 @@ async fn words_sent_with_an_ask_key_answer_no_card() {
     let card = asked_card(&mut feed).await;
 
     // A script's words go to the chat as a message; the card asks the person, and waits for them.
+    // The turn here is one the server's runner knows nothing of, so it would start another for the script's words, and
+    // the end of that one closes the chat's cards, sometimes before the person writes. A paused bot's words only wait.
+    s.app.hub.update_bot(&row.bot.id, &protocol::UpdateBot { paused: Some(true), ..Default::default() }).await.unwrap();
     let ask = json!({ "text": "Pazartesi olsun", "wait": 1 }).to_string();
     let (status, body) = s.http("POST", &format!("/api/ask/{}", row.bot.id), Some(&ask), &[("Authorization", &format!("Bearer {}", made.secret))]).await;
     assert_eq!(status, 200, "{body}");
