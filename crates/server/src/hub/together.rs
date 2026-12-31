@@ -94,15 +94,16 @@ impl Hub {
     }
 
     /// Opens the owner's main chat with `bot` to those it is about to be shared with, unless they have said before
-    /// which way they want it.
-    pub async fn open_main_together(&self, owner: &str, bot: &str) -> anyhow::Result<()> {
+    /// which way they want it. The chat that was opened.
+    pub async fn open_main_together(&self, owner: &str, bot: &str) -> anyhow::Result<Option<String>> {
         let said: Option<i64> = sqlx::query_scalar("SELECT 1 FROM chats WHERE bot = ? AND owner = ? AND together IS NOT NULL LIMIT 1").bind(bot).bind(owner).fetch_optional(&self.read).await?;
         if said.is_none()
             && let Some(main) = self.main_chat(owner, bot).await?
         {
             self.set_together(&main, true).await?;
+            return Ok(Some(main));
         }
-        Ok(())
+        Ok(None)
     }
 
     /// Opens a chat to those its bot is shared with, or keeps it to its owner.

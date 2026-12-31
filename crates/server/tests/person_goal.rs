@@ -227,6 +227,33 @@ async fn it_does_not_go_on_for_a_person_the_bot_is_no_longer_shared_with() {
 }
 
 #[tokio::test]
+async fn it_ends_when_its_chat_is_opened_to_others() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let bot = s.app.hub.chat(&chat).await.unwrap().unwrap().bot.id;
+    let mut feed = s.connect(None).await;
+    s.app.hub.add_imported_person("p-ada", "Ada", 0, None).await.unwrap();
+    let together = format!("/api/chats/{chat}/together");
+    let share = json!({ "shares": [{ "person": "p-ada", "level": "talk" }], "together": true });
+
+    // Shared with the bot for the first time, which opens the chat, and opened by itself.
+    for (path, body) in [(format!("/api/bots/{bot}/shares"), share), (together.clone(), json!({ "together": true }))] {
+        set(&s, &chat, "slow work", json!({})).await;
+        goal(&mut feed, |g| g.is_some_and(|g| g.turn == 1)).await;
+        let (status, answer) = s.http("PUT", &path, Some(&body.to_string()), &[]).await;
+        assert_eq!(status, 200, "{answer}");
+        assert!(goal(&mut feed, |_| true).await.is_none());
+        // The turn that ran is left to end, and nothing follows it.
+        assert_eq!(feed.until_bot_message().await.1.status, MessageStatus::Done);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(s.app.hub.running_turn(&chat).await.is_none());
+        assert_eq!(s.http("PUT", &together, Some(&json!({ "together": false }).to_string()), &[]).await.0, 200);
+    }
+    s.shutdown().await;
+}
+
+#[tokio::test]
 async fn the_word_stop_ends_one_that_waits_and_does_not_set_it_going() {
     let dir = tempfile::tempdir().unwrap();
     let s = Server::start(dir.path()).await;

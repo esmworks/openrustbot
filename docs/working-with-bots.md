@@ -92,7 +92,7 @@ answers you and goes on. If a turn fails, for a usage limit or a lost sign-in, t
 the bot needs your yes for waits for you as in any turn. Only the last turn sends a notice to your phone. The goal goes on
 after the server starts again.
 
-Goals are set in your own chats with a bot, not in groups or shared chats.
+Goals are set in your own chats with a bot, not in groups or shared chats. Opening the chat to others ends its goal.
 
 ## Work left in the background
 

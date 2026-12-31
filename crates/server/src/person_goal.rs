@@ -287,7 +287,7 @@ async fn start_next(app: Arc<App>, chat: String, prompt: String) {
                 HELD_CHECK
             }
             // Nobody sets a goal there now, so one set before does not go on either.
-            Ok(Some(row)) if row.archived || app.hub.use_of(&row.owner, &row.bot.id).is_none() => return over(&app, &chat, After::Stopped).await,
+            Ok(Some(row)) if row.archived || app.hub.is_together(&chat) || app.hub.use_of(&row.owner, &row.bot.id).is_none() => return over(&app, &chat, After::Stopped).await,
             Ok(Some(row)) => {
                 let now = crate::now_ms();
                 let Some(until) = crate::plan_gate::held_until(&app, &row, now).await else {
@@ -424,7 +424,8 @@ pub(crate) async fn ended(app: &App, chat: &str, after: Option<After>) {
 }
 
 /// The person pressed Stop or wrote the word, which ends the goal too: the phone and the chat apps have no other way to
-/// end one, and a bot that went on after "stop" would not be stopped.
+/// end one, and a bot that went on after "stop" would not be stopped. So does opening its chat to others, who would
+/// write in what goes on for its owner alone ([`own_chat`]); the turn that runs then is left to end.
 pub(crate) async fn stopped(app: &App, chat: &str) {
     if app.goals.has(chat) {
         over(app, chat, After::Stopped).await;

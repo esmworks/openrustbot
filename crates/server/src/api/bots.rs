@@ -553,8 +553,12 @@ pub(super) async fn set_bot_shares(
         }
     }
     // The first share opens the main chat too, before anyone has the bot; one shared before stays as its owner said.
-    if given.together && !shares.is_empty() && current.shares.is_empty() {
-        app.hub.open_main_together(&me.id, &bot).await?;
+    if given.together
+        && !shares.is_empty()
+        && current.shares.is_empty()
+        && let Some(main) = app.hub.open_main_together(&me.id, &bot).await?
+    {
+        crate::person_goal::stopped(&app, &main).await;
     }
     let updated = app.hub.set_shares(&bot, &shares).await?;
     let fields: Vec<String> = shares.iter().map(|(p, level)| format!("{}:{}", if p == "*" { "everyone" } else { p }, serde_json::to_value(level).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default())).collect();

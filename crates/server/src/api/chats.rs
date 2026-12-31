@@ -183,6 +183,9 @@ pub(super) async fn set_together(
         return Err(bad(Key::ChatNotTogether));
     }
     let made = app.hub.set_together(&chat.id, set.together).await?;
+    if set.together {
+        crate::person_goal::stopped(&app, &chat.id).await;
+    }
     let how = if set.together { "chat:shared" } else { "chat:private" };
     crate::access_log::record(&app, Some(&who_is(&me)), "bot.sharing", &chat.bot.id, Some(&chat.bot.name), &[how.to_owned()]).await;
     Ok(Json(made))
