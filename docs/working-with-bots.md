@@ -231,7 +231,8 @@ A routine is a prompt a bot runs on a schedule, in a chat of its own.
 - a new mail in the owner's Gmail or Outlook, or to the bot's own address;
 - a row added to or changed in a table;
 - a message in a Slack or Teams channel or in a [Telegram group](chat-apps.md#a-telegram-group-that-starts-a-routine);
-- a Google Calendar event or WhatsApp messages.
+- a Google Calendar event or WhatsApp messages;
+- a script on the server's machine ([below](#from-a-script-on-the-servers-machine)).
 
 **Without a routine.** Bots also start a few things by themselves: they remind you of a deadline or a promise they
 noticed, come back to what they said they would check, and go on once with work whose goal is not met. Settings ›
@@ -270,3 +271,27 @@ curl -X POST -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json'
 - A run that is due while the previous one still goes is skipped, and so is one the server missed by more than 15
   minutes.
 - A bot can also set up its own routines from a chat (`routine_create`).
+
+### From a script on the server's machine
+
+A script, a cron job or a self-hosted CI runner on the machine the server runs on starts a routine with a command, so
+nothing has to be opened to the outside:
+
+```sh
+openrustbot-server trigger <routine id> --key "build-$BUILD_ID" --payload-file event.json --data-dir data --json
+```
+
+- The words the run is given come from the file or from standard input, up to 50,000 characters. The bot reads them as
+  data, as it does what comes to a routine's address: a step that would change something asks you on a card first.
+- `--key` names the event. The same key starts the routine once within 60 days, also across a restart, so a script may
+  safely send it again.
+- It prints `started`, `queued` (a run goes, or the routine's pre-check looks at it first), `duplicate` or `spooled`, and
+  ends with 0 for each. It ends with another code when the event was not taken: no such routine, a routine that is off, a
+  paused or archived bot, or 20 events waiting already.
+- When no server answers, the event is `spooled`: it waits in the data folder, 200 of them at most, and is taken when the
+  server runs. One whose routine is off or gone by then is set aside; the routine's runs say so, and *Check the server's own data* in
+  Settings › General clears those away.
+- The routine's id is in its web address, and `GET /api/routines` lists them. In a container, run the command there:
+  `docker exec -i <container> openrustbot-server trigger …`.
+
+`POST /api/routines/<id>/events` with `{"key":"…","payload":"…"}` does the same over HTTP, with the owner's key.

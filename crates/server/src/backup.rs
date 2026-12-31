@@ -239,7 +239,9 @@ fn pack<W: Write>(data_dir: &Path, db_copy: &Path, sink: W) -> anyhow::Result<(S
         let half_written = Path::new(&rel).starts_with("files") && Path::new(&rel).file_name().is_some_and(|n| n.to_string_lossy().starts_with(crate::files::UPLOAD_PREFIX));
         // Where the server serves now says nothing about the restored one.
         let serving = rel == protocol::LOCAL_SERVER_FILE || rel == protocol::LOCAL_KEY_FILE;
-        if is_live_db_file(&rel) || is_chat_opencode_file(&rel) || Path::new(&rel).starts_with(runtimes::DIR) || half_written || serving {
+        // An event waits for the server that runs here; a copy restored later must not run it again.
+        let waits = Path::new(&rel).starts_with(crate::trigger_spool::DIR);
+        if is_live_db_file(&rel) || is_chat_opencode_file(&rel) || Path::new(&rel).starts_with(runtimes::DIR) || half_written || serving || waits {
             continue;
         }
         let kind = match std::fs::symlink_metadata(&entry) {

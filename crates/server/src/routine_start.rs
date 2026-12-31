@@ -7,6 +7,7 @@ use crate::notes::Error;
 use crate::schedule;
 use crate::{new_id, now_ms};
 use protocol::{Routine, RoutineInput, RoutineRun, RunStatus};
+use crate::routine_queue::Queued;
 use crate::routine_records::step_started;
 use crate::routine_scheduler::{announce, record_skip};
 use crate::routine_walk::{finished, go_on_again, local_time, nonce};
@@ -19,7 +20,7 @@ pub async fn run_now(app: &App, owner: &str, routine: &Routine, inputs: &[Routin
         return Err(Error::Refused(Key::BotPaused.into()));
     }
     let given = given.map(str::trim).filter(|g| !g.is_empty()).map(given_cut);
-    let start_with = Start { slot: None, inputs: inputs_for(routine, inputs), given, outside: false };
+    let start_with = Start { slot: None, inputs: inputs_for(routine, inputs), given, outside: false, item: None };
     match start(app, owner, routine, start_with).await? {
         Started::Run(run) => Ok(*run),
         Started::Busy => Err(Error::Refused(Key::RunStillGoing.into())),
@@ -75,7 +76,7 @@ pub(crate) async fn run_again(app: &App, owner: &str, routine: &Routine, failed:
     let (inputs, given, outside): (Option<String>, Option<String>, bool) =
         sqlx::query_as("SELECT inputs, given, outside FROM routine_runs WHERE id = ? AND routine = ?").bind(failed).bind(&routine.id).fetch_optional(&app.hub.read).await?.unwrap_or_default();
     let inputs = inputs.and_then(|i| serde_json::from_str(&i).ok()).unwrap_or_else(|| routine.settings.inputs.clone());
-    match start(app, owner, routine, Start { slot: None, inputs, given, outside }).await? {
+    match start(app, owner, routine, Start { slot: None, inputs, given, outside, item: None }).await? {
         Started::Run(run) => {
             sqlx::query("UPDATE routine_runs SET retried = 1 WHERE id = ?").bind(&run.id).execute(&mut *app.hub.writer().await).await?;
             Ok(())
@@ -94,17 +95,19 @@ pub(crate) struct Start {
     /// Whether someone other than the person wrote `given`, so the run changes nothing without a card
     /// (`routine_outside`).
     pub(crate) outside: bool,
+    /// The item of the routine's line it is started for: it leaves the line in the step that records the run.
+    item: Option<i64>,
 }
 
 impl Start {
     pub(crate) fn at(routine: &Routine, slot: Option<i64>) -> Start {
-        Start { slot, inputs: routine.settings.inputs.clone(), given: None, outside: false }
+        Start { slot, inputs: routine.settings.inputs.clone(), given: None, outside: false, item: None }
     }
 
     /// A start with words someone other than the person wrote.
     fn outside(routine: &Routine, given: Option<String>) -> Start {
         let outside = given.is_some();
-        Start { slot: None, inputs: routine.settings.inputs.clone(), given, outside }
+        Start { slot: None, inputs: routine.settings.inputs.clone(), given, outside, item: None }
     }
 }
 
@@ -134,15 +137,16 @@ async fn queued(app: &App, routine: &str, given: &str) -> Result<Option<RoutineR
     }
 }
 
-/// Starts a run for an item that waited in the routine's line; false while another run still goes.
-pub(crate) async fn run_queued(app: &App, owner: &str, routine: &Routine, given: String) -> anyhow::Result<bool> {
+/// Starts a run for an item that waited in the routine's line, or would (`item`, its number there).
+pub(crate) async fn run_queued(app: &App, owner: &str, routine: &Routine, item: Option<i64>, given: String) -> anyhow::Result<Queued> {
     if matches!(app.hub.bot(&routine.bot).await?, Some((_, b)) if b.paused == Some(true) || b.archived == Some(true)) {
-        return Ok(true);
+        return Ok(Queued::Gone);
     }
     let given = Some(given).filter(|g| !g.trim().is_empty());
-    match start(app, owner, routine, Start::outside(routine, given)).await? {
-        Started::Run(_) | Started::Taken => Ok(true),
-        Started::Busy => Ok(false),
+    match start(app, owner, routine, Start { item, ..Start::outside(routine, given) }).await? {
+        Started::Run(run) => Ok(Queued::Run(run.id)),
+        Started::Taken => Ok(Queued::Gone),
+        Started::Busy => Ok(Queued::Busy),
     }
 }
 
@@ -165,7 +169,7 @@ pub(crate) async fn run_from_trigger(app: &App, owner: &str, routine: &Routine, 
                 if let Some(why) = crate::routine_gate::skipped(app, &routine, &item).await {
                     record_skip(app, &routine.id, now_ms(), &why).await?;
                     announce(app, &routine.id).await;
-                } else if !run_queued(app, &owner, &routine, item.clone()).await? && !crate::routine_queue::push(app, &routine.id, &item).await? {
+                } else if matches!(run_queued(app, &owner, &routine, None, item.clone()).await?, Queued::Busy) && !crate::routine_queue::push(app, &routine.id, &item).await? {
                     record_skip(app, &routine.id, now_ms(), "Its line of items waiting was full.").await?;
                 }
                 anyhow::Ok(())
@@ -205,7 +209,7 @@ pub(crate) enum Started {
     // Boxed: a run is large beside the other two, which carry nothing.
     Run(Box<RoutineRun>),
     Busy,
-    /// The slot ran already.
+    /// The slot, or the item of the line, ran already.
     Taken,
 }
 
@@ -232,6 +236,7 @@ pub(crate) async fn start(app: &App, owner: &str, routine: &Routine, with: Start
     };
     // One statement on the writer, so a run started by hand and one at its time cannot both start.
     let mut conn = app.hub.writer().await;
+    let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     let inserted = sqlx::query(
         "INSERT INTO routine_runs (id, routine, slot, started_at, status, steps, inputs, given, chat, outside)
          SELECT ?, ?, ?, ?, 'running', ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM routine_runs WHERE routine = ? AND status IN ('running', 'waiting'))
@@ -247,15 +252,22 @@ pub(crate) async fn start(app: &App, owner: &str, routine: &Routine, with: Start
     .bind(&chat_id)
     .bind(with.outside)
     .bind(&run.routine)
-    .execute(&mut *conn)
+    .execute(&mut *tx)
     .await?;
     if inserted.rows_affected() == 0 {
         let busy: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM routine_runs WHERE routine = ? AND status IN ('running', 'waiting'))")
             .bind(&routine.id)
-            .fetch_one(&mut *conn)
+            .fetch_one(&mut *tx)
             .await?;
         return Ok(if busy { Started::Busy } else { Started::Taken });
     }
+    // Gone from the line, it was started meanwhile, and its run even ended: it does not run twice.
+    if let Some(item) = with.item
+        && sqlx::query("DELETE FROM routine_queue WHERE id = ?").bind(item).execute(&mut *tx).await?.rows_affected() == 0
+    {
+        return Ok(Started::Taken);
+    }
+    tx.commit().await?;
     drop(conn);
     // A run in a session of its own is held as it starts each turn; the chat's own agent is held only when it runs it.
     if with.outside && !crate::routine_session::apart(app, &run.id).await {

@@ -914,5 +914,6 @@
   "group_brief_secret": "Özette anahtara ya da parolaya benzeyen bir şey var. Özeti sohbetteki herkes okur; onu kasada ya da bir bağlantıda tutun.",
   "no_such_bot_version": "Bu sürüm artık saklanmıyor.",
   "bot_changed_since": "Bot bu arada değişti. Bir sürümü geri getirmeden önce sürümlerine yeniden bak.",
-  "bot_version_owner_only": "Bu sürümün izin kuralları veya iş devri farklı; bunları yalnızca botun sahibi değiştirebilir."
+  "bot_version_owner_only": "Bu sürümün izin kuralları veya iş devri farklı; bunları yalnızca botun sahibi değiştirebilir.",
+  "routine_event_bad": "Olay alınamadı: {why}."
 }

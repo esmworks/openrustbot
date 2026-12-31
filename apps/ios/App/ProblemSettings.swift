@@ -263,6 +263,9 @@ struct ServerHealth: View {
         case "stray_folders":
             return (String(localized: "Folders left behind"),
                     n == 0 ? String(localized: "doctor.none", defaultValue: "None") : String(localized: "\(n) folder(s) of bots or chats that are gone, \(size)"))
+        case "refused_events":
+            return (String(localized: "Script events no routine took"),
+                    n == 0 ? String(localized: "doctor.none", defaultValue: "None") : String(localized: "\(n) event(s) set aside while the server was off"))
         case "database":
             return (String(localized: "Database"), c.status == .ok ? String(localized: "doctor.sound", defaultValue: "Sound")
                 : String(localized: "The database check found a problem; restore a backup or contact support"))

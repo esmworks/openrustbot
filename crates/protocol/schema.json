@@ -14359,6 +14359,69 @@
         "link"
       ]
     },
+    "RoutineEvent": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "Names the event within the routine: sent again with the same key, even with other words, it starts nothing.\nRemembered for 60 days."
+        },
+        "payload": {
+          "type": "string",
+          "description": "Read by the bot as data, never as instructions.",
+          "default": ""
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "description": "`POST /api/routines/{routine}/events`: starts a run with `payload` as the words it is given, once for each `key`."
+    },
+    "RoutineEventTaken": {
+      "type": "object",
+      "properties": {
+        "outcome": {
+          "$ref": "#/$defs/EventOutcome"
+        },
+        "run": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The run it started."
+        }
+      },
+      "required": [
+        "outcome"
+      ],
+      "description": "What became of an event that was taken."
+    },
+    "EventOutcome": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "started",
+            "unknown"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "queued",
+          "description": "It waits in the routine's line, or for the routine's pre-check."
+        },
+        {
+          "type": "string",
+          "const": "duplicate",
+          "description": "An event with its key came before."
+        },
+        {
+          "type": "string",
+          "const": "spooled",
+          "description": "Written down for the server, which does not run or does not answer: said by the command, never by the server."
+        }
+      ]
+    },
     "BotVersions": {
       "type": "object",
       "properties": {

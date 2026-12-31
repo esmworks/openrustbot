@@ -312,6 +312,8 @@ mod template_export;
 pub mod bot_links;
 pub mod bot_match;
 pub mod bot_versions;
+mod local_events;
+pub mod trigger_spool;
 pub mod templates;
 mod templates_ready;
 pub mod fallback_chain;

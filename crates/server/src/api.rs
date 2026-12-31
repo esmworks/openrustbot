@@ -37,6 +37,7 @@ pub(crate) use messages::*;
 use notes::*;
 pub(crate) use people::*;
 use routines::*;
+pub(crate) use routines::own_routine;
 use settings::*;
 use socket::*;
 
@@ -272,6 +273,7 @@ pub fn router(app: AppState) -> Router {
         .merge(crate::templates::routes())
         .merge(crate::bot_links::routes())
         .merge(crate::bot_versions::routes())
+        .merge(crate::local_events::routes())
         .merge(crate::fallback_chain::routes())
         .merge(crate::second_factor::routes())
         .merge(crate::db_seal::routes())

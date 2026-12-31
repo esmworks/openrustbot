@@ -56,6 +56,7 @@ fn words(c: &DoctorCheck) -> (String, String) {
         "stuck_turns" => (t!("doctor_turns").into(), if c.count == 0 { t!("doctor_turns_ok").into() } else { t!("doctor_turns_found", count = n) }),
         "stale_cards" => (t!("doctor_cards").into(), if c.count == 0 { t!("doctor_cards_ok").into() } else { t!("doctor_cards_found", count = n) }),
         "stray_folders" => (t!("doctor_folders").into(), if c.count == 0 { t!("doctor_folders_ok").into() } else { t!("doctor_folders_found", count = n, size = bytes) }),
+        "refused_events" => (t!("doctor_events").into(), if c.count == 0 { t!("doctor_events_ok").into() } else { t!("doctor_events_found", count = n) }),
         "database" => (t!("doctor_database").into(), if c.status == DoctorStatus::Ok { t!("doctor_database_ok").into() } else { t!("doctor_database_bad").into() }),
         "disk" => (
             t!("doctor_disk").into(),

@@ -25,10 +25,11 @@ relay.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 system-proxy.workspace = true
+# Finds the server that runs on a data folder and speaks to it, for the commands scripts use.
+client = { path = "../../crates/client" }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 
 [dev-dependencies]
-client = { path = "../../crates/client" }
 axum.workspace = true
 ticket.workspace = true
 tempfile.workspace = true

@@ -473,6 +473,7 @@ pub fn spawn_scheduler(app: Arc<App>) -> tokio::task::JoinHandle<()> {
             if *stopping.borrow() || *draining.borrow() {
                 return;
             }
+            crate::local_events::drain(&app).await;
             let now = now_ms();
             let next = match tick(&app, now).await {
                 Ok(next) => next,

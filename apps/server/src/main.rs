@@ -5,10 +5,12 @@
 mod access;
 mod github;
 mod login;
+mod trigger;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use tracing_subscriber::fmt::writer::BoxMakeWriter;
 use tracing_subscriber::filter::{FilterExt, LevelFilter};
 use tracing_subscriber::layer::{Layer, SubscriberExt};
 use tracing_subscriber::util::SubscriberInitExt;
@@ -124,6 +126,9 @@ enum Command {
         #[arg(long)]
         off: bool,
     },
+    /// Start a routine from a script on this machine, once for each key. With no server answering, the event is written
+    /// down in the data folder and taken when the server runs.
+    Trigger(trigger::Trigger),
     /// Restore an archive into an empty or missing data folder. Stop the server first.
     Restore {
         archive: PathBuf,
@@ -281,14 +286,16 @@ enum EngineArg {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    let cli = Cli::parse();
     let asked = tracing_subscriber::EnvFilter::try_from_default_env().ok();
     // Whoever sets a filter of their own is looking for something, and sees all of it.
     let tried_ways = server::problems::TriedWays { shown: asked.is_some() };
     let filter = asked.unwrap_or_else(|| "info,sqlx=warn".into()).and(tried_ways);
     // The filter is for the log alone: the owner hears of a problem however quiet the log is set.
     let (watch, heard) = server::problems::watch();
-    tracing_subscriber::registry().with(tracing_subscriber::fmt::layer().with_filter(filter)).with(watch.with_filter(LevelFilter::WARN)).init();
-    let cli = Cli::parse();
+    // What a command prints is its answer, which a script reads: its log goes beside it.
+    let out = if cli.command.is_some() { BoxMakeWriter::new(std::io::stderr) } else { BoxMakeWriter::new(std::io::stdout) };
+    tracing_subscriber::registry().with(tracing_subscriber::fmt::layer().with_writer(out).with_filter(filter)).with(watch.with_filter(LevelFilter::WARN)).init();
     match cli.command {
         None => serve(cli.serve, heard).await,
         Some(Command::Backup { data_dir, out, password, no_seal }) => {
@@ -369,6 +376,7 @@ async fn main() -> anyhow::Result<()> {
         Some(Command::Github { command: GithubCommand::Login(login) }) => github::login(login).await,
         Some(Command::AccessKey { at, rotate }) => access::access_key(at, rotate).await,
         Some(Command::SecondFactor { at, off }) => access::second_factor(at, off).await,
+        Some(Command::Trigger(event)) => trigger::trigger(event).await,
         Some(Command::Restore { archive, data_dir, password }) => {
             // Held throughout, so a server started meanwhile does not open a database the restore then replaces.
             let _lock = server::lock_data_dir(&data_dir)?;

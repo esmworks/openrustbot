@@ -2,7 +2,7 @@
 
 use super::*;
 
-pub(super) async fn own_routine(app: &App, me: &Person, id: &str) -> Result<protocol::Routine, Failure> {
+pub(crate) async fn own_routine(app: &App, me: &Person, id: &str) -> Result<protocol::Routine, Failure> {
     match crate::routines::get(app, id).await? {
         Some((owner, r)) if owner == me.id => Ok(r),
         _ => Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::NoSuchRoutine.into())),

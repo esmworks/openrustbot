@@ -309,5 +309,8 @@
   "settings_memory_remind_until": "Hatırlatma bitişi",
   "settings_memory_remind_hint": "Son tarihlerin ve sözlerin gün içinde hangi saatler arasında hatırlatılacağı; en son kullandığın uygulamanın saat dilimine göre.",
   "settings_access_group_brief": "Grup sohbetinin ne hakkında olduğunu değiştirdi",
-  "settings_access_bot_restored": "Bir botun eski sürümünü geri getirdi"
+  "settings_access_bot_restored": "Bir botun eski sürümünü geri getirdi",
+  "doctor_events": "Hiçbir rutinin almadığı betik olayları",
+  "doctor_events_ok": "Yok",
+  "doctor_events_found": "{{count}} olay kenara ayrıldı: sunucu açıldığında rutinleri kapalıydı veya silinmişti"
 }

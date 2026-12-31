@@ -18,6 +18,9 @@ start.
   version, so nothing is lost by it. Someone the bot is shared with for editing brings back words only, not the owner's
   rules. Versions are kept for 90 days after they are replaced, at most 50 of them; what the bots do now is kept as
   their first version when the server starts with this one (#154).
+- `openrustbot-server trigger <routine> --key <key>` starts a routine from a script or a CI job on the server's machine,
+  with no address open to the outside. The same key starts it once, also across restarts, and an event given while the
+  server is stopped waits in its data folder until it runs (#155).
 
 ### Fixed
 

@@ -914,5 +914,6 @@
   "group_brief_secret": "The brief holds what looks like a key or a password. Everyone in the chat reads it: keep it in the vault or in a connection instead.",
   "no_such_bot_version": "That version is no longer kept.",
   "bot_changed_since": "The bot was changed in the meantime. Look at its versions again before you bring one back.",
-  "bot_version_owner_only": "This version has other permission rules or another handover, which only the bot's owner may change."
+  "bot_version_owner_only": "This version has other permission rules or another handover, which only the bot's owner may change.",
+  "routine_event_bad": "The event cannot be taken: {why}."
 }

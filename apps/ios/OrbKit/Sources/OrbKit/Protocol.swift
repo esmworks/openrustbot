@@ -9217,6 +9217,66 @@ public struct LinkedBot: Codable, Sendable, Equatable {
     }
 }
 
+/// `POST /api/routines/{routine}/events`: starts a run with `payload` as the words it is given, once for each `key`.
+public struct RoutineEvent: Codable, Sendable, Equatable {
+    /// Names the event within the routine: sent again with the same key, even with other words, it starts nothing.
+    /// Remembered for 60 days.
+    public var key: String
+    /// Read by the bot as data, never as instructions.
+    public var payload: String?
+
+    public init(key: String, payload: String? = nil) {
+        self.key = key
+        self.payload = payload
+    }
+}
+
+/// What became of an event that was taken.
+public struct RoutineEventTaken: Codable, Sendable, Equatable {
+    public var outcome: EventOutcome
+    /// The run it started.
+    public var run: String?
+
+    public init(outcome: EventOutcome, run: String? = nil) {
+        self.outcome = outcome
+        self.run = run
+    }
+}
+
+public enum EventOutcome: Codable, Sendable, Equatable {
+    case started
+    case unknown
+    case queued
+    case duplicate
+    case spooled
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "started": self = .started
+        case "unknown": self = .unknown
+        case "queued": self = .queued
+        case "duplicate": self = .duplicate
+        case "spooled": self = .spooled
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .started: try c.encode("started")
+        case .unknown: try c.encode("unknown")
+        case .queued: try c.encode("queued")
+        case .duplicate: try c.encode("duplicate")
+        case .spooled: try c.encode("spooled")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
 /// `GET /api/bots/{bot}/versions`, newest first: the first one is the bot as it is now.
 public struct BotVersions: Codable, Sendable, Equatable {
     public var versions: [BotVersion]

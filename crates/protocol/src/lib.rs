@@ -480,6 +480,8 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<TemplateMade>();
     generator.subschema_for::<ExportTemplate>();
     generator.subschema_for::<LinkedBots>();
+    generator.subschema_for::<RoutineEvent>();
+    generator.subschema_for::<RoutineEventTaken>();
     generator.subschema_for::<BotVersions>();
     generator.subschema_for::<BotVersionWhole>();
     generator.subschema_for::<RestoreBotVersion>();
@@ -670,6 +672,7 @@ mod bot_admin;
 mod templates;
 mod bot_links;
 mod bot_versions;
+mod routine_events;
 mod delegation;
 mod fallbacks;
 mod vault_access;
@@ -703,6 +706,7 @@ pub use bot_webhooks::{BotWebhook, BotWebhooks, EditBotWebhook, MadeBotWebhook, 
 pub use fallbacks::{FALLBACKS_MAX, FallbackTarget, Fallbacks};
 pub use bot_admin::{ADMIN_DAYS, AdminRight, BotAdmin, SetBotAdmin};
 pub use bot_links::{BotChange, BotChanges, BotPart, LinkBot, LinkedBot, LinkedBots, MatchBot};
+pub use routine_events::{EventOutcome, RoutineEvent, RoutineEventTaken};
 pub use bot_versions::{BotVersion, BotVersionContent, BotVersionWhole, BotVersions, RestoreBotVersion};
 pub use templates::{ExportTemplate, ExportedTemplate, TEMPLATE_VERSION, TeamTemplate, TemplateAgent, TemplateAnswer, TemplateDelegate, TemplateEntry, TemplateGates, TemplateHandover, TemplateMade, TemplateParam, TemplateRoutine, TemplateRoutineSettings, TemplateSkill, TemplateTask, Templates, UseTemplate};
 pub use delegation::{DelegateTo, DelegateWay, Delegation, DelegationPage, EscalateOn, Escalation, LabelledBot};

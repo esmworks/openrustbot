@@ -537,7 +537,7 @@ pub async fn poll_due(app: &App, polled: &mut Polled, now: i64) {
 pub async fn prune(app: &App, now: i64) {
     let done = sqlx::query(
         "DELETE FROM routine_events WHERE (at < ?1 AND (key LIKE 'mail:%' OR key LIKE 'slackmsg:%' OR key LIKE 'slackreact:%' OR key LIKE 'teamsmsg:%' OR key LIKE 'tgmsg:%'
-            OR key LIKE 'calendar:%' OR key LIKE 'wa:%' OR key LIKE 'passing:%' OR key LIKE 'alert:%' OR key LIKE 'alert-told:%' OR key LIKE 'mend:%'))
+            OR key LIKE 'calendar:%' OR key LIKE 'wa:%' OR key LIKE 'passing:%' OR key LIKE 'alert:%' OR key LIKE 'alert-told:%' OR key LIKE 'mend:%' OR key LIKE 'local:%'))
             OR (key LIKE 'table:%' AND NOT EXISTS (SELECT 1 FROM bot_table_rows t WHERE t.id = substr(routine_events.key, 7)))",
     )
     .bind(now - KEEP_DAYS * 86_400_000)

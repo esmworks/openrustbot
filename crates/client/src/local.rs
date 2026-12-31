@@ -4,6 +4,8 @@
 //! A running server names itself in `<data>/server.json` (its pid and port). That file is only a hint: the
 //! server counts as running when its port answers with the folder's access key.
 
+mod scripts;
+
 use crate::{Api, Endpoint};
 use anyhow::{Context, bail};
 use std::path::{Path, PathBuf};

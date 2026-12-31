@@ -6,6 +6,7 @@
 //! - A folder whose bot or chat is gone is moved aside into `doctor-trash` in the data folder, never deleted: only
 //!   folders named by an id, under the parents that hold them, untouched for an hour (a day for a one-off scratch
 //!   folder), so nothing being made is moved.
+//! - Events of scripts that no routine could take (`trigger_spool`) are moved there too.
 //! - The database is read with `PRAGMA quick_check`, and the free space under the data folder is measured; neither is
 //!   repaired here.
 //!
@@ -135,6 +136,7 @@ pub async fn report(app: &App) -> anyhow::Result<DoctorReport> {
     let strays = strays(app).await?;
     let quick: String = sqlx::query_scalar("PRAGMA quick_check").fetch_one(&app.hub.read).await.unwrap_or_else(|e| e.to_string());
     let free = free_space(&app.config.data_dir);
+    let refused = crate::trigger_spool::refused(&app.config.data_dir);
     let disk = match free {
         Some(f) if f < DISK_CRITICAL => DoctorStatus::Bad,
         Some(f) if f < DISK_LOW => DoctorStatus::Warn,
@@ -144,6 +146,7 @@ pub async fn report(app: &App) -> anyhow::Result<DoctorReport> {
         check("stuck_turns", warn_if(turns), turns as u64, None, true),
         check("stale_cards", warn_if(cards), cards as u64, None, true),
         check("stray_folders", warn_if(strays.len()), strays.len() as u64, Some(strays.iter().map(|(_, b)| b).sum()), true),
+        check("refused_events", warn_if(refused), refused as u64, None, true),
         check("database", if quick == "ok" { DoctorStatus::Ok } else { DoctorStatus::Bad }, u64::from(quick != "ok"), None, false),
         check("disk", disk, 0, free, false),
     ];
@@ -193,6 +196,14 @@ pub async fn repair(app: &App, ids: &[String]) -> anyhow::Result<(DoctorReport, 
                 moved_to = Some(format!("{TRASH}/{stamp}"));
                 done.push(format!("stray_folders:{moved}"));
             }
+        }
+    }
+    if wants("refused_events") {
+        let stamp = jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S").to_string();
+        let moved = crate::trigger_spool::clear_refused(&app.config.data_dir, &app.config.data_dir.join(TRASH).join(&stamp))?;
+        if moved > 0 {
+            moved_to = Some(format!("{TRASH}/{stamp}"));
+            done.push(format!("refused_events:{moved}"));
         }
     }
     let mut out = report(app).await?;
