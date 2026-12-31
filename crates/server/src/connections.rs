@@ -47,6 +47,7 @@ pub struct Connections {
     /// The clients that trust a connection's own authority, by its certificate and whether private addresses are
     /// reached, so connections are kept open between calls as the usual clients keep them.
     with_authority: Mutex<HashMap<(String, bool), reqwest::Client>>,
+    pub(crate) dia: crate::dia::Sessions,
 }
 
 impl Connections {
@@ -64,6 +65,7 @@ impl Connections {
             refreshing: Default::default(),
             addresses: Default::default(),
             with_authority: Default::default(),
+            dia: Default::default(),
         })
     }
 
@@ -312,7 +314,7 @@ impl Row {
         out
     }
 
-    fn mask(&self, text: &str) -> String {
+    pub(crate) fn mask(&self, text: &str) -> String {
         let mut text = text.to_owned();
         for s in self.secrets_in_text() {
             text = text.replace(&s, "[secret]");
@@ -441,7 +443,9 @@ async fn new_slug(app: &App, owner: &str, name: &str) -> anyhow::Result<String> 
     Ok(slug)
 }
 
-fn check_headers(headers: &[protocol::RequestHeader]) -> Result<Vec<(String, String)>, Failure> {
+/// The headers given, checked as such; those that are only the service `catalog`'s own fields are never sent as headers,
+/// so a password in them may hold any letter.
+fn check_headers(headers: &[protocol::RequestHeader], catalog: Option<&str>) -> Result<Vec<(String, String)>, Failure> {
     if headers.len() > HEADERS_MAX {
         return Err(refuse(Key::ConnectionHeaders));
     }
@@ -449,7 +453,7 @@ fn check_headers(headers: &[protocol::RequestHeader]) -> Result<Vec<(String, Str
     for h in headers {
         let name = h.name.trim();
         let ok_name = !name.is_empty() && name.len() <= 100 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b));
-        let ok_value = h.value.len() <= SECRET_MAX && axum::http::HeaderValue::from_str(&h.value).is_ok();
+        let ok_value = h.value.len() <= SECRET_MAX && (axum::http::HeaderValue::from_str(&h.value).is_ok() || crate::connection_catalog::is_field(catalog, name));
         if !ok_name || !ok_value || RESERVED_HEADERS.contains(&name.to_ascii_lowercase().as_str()) {
             return Err(refuse(Key::ConnectionHeaders));
         }
@@ -492,7 +496,7 @@ pub async fn create(app: &Arc<App>, me: &Person, new: NewConnection) -> Result<C
     if matches!(auth, ConnectionAuth::Unknown) {
         return Err(refuse(Key::ConnectionUrl));
     }
-    let headers = check_headers(&new.headers)?;
+    let headers = check_headers(&new.headers, catalog.as_deref())?;
     let token = new.token.clone().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
     if auth == ConnectionAuth::Token && token.as_ref().is_none_or(|t| t.len() > SECRET_MAX) {
         return Err(refuse(Key::ConnectionNeedsToken));
@@ -623,6 +627,8 @@ pub async fn delete(app: &Arc<App>, me: &Person, id: &str) -> Result<(), Failure
         let mut w = app.hub.writer().await;
         sqlx::query("DELETE FROM connections WHERE id = ?").bind(id).execute(&mut *w).await.map_err(anyhow::Error::from)?;
     }
+    // Once the row is gone: a call still signing in then sees that, and one that did before is seen here.
+    crate::here_tools::removed(app, &row).await;
     app.hub.tell_group_chats(&groups).await?;
     crate::big_results::forget(app, &me.id, &row.slug).await;
     app.connections.sessions.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(id);

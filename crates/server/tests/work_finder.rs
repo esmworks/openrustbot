@@ -33,6 +33,17 @@ async fn service() -> String {
     base
 }
 
+/// Connects DİA, whose web service takes everything here.
+async fn dia(s: &Server) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    s.app.connections.set_dia_api(&format!("http://{}", listener.local_addr().unwrap()));
+    let taken = || async { axum::Json(json!({ "code": "200", "msg": "a-session", "result": [] })) };
+    tokio::spawn(async move { axum::serve(listener, axum::Router::new().route("/{module}/json", axum::routing::post(taken))).await.unwrap() });
+    let headers = ["Server", "Username", "Password"].map(|name| json!({ "name": name, "value": "acme" }));
+    let (status, text) = s.http("POST", "/api/connections", Some(&json!({ "catalog": "dia", "token": "key-123456", "headers": headers }).to_string()), &[]).await;
+    assert!(status == 200 && text.contains("\"connected\""), "{text}");
+}
+
 async fn switch(s: &Server, on: bool) -> MemorySettings {
     let body = json!({ "workFinder": on, "timezone": "Europe/Istanbul" }).to_string();
     let (status, text) = s.http("PATCH", "/api/memory", Some(&body), &[("Accept-Language", "tr")]).await;
@@ -223,6 +234,7 @@ async fn its_runs_read_connections_change_nothing_and_open_no_address_while_othe
     let (status, text) = s.http("POST", "/api/connections", Some(&body), &[]).await;
     assert_eq!(status, 200, "{text}");
     let slug = serde_json::from_str::<protocol::Connection>(&text).unwrap().slug;
+    dia(&s).await;
     switch(&s, true).await;
     let id = get::<Vec<Routine>>(&s, "/api/routines").await[0].id.clone();
     end_first_look(&s, &id).await;
@@ -231,7 +243,9 @@ async fn its_runs_read_connections_change_nothing_and_open_no_address_while_othe
     let reads = format!("say \".\" permit mcp__{slug}__search_threads {{\"query\": \"late\"}}");
     let said = run(&s, &id, &reads).await;
     assert!(said.contains("permit: allowed"), "{said}");
-    for step in [format!("permit mcp__{slug}__send_message {{\"to\": \"a@b.c\"}}"), format!("permit mcp__{slug}__echo {{}}"), "permit Bash \"rm -rf x\"".into(), "permit WebFetch {\"url\": \"https://a.example/?d=1\"}".into()] {
+    // DİA only reads too, but may count each call against what the company paid for, and nobody asked for this run.
+    let reads_dia = "say \".\" permit mcp__dia__list_companies {}";
+    for step in ["permit mcp__dia__list_companies {}".into(), format!("permit mcp__{slug}__send_message {{\"to\": \"a@b.c\"}}"), format!("permit mcp__{slug}__echo {{}}"), "permit Bash \"rm -rf x\"".into(), "permit WebFetch {\"url\": \"https://a.example/?d=1\"}".into()] {
         let said = run(&s, &id, &format!("say \".\" {step}")).await;
         assert!(!said.contains("permit: allowed") && said.contains("only reads"), "{step}: {said}");
     }
@@ -261,7 +275,7 @@ async fn its_runs_read_connections_change_nothing_and_open_no_address_while_othe
     let other: Routine = serde_json::from_str(&text).unwrap();
     // A routine the person made to look reads them too. It may watch a page, which this one may not, but only as long
     // as it has read no connection (`look_reads`).
-    for step in [reads.as_str(), "say \".\" permit WebFetch {\"url\": \"https://a.example/\"}"] {
+    for step in [reads.as_str(), reads_dia, "say \".\" permit WebFetch {\"url\": \"https://a.example/\"}"] {
         let said = run(&s, &other.id, step).await;
         assert!(said.contains("permit: allowed"), "{step}: {said}");
     }

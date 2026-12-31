@@ -36,7 +36,6 @@ start.
   small model chooses, and otherwise the chat's lead. Its owner turns this on in Group settings, and a line in the chat
   says who was asked. Chats that do not turn it on work as before (#159). Needs this version on the server and in the
   computer app.
-
 - A bot's work on a task can have checks to pass: commands you write on the bot's page (tests, a build, a linter), run in
   its project folder when it says it is done. The task goes to review once each ends with code 0. When one does not, the
   bot gets what it printed and mends its work, up to the number of times you set (2 at first); after that the task is
@@ -62,6 +61,15 @@ start.
   every day or week, failures and your comments among them, and suggests notes, skills or a small change to its
   instructions, each with the work it came from. Nothing changes until you accept it, and what you dismiss is not
   suggested again. Off until you turn it on. Needs this version on the server and in the computer app (#162).
+
+## 0.82.0 — 2026-12-31
+
+### Added
+
+- DİA can be connected, with the company's server code, a DİA user and the API key DİA sends: bots read its customer
+  accounts, stock, invoices, orders, cash and bank records, and change none of them. What they ask may count against the
+  company's kontör, so the assistant that follows your work does not look there by itself. Needs this version on the
+  server and in the app it is connected from.
 
 ### Fixed
 

@@ -140,6 +140,9 @@ pub struct CatalogConnection {
     /// A header the service wants with its token, for the person to fill in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub header: Option<CatalogHeader>,
+    /// What else the sign-in takes, for the person to fill in; each is given in `NewConnection::headers` by its name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<CatalogField>,
     /// Services of one provider that sign in through the same registered app (`google`): an app already given for
     /// one is used for the others, so it is entered once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -163,6 +166,19 @@ pub struct CatalogConnection {
 pub struct CatalogHeader {
     pub name: String,
     pub label: String,
+}
+
+/// The most fields a service of the catalog has (`CatalogConnection::fields`).
+pub const CATALOG_FIELDS_MAX: usize = 3;
+
+/// A value a service's sign-in takes beside the token: its name, and what to call it, in the app's language.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq, Default)]
+pub struct CatalogField {
+    pub name: String,
+    pub label: String,
+    /// Hidden as it is typed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub secret: bool,
 }
 
 /// A ready routine of a catalog service: what it is called, what its runs ask, and when it runs each day.

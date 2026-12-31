@@ -26,6 +26,9 @@ pub(crate) struct Entry {
     /// A header the service wants with its token, which the person gives too.
     #[serde(default)]
     pub(crate) header: Option<EntryHeader>,
+    /// What else the person gives for the sign-in, which this server uses itself and sends as no header.
+    #[serde(default)]
+    pub(crate) fields: Vec<EntryField>,
     /// The scopes a sign-in asks for, when not all the service lists.
     #[serde(default)]
     pub(crate) scope: Option<String>,
@@ -80,6 +83,15 @@ pub(crate) struct EntryHeader {
     pub(crate) label: Words,
 }
 
+#[derive(Deserialize)]
+pub(crate) struct EntryField {
+    /// What it is kept under, beside the connection's headers.
+    pub(crate) name: String,
+    pub(crate) label: Words,
+    #[serde(default)]
+    pub(crate) secret: bool,
+}
+
 #[expect(clippy::expect_used, reason = "connections.json is embedded and a test parses it, so the parse cannot fail in a build that passed")]
 pub(crate) fn entries() -> &'static [Entry] {
     static ENTRIES: std::sync::OnceLock<Vec<Entry>> = std::sync::OnceLock::new();
@@ -95,17 +107,23 @@ pub(crate) fn family(catalog: Option<&str>) -> Option<&'static str> {
     entry(catalog?)?.client.as_ref()?.family.as_deref()
 }
 
-impl EntryHeader {
-    fn label(&self, locale: i18n::Locale) -> String {
-        if locale == i18n::Locale::Tr { self.label.tr.clone() } else { self.label.en.clone() }
+impl Words {
+    fn within(&self, locale: i18n::Locale) -> String {
+        if locale == i18n::Locale::Tr { self.tr.clone() } else { self.en.clone() }
     }
 }
 
-/// What a catalog entry's service calls the header it wants, when `headers` lack it.
+/// Whether `name` is one of the catalog entry's own fields.
+pub(crate) fn is_field(catalog: Option<&str>, name: &str) -> bool {
+    catalog.and_then(entry).is_some_and(|e| e.fields.iter().any(|f| f.name.eq_ignore_ascii_case(name)))
+}
+
+/// What a catalog entry's service calls the header or the first field it wants, when `headers` lack it.
 pub(crate) fn missing_header(catalog: Option<&str>, headers: &[(String, String)], locale: i18n::Locale) -> Option<String> {
-    let wanted = entry(catalog?)?.header.as_ref()?;
-    let given = headers.iter().any(|(name, value)| name.eq_ignore_ascii_case(&wanted.name) && !value.trim().is_empty());
-    (!given).then(|| wanted.label(locale))
+    let e = entry(catalog?)?;
+    let mut wanted = e.header.iter().map(|h| (&h.name, &h.label)).chain(e.fields.iter().map(|f| (&f.name, &f.label)));
+    let given = |wanted: &str| headers.iter().any(|(name, value)| name.eq_ignore_ascii_case(wanted) && !value.trim().is_empty());
+    wanted.find(|(name, _)| !given(name)).map(|(_, label)| label.within(locale))
 }
 
 /// The catalog with its words in `locale` (English for any language it has none in).
@@ -126,7 +144,8 @@ pub fn catalog(locale: i18n::Locale) -> Vec<CatalogConnection> {
             category: e.category.clone(),
             featured: e.featured,
             token_help: e.token_help.clone(),
-            header: e.header.as_ref().map(|h| protocol::CatalogHeader { name: h.name.clone(), label: h.label(locale) }),
+            header: e.header.as_ref().map(|h| protocol::CatalogHeader { name: h.name.clone(), label: h.label.within(locale) }),
+            fields: e.fields.iter().map(|f| protocol::CatalogField { name: f.name.clone(), label: f.label.within(locale), secret: f.secret }).collect(),
             family: e.client.as_ref().and_then(|c| c.family.clone()),
             secret_optional: e.client.as_ref().is_some_and(|c| c.secret_optional),
             by_code: e.client.as_ref().is_some_and(|c| c.code),
@@ -168,6 +187,9 @@ mod tests {
             if let Some(h) = &e.header {
                 assert!(e.auth == ConnectionAuth::Token && !h.name.is_empty() && !h.label.tr.is_empty() && !h.label.en.is_empty(), "{}", e.id);
             }
+            assert!(e.fields.is_empty() || e.auth == ConnectionAuth::Token, "{}: the forms show the fields with the token's", e.id);
+            assert!(e.fields.len() <= protocol::CATALOG_FIELDS_MAX, "{}", e.id);
+            assert!(e.fields.iter().all(|f| !f.name.is_empty() && !f.label.tr.is_empty() && !f.label.en.is_empty()), "{}", e.id);
             if let Some(c) = &e.client {
                 assert!(c.help.starts_with("https://") && e.auth == ConnectionAuth::Oauth, "{}", e.id);
                 if c.family.as_deref() == Some(GOOGLE) {
@@ -178,5 +200,7 @@ mod tests {
         assert!(entries().iter().any(|e| e.id == crate::connections::GMAIL));
         let kolaybi = super::entry(crate::kolaybi::CATALOG).and_then(|e| e.header.as_ref()).map(|h| h.name.as_str());
         assert_eq!(kolaybi, Some(crate::kolaybi::CHANNEL), "the form asks for the header its calls send");
+        let dia: Vec<&str> = super::entry(crate::dia::CATALOG).unwrap().fields.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(dia, crate::dia::FIELDS, "the form asks for what its sign-in takes");
     }
 }

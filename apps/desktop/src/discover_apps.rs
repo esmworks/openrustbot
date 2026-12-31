@@ -61,6 +61,10 @@ pub struct Apps {
     pub token: TextEdit,
     /// The header a catalog service wants with its token.
     pub wanted_header: TextEdit,
+    /// What else a catalog service's sign-in takes, in the order it names them; a secret one is kept in the second,
+    /// which hides what is typed.
+    pub wanted_fields: [TextEdit; protocol::CATALOG_FIELDS_MAX],
+    pub wanted_secrets: [TextEdit; protocol::CATALOG_FIELDS_MAX],
     pub client_id: TextEdit,
     pub client_secret: TextEdit,
     /// Whether the fields for the person's own OAuth app are open; few servers need them, so they start folded.
@@ -706,6 +710,8 @@ impl Host {
         for t in [&mut a.name, &mut a.url, &mut a.client_id, &mut a.wanted_header, &mut a.header_name, &mut a.header_value] {
             *t = TextEdit::new("");
         }
+        a.wanted_fields = Default::default();
+        a.wanted_secrets = std::array::from_fn(|_| TextEdit::new("").secure());
         a.token = TextEdit::new("").secure();
         a.client_secret = TextEdit::new("").secure();
         a.header_value = TextEdit::new("").secure();

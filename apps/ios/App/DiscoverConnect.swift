@@ -18,6 +18,8 @@ struct ConnectSheet: View {
     @State private var token = ""
     /// The header the service wants with its key.
     @State private var header = ""
+    /// What else the service's sign-in takes, by the fields' names.
+    @State private var fields: [String: String] = [:]
     @State private var clientId = ""
     @State private var clientSecret = ""
     @State private var app = AppChoice.first
@@ -92,6 +94,13 @@ struct ConnectSheet: View {
                 }
                 if asksToken {
                     Section {
+                        ForEach(entry?.fields ?? [], id: \.name) { field in
+                            Group {
+                                if field.secret == true { SecureField(field.label, text: value(of: field)) } else { TextField(field.label, text: value(of: field)) }
+                            }
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        }
                         SecureField(String(localized: "API key (token)"), text: $token)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -166,11 +175,16 @@ struct ConnectSheet: View {
         }
     }
 
+    func value(of field: CatalogField) -> Binding<String> {
+        Binding(get: { fields[field.name] ?? "" }, set: { fields[field.name] = $0 })
+    }
+
     /// The fields the service cannot do without are filled.
     var ready: Bool {
         if entry == nil, url.trimmingCharacters(in: .whitespaces).isEmpty { return false }
         if asksToken, token.trimmingCharacters(in: .whitespaces).isEmpty { return false }
         if entry?.header != nil, header.trimmingCharacters(in: .whitespaces).isEmpty { return false }
+        if (entry?.fields ?? []).contains(where: { (fields[$0.name] ?? "").trimmingCharacters(in: .whitespaces).isEmpty }) { return false }
         if further, name.trimmingCharacters(in: .whitespaces).isEmpty { return false }
         if asksClient {
             if clientId.trimmingCharacters(in: .whitespaces).isEmpty { return false }
@@ -199,7 +213,13 @@ struct ConnectSheet: View {
             return t.isEmpty ? nil : t
         }
         let new = entry.map { e in
-            let headers = e.header.flatMap { h in trimmed(header).map { [RequestHeader(name: h.name, value: $0)] } }
+            var headers: [RequestHeader] = []
+            if let h = e.header, let value = trimmed(header) { headers.append(RequestHeader(name: h.name, value: value)) }
+            for field in e.fields ?? [] {
+                guard let typed = fields[field.name], let value = trimmed(typed) else { continue }
+                // A password goes as it was typed: a space at its end is part of it.
+                headers.append(RequestHeader(name: field.name, value: field.secret == true ? typed : value))
+            }
             var lender: String?
             if !asksClient, case .of(let id) = app { lender = id }
             return NewConnection(catalog: e.id, name: further ? trimmed(name) : nil, token: asksToken ? trimmed(token) : nil, headers: headers, clientId: asksClient ? trimmed(clientId) : nil, clientSecret: asksClient ? trimmed(clientSecret) : nil, sameAppAs: lender)

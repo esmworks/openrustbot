@@ -87,6 +87,7 @@ mod instruction_suggestions;
 pub mod run_lessons;
 mod github_issues;
 mod one_shot;
+mod dia;
 mod kolaybi;
 mod outlook;
 pub mod browser;
@@ -792,6 +793,7 @@ pub async fn serve_on(
     let _ = reviews.await;
     let _ = loose_ends.await;
     app.runners.close_all().await;
+    app.connections.dia.close_all().await;
     app.browsers.close_all().await;
     app.computers.stop_all(&app).await;
     Ok(())

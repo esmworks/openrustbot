@@ -24,9 +24,10 @@ pub(crate) const NOTHING_NEW: &str = "Nothing new came since the last look.";
 const READS: Duration = Duration::from_secs(20);
 /// Gmail may show a mail a while after its date, so mail from a little before the last look counts as new.
 const MAIL_OVERLAP: i64 = 5 * 60_000;
-/// Services of the catalog that are only looked things up in: nothing comes to the person there.
+/// Services of the catalog that are only looked things up in: nothing comes to the person there, or, as in DİA, a look
+/// nobody asked for may count against what the company paid for its calls.
 const LOOKED_UP: &[&str] = &[
-    "aws-knowledge", "cloudflare-docs", "cloudflare-radar", "context7", "deepwiki", "exa", "google-contacts", "kiwi-com", "mapbox",
+    "aws-knowledge", "cloudflare-docs", "cloudflare-radar", "context7", "deepwiki", "dia", "exa", "google-contacts", "kiwi-com", "mapbox",
     "microsoft-learn", "semrush", "similarweb", "tavily",
 ];
 
