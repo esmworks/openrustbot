@@ -250,6 +250,7 @@ async fn task_update(app: &App, caller: &Caller, args: &Value) -> anyhow::Result
         position: None,
     };
     crate::task_checks::hold(app, &task, change.status).await?;
+    crate::task_worktrees::hold(app, &task, change.status).await?;
     let start = may_start(app, caller).await;
     let fields = change != protocol::EditTask::default();
     // A comment saved before an edit that is then refused would be saved again when the bot retries.

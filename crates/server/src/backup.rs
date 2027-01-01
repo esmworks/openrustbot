@@ -241,7 +241,9 @@ fn pack<W: Write>(data_dir: &Path, db_copy: &Path, sink: W) -> anyhow::Result<(S
         let serving = rel == protocol::LOCAL_SERVER_FILE || rel == protocol::LOCAL_KEY_FILE;
         // An event waits for the server that runs here; a copy restored later must not run it again.
         let waits = Path::new(&rel).starts_with(crate::trigger_spool::DIR);
-        if is_live_db_file(&rel) || is_chat_opencode_file(&rel) || Path::new(&rel).starts_with(runtimes::DIR) || half_written || serving || waits {
+        // A task's copy of a project is made again from its branch, which is in the project, outside this folder.
+        let copied = Path::new(&rel).starts_with(crate::task_worktrees::DIR);
+        if copied || is_live_db_file(&rel) || is_chat_opencode_file(&rel) || Path::new(&rel).starts_with(runtimes::DIR) || half_written || serving || waits {
             continue;
         }
         let kind = match std::fs::symlink_metadata(&entry) {

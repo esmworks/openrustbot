@@ -11,6 +11,8 @@ pub(crate) mod picture;
 pub(crate) struct RulePages {
     pub delegation: crate::delegation::Page,
     pub checks: crate::task_checks::Page,
+    /// Whether each of its tasks gets a branch of its own, by the bot's id.
+    pub own_branch: Option<(String, protocol::BotTaskWorktrees)>,
     pub cases: crate::behaviour_cases::Page,
     pub github: crate::github_repos::Page,
     pub fallbacks: crate::fallbacks::Page,

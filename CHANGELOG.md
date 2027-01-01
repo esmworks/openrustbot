@@ -16,6 +16,12 @@ start.
   a bot that worked only in its folder or asked before each step still does. In Settings › Import, or with
   `openrustbot-server import-transfer`. See `docs/import-bots.md` (#164). Needs this version on the server and in the
   computer app.
+- A bot can work on each task in a copy of the project of its own, on a branch of its own, so two tasks of one project do
+  not get in each other's way and your own folder changes only when you merge. The checks run in that copy. The open task
+  shows what the work changed, file by file, and merges what you saw at a press; a conflict, or changes of your own that
+  are not committed, stops it with the reason and leaves everything as it was. Off unless you turn it on for a bot, on
+  its page under Checks on its work (#165). Needs this version on the server and in the computer app, and git 2.38 or
+  newer on the server.
 
 ## 0.84.0 — 2027-01-01
 

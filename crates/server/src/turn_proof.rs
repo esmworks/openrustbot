@@ -115,6 +115,7 @@ pub async fn turn_ended(app: &App, chat: &str, end: &End) -> Option<Part> {
     app.long_calls.turn_ended(chat);
     let turn = app.hub.running_turn(chat).await?;
     crate::turn_files::ended(app, chat, &turn).await;
+    crate::task_worktrees::turn_ended(app, chat).await;
     let mut items = match gathered(app, chat, &turn).await {
         Ok(items) => items,
         Err(e) => {

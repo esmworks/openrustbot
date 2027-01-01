@@ -213,6 +213,7 @@ impl Host {
                 Incoming::CodeSignIn(id, read) => self.code_read(id, read),
                 Incoming::BotWebhooks(bot, read) => self.webhooks_read(&bot, read),
                 Incoming::TaskChecks(bot, page) => self.checks_read(bot, page),
+                Incoming::OwnBranch(read) => self.own_branch_read(read),
                 Incoming::Cases(bot, read) => self.cases_read(&bot, *read),
                 Incoming::CaseSkills(bot, names) => self.case_skills_read(&bot, names),
                 Incoming::CaseSaved(refused) => self.case_saved(refused),
@@ -453,6 +454,8 @@ pub(crate) enum Incoming {
     BotWebhooks(String, crate::bot_webhooks::Read),
     /// Whom a bot gives work to, and which change it answers.
     TaskChecks(String, protocol::TaskChecksPage),
+    /// Of the tasks worked on in a copy of the project of their own.
+    OwnBranch(crate::task_checks::own_branch::Read),
     /// A bot's cases, the skills one of them may check, and whether a change to them was refused.
     Cases(String, Box<protocol::BehaviourCases>),
     CaseSkills(String, Vec<String>),

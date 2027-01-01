@@ -1,0 +1,22 @@
+{
+  "own_branch_cut": "There are too many changes to show all of them here.",
+  "own_branch_heading": "Its own branch",
+  "own_branch_hint": "The bot works on each new task in its own copy of the project, and the project changes only when you merge. What git does not keep is not in the copy: .env files, installed packages and build output. Each task builds anew and takes disk space.",
+  "own_branch_look": "Show changes",
+  "own_branch_look_again": "Look again",
+  "own_branch_making": "The copy of the project is being made",
+  "own_branch_merge": "Merge",
+  "own_branch_merged": "Merged into the project",
+  "own_branch_more": "And {{count}} more files",
+  "own_branch_no_changes": "Nothing is changed yet.",
+  "own_branch_not_text": "Not text",
+  "own_branch_open": "Not in the project yet",
+  "own_branch_remove": "Remove folder",
+  "own_branch_remove_hint": "Removing the folder merges nothing: the work stays on the branch {{branch}}. What git does not keep in it is deleted.",
+  "own_branch_removed": "The folder was removed without merging",
+  "own_branch_renamed": "Renamed",
+  "own_branch_title": "Each task on a branch of its own",
+  "own_branch_uncommitted": "Files in the folder that are not on the branch yet, and would not be merged: {{count}}",
+  "own_branch_unknown": "This app is too old to show how it stands",
+  "settings_access_bot_own_branch": "Whether a bot's tasks get branches of their own changed"
+}

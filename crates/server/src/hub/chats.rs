@@ -44,14 +44,16 @@ impl Hub {
     pub async fn chat(&self, id: &str) -> anyhow::Result<Option<ChatRow>> {
         let row = sqlx::query(&format!(
             "SELECT c.id, c.owner, c.session_id, c.session_started, c.handoff, c.group_chat,
-                 (SELECT g.name FROM guest_chats g WHERE g.chat IN (c.id, c.thread_of) LIMIT 1), {BOT_COLUMNS}
-             FROM chats c JOIN bots b ON b.id = c.bot WHERE c.id = ?"
+                 (SELECT g.name FROM guest_chats g WHERE g.chat IN (c.id, c.thread_of) LIMIT 1),
+                 w.path, w.sub, w.state, w.common, w.root, w.branch, w.base_branch, {BOT_COLUMNS}
+             FROM chats c JOIN bots b ON b.id = c.bot LEFT JOIN task_worktrees w ON w.task = c.task AND w.state <> 'making' WHERE c.id = ?"
         ))
         .bind(id)
         .fetch_optional(&self.read)
         .await?;
         Ok(row.map(|r| {
-            let bot = bot_from(&r, 7, self.every_computer());
+            let bot = bot_from(&r, 14, self.every_computer());
+            let worktree = crate::task_worktrees::Folder::of(&r, 7);
             ChatRow {
                 id: r.get(0),
                 owner: r.get(1),
@@ -63,6 +65,7 @@ impl Hub {
                 engine: bot.engine.clone().unwrap_or_default(),
                 archived: bot.archived == Some(true),
                 bot,
+                worktree,
             }
         }))
     }

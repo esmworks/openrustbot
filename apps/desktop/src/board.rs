@@ -85,6 +85,7 @@ pub struct Board {
     pub dragging: Option<String>,
     pub drop_on: Option<TaskStatus>,
     pub links: crate::board_links::Links,
+    pub own_branch: crate::task_checks::own_branch::Seen,
     /// Words the board's tasks are narrowed to: in a title, description, label, bot's name or `#number`,
     /// or in the title or number of the task it is part of.
     pub find: TextEdit,
@@ -756,7 +757,7 @@ fn task_body(s: &Host, p: &Pal, t: &Task) -> El {
     } else if t.bot.is_some() && !closed(t.status) && t.status != TaskStatus::InProgress {
         c = c.child(text(t!("board_start_hint")).font(type_::LABEL).color(p.muted).wrap());
     }
-    c.child(description(s, p, t)).children(crate::github_repos::section(p, t)).children(crate::task_checks::section(s, p, t)).child(crate::board_links::parts_section(s, p, t)).child(activity(s, p, t))
+    c.child(description(s, p, t)).children(crate::github_repos::section(p, t)).children(crate::task_checks::own_branch::section(s, p, t)).children(crate::task_checks::section(s, p, t)).child(crate::board_links::parts_section(s, p, t)).child(activity(s, p, t))
 }
 
 /// The task's labels as chips with a cross each, then a field where a word and Return adds one.

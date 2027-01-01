@@ -116,11 +116,13 @@ pub fn whole_computer(app: &crate::App, chat: &ChatRow, held: bool) -> bool {
 pub fn place(data_dir: &Path, chat: &ChatRow) -> Place {
     let own = bot_dir(data_dir, &chat.bot.id);
     // The bot is its owner's, in the owner's own chat.
-    let owners = chat.bot.owner.as_deref().is_none_or(|o| o == chat.owner);
-    if !owners {
+    if !chat.of_owner() {
         return Place { workdir: own, extra: vec![], note: None };
     }
     let shared = shared_dir(data_dir, &chat.owner);
+    if let Some(copy) = &chat.worktree {
+        return copy.place(own, shared);
+    }
     let project = chat.bot.project_dir.as_deref().map(PathBuf::from).filter(|d| d.is_dir());
     let note = locations(project.as_deref(), &own, &shared);
     match project {
@@ -552,6 +554,7 @@ mod tests {
             handoff: false,
             group: false,
             guest: None,
+            worktree: None,
         }
     }
 

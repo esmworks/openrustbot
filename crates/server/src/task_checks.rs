@@ -11,7 +11,7 @@
 //! A code of 0 is not proof of what the bot meant to do: it may have changed the test. That is the review's.
 
 pub(crate) mod folders;
-mod run;
+pub(crate) mod run;
 mod wire;
 
 use crate::hub::ChatRow;
@@ -24,7 +24,7 @@ use protocol::{CheckResult, CheckState, CheckedBy, Task, TaskCheckRun, TaskCheck
 use serde_json::json;
 use sqlx::Row;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -258,7 +258,7 @@ async fn write_end(app: &App, run: &str, state: CheckState, note: Option<&str>) 
 }
 
 async fn commands(app: &App, owner: &str, chat: &ChatRow, rule: &TaskChecks, task: &str, id: &str) -> anyhow::Result<Outcome> {
-    let Some(dir) = chat.bot.project_dir.as_deref().map(PathBuf::from).filter(|d| d.is_dir()) else {
+    let Some(dir) = chat.project().map(Path::to_path_buf).filter(|d| d.is_dir()) else {
         return Ok(Outcome::CouldNotRun(Key::TaskChecksFolderGone.into()));
     };
     if engine::walls::available().is_err() {
@@ -268,7 +268,7 @@ async fn commands(app: &App, owner: &str, chat: &ChatRow, rule: &TaskChecks, tas
     if !place.wait(app, &chat.id, WAIT).await {
         return Ok(Outcome::CouldNotRun(Key::TaskChecksFolderBusy.into()));
     }
-    let scratch = run::Scratch::new(app).await?;
+    let scratch = run::Scratch::new(&app.config.data_dir).await?;
     let (base, changes) = run::standing(app, &scratch, &dir).await;
     sqlx::query("UPDATE task_check_runs SET base = ?, changes = ? WHERE id = ?").bind(base).bind(changes).bind(id).execute(&mut *app.hub.writer().await).await?;
     let by = tokio::time::Instant::now() + Duration::from_secs(rule.total_seconds.into());
@@ -409,7 +409,7 @@ pub(crate) async fn words(app: &App, bot: &protocol::Bot) -> anyhow::Result<Stri
     let Some(rule) = asked_of(app, bot).await? else { return Ok(String::new()) };
     let list: String = rule.checks.iter().map(|c| format!("\n- `{}`", c.command)).collect();
     Ok(format!(
-        "\n\nWhen you are done, these commands are run in the project folder, and the task moves to review only if each ends with code 0; what does not comes back \
+        "\n\nWhen you are done, these commands are run in your working folder, and the task moves to review only if each ends with code 0; what does not comes back \
          to you to mend. task_check runs them earlier, while you work:{list}"
     ))
 }
@@ -543,8 +543,8 @@ pub(crate) async fn call(app: &App, caller: &Caller) -> anyhow::Result<String> {
     let Some(mut rule) = asked_of(app, &chat.bot).await? else { bail!("The person set no checks for your work.") };
     rule.total_seconds = rule.total_seconds.min(TOOL_SECONDS);
     // A turn that waits for the folder while the checks of another wait for this turn would wait for ever.
-    if let Some(dir) = &chat.bot.project_dir
-        && !folders::line_up(&PathBuf::from(dir)).is_free(app, &chat.id).await
+    if let Some(dir) = chat.project()
+        && !folders::line_up(dir).is_free(app, &chat.id).await
     {
         bail!("Another bot works in the project folder now, so the checks would not tell of your work alone. Go on; they run when you are done.");
     }

@@ -26,7 +26,7 @@ impl Hub {
         .await?;
         inner.live.insert(
             chat.id.clone(),
-            Live { turn: turn.clone(), bot: chat.bot.clone(), parts: vec![], saved_at: Instant::now(), hushed: false, summing_up: false },
+            Live { turn: turn.clone(), bot: chat.bot.clone(), project: chat.project().map(Into::into), parts: vec![], saved_at: Instant::now(), hushed: false, summing_up: false },
         );
         let _ = self.tx.send(Arc::new(ServerMsg::TurnStarted { chat: chat.id.clone(), turn: turn.clone(), bot: chat.bot.id.clone() }));
         Ok(turn)
@@ -58,8 +58,8 @@ impl Hub {
 
     /// Whether a bot works now in the project folder `dir`, in one inside it or around it, in another chat than `besides`.
     pub async fn works_in(&self, dir: &std::path::Path, besides: &str) -> bool {
-        let near = |b: &protocol::Bot| b.project_dir.as_deref().filter(|d| !d.is_empty()).map(std::path::Path::new).is_some_and(|d| d.starts_with(dir) || dir.starts_with(d));
-        self.inner.lock().await.live.iter().any(|(chat, l)| besides != chat && near(&l.bot))
+        let near = |l: &Live| l.project.as_deref().is_some_and(|d| d.starts_with(dir) || dir.starts_with(d));
+        self.inner.lock().await.live.iter().any(|(chat, l)| besides != chat && near(l))
     }
 
     /// The id of the chat's running turn, if one runs.

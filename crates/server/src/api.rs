@@ -274,6 +274,7 @@ pub fn router(app: AppState) -> Router {
         .merge(crate::person_goal::routes())
         .merge(crate::delegation::routes())
         .merge(crate::task_checks::routes())
+        .merge(crate::task_worktrees::routes())
         .merge(crate::bot_admin::routes())
         .merge(crate::guests::routes())
         .merge(crate::templates::routes())

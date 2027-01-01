@@ -15,7 +15,7 @@ static TAKEN: Mutex<Vec<(u64, PathBuf)>> = Mutex::new(vec![]);
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 /// A place in the line for a folder, left when it is dropped.
-pub(super) struct Place {
+pub(crate) struct Place {
     number: u64,
     dir: PathBuf,
 }
@@ -36,7 +36,7 @@ fn checked(dir: &Path, before: Option<u64>) -> bool {
 }
 
 /// The next place in the line for `dir`.
-pub(super) fn line_up(dir: &Path) -> Place {
+pub(crate) fn line_up(dir: &Path) -> Place {
     let mut taken = TAKEN.lock().unwrap_or_else(PoisonError::into_inner);
     let number = NEXT.fetch_add(1, Ordering::Relaxed);
     taken.push((number, dir.to_path_buf()));
@@ -45,7 +45,7 @@ pub(super) fn line_up(dir: &Path) -> Place {
 
 impl Place {
     /// Whether the folder is this one's now: no check before it, and no bot at work there but in `chat`.
-    pub(super) async fn is_free(&self, app: &App, chat: &str) -> bool {
+    pub(crate) async fn is_free(&self, app: &App, chat: &str) -> bool {
         !checked(&self.dir, Some(self.number)) && !app.hub.works_in(&self.dir, chat).await
     }
 
@@ -62,18 +62,13 @@ impl Place {
     }
 }
 
-/// The folder `bot` works in that its checks run in too.
-fn project(bot: &protocol::Bot) -> Option<&Path> {
-    bot.project_dir.as_deref().filter(|d| !d.is_empty()).map(Path::new)
-}
-
 /// Hands a task's or a routine run's turn to `chat`: at once, or when the checks of its folder are over, if it is
 /// `still` wanted then.
 pub(crate) async fn start_when_free<F>(app: &App, chat: &crate::hub::ChatRow, command: crate::runner::Command, still: impl FnOnce(std::sync::Arc<App>) -> F + Send + 'static)
 where
     F: Future<Output = bool> + Send,
 {
-    let dir = project(&chat.bot).filter(|d| checked(d, None)).map(Path::to_path_buf);
+    let dir = chat.project().filter(|d| checked(d, None)).map(Path::to_path_buf);
     let (Some(dir), Some(app)) = (dir, app.runners.app()) else {
         app.runners.send(chat, command).await;
         return;

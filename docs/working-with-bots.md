@@ -188,6 +188,34 @@ they are.
 A passed check says the command ended well, not that the work is right: a bot could have changed the test. The bot is
 told not to, and the review is still yours.
 
+### Each task on a branch of its own
+
+A bot whose project folder is in a git repository can work on each task in a copy of the project (a git worktree) instead
+of in the folder itself: turn on **Each task on a branch of its own** on its page under **Checks on its work**. It is off
+unless you do. Two tasks of one project then do not meet in one folder, and the project changes only when you merge.
+
+- The copy starts at the commit the project is at when the bot first starts on the task, on a branch named
+  `openrustbot/task-<number>`. Changes in the project that are not committed are not in it, nor is anything git does not
+  keep: `.env` files, installed packages, build output. So each task installs and builds anew, and takes disk space.
+  Tasks the bot began before you turned it on stay where they were begun.
+- At the end of each turn the server commits what the bot changed to that branch. The checks run in the copy.
+- The open task shows the branch. **Show changes** lists the files with their lines, and **Merge** then brings exactly
+  what you were shown into the project and sets the task to done. Bots cannot merge this way, nor set a task to done whose
+  branch is not merged.
+- Nothing is merged when the project has changes that are not committed, is on another branch than the work started from,
+  is being worked in by another bot, or changed the same places. The reason stands in the task, and neither your folder
+  nor the branch is touched. Write a comment to send the bot back.
+- After a merge the copy is removed, and the branch with it. **Remove folder**, and deleting the task, remove the copy
+  without merging: what was left in it is committed first and the branch stays. A copy whose work could not be put on its
+  branch is kept, and the reason is shown. What git ignores in it goes with it.
+- The server runs git for this without the project's hooks and without the programs its settings name, as a bot can
+  change those. The checks are not run again on what a merge gives.
+- Only one who runs or administers the server can turn it on, see the changes and merge. It needs Linux or macOS and git
+  2.38 or newer. A repository that sets up Git LFS only in its own settings is not supported; set it up for the account
+  the server runs as.
+
+The copy keeps tasks apart; it is not a wall. A bot with full access can still reach the project's own folder by its path.
+
 ## Suggested changes to a bot's instructions
 
 When you correct a bot ("I told you…", "that's wrong", "from now on…"), or refuse it a step on an approval card, a small

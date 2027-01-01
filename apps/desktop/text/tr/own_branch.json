@@ -1,0 +1,22 @@
+{
+  "own_branch_cut": "Değişiklikler hepsini burada göstermek için fazla.",
+  "own_branch_heading": "Kendi dalı",
+  "own_branch_hint": "Bot her yeni görevde projenin ayrı bir kopyasında çalışır; proje ancak sen birleştirince değişir. Git'in tutmadıkları kopyada olmaz: .env dosyaları, kurulu paketler ve derleme çıktıları. Her görev baştan derler ve diskte yer tutar.",
+  "own_branch_look": "Değişiklikleri göster",
+  "own_branch_look_again": "Yeniden bak",
+  "own_branch_making": "Projenin kopyası açılıyor",
+  "own_branch_merge": "Birleştir",
+  "own_branch_merged": "Projeye birleştirildi",
+  "own_branch_more": "Ve {{count}} dosya daha",
+  "own_branch_no_changes": "Henüz değişen bir şey yok.",
+  "own_branch_not_text": "Metin değil",
+  "own_branch_open": "Henüz projede değil",
+  "own_branch_remove": "Klasörü kaldır",
+  "own_branch_remove_hint": "Klasörü kaldırmak hiçbir şeyi birleştirmez: iş {{branch}} dalında kalır. Klasörde git'in tutmadıkları silinir.",
+  "own_branch_removed": "Klasör birleştirilmeden kaldırıldı",
+  "own_branch_renamed": "Adı değişti",
+  "own_branch_title": "Her görev kendi dalında",
+  "own_branch_uncommitted": "Klasörde olup henüz dala alınmamış, birleştirmeye girmeyecek dosya sayısı: {{count}}",
+  "own_branch_unknown": "Bu uygulama durumu gösteremeyecek kadar eski",
+  "settings_access_bot_own_branch": "Bir botun görevlerinin kendi dalında olup olmayacağı değişti"
+}

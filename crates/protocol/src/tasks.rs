@@ -119,6 +119,9 @@ pub struct Task {
     /// The GitHub issue it came from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issue: Option<crate::TaskIssue>,
+    /// The branch and folder of its own its bot works in, when its bot is set to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<crate::TaskWorktree>,
     pub created_at: i64,
     pub updated_at: i64,
 }

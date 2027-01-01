@@ -30,11 +30,11 @@ pub(super) struct Ran {
 }
 
 /// A run's own folder in the server's data for its temporary files, removed with it.
-pub(super) struct Scratch(PathBuf);
+pub(crate) struct Scratch(PathBuf);
 
 impl Scratch {
-    pub(super) async fn new(app: &App) -> anyhow::Result<Scratch> {
-        let dir = std::path::absolute(app.config.data_dir.join("tmp").join(format!("check-{}", crate::new_id())))?;
+    pub(crate) async fn new(data: &Path) -> anyhow::Result<Scratch> {
+        let dir = std::path::absolute(data.join("tmp").join(format!("check-{}", crate::new_id())))?;
         tokio::fs::create_dir_all(&dir).await?;
         Ok(Scratch(dir))
     }
@@ -47,7 +47,7 @@ impl Drop for Scratch {
 }
 
 /// Ends the command and all it started when it is dropped, however the wait for it ended.
-struct Group(Option<u32>);
+pub(crate) struct Group(pub(crate) Option<u32>);
 
 impl Drop for Group {
     fn drop(&mut self) {
@@ -57,9 +57,11 @@ impl Drop for Group {
     }
 }
 
-fn command(app: &App, scratch: &Scratch, dir: &Path, script: &str) -> anyhow::Result<tokio::process::Command> {
+/// `program` behind the walls: kept from the server's data but for `scratch` and `open`, and from the sign-ins in the
+/// home, with the few variables an agent gets. It ends with the server, and all it starts can be ended with it.
+pub(crate) fn walled(data: &Path, scratch: &Scratch, open: &[PathBuf], program: &Path) -> anyhow::Result<tokio::process::Command> {
     let home = engine::platform::home();
-    let data = std::path::absolute(&app.config.data_dir)?;
+    let data = std::path::absolute(data)?;
     let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     // In the Docker image the home is the server's data folder itself: a check then gets an empty one.
     let lost = home.as_deref().is_none_or(|h| real(h).starts_with(real(&data)));
@@ -67,14 +69,23 @@ fn command(app: &App, scratch: &Scratch, dir: &Path, script: &str) -> anyhow::Re
     if let Some(home) = home.as_deref().filter(|_| !lost) {
         hidden.extend(SIGN_INS.iter().map(|s| home.join(s)));
     }
-    let walls = engine::walls::Walls { hidden, open: vec![scratch.0.clone()], readable: vec![] };
-    let mut command = engine::walls::command(Path::new("/bin/sh"), &walls).context("a command cannot be kept from the server's data on this computer")?;
-    command.arg("-c").arg(script).current_dir(dir).env_clear().envs(engine::passed_env()).env("TERM", "dumb").env("NO_COLOR", "1").env("TMPDIR", &scratch.0);
+    let open = std::iter::once(&scratch.0).chain(open).cloned().collect();
+    let walls = engine::walls::Walls { hidden, open, readable: vec![] };
+    let mut command = engine::walls::command(program, &walls).context("a command cannot be kept from the server's data on this computer")?;
+    command.env_clear().envs(engine::passed_env()).env("TERM", "dumb").env("NO_COLOR", "1").env("TMPDIR", &scratch.0);
     if lost {
         command.env("HOME", &scratch.0);
     }
     command.stdin(std::process::Stdio::null());
     engine::platform::own_group(command.kill_on_drop(true));
+    Ok(command)
+}
+
+fn command(app: &App, scratch: &Scratch, dir: &Path, script: &str) -> anyhow::Result<tokio::process::Command> {
+    // A task's own copy of the project is kept in the server's data, and is the one thing there its checks are about.
+    let own = crate::task_worktrees::around(&app.config.data_dir, dir);
+    let mut command = walled(&app.config.data_dir, scratch, own.as_slice(), Path::new("/bin/sh"))?;
+    command.arg("-c").arg(script).current_dir(dir);
     Ok(command)
 }
 

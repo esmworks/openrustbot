@@ -21,7 +21,7 @@ const REPORT_MAX: usize = 8_000;
 const COLUMNS: &str =
     "id, number, title, description, status, priority, bot, chat, position, labels, created_by_bot, created_at, updated_at, parent";
 
-fn task_of(r: &sqlx::sqlite::SqliteRow, comments: Vec<TaskComment>, needs: Vec<String>, check: Option<protocol::TaskCheckRun>, issue: Option<protocol::TaskIssue>) -> Task {
+fn task_of(r: &sqlx::sqlite::SqliteRow, comments: Vec<TaskComment>, needs: Vec<String>, check: Option<protocol::TaskCheckRun>, issue: Option<protocol::TaskIssue>, worktree: Option<protocol::TaskWorktree>) -> Task {
     Task {
         id: r.get(0),
         number: r.get::<i64, _>(1) as u32,
@@ -41,6 +41,7 @@ fn task_of(r: &sqlx::sqlite::SqliteRow, comments: Vec<TaskComment>, needs: Vec<S
         needs,
         check,
         issue,
+        worktree,
     }
 }
 
@@ -72,12 +73,13 @@ pub async fn list(app: &App, owner: &str) -> anyhow::Result<Vec<Task>> {
     let mut needs = task_links::needs_of(app, owner).await?;
     let mut checks = crate::task_checks::last_of(app, owner, None).await?;
     let mut issues = crate::github_issues::of_tasks(app, owner, None).await?;
+    let mut worktrees = crate::task_worktrees::of_tasks(app, owner, None).await?;
     Ok(rows
         .iter()
         .map(|r| {
             let id: String = r.get(0);
             let mine = comments.extract_if(.., |(t, _)| *t == id).map(|(_, c)| c).collect();
-            task_of(r, mine, needs.remove(&id).unwrap_or_default(), checks.remove(&id), issues.remove(&id))
+            task_of(r, mine, needs.remove(&id).unwrap_or_default(), checks.remove(&id), issues.remove(&id), worktrees.remove(&id))
         })
         .collect())
 }
@@ -97,7 +99,8 @@ pub async fn get(app: &App, owner: &str, reference: &str) -> anyhow::Result<Opti
     let needs = task_links::needs_of(app, owner).await?.remove(&id).unwrap_or_default();
     let check = crate::task_checks::last_of(app, owner, Some(&id)).await?.remove(&id);
     let issue = crate::github_issues::of_tasks(app, owner, Some(&id)).await?.remove(&id);
-    Ok(Some(task_of(&r, comments, needs, check, issue)))
+    let worktree = crate::task_worktrees::of_tasks(app, owner, Some(&id)).await?.remove(&id);
+    Ok(Some(task_of(&r, comments, needs, check, issue, worktree)))
 }
 
 /// The task a chat is worked on in, with its owner.
@@ -363,6 +366,7 @@ pub async fn delete(app: &App, owner: &str, id: &str) -> Result<(), Error> {
         drop(conn);
         app.hub.publish(event);
     }
+    crate::task_worktrees::task_deleted(app, &task);
     for other in &linked {
         announce(app, owner, other).await?;
     }
@@ -395,7 +399,7 @@ pub async fn comment(app: &App, owner: &str, id: &str, text: &str, by_bot: Optio
     Ok(announce(app, owner, &task.id).await?)
 }
 
-async fn add_comment(app: &App, task: &str, bot: Option<&str>, text: &str) -> anyhow::Result<()> {
+pub(crate) async fn add_comment(app: &App, task: &str, bot: Option<&str>, text: &str) -> anyhow::Result<()> {
     let now = now_ms();
     let mut conn = app.hub.writer().await;
     sqlx::query("INSERT INTO task_comments (id, task, bot, text, created_at) VALUES (?, ?, ?, ?, ?)")
@@ -497,7 +501,7 @@ async fn begin(app: &App, owner: &str, id: &str, comment: Option<&str>) -> Resul
     // What starts the work shows in the task's chat as the person's, as a routine's prompt does.
     let shown = comment.map(str::to_owned).unwrap_or_else(|| format!("#{} {}", task.number, task.title));
     app.hub.add_person_message(&chat.id, &person, &nonce, &shown).await?;
-    send_turn(app, &chat, prompt, &task.id).await;
+    crate::task_worktrees::start(app, owner, &task, &bot, &chat, prompt).await?;
     Ok(())
 }
 

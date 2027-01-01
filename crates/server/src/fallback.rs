@@ -91,6 +91,7 @@ mod tests {
             handoff: false,
             group: false,
             guest: None,
+            worktree: None,
         };
         let row = row_for(&chat, "openai/gpt-5");
         assert_eq!((row.engine.as_str(), row.bot.model.as_deref()), ("codezal", Some("openai/gpt-5")));

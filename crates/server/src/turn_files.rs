@@ -35,7 +35,7 @@ const LEFT_OUT: &str = ".git/\nnode_modules/\ntarget/\n.venv/\nvenv/\n__pycache_
 /// them in a window each time it runs, so there it counts only once the tools are in.
 static GIT: tokio::sync::OnceCell<bool> = tokio::sync::OnceCell::const_new();
 
-async fn git_here() -> bool {
+pub(crate) async fn git_here() -> bool {
     *GIT.get_or_init(|| async {
         let ok = |mut c: Command| async move {
             c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).kill_on_drop(true);

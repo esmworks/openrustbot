@@ -767,6 +767,7 @@ async fn begin<'a>(app: &'a App, room: &ChatRow, open: &mut HashMap<String, Open
         handoff: false,
         group: true,
         guest: None,
+        worktree: None,
     };
     let connections = connections::rules(&connections::open_to(app, &room.id, &room.owner, &bot.id).await);
     // The agent is made again when its bot or session changed since it was opened, or the connections open to the chat.

@@ -1,6 +1,8 @@
 //! The commands a bot's work on a task has to pass: set on the bot's page, one to a line, and shown in an open task
 //! with what each gave, where they can be run again or stopped.
 
+pub(crate) mod own_branch;
+
 use crate::panels::{Loaded, choice};
 use crate::settings::card;
 use crate::text::{plural, t};
@@ -74,11 +76,13 @@ fn minutes(all: &[u32]) -> Vec<(u32, String)> {
 pub(crate) fn page(s: &Host, p: &Pal, bot: &str) -> Option<Vec<El>> {
     let c = &s.bot_rules.checks;
     let read = c.page.as_ref().filter(|_| c.bot == bot)?;
+    let own = own_branch::setting(s, p, bot);
     let mut out = vec![];
     if let Some(why) = &read.why_not {
         out.push(text(why.clone()).font(type_::BODY).color(p.muted).wrap());
         if read.rule.checks.is_empty() {
-            return Some(out);
+            // What keeps the checks from being set mostly keeps this too, and is said once.
+            return Some(out.into_iter().chain(own.filter(|_| s.bot_rules.own_branch.as_ref().is_some_and(|(_, o)| o.on))).collect());
         }
     }
     let field = crate::botpage::input(p, "checks-commands", t!("checks_commands"), t!("checks_commands_example"), &c.commands, true, |s| &mut s.bot_rules.checks.commands);
@@ -97,6 +101,7 @@ pub(crate) fn page(s: &Host, p: &Pal, bot: &str) -> Option<Vec<El>> {
             crate::botpage::parts::block("save", row().key("checks-save-row").w_full().child(spacer()).child(save)),
         ],
     ));
+    out.extend(own);
     Some(out)
 }
 
@@ -181,6 +186,7 @@ pub(crate) fn section(s: &Host, p: &Pal, t: &Task) -> Option<El> {
 impl Host {
     pub(crate) fn load_checks(&mut self, bot: &str) {
         self.bot_rules.checks = Page { bot: bot.to_owned(), ..Default::default() };
+        self.load_own_branch(bot);
         let (api, bot) = (self.api.clone(), bot.to_owned());
         self.spawn(async move { api.task_checks(&bot).await.ok().map(|page| Incoming::TaskChecks(bot, page)) });
     }

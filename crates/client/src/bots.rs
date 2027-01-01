@@ -94,6 +94,30 @@ impl crate::Api {
         self.call_empty(self.http.delete(self.url(&format!("/api/tasks/{task}/checks")))).await
     }
 
+    /// Whether each task the bot starts on gets a copy of the project of its own; only one who runs the server gets an answer.
+    pub async fn bot_task_worktrees(&self, bot: &str) -> anyhow::Result<protocol::BotTaskWorktrees> {
+        self.call(self.http.get(self.url(&format!("/api/bots/{bot}/task-worktrees")))).await
+    }
+
+    pub async fn set_bot_task_worktrees(&self, bot: &str, on: bool) -> anyhow::Result<protocol::BotTaskWorktrees> {
+        self.call(self.http.put(self.url(&format!("/api/bots/{bot}/task-worktrees"))).json(&protocol::SetBotTaskWorktrees { on })).await
+    }
+
+    /// What the work on a task in its own copy changed.
+    pub async fn task_changes(&self, task: &str) -> anyhow::Result<protocol::TaskChanges> {
+        self.call(self.http.get(self.url(&format!("/api/tasks/{task}/worktree")))).await
+    }
+
+    /// Brings it into the project, as long as it still ends at the commit that was shown.
+    pub async fn merge_task(&self, task: &str, merge: &protocol::MergeTask) -> anyhow::Result<protocol::Task> {
+        self.call(self.http.post(self.url(&format!("/api/tasks/{task}/worktree/merge"))).json(merge)).await
+    }
+
+    /// Removes the copy without merging; the work stays on its branch.
+    pub async fn remove_task_worktree(&self, task: &str) -> anyhow::Result<protocol::Task> {
+        self.call(self.http.delete(self.url(&format!("/api/tasks/{task}/worktree")))).await
+    }
+
     /// Whom the bot may give work to.
     pub async fn delegation(&self, bot: &str) -> anyhow::Result<protocol::DelegationPage> {
         self.call(self.http.get(self.url(&format!("/api/bots/{bot}/delegation")))).await

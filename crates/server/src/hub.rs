@@ -104,6 +104,8 @@ struct Inner {
 struct Live {
     turn: String,
     bot: protocol::Bot,
+    /// The project it works on ([`ChatRow::project`]).
+    project: Option<std::path::PathBuf>,
     parts: Vec<Part>,
     saved_at: Instant,
     /// Its answer is no news for the person ([`Hub::hush`]).
@@ -130,6 +132,24 @@ pub struct ChatRow {
     pub group: bool,
     /// A guest's chat on a chat app, or a thread of one, with their name: the bot only talks there (`chatapp_guests`).
     pub guest: Option<String>,
+    /// The chat is of a task with a copy of the project of its own (`task_worktrees`).
+    pub worktree: Option<crate::task_worktrees::Folder>,
+}
+
+impl ChatRow {
+    /// Whether the chat is of the bot's own owner, whose project the bot works on.
+    pub fn of_owner(&self) -> bool {
+        self.bot.owner.as_deref().is_none_or(|o| o == self.owner)
+    }
+
+    /// The project the chat's work is on: its task's own copy of it, or else the bot's project folder. None once that
+    /// copy is merged or removed: what is said in the chat after that must not change the person's own folder.
+    pub fn project(&self) -> Option<&std::path::Path> {
+        match &self.worktree {
+            Some(w) if self.of_owner() => w.open.then_some(w.dir.as_path()),
+            _ => self.bot.project_dir.as_deref().filter(|d| !d.is_empty()).map(std::path::Path::new),
+        }
+    }
 }
 
 /// A bot's place in a group chat: its own agent session, and how much of the chat that session has been told.

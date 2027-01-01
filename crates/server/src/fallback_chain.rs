@@ -365,7 +365,7 @@ mod tests {
     #[test]
     fn a_run_on_a_target_is_on_its_engine_model_and_account_alone() {
         let bot = protocol::Bot { id: "b".into(), effort: Some("max".into()), backup_accounts: vec!["x".into()], approval: Some("ask".into()), ..Default::default() };
-        let chat = ChatRow { id: "c".into(), owner: "p".into(), bot, engine: "claude".into(), session_id: "s".into(), session_started: true, archived: false, handoff: false, group: false, guest: None };
+        let chat = ChatRow { id: "c".into(), owner: "p".into(), bot, engine: "claude".into(), session_id: "s".into(), session_started: true, archived: false, handoff: false, group: false, guest: None, worktree: None };
         let t = FallbackTarget { engine: "opencode".into(), model: Some("opencode-go/kimi".into()), account: None };
         let row = row_on(&chat, &t, Some("o1".into()));
         assert_eq!((row.engine.as_str(), row.bot.model.as_deref(), row.bot.account.as_deref()), ("opencode", Some("opencode-go/kimi"), Some("o1")));

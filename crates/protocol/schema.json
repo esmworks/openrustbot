@@ -4731,6 +4731,17 @@
           ],
           "description": "The GitHub issue it came from."
         },
+        "worktree": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskWorktree"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The branch and folder of its own its bot works in, when its bot is set to."
+        },
         "createdAt": {
           "type": "integer",
           "format": "int64"
@@ -5071,6 +5082,70 @@
         "waiting",
         "sent",
         "gave_up"
+      ]
+    },
+    "TaskWorktree": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/WorktreeState"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "baseBranch": {
+          "type": "string",
+          "description": "The branch the project was on when the work began, which it is merged into."
+        },
+        "folder": {
+          "type": "boolean",
+          "description": "Whether the folder is still there.",
+          "default": false
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What stands in the way: why it could not be merged, or why the folder was kept.",
+          "default": null
+        }
+      },
+      "required": [
+        "state",
+        "branch",
+        "baseBranch"
+      ],
+      "description": "Where a task's work is kept apart from the project's own folder."
+    },
+    "WorktreeState": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "unknown"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "making",
+          "description": "The folder is being made; the bot starts once it is there."
+        },
+        {
+          "type": "string",
+          "const": "open",
+          "description": "The work is on its branch and not in the project yet."
+        },
+        {
+          "type": "string",
+          "const": "merged",
+          "description": "The person merged it."
+        },
+        {
+          "type": "string",
+          "const": "removed",
+          "description": "The person had the folder removed without merging; the branch holds the work."
+        }
       ]
     },
     "ComputerState": {
@@ -16678,6 +16753,140 @@
         "runs"
       ],
       "description": "`GET /api/tasks/{task}/checks`, the newest first."
+    },
+    "BotTaskWorktrees": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean",
+          "description": "Each task the bot starts on gets its own copy of the project, on a branch of its own."
+        },
+        "whyNot": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why it cannot be turned on as things are: no project folder, or one that is no git repository.",
+          "default": null
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "description": "`GET /api/bots/{bot}/task-worktrees`."
+    },
+    "SetBotTaskWorktrees": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "description": "`PUT /api/bots/{bot}/task-worktrees`."
+    },
+    "TaskChanges": {
+      "type": "object",
+      "properties": {
+        "worktree": {
+          "$ref": "#/$defs/TaskWorktree"
+        },
+        "commit": {
+          "type": "string",
+          "description": "The commit these changes end at; merging names it, so what is merged is what was shown."
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChangedFile"
+          }
+        },
+        "diff": {
+          "type": "string",
+          "description": "The changes as a unified diff."
+        },
+        "cut": {
+          "type": "boolean",
+          "description": "The diff was too long and ends early.",
+          "default": false
+        },
+        "uncommitted": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Files in the folder that are not on the branch, so not part of what would be merged.",
+          "default": 0
+        },
+        "whyNot": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why it cannot be merged now; none when it can.",
+          "default": null
+        }
+      },
+      "required": [
+        "worktree",
+        "commit",
+        "files",
+        "diff"
+      ],
+      "description": "`GET /api/tasks/{task}/worktree`: what the work changed."
+    },
+    "ChangedFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "before": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its name before, when it was renamed.",
+          "default": null
+        },
+        "added": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Lines added and removed; none for a file that is not text.",
+          "default": null
+        },
+        "removed": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "default": null
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "description": "One file the work changed."
+    },
+    "MergeTask": {
+      "type": "object",
+      "properties": {
+        "commit": {
+          "type": "string",
+          "description": "[`TaskChanges::commit`] as the person saw it; refused when the branch has moved on since."
+        }
+      },
+      "required": [
+        "commit"
+      ],
+      "description": "`POST /api/tasks/{task}/worktree/merge`."
     },
     "Fallbacks": {
       "type": "object",

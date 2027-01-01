@@ -698,6 +698,7 @@ fn access_words(action: &str) -> &'static str {
         "mail.recipients" => t!("settings_access_mail"),
         "bot.delegation" => t!("settings_access_bot_delegation"),
         "bot.checks" => t!("settings_access_bot_checks"),
+        "bot.taskWorktrees" => t!("settings_access_bot_own_branch"),
         "bot.cases" => t!("settings_access_bot_cases"),
         "bot.github" => t!("settings_access_bot_github"),
         "bot.lessons" => t!("settings_access_bot_lessons"),

@@ -3219,10 +3219,12 @@ public struct BoardTask: Codable, Sendable, Equatable {
     public var check: TaskCheckRun?
     /// The GitHub issue it came from.
     public var issue: TaskIssue?
+    /// The branch and folder of its own its bot works in, when its bot is set to.
+    public var worktree: TaskWorktree?
     public var createdAt: Int64
     public var updatedAt: Int64
 
-    public init(id: String, number: UInt32, title: String, description: String? = nil, status: TaskStatus, priority: TaskPriority, bot: String? = nil, chat: String? = nil, position: Double, labels: [String]? = nil, createdByBot: String? = nil, parent: String? = nil, needs: [String]? = nil, comments: [TaskComment]? = nil, check: TaskCheckRun? = nil, issue: TaskIssue? = nil, createdAt: Int64, updatedAt: Int64) {
+    public init(id: String, number: UInt32, title: String, description: String? = nil, status: TaskStatus, priority: TaskPriority, bot: String? = nil, chat: String? = nil, position: Double, labels: [String]? = nil, createdByBot: String? = nil, parent: String? = nil, needs: [String]? = nil, comments: [TaskComment]? = nil, check: TaskCheckRun? = nil, issue: TaskIssue? = nil, worktree: TaskWorktree? = nil, createdAt: Int64, updatedAt: Int64) {
         self.id = id
         self.number = number
         self.title = title
@@ -3239,6 +3241,7 @@ public struct BoardTask: Codable, Sendable, Equatable {
         self.comments = comments
         self.check = check
         self.issue = issue
+        self.worktree = worktree
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
@@ -3542,6 +3545,57 @@ public enum IssueReport: Codable, Sendable, Equatable {
         case .waiting: try c.encode("waiting")
         case .sent: try c.encode("sent")
         case .gaveUp: try c.encode("gave_up")
+        case .unknown(let s): try c.encode(s)
+        }
+    }
+}
+
+/// Where a task's work is kept apart from the project's own folder.
+public struct TaskWorktree: Codable, Sendable, Equatable {
+    public var state: WorktreeState
+    public var branch: String
+    /// The branch the project was on when the work began, which it is merged into.
+    public var baseBranch: String
+    /// Whether the folder is still there.
+    public var folder: Bool?
+    /// What stands in the way: why it could not be merged, or why the folder was kept.
+    public var note: String?
+
+    public init(state: WorktreeState, branch: String, baseBranch: String, folder: Bool? = nil, note: String? = nil) {
+        self.state = state
+        self.branch = branch
+        self.baseBranch = baseBranch
+        self.folder = folder
+        self.note = note
+    }
+}
+
+public enum WorktreeState: Codable, Sendable, Equatable {
+    case making
+    case open
+    case merged
+    case removed
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "making": self = .making
+        case "open": self = .open
+        case "merged": self = .merged
+        case "removed": self = .removed
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .making: try c.encode("making")
+        case .open: try c.encode("open")
+        case .merged: try c.encode("merged")
+        case .removed: try c.encode("removed")
         case .unknown(let s): try c.encode(s)
         }
     }
@@ -10762,6 +10816,81 @@ public struct TaskCheckRuns: Codable, Sendable, Equatable {
 
     public init(runs: [TaskCheckRun]) {
         self.runs = runs
+    }
+}
+
+/// `GET /api/bots/{bot}/task-worktrees`.
+public struct BotTaskWorktrees: Codable, Sendable, Equatable {
+    /// Each task the bot starts on gets its own copy of the project, on a branch of its own.
+    public var on: Bool
+    /// Why it cannot be turned on as things are: no project folder, or one that is no git repository.
+    public var whyNot: String?
+
+    public init(on: Bool, whyNot: String? = nil) {
+        self.on = on
+        self.whyNot = whyNot
+    }
+}
+
+/// `PUT /api/bots/{bot}/task-worktrees`.
+public struct SetBotTaskWorktrees: Codable, Sendable, Equatable {
+    public var on: Bool
+
+    public init(on: Bool) {
+        self.on = on
+    }
+}
+
+/// `GET /api/tasks/{task}/worktree`: what the work changed.
+public struct TaskChanges: Codable, Sendable, Equatable {
+    public var worktree: TaskWorktree
+    /// The commit these changes end at; merging names it, so what is merged is what was shown.
+    public var commit: String
+    public var files: [ChangedFile]
+    /// The changes as a unified diff.
+    public var diff: String
+    /// The diff was too long and ends early.
+    public var cut: Bool?
+    /// Files in the folder that are not on the branch, so not part of what would be merged.
+    public var uncommitted: UInt32?
+    /// Why it cannot be merged now; none when it can.
+    public var whyNot: String?
+
+    public init(worktree: TaskWorktree, commit: String, files: [ChangedFile], diff: String, cut: Bool? = nil, uncommitted: UInt32? = nil, whyNot: String? = nil) {
+        self.worktree = worktree
+        self.commit = commit
+        self.files = files
+        self.diff = diff
+        self.cut = cut
+        self.uncommitted = uncommitted
+        self.whyNot = whyNot
+    }
+}
+
+/// One file the work changed.
+public struct ChangedFile: Codable, Sendable, Equatable {
+    public var path: String
+    /// Its name before, when it was renamed.
+    public var before: String?
+    /// Lines added and removed; none for a file that is not text.
+    public var added: UInt32?
+    public var removed: UInt32?
+
+    public init(path: String, before: String? = nil, added: UInt32? = nil, removed: UInt32? = nil) {
+        self.path = path
+        self.before = before
+        self.added = added
+        self.removed = removed
+    }
+}
+
+/// `POST /api/tasks/{task}/worktree/merge`.
+public struct MergeTask: Codable, Sendable, Equatable {
+    /// [`TaskChanges::commit`] as the person saw it; refused when the branch has moved on since.
+    public var commit: String
+
+    public init(commit: String) {
+        self.commit = commit
     }
 }
 
