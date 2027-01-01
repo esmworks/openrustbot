@@ -18,7 +18,7 @@ use rune_kit::markdown::StreamSourceKey;
 use super::row_height::{FLAG_MATH, TextScan};
 use crate::TimelineHost;
 use crate::palette::Pal;
-use crate::style::{CodeWrap, MarkdownHints, SplitMarkdownOpts};
+use crate::style::{CodeWrap, MarkdownHints, REPLY_DIALECT, SplitMarkdownOpts};
 use crate::table_fmt::{StreamRole, TableCacheKey};
 
 /// Minimum settled prefix byte length before splitting pays for a dedicated memo boundary.
@@ -778,7 +778,7 @@ pub(super) fn try_render_split<S: TimelineHost>(
         crate::style::markdown_styled_wrap_split::<S, (&[std::ops::Range<usize>], rune_kit::Highlight)>(
             p, settled, 0.0, false, animate, style.clone(), Vec::new(), copied.clone(), msg_rc.cloned(),
             make_media, tips, prompt, None, wrap, Some(info.settled_hints), None,
-            SplitMarkdownOpts { table_key: Some(TableCacheKey::new(table_doc_key, StreamRole::Prefix)), code_index_offset: 0 },
+            SplitMarkdownOpts { table_key: Some(TableCacheKey::new(table_doc_key, StreamRole::Prefix)), code_index_offset: 0, dialect: REPLY_DIALECT },
         ).key(prefix_key.clone())
     });
 
@@ -792,7 +792,7 @@ pub(super) fn try_render_split<S: TimelineHost>(
     let tail_el = crate::style::markdown_styled_wrap_split::<S, (&[std::ops::Range<usize>], rune_kit::Highlight)>(
         p, tail, fade, true, animate, style.clone(), Vec::new(), copied, msg_rc.cloned(), make_media, tips,
         info.tail_dir.or(prompt), None, tail_wrap, Some(info.tail_hints), tail_stream_key,
-        SplitMarkdownOpts { table_key: Some(TableCacheKey::new(table_doc_key, StreamRole::Tail)), code_index_offset: info.settled_source_fences },
+        SplitMarkdownOpts { table_key: Some(TableCacheKey::new(table_doc_key, StreamRole::Tail)), code_index_offset: info.settled_source_fences, dialect: REPLY_DIALECT },
     ).key("md-tail");
     let tail_el = if info.seam_mt > 0.0 { tail_el.mt(info.seam_mt) } else { tail_el };
     Some(col().w_full().child(prefix_el).child(tail_el))

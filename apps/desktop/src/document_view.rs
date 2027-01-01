@@ -41,7 +41,7 @@ pub fn view(p: &Pal, words: &Arc<str>, width: f32) -> El {
                     .key("document-words")
                     .w(room)
                     .selection_group(true)
-                    .child(session_view::style::markdown_tinted::<Host>(p, words, 1.0, false, p.text, room)),
+                    .child(session_view::style::markdown_document::<Host>(p, words, room)),
             ),
         )
 }
@@ -49,6 +49,14 @@ pub fn view(p: &Pal, words: &Arc<str>, width: f32) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_broken_at_its_writers_width_runs_on_and_one_broken_on_purpose_does_not() {
+        use rune_kit::markdown::{Block, parse_with};
+        let blocks = parse_with("one\ntwo  \nthree\\\nfour\n\nfive", session_view::style::DOCUMENT_DIALECT);
+        let [Block::Para(first), Block::Para(second)] = blocks.as_slice() else { panic!("{blocks:?}") };
+        assert_eq!((first.text.as_str(), second.text.as_str()), ("one two\nthree\nfour", "five"));
+    }
 
     #[test]
     fn a_file_that_is_no_page_is_left_to_its_plain_words() {

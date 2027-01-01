@@ -7,7 +7,7 @@ struct DocumentWordsTests {
         let text = "# Price check\n\nRead: 01.01.2027.\nRows: 118\n\n## Missing (118)\n| Field | Missing |\n|---|---:|\n| HP | 13 |\n\nAll of one brand.\n\n## Examples\n- Empty: [ML80FB](https://example.com/p/1)\n- Other"
         #expect(documentBlocks(text) == [
             .heading(1, "Price check"),
-            .words("Read: 01.01.2027.\nRows: 118"),
+            .words("Read: 01.01.2027. Rows: 118"),
             .heading(2, "Missing (118)"),
             .table(WordTable(header: ["Field", "Missing"], rows: [["HP", "13"]])),
             .words("All of one brand."),
@@ -45,6 +45,25 @@ struct DocumentWordsTests {
             .quote("q"), .rule,
             .words("end"),
         ])
+    }
+
+    @Test func aLineBrokenAtItsWritersWidthRunsOnAndOneBrokenOnPurposeDoesNot() {
+        #expect(documentBlocks("one\n  two  \nthree\\\nfour\n\nfive") == [.words("one two\nthree\nfour"), .words("five")])
+        #expect(documentBlocks("> a\n> b\n>\n> c") == [.quote("a b\n\nc")])
+        #expect(documentBlocks("ends with two \\\\\nnext") == [.words("ends with two \\\\ next")])
+    }
+
+    @Test func aListKeepsItsItemsAndJoinsTheirLines() {
+        #expect(documentBlocks("Intro\nends:\n- one\n  goes on\n  - inner\n    too\n* two") == [
+            .words("Intro ends:\n- one goes on\n  - inner too\n* two"),
+        ])
+        #expect(documentBlocks("3. c\n4. d\n   on") == [.words("3. c\n4. d on")])
+        #expect(documentBlocks("It began in\n2026. Then\nmore") == [.words("It began in 2026. Then more")])
+    }
+
+    @Test func linesSetInByFourSpacesAreCodeButNotUnderAListsItem() {
+        #expect(documentBlocks("Run:\n\n    a\n      b") == [.words("Run:"), .code("a\n  b")])
+        #expect(documentBlocks("1. a\n\n    more\n    of it\n\n    and more") == [.words("1. a"), .words("    more of it"), .words("    and more")])
     }
 
     @Test func onlyWebAndMailLinksStayLinksInAFile() {

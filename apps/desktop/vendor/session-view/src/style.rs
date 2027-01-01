@@ -45,6 +45,10 @@ pub fn markdown_style(p: &Pal, color: rune::Color, width: f32) -> MarkdownStyle 
 pub const REPLY_DIALECT: rune_kit::markdown::Dialect =
     rune_kit::markdown::Dialect::new().autolink_code(true).hard_breaks(true).html_as_text(true);
 
+/// Parse dialect for a Markdown file. Its writer may have broken its lines at a width of their own, so a line's end is
+/// a space, as Markdown itself has it and as code hosts show a file; two spaces or a backslash there break the line.
+pub const DOCUMENT_DIALECT: rune_kit::markdown::Dialect = REPLY_DIALECT.hard_breaks(false);
+
 /// A settled reply's source with its tables read as the timeline reads them (`<br>` in a cell breaks the line), for a
 /// view that draws the reply with a `Markdown` of its own.
 pub fn reply_source(src: &str) -> String {
@@ -587,6 +591,7 @@ pub fn markdown_styled_wrap<S: TimelineHost, H: rune_kit::markdown::HighlightIte
 pub(crate) struct SplitMarkdownOpts {
     pub(crate) table_key: Option<crate::table_fmt::TableCacheKey>,
     pub(crate) code_index_offset: usize,
+    pub(crate) dialect: rune_kit::markdown::Dialect,
 }
 
 #[inline]
@@ -611,7 +616,7 @@ pub(crate) fn markdown_styled_wrap_scanned<S: TimelineHost, H: rune_kit::markdow
     markdown_styled_wrap_split::<S, H>(
         p, src, fade, streaming, animate, style, highlights, copied, message, make_media, chips,
         tentative, code_links, code_wrap, hints, stream_key,
-        SplitMarkdownOpts { table_key, code_index_offset: 0 },
+        SplitMarkdownOpts { table_key, code_index_offset: 0, dialect: REPLY_DIALECT },
     )
 }
 
@@ -688,7 +693,8 @@ pub(crate) fn markdown_styled_wrap_split<S: TimelineHost, H: rune_kit::markdown:
                 link_opts,
             },
             split_opts.code_index_offset,
-        );
+        )
+        .dialect(split_opts.dialect);
         // Leave `Markdown`'s `-1.0` sentinel untouched when `fade <= 0.0` so settled
         // replies never register word-reveal state (`rune-kit/src/markdown/render/inline.rs:247`).
         if animate && fade > 0.0 { md = md.reveal(fade); }
@@ -726,6 +732,15 @@ pub fn markdown_with_highlights<S: TimelineHost>(
     code_links: Option<CodeLinks>,
 ) -> El {
     markdown_styled::<S, _>(p, src, fade, streaming, markdown_style(p, color, width), highlights, copied, media, chips, tentative, code_links)
+}
+
+/// A Markdown file's words, `width` points wide, with the reply's look.
+pub fn markdown_document<S: TimelineHost>(p: &Pal, src: &str, width: f32) -> El {
+    markdown_styled_wrap_split::<S, (&[Range<usize>], rune_kit::Highlight)>(
+        p, src, 0.0, false, false, markdown_style(p, p.text, width), Vec::new(), Vec::new(), None, || None, &[],
+        None, None, CodeWrap::default(), None, None,
+        SplitMarkdownOpts { table_key: None, code_index_offset: 0, dialect: DOCUMENT_DIALECT },
+    )
 }
 
 /// A stopped turn's tail: Desktop's quiet Interrupted, the last item of its reply footer

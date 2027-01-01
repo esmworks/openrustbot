@@ -44,9 +44,17 @@ public func documentBlocks(_ text: String) -> [DocumentBlock] {
     func endPlain() {
         for block in wordBlocks(plain.joined(separator: "\n")) {
             switch block {
-            case .words(let words): blocks += paragraphs(of: words).map { .words($0) }
+            case .words(let words):
+                for lines in paragraphs(of: words) {
+                    // Lines set in by four spaces are code, unless they go on with an item of the list above them.
+                    if lines.allSatisfy({ $0.hasPrefix("    ") || $0.hasPrefix("\t") }), !endsInList(blocks) {
+                        blocks.append(.code(lines.map { String($0.dropFirst($0.hasPrefix("\t") ? 1 : 4)) }.joined(separator: "\n")))
+                    } else {
+                        blocks.append(.words(flowed(lines)))
+                    }
+                }
             case .table(let table): blocks.append(.table(table))
-            case .quote(let words): blocks.append(.quote(words))
+            case .quote(let words): blocks.append(.quote(paragraphs(of: words).map(flowed).joined(separator: "\n\n")))
             }
         }
         plain = []
@@ -159,8 +167,47 @@ private func isRuleAcross(_ line: String) -> Bool {
 }
 
 /// The runs of lines between blank ones.
-private func paragraphs(of words: String) -> [String] {
-    words.components(separatedBy: "\n")
-        .split { $0.allSatisfy(\.isWhitespace) }
-        .map { $0.joined(separator: "\n") }
+private func paragraphs(of words: String) -> [[String]] {
+    words.components(separatedBy: "\n").split { $0.allSatisfy(\.isWhitespace) }.map(Array.init)
+}
+
+/// A paragraph's lines as they are to be read. Its writer may have broken them at a width of their own, which on a
+/// phone leaves every other line half empty, so a line's end is a space, as Markdown itself has it and as code hosts
+/// show a file. Two spaces or a backslash there break the line, and an item of a list starts one.
+private func flowed(_ lines: [String]) -> String {
+    var out = ""
+    var listed = false
+    var broken = true
+    for line in lines {
+        let item = startsItem(line, listed: listed || out.isEmpty)
+        listed = listed || item
+        let end = line.reversed().prefix { $0 == " " }.count
+        var words = String(line.dropLast(end))
+        let escaped = !words.hasSuffix("\\\\") && words.hasSuffix("\\")
+        if escaped { words.removeLast() }
+        if out.isEmpty || item {
+            out += out.isEmpty ? words : "\n" + words
+        } else {
+            out += (broken ? "\n" : " ") + words.trimmingCharacters(in: .whitespaces)
+        }
+        broken = end >= 2 || (escaped && end == 0)
+    }
+    return out
+}
+
+/// Whether a line starts an item of a list. A number starts a list only from 1, as Markdown has it: a sentence broken
+/// before a year and its full stop is no list.
+private func startsItem(_ line: String, listed: Bool) -> Bool {
+    let start = line.drop { $0 == " " || $0 == "\t" }
+    if ["- ", "* ", "+ "].contains(where: { start.hasPrefix($0) }) { return true }
+    let number = start.prefix { $0.isASCII && $0.isNumber }
+    let after = start.dropFirst(number.count)
+    guard (1...9).contains(number.count), after.hasPrefix(". ") || after.hasPrefix(") ") else { return false }
+    return listed || number == "1"
+}
+
+/// Whether the last of `blocks` is a list, or goes on with one.
+private func endsInList(_ blocks: [DocumentBlock]) -> Bool {
+    guard case .words(let words) = blocks.last else { return false }
+    return words.hasPrefix("  ") || words.components(separatedBy: "\n").contains { startsItem($0, listed: true) }
 }
