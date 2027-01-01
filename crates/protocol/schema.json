@@ -18129,6 +18129,56 @@
       ],
       "description": "Where the server's import of a Leaf Bot backup is."
     },
+    "TransferPreview": {
+      "type": "object",
+      "properties": {
+        "upload": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What would come over and what would not, in the language asked for."
+        },
+        "files": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "The files of the bots' folders, which come over only when asked for, and their size in bytes."
+        },
+        "bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "upload",
+        "lines",
+        "files",
+        "bytes"
+      ],
+      "description": "`PUT /api/import/transfer/file`: the export as the server read it, kept for the import that names it. Nothing has\nbeen brought over yet."
+    },
+    "StartTransferImport": {
+      "type": "object",
+      "properties": {
+        "upload": {
+          "type": "string"
+        },
+        "files": {
+          "type": "boolean",
+          "description": "The bots' folders and the one they share come over too.",
+          "default": false
+        }
+      },
+      "required": [
+        "upload"
+      ],
+      "description": "`POST /api/import/transfer`: imports the export sent before."
+    },
     "Catalog": {
       "type": "object",
       "properties": {

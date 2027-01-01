@@ -901,11 +901,13 @@ pub(crate) fn open_for_snapshot(s: &mut Host, what: &str) {
         }
         // `link:<address>` is opened as a link from outside the app would be.
         "link" => s.open_outside_link(arg),
-        // `import` opens Settings › Import; with a path, that backup is the one chosen.
+        // `import` opens Settings › Import; with a path, that backup is the one chosen, or that export (a .zip) is read.
         "import" => {
             s.open_settings();
             s.open_tab(crate::panels::Tab::Import);
-            if !arg.is_empty() {
+            if arg.ends_with(".zip") {
+                s.read_transfer(arg.into());
+            } else if !arg.is_empty() {
                 s.settings.import.file = Some(arg.into());
             }
         }

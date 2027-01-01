@@ -11709,6 +11709,36 @@ public enum LeafbotImportState: Codable, Sendable, Equatable {
     }
 }
 
+/// `PUT /api/import/transfer/file`: the export as the server read it, kept for the import that names it. Nothing has
+/// been brought over yet.
+public struct TransferPreview: Codable, Sendable, Equatable {
+    public var upload: String
+    /// What would come over and what would not, in the language asked for.
+    public var lines: [String]
+    /// The files of the bots' folders, which come over only when asked for, and their size in bytes.
+    public var files: UInt64
+    public var bytes: UInt64
+
+    public init(upload: String, lines: [String], files: UInt64, bytes: UInt64) {
+        self.upload = upload
+        self.lines = lines
+        self.files = files
+        self.bytes = bytes
+    }
+}
+
+/// `POST /api/import/transfer`: imports the export sent before.
+public struct StartTransferImport: Codable, Sendable, Equatable {
+    public var upload: String
+    /// The bots' folders and the one they share come over too.
+    public var files: Bool?
+
+    public init(upload: String, files: Bool? = nil) {
+        self.upload = upload
+        self.files = files
+    }
+}
+
 /// `GET /api/catalog`: the ready-made bots and the skills any bot can take, in the language the app asks in.
 public struct Catalog: Codable, Sendable, Equatable {
     /// The ready-made bots shown first.

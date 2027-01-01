@@ -118,7 +118,7 @@ fn size(dir: &Path) -> u64 {
 }
 
 /// Free bytes under the data folder; none where it cannot be read.
-fn free_space(dir: &Path) -> Option<u64> {
+pub(crate) fn free_space(dir: &Path) -> Option<u64> {
     #[cfg(unix)]
     {
         rustix::fs::statvfs(dir).ok().map(|s| s.f_bavail.saturating_mul(s.f_frsize))

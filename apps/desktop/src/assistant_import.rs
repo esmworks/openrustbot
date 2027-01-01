@@ -6,6 +6,8 @@
 //! machine; so does a key the files only name by its environment variable. Only a skill's `SKILL.md` comes over, not
 //! the files beside it, and a skill is not written over one of the same name the bot already has.
 
+pub mod transfer;
+
 use std::path::Path;
 
 use rune::{El, Tx};

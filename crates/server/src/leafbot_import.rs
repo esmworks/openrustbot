@@ -1,6 +1,7 @@
 //! A Leaf Bot backup imported from an app instead of the command line: the owner sends the file, then its password,
-//! and reads the report once the import is done. One import runs at a time. The file is kept only until it is read,
-//! or for an hour when its password never comes; the password is never written down.
+//! and reads the report once the import is done. One import runs at a time, of whatever kind (`transfer_import` brings
+//! another and shares what keeps and runs them here). The file is kept only until it is read, or for an hour when the
+//! import is never started; the password is never written down.
 
 use crate::App;
 use crate::access::Caller;
@@ -17,7 +18,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
 
-/// How long a backup sent waits for its password.
+/// How long a file sent waits for its import to be started.
 const KEEP_UPLOAD: Duration = Duration::from_secs(60 * 60);
 const UPLOAD_PREFIX: &str = ".leafbot-upload-";
 const WORK_PREFIX: &str = ".leafbot-import";
@@ -40,13 +41,23 @@ struct Upload {
     at: Instant,
 }
 
+/// What an import reads. An app shows each kind's last import in a place of its own.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Leafbot,
+    Transfer,
+}
+
+/// What an import did, line by line, in a language.
+pub(crate) type Lines = Box<dyn Fn(Locale) -> Vec<String> + Send>;
+
 #[derive(Default)]
 enum Run {
     #[default]
     Idle,
-    Running,
-    Done(Box<crate::leafbot::Report>),
-    Failed(Text),
+    Running(Kind),
+    Done(Kind, Lines),
+    Failed(Kind, Text),
 }
 
 impl Imports {
@@ -73,7 +84,7 @@ pub fn clear_leftovers(data_dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn owner_only(caller: &Caller) -> Result<(), Failure> {
+pub(crate) fn owner_only(caller: &Caller) -> Result<(), Failure> {
     if caller.role != Role::Owner {
         return Err(Failure(StatusCode::FORBIDDEN, ErrorCode::Forbidden, Key::ImportOwnerOnly.into()));
     }
@@ -84,16 +95,15 @@ fn busy() -> Failure {
     Failure(StatusCode::CONFLICT, ErrorCode::Busy, Key::ImportBusy.into())
 }
 
-async fn remove(path: Option<PathBuf>) {
+pub(crate) async fn remove(path: Option<PathBuf>) {
     if let Some(path) = path {
         let _ = tokio::fs::remove_file(path).await;
     }
 }
 
-/// `PUT /api/import/leafbot/file`: keeps the backup the body holds, in place of one sent before.
-pub async fn upload(State(app): State<Arc<App>>, axum::Extension(caller): axum::Extension<Caller>, b: axum::body::Body) -> Result<Json<LeafbotUpload>, Failure> {
-    owner_only(&caller)?;
-    if matches!(app.leafbot_imports.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).run, Run::Running) {
+/// Writes a request's body to a file of its own under the data folder; its id and path.
+pub(crate) async fn receive(app: &App, b: axum::body::Body) -> Result<(String, PathBuf), Failure> {
+    if matches!(app.leafbot_imports.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).run, Run::Running(_)) {
         return Err(busy());
     }
     let id = crate::new_id();
@@ -120,34 +130,55 @@ pub async fn upload(State(app): State<Arc<App>>, axum::Extension(caller): axum::
     }
     .await;
     match written {
-        Ok(true) => {}
+        Ok(true) => Ok((id, path)),
         Ok(false) => {
             remove(Some(path)).await;
-            return Err(Failure(StatusCode::PAYLOAD_TOO_LARGE, ErrorCode::BadRequest, Text::with(Key::ImportTooLarge, [("gb", (MAX_UPLOAD >> 30).to_string())])));
+            Err(Failure(StatusCode::PAYLOAD_TOO_LARGE, ErrorCode::BadRequest, Text::with(Key::ImportTooLarge, [("gb", (MAX_UPLOAD >> 30).to_string())])))
         }
         Err(e) => {
             remove(Some(path)).await;
-            return Err(e.into());
+            Err(e.into())
         }
     }
-    let before = app.leafbot_imports.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).upload.replace(Upload { id: id.clone(), path, at: Instant::now() });
+}
+
+/// Keeps a file received for the import that names it, in place of one sent before, and removes it when none does in
+/// time.
+pub(crate) async fn keep(app: &Arc<App>, id: String, path: PathBuf) {
+    let before = app.leafbot_imports.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).upload.replace(Upload { id, path, at: Instant::now() });
     remove(before.map(|u| u.path)).await;
+    let app = Arc::downgrade(app);
+    tokio::spawn(async move {
+        tokio::time::sleep(KEEP_UPLOAD).await;
+        let Some(app) = app.upgrade() else { return };
+        let stale = Imports::expired(&mut app.leafbot_imports.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
+        remove(stale).await;
+    });
+}
+
+/// `PUT /api/import/leafbot/file`: keeps the backup the body holds, in place of one sent before.
+pub async fn upload(State(app): State<Arc<App>>, axum::Extension(caller): axum::Extension<Caller>, b: axum::body::Body) -> Result<Json<LeafbotUpload>, Failure> {
+    owner_only(&caller)?;
+    let (id, path) = receive(&app, b).await?;
+    keep(&app, id.clone(), path).await;
     Ok(Json(LeafbotUpload { upload: id }))
 }
 
-/// `POST /api/import/leafbot`: imports the backup sent before. It runs on after the answer; `GET` follows it.
-pub async fn start(State(app): State<Arc<App>>, axum::Extension(caller): axum::Extension<Caller>, b: Body<StartLeafbotImport>) -> Result<StatusCode, Failure> {
-    owner_only(&caller)?;
-    let given = body(b)?;
+/// Runs `work` on the file sent before as `upload`, and keeps what came of it. It runs on after the answer. `told` puts
+/// a failure in the person's words.
+pub(crate) async fn begin<F>(app: Arc<App>, kind: Kind, upload: &str, work: impl FnOnce(Arc<App>, PathBuf) -> F, told: fn(&anyhow::Error) -> Text) -> Result<StatusCode, Failure>
+where
+    F: Future<Output = anyhow::Result<Lines>> + Send + 'static,
+{
     let (path, stale) = {
         let mut inner = app.leafbot_imports.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if matches!(inner.run, Run::Running) {
+        if matches!(inner.run, Run::Running(_)) {
             return Err(busy());
         }
         let stale = Imports::expired(&mut inner);
-        match inner.upload.take_if(|u| u.id == given.upload) {
+        match inner.upload.take_if(|u| u.id == upload) {
             Some(u) => {
-                inner.run = Run::Running;
+                inner.run = Run::Running(kind);
                 (Some(u.path), stale)
             }
             None => (None, stale),
@@ -157,25 +188,32 @@ pub async fn start(State(app): State<Arc<App>>, axum::Extension(caller): axum::E
     let Some(path) = path else {
         return Err(Failure(StatusCode::NOT_FOUND, ErrorCode::NotFound, Key::ImportNoUpload.into()));
     };
-    let running = app.clone();
-    let work = tokio::spawn(async move {
-        let result = crate::leafbot::import(&running, &path, &given.password).await;
-        (result, path)
-    });
+    let work = tokio::spawn(work(app.clone(), path.clone()));
     tokio::spawn(async move {
-        let (run, path) = match work.await {
-            Ok((Ok(report), path)) => (Run::Done(Box::new(report)), Some(path)),
-            Ok((Err(e), path)) => {
-                tracing::warn!(error = %format!("{e:#}"), "a Leaf Bot import failed");
-                (Run::Failed(failure_text(&e)), Some(path))
+        let run = match work.await {
+            Ok(Ok(lines)) => Run::Done(kind, lines),
+            Ok(Err(e)) => {
+                tracing::warn!(error = %format!("{e:#}"), "an import failed");
+                Run::Failed(kind, told(&e))
             }
-            // The import panicked; its file is left for the next start to remove.
-            Err(_) => (Run::Failed(Key::Internal.into()), None),
+            // The import panicked.
+            Err(_) => Run::Failed(kind, Key::Internal.into()),
         };
-        remove(path).await;
+        remove(Some(path)).await;
         app.leafbot_imports.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).run = run;
     });
     Ok(StatusCode::ACCEPTED)
+}
+
+/// `POST /api/import/leafbot`: imports the backup sent before. It runs on after the answer; `GET` follows it.
+pub async fn start(State(app): State<Arc<App>>, axum::Extension(caller): axum::Extension<Caller>, b: Body<StartLeafbotImport>) -> Result<StatusCode, Failure> {
+    owner_only(&caller)?;
+    let given = body(b)?;
+    let work = |app: Arc<App>, path: PathBuf| async move {
+        let report = crate::leafbot::import(&app, &path, &given.password).await?;
+        Ok(Box::new(move |locale| report.lines(locale)) as Lines)
+    };
+    begin(app, Kind::Leafbot, &given.upload, work, failure_text).await
 }
 
 /// Why an import failed, in the person's words where the catalog has them.
@@ -195,22 +233,30 @@ fn failure_text(e: &anyhow::Error) -> Text {
 /// `GET /api/import/leafbot`: the last import, in the language the request asks for.
 pub async fn status(State(app): State<Arc<App>>, axum::Extension(caller): axum::Extension<Caller>, headers: HeaderMap) -> Result<Json<LeafbotImport>, Failure> {
     owner_only(&caller)?;
-    let locale = headers
+    Ok(Json(shown(&app, Kind::Leafbot, locale_of(&app, &caller, &headers)).await))
+}
+
+pub(crate) fn locale_of(app: &App, caller: &Caller, headers: &HeaderMap) -> Locale {
+    headers
         .get(header::ACCEPT_LANGUAGE)
         .and_then(|h| h.to_str().ok())
         .map(Locale::from_accept_language)
-        .unwrap_or_else(|| app.locale_of(&caller.person.id));
+        .unwrap_or_else(|| app.locale_of(&caller.person.id))
+}
+
+/// The last import when it was of this kind.
+pub(crate) async fn shown(app: &App, kind: Kind, locale: Locale) -> LeafbotImport {
     let (shown, stale) = {
         let mut inner = app.leafbot_imports.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let stale = Imports::expired(&mut inner);
         let shown = match &inner.run {
-            Run::Idle => LeafbotImport { state: LeafbotImportState::Idle, ..Default::default() },
-            Run::Running => LeafbotImport { state: LeafbotImportState::Running, ..Default::default() },
-            Run::Done(report) => LeafbotImport { state: LeafbotImportState::Done, lines: report.lines(locale), error: None },
-            Run::Failed(why) => LeafbotImport { state: LeafbotImportState::Failed, lines: vec![], error: Some(why.render(locale)) },
+            Run::Running(k) if *k == kind => LeafbotImport { state: LeafbotImportState::Running, ..Default::default() },
+            Run::Done(k, lines) if *k == kind => LeafbotImport { state: LeafbotImportState::Done, lines: lines(locale), error: None },
+            Run::Failed(k, why) if *k == kind => LeafbotImport { state: LeafbotImportState::Failed, lines: vec![], error: Some(why.render(locale)) },
+            _ => LeafbotImport { state: LeafbotImportState::Idle, ..Default::default() },
         };
         (shown, stale)
     };
     remove(stale).await;
-    Ok(Json(shown))
+    shown
 }

@@ -179,7 +179,7 @@ pub(crate) use chats::group_info;
 use chats::{chat_changed, insert_chat, pinned_of};
 use messages::{after_last, load_message, write_message};
 use turns::{bot_message, plain_text, save_parts, status_str};
-pub use import::{ImportBot, ImportChat, ImportNote, ImportRoom, ImportRoutine, Imported, Written};
+pub use import::{ImportBot, ImportChat, ImportHold, ImportNote, ImportRoom, ImportRoutine, Imported, Written};
 
 impl Hub {
     pub fn new(conn: SqliteConnection, read: SqlitePool) -> Self {

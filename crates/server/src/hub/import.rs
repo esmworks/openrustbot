@@ -14,6 +14,8 @@ pub struct Imported {
     pub photo: Option<String>,
     /// Id, name, position.
     pub groups: Vec<(String, String, i64)>,
+    /// By the bot's id; a bot without one comes in as a new bot is.
+    pub holds: std::collections::HashMap<String, ImportHold>,
     pub bots: Vec<ImportBot>,
     pub chats: Vec<ImportChat>,
     /// Sorted by time.
@@ -56,6 +58,17 @@ pub struct ImportRoutine {
     pub notes: Vec<protocol::FlowNote>,
     /// The instruction as an import before inputs came over wrote it: its inputs' values in place of their names.
     pub baked_prompt: String,
+}
+
+/// What holds a bot that comes over, and where its turns go on. Written with the bot itself: one that is here for a moment
+/// without its limits, or for good when the import is cut short, could do more than its owner let it.
+#[derive(Debug, Default)]
+pub struct ImportHold {
+    /// It stays in its folders.
+    pub folder_only: bool,
+    /// It asks before each step.
+    pub asks: bool,
+    pub fallbacks: Vec<protocol::FallbackTarget>,
 }
 
 #[derive(Debug)]
@@ -190,6 +203,10 @@ impl Hub {
             .await?;
             if done.rows_affected() == 1 {
                 written.bots += 1;
+                let hold = data.holds.get(&b.id);
+                if let Some(hold) = hold {
+                    write_hold(&mut tx, &b.id, hold).await?;
+                }
                 let bot = protocol::Bot {
                     id: b.id.clone(),
                     name: b.name.clone(),
@@ -202,6 +219,8 @@ impl Hub {
                     effort: b.effort.clone(),
                     engine: Some(b.engine.clone()),
                     archived: b.archived_at.map(|_| true),
+                    folder_only: hold.is_some_and(|h| h.folder_only),
+                    approval: hold.filter(|h| h.asks).map(|_| "ask".into()),
                     owner: Some(owner.into()),
                     ..Default::default()
                 };
@@ -418,6 +437,15 @@ impl Hub {
         }
         Ok(written)
     }
+}
+
+async fn write_hold(tx: &mut SqliteConnection, bot: &str, hold: &ImportHold) -> anyhow::Result<()> {
+    let approval = if hold.asks { "ask" } else { "full" };
+    sqlx::query("UPDATE bots SET folder_only = ?, approval = ? WHERE id = ?").bind(hold.folder_only).bind(approval).bind(bot).execute(&mut *tx).await?;
+    if !hold.fallbacks.is_empty() {
+        sqlx::query("INSERT OR REPLACE INTO bot_fallbacks (bot, targets) VALUES (?, ?)").bind(bot).bind(serde_json::to_string(&hold.fallbacks)?).execute(&mut *tx).await?;
+    }
+    Ok(())
 }
 
 /// Makes a chat the group chat of `room`: each bot with a session of its own, and its people. What is there already

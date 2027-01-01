@@ -4204,6 +4204,7 @@ dependencies = [
  "system-proxy",
  "tar",
  "tempfile",
+ "thiserror 2.0.21",
  "ticket",
  "tokio",
  "tokio-rustls",
@@ -4215,6 +4216,7 @@ dependencies = [
  "url",
  "uuid",
  "whatsapp-rust",
+ "zip",
 ]
 
 [[package]]

@@ -102,6 +102,12 @@ pub(crate) fn entry(id: &str) -> Option<&'static Entry> {
     entries().iter().find(|e| e.id == id)
 }
 
+/// The entry whose server answers at `url`.
+pub(crate) fn entry_at(url: &str) -> Option<&'static Entry> {
+    let plain = |u: &str| u.trim().trim_end_matches('/').to_ascii_lowercase();
+    entries().iter().find(|e| plain(&e.url) == plain(url))
+}
+
 /// The family of a catalog entry's registered app, if it has one.
 pub(crate) fn family(catalog: Option<&str>) -> Option<&'static str> {
     entry(catalog?)?.client.as_ref()?.family.as_deref()

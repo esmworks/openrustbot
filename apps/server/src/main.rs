@@ -70,6 +70,9 @@ enum Command {
     /// Bring the owner's bots, groups, conversations and messages over from a backup of the earlier Leaf Bot app.
     /// Stop the server first. Running it again adds only what is new.
     ImportLeafbot(ImportArgs),
+    /// Bring bots over from an OpenBot export: the .zip, or the folder it was unpacked into. Stop the server first;
+    /// `--preview` only reads the file. Running it again adds only what is new.
+    ImportTransfer(TransferArgs),
     /// Link the running server to an account: to openrustbot.com with an install code from its "Add a server" page, or to
     /// the server's own account service with the token from its server list. People the owner invites can then sign
     /// in to this server.
@@ -161,6 +164,72 @@ struct ImportArgs {
     /// A file whose first line is the backup's password. Without it: `OPENRUSTBOT_IMPORT_PASSWORD`.
     #[arg(long)]
     password_file: Option<PathBuf>,
+    /// The server's secret key, as it is given to the server (32 bytes, base64). Without it, `<data-dir>/secret-key`.
+    #[arg(long, env = "OPENRUSTBOT_SECRET_KEY", hide_env_values = true)]
+    secret_key: Option<String>,
+}
+
+/// Opens a stopped server's data for an import, and holds it so that no server starts on it meanwhile.
+async fn open_for_import(data_dir: &std::path::Path, secret_key: Option<&str>) -> anyhow::Result<(std::fs::File, std::sync::Arc<server::App>)> {
+    let lock = server::lock_data_dir(data_dir)?;
+    // A server that has run here keeps its key in the folder or is given it: opening its data without the key
+    // would make a new one beside it and read nothing that was sealed with the old.
+    if data_dir.join(server::db_seal::DB).exists() && server::secrets::Sealer::read(data_dir, secret_key)?.is_none() {
+        anyhow::bail!(
+            "{} has no secret-key file; give the server's key with --secret-key or OPENRUSTBOT_SECRET_KEY",
+            data_dir.display()
+        );
+    }
+    let app = server::open(server::Config {
+        data_dir: data_dir.to_owned(),
+        listen: SocketAddr::from(([127, 0, 0, 1], 0)),
+        engine: server::EngineChoice::Claude(engine::claude::ClaudeConfig {
+            bin: "claude".into(),
+            model: None,
+            config_dir: None,
+            scrub_env: true,
+            transcript: None,
+            sandbox: Some(engine::claude::Sandbox { hidden: vec![std::path::absolute(data_dir)?], around: false }),
+        }),
+        extra_hosts: vec![],
+        idle_close: std::time::Duration::from_secs(1),
+        access_key: None,
+        codezal: Default::default(),
+        codex: Default::default(),
+        agents: Default::default(),
+        secret_key: secret_key.map(str::to_owned),
+        public_url: None,
+        access_poll: std::time::Duration::from_secs(60),
+        card_waits: Default::default(),
+        reaction_wait: server::reactions::WAIT,
+        live_origin: None,
+        assistants: true,
+        local: false,
+        relay: None,
+        reports: None,
+    })
+    .await?;
+    Ok((lock, app))
+}
+
+fn print_lines(report: &server::transfer::Report) {
+    for line in report.lines(server::Locale::En) {
+        println!("{line}");
+    }
+}
+
+#[derive(clap::Args)]
+struct TransferArgs {
+    /// The exported .zip, or the folder it was unpacked into.
+    export: PathBuf,
+    #[arg(long, env = "OPENRUSTBOT_DATA_DIR", default_value = "data")]
+    data_dir: PathBuf,
+    /// Say what would come over and what would not, and change nothing.
+    #[arg(long)]
+    preview: bool,
+    /// Bring the files of the bots' folders and of the one they share too.
+    #[arg(long)]
+    with_files: bool,
     /// The server's secret key, as it is given to the server (32 bytes, base64). Without it, `<data-dir>/secret-key`.
     #[arg(long, env = "OPENRUSTBOT_SECRET_KEY", hide_env_values = true)]
     secret_key: Option<String>,
@@ -350,48 +419,21 @@ async fn main() -> anyhow::Result<()> {
                 None => std::env::var("OPENRUSTBOT_IMPORT_PASSWORD")
                     .map_err(|_| anyhow::anyhow!("give the backup's password with --password-file or OPENRUSTBOT_IMPORT_PASSWORD"))?,
             };
-            let _lock = server::lock_data_dir(&a.data_dir)?;
-            // A server that has run here keeps its key in the folder or is given it: opening its data without the key
-            // would make a new one beside it and read nothing that was sealed with the old.
-            if a.data_dir.join(server::db_seal::DB).exists() && server::secrets::Sealer::read(&a.data_dir, a.secret_key.as_deref())?.is_none() {
-                anyhow::bail!(
-                    "{} has no secret-key file; give the server's key with --secret-key or OPENRUSTBOT_SECRET_KEY",
-                    a.data_dir.display()
-                );
-            }
-            let app = server::open(server::Config {
-                data_dir: a.data_dir.clone(),
-                listen: SocketAddr::from(([127, 0, 0, 1], 0)),
-                engine: server::EngineChoice::Claude(engine::claude::ClaudeConfig {
-                    bin: "claude".into(),
-                    model: None,
-                    config_dir: None,
-                    scrub_env: true,
-                    transcript: None,
-                    sandbox: Some(engine::claude::Sandbox { hidden: vec![std::path::absolute(&a.data_dir)?], around: false }),
-                }),
-                extra_hosts: vec![],
-                idle_close: std::time::Duration::from_secs(1),
-                access_key: None,
-                codezal: Default::default(),
-                codex: Default::default(),
-                agents: Default::default(),
-                secret_key: a.secret_key.clone(),
-                public_url: None,
-                access_poll: std::time::Duration::from_secs(60),
-                card_waits: Default::default(),
-                reaction_wait: server::reactions::WAIT,
-                live_origin: None,
-                assistants: true,
-                local: false,
-                relay: None,
-                reports: None,
-            })
-            .await?;
+            let (_lock, app) = open_for_import(&a.data_dir, a.secret_key.as_deref()).await?;
             let r = server::leafbot::import(&app, &a.backup, &password).await?;
             for line in r.lines(server::Locale::En) {
                 println!("{line}");
             }
+            Ok(())
+        }
+        Some(Command::ImportTransfer(a)) => {
+            // Read for no one in particular: the lines are the same for everyone.
+            if a.preview {
+                print_lines(&server::transfer::preview(&a.export, "")?.report);
+                return Ok(());
+            }
+            let (_lock, app) = open_for_import(&a.data_dir, a.secret_key.as_deref()).await?;
+            print_lines(&server::transfer::import(&app, &a.export, a.with_files).await?);
             Ok(())
         }
         Some(Command::Link { data_dir, server, account, token }) => {

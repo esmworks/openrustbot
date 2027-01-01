@@ -1,0 +1,16 @@
+{
+  "transfer_failed": "İçe aktarma olmadı",
+  "transfer_file_kind": "OpenBot dışa aktarımı",
+  "transfer_files": "Botların klasörlerindeki dosyalar",
+  "transfer_files_hint": "Botun burada zaten olan dosyaları korunur.",
+  "transfer_hint": "Bir OpenBot dışa aktarımındaki (.zip) botları bu sunucuya getirir: talimatları, becerileri, notları, rutinleri, yedek modelleri ve bağlantıları. Hiçbir şey eklenmeden önce nelerin geleceğini görürsünüz. Rutinler kapalı gelir; girişler ve anahtarlar dosyada hiç bulunmaz.",
+  "transfer_no_file": "Dosya seçilmedi",
+  "transfer_pick": "Dosya seç…",
+  "transfer_pick_failed": "Dosya seçilemedi: {{why}}",
+  "transfer_preview": "Gelecekler",
+  "transfer_reading": "Dosya gönderiliyor ve okunuyor; büyük bir dosyada bu biraz sürebilir.",
+  "transfer_report": "İçe aktarmanın yaptıkları",
+  "transfer_start": "İçe aktar",
+  "transfer_title": "OpenBot'tan içe aktar",
+  "transfer_working": "İçe aktarılıyor; büyük bir dosyada bu biraz sürebilir."
+}

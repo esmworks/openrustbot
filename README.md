@@ -178,6 +178,8 @@ are in [Installing the server](docs/install.md#running-the-server-in-docker).
 OpenRustBot replaces the earlier Leaf Bot app and does not update it in place. What changes, and how to bring the
 data over from a backup, is in [Moving from the earlier Leaf Bot app](docs/leaf-bot.md).
 
+Bots can also be brought over from an OpenBot export, with a preview first: [Bringing bots over](docs/import-bots.md).
+
 ## Trademarks
 
 Rust and the Rust logo are trademarks of the Rust Foundation. This project is not affiliated with or endorsed by the

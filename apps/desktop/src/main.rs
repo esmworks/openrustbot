@@ -27,7 +27,7 @@
 //! `--open problem:<id>` the server's problems with that one open; `--open server:<name>` (or `server:here`) moves to that server and `--open server-add:<link>` adds one;
 //! `--setup` decides the server's setup as for a person (`setup`), and `--setup ai`, `model` or `bots` shows it on that step;
 //! `--open connection-add:gmail`, `connection-add:<address>`, `key-add`, `login-add`, `contact-add` and `card-add` open those forms, `login-import:<file>` the vault's import with that file read, `import:<backup>`
-//! the Leaf Bot import with that backup chosen, `link:<address>` opens a link as one from outside the app; `--open tool:meetings`,
+//! the Leaf Bot import with that backup chosen (a `.zip`: another app's export, read), `link:<address>` opens a link as one from outside the app; `--open tool:meetings`,
 //! `meeting:<title>` and `meeting-new` show the meetings page, one meeting and the form for a new one; `--table <name>`
 //! with `--open bot:<name>` opens that table of the bot (`--table-edit` with its first cell open for writing), `--open tool:apps`
 //! the apps. `--open discover:<part>` shows Keşfet on `connections`, `bots` or `skills`; see
@@ -815,7 +815,7 @@ impl Host {
     /// answer, and an open panel has what it reads.
     fn ready(&self) -> bool {
         let Some(chat) = self.chat.as_deref() else { return false };
-        if arriving::shown(self) || !self.connected || self.switching || self.settings.server_busy {
+        if arriving::shown(self) || !self.connected || self.switching || self.settings.server_busy || self.reads_transfer() {
             return false;
         }
         // The header waits for the open bot's model list, to name its model as the list does.

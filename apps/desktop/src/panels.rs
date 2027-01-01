@@ -159,6 +159,7 @@ pub struct Settings {
     pub access_changes: Option<protocol::AccessChanges>,
     /// Bringing a backup of the earlier Leaf Bot app over.
     pub import: crate::leafbot_import::Import,
+    pub transfer: crate::assistant_import::transfer::Import,
     /// The person's name, picture and what they tell their bots.
     pub profile: crate::profile_page::Form,
     /// An invite to the account for someone the server has without one.
@@ -351,10 +352,9 @@ pub enum Loaded {
     /// A picture was not taken, and why.
     WallpaperRefused(String),
     VaultImported(protocol::VaultImportResult, protocol::VaultLogins),
-    /// The server's last import of a Leaf Bot backup.
-    LeafbotImport(protocol::LeafbotImport),
-    /// Sending a backup or starting its import failed, and why.
-    LeafbotImportFailed(String),
+    /// The server's last import of a Leaf Bot backup, or why sending one or starting its import failed.
+    LeafbotImport(Result<protocol::LeafbotImport, String>),
+    TransferImport(crate::assistant_import::transfer::News),
     Sessions(Vec<protocol::ServerSession>),
     Factor(crate::second_factor::News),
     Pair(protocol::account::PairCode),
@@ -616,8 +616,8 @@ impl Host {
             Loaded::Wallpaper(on) => self.wallpaper_taken(on),
             Loaded::WallpaperRefused(why) => self.wallpaper_refused(why),
             Loaded::VaultImported(done, list) => self.vault_imported(done, list),
-            Loaded::LeafbotImport(shown) => self.leafbot_import_loaded(shown),
-            Loaded::LeafbotImportFailed(why) => self.leafbot_import_failed(why),
+            Loaded::LeafbotImport(news) => self.leafbot_import_news(news),
+            Loaded::TransferImport(news) => self.transfer_news(news),
             Loaded::Push(push) => self.settings.notices.push = Some(push),
             Loaded::VaultKeyAdded(keys) => {
                 let f = &mut self.settings.connect;

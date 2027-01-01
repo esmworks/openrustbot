@@ -281,18 +281,23 @@ pub(crate) async fn free_at(app: &App, chat: &ChatRow, now: i64) -> Option<i64> 
     first
 }
 
+/// Whether there is such an engine here, and it takes such a model.
+pub(crate) fn runs(engine: &str, model: Option<&str>) -> bool {
+    let known = own_account(engine).is_some() || engine == "codezal" || engine::agents::spec(engine).is_some();
+    known
+        && match model {
+            Some(m) => crate::routine_model::suits(engine, m) && crate::routine_model::checked(engine, Some(m), 1).is_ok(),
+            None => engine != "codezal",
+        }
+}
+
 async fn cleaned(app: &App, me: &Person, list: Vec<FallbackTarget>) -> Result<Vec<FallbackTarget>, Failure> {
     let added = crate::ai_accounts::list(app).await?;
     let word = |w: Option<String>| w.map(|w| w.trim().to_owned()).filter(|w| !w.is_empty());
     let mut out: Vec<FallbackTarget> = vec![];
     for t in list {
         let t = FallbackTarget { engine: t.engine.trim().to_owned(), model: word(t.model), account: word(t.account) };
-        let known = own_account(&t.engine).is_some() || t.engine == "codezal" || engine::agents::spec(&t.engine).is_some();
-        let model_fits = match &t.model {
-            Some(m) => crate::routine_model::suits(&t.engine, m) && crate::routine_model::checked(&t.engine, Some(m), 1).is_ok(),
-            None => t.engine != "codezal",
-        };
-        if !known || !model_fits {
+        if !runs(&t.engine, t.model.as_deref()) {
             return Err(bad(Key::FallbackTargetModel));
         }
         let account_fits = t.account.as_ref().is_none_or(|a| own_account(&t.engine).is_some() && (a == DEFAULT_ACCOUNT || added.iter().any(|x| x.id == *a && x.kind == t.engine)));

@@ -1,0 +1,16 @@
+{
+  "transfer_failed": "The import did not go through",
+  "transfer_file_kind": "OpenBot export",
+  "transfer_files": "The files in the bots' folders",
+  "transfer_files_hint": "Files a bot already has here are kept.",
+  "transfer_hint": "Brings bots from an OpenBot export (.zip) to this server: their instructions, skills, notes, routines, backup models and connections. You see what would come over before anything is added. Routines come in off; sign-ins and keys are never in the file.",
+  "transfer_no_file": "No export chosen",
+  "transfer_pick": "Choose export…",
+  "transfer_pick_failed": "The file could not be chosen: {{why}}",
+  "transfer_preview": "What would come over",
+  "transfer_reading": "Sending the file and reading it; this can take a while for a large one.",
+  "transfer_report": "What the import did",
+  "transfer_start": "Import",
+  "transfer_title": "Import from OpenBot",
+  "transfer_working": "Importing; this can take a while for a large file."
+}

@@ -319,6 +319,38 @@ fn write_new_inside_now(root: &Path, folders: &[String], name: &str, bytes: &[u8
     bail!("{} has no free name for {name}", dir.display())
 }
 
+/// A new file at `rest` under `root`, open for writing, with its path; none when something by that name is there, a link
+/// included. Its folders are made as [`write_inside`] makes them.
+#[cfg(unix)]
+pub(crate) fn new_file_inside(root: &Path, rest: &[String], executable: bool) -> anyhow::Result<Option<(std::fs::File, PathBuf)>> {
+    use rustix::fs::{Mode, OFlags, openat};
+    let Some((last, folders)) = rest.split_last() else { bail!("no file name") };
+    check_names(rest)?;
+    let (dir, mut path) = folder_inside(root, folders)?;
+    path.push(last);
+    let mode = Mode::from_raw_mode(if executable { 0o755 } else { 0o644 });
+    match openat(&dir, last.as_str(), OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC, mode) {
+        Ok(fd) => Ok(Some((std::fs::File::from(fd), path))),
+        Err(rustix::io::Errno::EXIST) => Ok(None),
+        Err(e) => Err(std::io::Error::from(e)).with_context(|| format!("write {}", path.display())),
+    }
+}
+
+/// Windows lets only an administrator make a link, which an agent's command is not.
+#[cfg(not(unix))]
+pub(crate) fn new_file_inside(root: &Path, rest: &[String], _executable: bool) -> anyhow::Result<Option<(std::fs::File, PathBuf)>> {
+    check_names(rest)?;
+    let path = rest.iter().fold(root.to_path_buf(), |p, part| p.join(part));
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).with_context(|| format!("make {}", dir.display()))?;
+    }
+    match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+        Ok(file) => Ok(Some((file, path))),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(None),
+        Err(e) => Err(e).with_context(|| format!("write {}", path.display())),
+    }
+}
+
 #[cfg(unix)]
 fn write_inside_now(root: &Path, rest: &[String], bytes: &[u8]) -> anyhow::Result<PathBuf> {
     use rustix::fs::{AtFlags, Mode, OFlags, openat, unlinkat};

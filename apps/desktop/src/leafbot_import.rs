@@ -103,7 +103,7 @@ impl Host {
             return;
         }
         let api = self.api.clone();
-        self.job(async move { Ok(Loaded::LeafbotImport(api.leafbot_import().await?)) });
+        self.job(async move { Ok(Loaded::LeafbotImport(Ok(api.leafbot_import().await?))) });
     }
 
     fn pick_leafbot_backup(&mut self, tx: &mut Tx) {
@@ -134,14 +134,20 @@ impl Host {
                 api.start_leafbot_import(&protocol::StartLeafbotImport { upload, password }).await?;
                 ended(api).await
             };
-            Ok(match run.await {
-                Ok(shown) => Loaded::LeafbotImport(shown),
-                Err(e) => Loaded::LeafbotImportFailed(format!("{e:#}")),
-            })
+            Ok(Loaded::LeafbotImport(run.await.map_err(|e| format!("{e:#}"))))
         });
     }
 
-    pub(crate) fn leafbot_import_loaded(&mut self, shown: protocol::LeafbotImport) {
+    pub(crate) fn leafbot_import_news(&mut self, news: Result<protocol::LeafbotImport, String>) {
+        let shown = match news {
+            Ok(shown) => shown,
+            Err(why) => {
+                let f = &mut self.settings.import;
+                f.working = false;
+                f.error = Some(why);
+                return;
+            }
+        };
         let running = shown.state == LeafbotImportState::Running;
         let f = &mut self.settings.import;
         f.shown = Some(shown);
@@ -149,20 +155,9 @@ impl Host {
             // Started earlier, from here or another app: followed to its end.
             f.working = true;
             let api = self.api.clone();
-            self.job(async move {
-                Ok(match ended(api).await {
-                    Ok(shown) => Loaded::LeafbotImport(shown),
-                    Err(e) => Loaded::LeafbotImportFailed(format!("{e:#}")),
-                })
-            });
+            self.job(async move { Ok(Loaded::LeafbotImport(ended(api).await.map_err(|e| format!("{e:#}")))) });
         } else if !running {
             f.working = false;
         }
-    }
-
-    pub(crate) fn leafbot_import_failed(&mut self, why: String) {
-        let f = &mut self.settings.import;
-        f.working = false;
-        f.error = Some(why);
     }
 }

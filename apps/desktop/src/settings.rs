@@ -193,7 +193,7 @@ fn page(s: &Host, p: &Pal, leading: f32) -> El {
         Tab::Usage => crate::usage::section(s, p),
         Tab::Problems => crate::problems::section(s, p),
         Tab::Connection => connection(s, p),
-        Tab::Import => crate::leafbot_import::view(s, p).into_iter().chain(std::iter::once(crate::assistant_import::card_of(s, p))).collect(),
+        Tab::Import => crate::leafbot_import::view(s, p).into_iter().chain(crate::assistant_import::transfer::view(s, p)).chain(std::iter::once(crate::assistant_import::card_of(s, p))).collect(),
         Tab::Features => crate::features::view(s, p),
         Tab::About => about(s, p),
         Tab::ThisMac => crate::this_mac::settings(s, p),
@@ -901,7 +901,10 @@ impl Host {
             Tab::Vault => self.load_vault(),
             Tab::Notices => self.load_push(),
             Tab::WhatsApp => self.open_whatsapp_page(),
-            Tab::Import => self.load_leafbot_import(),
+            Tab::Import => {
+                self.load_leafbot_import();
+                self.load_transfer_import();
+            }
             Tab::Connection => {
                 self.openrustbot_open();
                 self.check_here();
