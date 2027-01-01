@@ -306,6 +306,12 @@ async fn ready(app: &App, task: &Task, bot: &Bot) -> Res<String> {
         } else if old.state == WorktreeState::Open {
             again(app, old).await?;
             return Ok(String::new());
+        } else if old.state == WorktreeState::Removed && branch_there(app, old).await? {
+            // The person had only the folder removed. The work on the branch is not merged, so more work goes on from
+            // it; a new branch in its place would leave it where no one is shown it.
+            again(app, old).await?;
+            set(app, &task.id, WorktreeState::Open, None).await?;
+            return Ok(String::new());
         }
     }
     let git = Git::new(&app.config.data_dir, None).await?;
@@ -351,6 +357,12 @@ async fn ready(app: &App, task: &Task, bot: &Bot) -> Res<String> {
     } else {
         String::new()
     })
+}
+
+/// Whether the branch is still there: one the project had all of went with its folder.
+async fn branch_there(app: &App, old: &Row) -> Res<bool> {
+    let git = Git::new(&app.config.data_dir, None).await?;
+    Ok(old.copy.root.is_dir() && copy::tip(&git, &old.copy.root, &old.copy.branch).await?.is_some())
 }
 
 /// The folder a task's copy is made in, empty.
@@ -644,15 +656,22 @@ pub(crate) async fn resume(app: Arc<App>) {
 }
 
 async fn resumed(app: &App) -> anyhow::Result<()> {
-    let since = now_ms();
-    type Cut = (String, Option<String>, Option<String>, Option<String>);
-    let cut: Vec<Cut> = sqlx::query_as("SELECT w.task, t.owner, t.bot, t.chat FROM task_worktrees w LEFT JOIN tasks t ON t.id = w.task WHERE w.state = 'making' AND w.at < ?")
-        .bind(since)
-        .fetch_all(&app.hub.read)
-        .await?;
-    for (task, owner, bot, chat) in cut {
-        if let (Some(owner), Some(bot), Some(chat)) = (owner, bot, chat) {
-            not_started(app, &owner, &task, &bot, &chat, Error::Refused(Key::TaskWorktreeServerStopped.into())).await?;
+    {
+        // Copies are made while this is held, so one that is being made now belongs to the server that stopped.
+        let _held = ONE_AT_A_TIME.lock().await;
+        type Cut = (String, String, Option<String>, Option<String>);
+        let cut: Vec<Cut> =
+            sqlx::query_as("SELECT t.id, t.owner, t.bot, t.chat FROM task_worktrees w JOIN tasks t ON t.id = w.task WHERE w.state = 'making'").fetch_all(&app.hub.read).await?;
+        for (task, owner, bot, chat) in cut {
+            if let Some(row) = row(app, &task).await? {
+                // Kept when its folder cannot go, and tried again when the bot starts on the task.
+                if let Err(e) = undo(app, &row).await {
+                    tracing::warn!(task, "a copy of a project that was not made whole stays: {e:#}");
+                }
+            }
+            if let (Some(bot), Some(chat)) = (bot, chat) {
+                not_started(app, &owner, &task, &bot, &chat, Error::Refused(Key::TaskWorktreeServerStopped.into())).await?;
+            }
         }
     }
     let gone: Vec<String> = sqlx::query_scalar("SELECT task FROM task_worktrees WHERE task NOT IN (SELECT id FROM tasks)").fetch_all(&app.hub.read).await?;

@@ -955,7 +955,7 @@
   "task_worktree_left_branch": "The folder is no longer on its branch {branch}, so what is in it was not taken to the branch.",
   "task_worktree_half_done": "A git operation in the folder was left half done.",
   "task_worktree_not_committed": "What was changed could not be committed to the branch: {error}",
-  "task_worktree_unsaved": "The folder stays: {count} files in it are not on the branch.",
+  "task_worktree_unsaved": "The folder stays. Files in it that are not on the branch: {count}",
   "task_worktree_holds_another": "The folder stays: there is another git repository inside it.",
   "task_worktree_moved_on": "The work has changed since you looked. Look at the changes again, then merge.",
   "task_worktree_other_branch": "The project is on {now} now, and the work started from {branch}. Switch the project to {branch} to merge.",

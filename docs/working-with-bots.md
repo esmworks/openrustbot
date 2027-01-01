@@ -198,7 +198,8 @@ unless you do. Two tasks of one project then do not meet in one folder, and the 
   `openrustbot/task-<number>`. Changes in the project that are not committed are not in it, nor is anything git does not
   keep: `.env` files, installed packages, build output. So each task installs and builds anew, and takes disk space.
   Tasks the bot began before you turned it on stay where they were begun.
-- At the end of each turn the server commits what the bot changed to that branch. The checks run in the copy.
+- At the end of each turn the server commits what the bot changed to that branch. The checks run in the copy. Installed
+  packages or build output that the project does not list in `.gitignore` are committed too, so list them there first.
 - The open task shows the branch. **Show changes** lists the files with their lines, and **Merge** then brings exactly
   what you were shown into the project and sets the task to done. Bots cannot merge this way, nor set a task to done whose
   branch is not merged.
@@ -208,6 +209,7 @@ unless you do. Two tasks of one project then do not meet in one folder, and the 
 - After a merge the copy is removed, and the branch with it. **Remove folder**, and deleting the task, remove the copy
   without merging: what was left in it is committed first and the branch stays. A copy whose work could not be put on its
   branch is kept, and the reason is shown. What git ignores in it goes with it.
+- A comment on a task whose folder you removed sends the bot back to work on from the same branch.
 - The server runs git for this without the project's hooks and without the programs its settings name, as a bot can
   change those. The checks are not run again on what a merge gives.
 - Only one who runs or administers the server can turn it on, see the changes and merge. It needs Linux or macOS and git

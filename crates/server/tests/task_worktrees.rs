@@ -9,8 +9,20 @@ mod common;
 use common::*;
 use protocol::{BotTaskWorktrees, Task, TaskChanges, TaskCheckRuns, TaskStatus, Tasks, WorktreeState};
 use serde_json::{Value, json};
+use sha2::Digest;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+const ADA: &str = "Bearer d-ada.ada-secret";
+
+/// A member of the server who does not run it.
+async fn ada(s: &Server, data: &Path) {
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(data.join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    s.app.hub.add_imported_person("p-ada", "Ada", 0, None).await.unwrap();
+    let hash: String = sha2::Sha256::digest(b"ada-secret").iter().map(|b| format!("{b:02x}")).collect();
+    sqlx::query("INSERT INTO device_sessions (id, person, secret_hash, device, created_at, last_seen_at) VALUES ('d-ada', 'p-ada', ?, 'Mac', 0, 0)").bind(hash).execute(&mut conn).await.unwrap();
+}
 
 async fn call(s: &Server, method: &str, path: &str, body: Option<Value>) -> (u16, String) {
     s.http(method, path, body.map(|b| b.to_string()).as_deref(), &[]).await
@@ -111,7 +123,7 @@ async fn two_tasks_of_one_project_are_worked_on_checked_and_merged_apart() {
     let s = Server::start(dir.path()).await;
     let bot = bot_in(&s, &root.join("web")).await;
     apart(&s, &bot).await;
-    let rule = json!({ "checks": [{ "command": "pwd; git rev-parse --abbrev-ref HEAD; cat page", "seconds": 20 }], "totalSeconds": 60, "fixes": 0 });
+    let rule = json!({ "checks": [{ "command": "pwd; git rev-parse --abbrev-ref HEAD; cat page; echo left[$(git status --porcelain)]; git log -1 --format=%s", "seconds": 20 }], "totalSeconds": 60, "fixes": 0 });
     done(&s, "PUT", &format!("/api/bots/{bot}/checks"), Some(rule)).await;
 
     let (one, two) = (give(&s, &bot, "Bir").await, give(&s, &bot, "İki").await);
@@ -130,6 +142,7 @@ async fn two_tasks_of_one_project_are_worked_on_checked_and_merged_apart() {
         let runs: TaskCheckRuns = serde_json::from_str(&done(&s, "GET", &format!("/api/tasks/{}/checks", t.id), None).await).unwrap();
         let said = &runs.runs[0].results[0].output;
         assert!(said.contains(&format!("{}/web", t.id)) && said.contains(&format!("openrustbot/task-{}", t.number)) && said.contains(text), "checked where it was worked on: {said}");
+        assert!(said.contains("left[]") && said.contains(&format!("Task #{}: ", t.number)), "what is checked is on the branch already: {said}");
     }
     assert_eq!(std::fs::read_to_string(root.join("web/page")).unwrap(), "one\n", "the person's own folder is as it was");
     assert_eq!(git(&root, &["status", "--porcelain"]), "");
@@ -163,6 +176,13 @@ async fn two_tasks_of_one_project_are_worked_on_checked_and_merged_apart() {
     assert!(!copies.join(&two.id).exists());
     assert_eq!(git(&root, &["show", "openrustbot/task-2:left"]), "left");
     assert_eq!(task(&s, &two.id).await.worktree.unwrap().state, WorktreeState::Removed);
+
+    // More work on it goes on from that branch.
+    done(&s, "POST", &format!("/api/tasks/{}/comments", two.id), Some(json!({ "text": "devam" }))).await;
+    let more = settled(&s, &two.id).await;
+    let w = more.worktree.as_ref().unwrap();
+    assert_eq!((w.state, w.branch.as_str(), w.folder), (WorktreeState::Open, "openrustbot/task-2", true));
+    assert_eq!(std::fs::read_to_string(copies.join(&two.id).join("left")).unwrap(), "left\n");
 
     // Opened again, a merged task starts from what the project is now.
     done(&s, "PATCH", &format!("/api/tasks/{}", one.id), Some(json!({ "status": "in_progress" }))).await;
@@ -246,5 +266,61 @@ async fn it_is_off_until_turned_on_for_a_git_project_and_a_copy_that_cannot_be_m
     assert!(stuck.status == TaskStatus::Blocked && stuck.worktree.is_none(), "{stuck:?}");
     assert!(stuck.comments.last().unwrap().text.contains("git"), "{:?}", stuck.comments);
     drop(kept);
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_copy_the_server_stopped_at_is_taken_back_and_the_task_waits_for_the_person() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_kept, root) = project();
+    let s = Server::start(dir.path()).await;
+    let bot = bot_in(&s, &root).await;
+    let t = give(&s, &bot, "Yarım").await;
+    settled(&s, &t.id).await;
+    s.shutdown().await;
+
+    // As it is left when the server ends while git writes the files.
+    let half = dir.path().canonicalize().unwrap().join("worktrees").join(&t.id);
+    std::fs::create_dir_all(half.parent().unwrap()).unwrap();
+    git(&root, &["worktree", "add", "-q", "-b", "openrustbot/task-1", half.to_str().unwrap()]);
+    let base = git(&root, &["rev-parse", "HEAD"]);
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(dir.path().join("openrustbot.sqlite"));
+    let mut conn = <sqlx::SqliteConnection as sqlx::Connection>::connect_with(&options).await.unwrap();
+    sqlx::query("UPDATE tasks SET status = 'in_progress' WHERE id = ?").bind(&t.id).execute(&mut conn).await.unwrap();
+    sqlx::query("INSERT INTO task_worktrees (task, root, common, path, branch, base_branch, base, state, at) VALUES (?, ?, ?, ?, 'openrustbot/task-1', 'main', ?, 'making', 1)")
+        .bind(&t.id)
+        .bind(root.to_str().unwrap())
+        .bind(root.join(".git").to_str().unwrap())
+        .bind(half.to_str().unwrap())
+        .bind(&base)
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    sqlx::Connection::close(conn).await.unwrap();
+
+    let s = Server::start(dir.path()).await;
+    let stuck = settled(&s, &t.id).await;
+    assert!(stuck.status == TaskStatus::Blocked && stuck.worktree.is_none(), "{stuck:?}");
+    assert!(stuck.comments.iter().any(|c| c.text.contains("sunucu durdu") || c.text.contains("server stopped")), "{:?}", stuck.comments);
+    assert!(!half.exists());
+    assert_eq!(git(&root, &["branch", "--list", "openrustbot/*"]), "");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn one_who_does_not_run_the_server_reaches_none_of_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    ada(&s, dir.path()).await;
+    let own = s.app.hub.create_bot("p-ada", &protocol::CreateBot { name: "Ada'nın".into(), ..Default::default() }, "script").await.unwrap().bot.id;
+    let (status, body) = s.http("POST", "/api/tasks", Some(&json!({ "title": "Onun" }).to_string()), &[("Authorization", ADA)]).await;
+    assert!((200..300).contains(&status), "{body}");
+    let hers: Task = serde_json::from_str(&body).unwrap();
+    let (setting, work) = (format!("/api/bots/{own}/task-worktrees"), format!("/api/tasks/{}/worktree", hers.id));
+    let merge = format!("{work}/merge");
+    for (method, path, body) in [("GET", &setting, None), ("PUT", &setting, Some(r#"{"on":true}"#)), ("GET", &work, None), ("DELETE", &work, None), ("POST", &merge, Some(r#"{"commit":"x"}"#))] {
+        let (status, said) = s.http(method, path, body, &[("Authorization", ADA)]).await;
+        assert_eq!(status, 403, "{method} {path}: {said}");
+    }
     s.shutdown().await;
 }

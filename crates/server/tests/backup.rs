@@ -71,6 +71,8 @@ async fn a_sealed_backup_of_an_open_server_restores_into_an_empty_folder() {
     std::fs::create_dir_all(data.join("runtimes/claude/2.1.336-darwin-arm64/package")).unwrap();
     std::fs::write(data.join("runtimes/claude/2.1.336-darwin-arm64/package/claude"), b"cli").unwrap();
     std::fs::write(data.join(protocol::LOCAL_SERVER_FILE), br#"{"pid":1,"port":7420}"#).unwrap();
+    std::fs::create_dir_all(data.join("worktrees/t1")).unwrap();
+    std::fs::write(data.join("worktrees/t1/page"), b"copied").unwrap();
 
     let archive = root.path().join("backup.orb");
     let summary = backup::backup(&data, &archive, Seal::Password(PASSWORD.into())).await.unwrap();
@@ -87,6 +89,7 @@ async fn a_sealed_backup_of_an_open_server_restores_into_an_empty_folder() {
     assert!(!manifest.files.iter().any(|f| f.path.ends_with("-wal") || f.path.ends_with("-shm")));
     assert!(!manifest.files.iter().any(|f| f.path.starts_with("runtimes/")), "installed CLIs are downloaded again, for the machine");
     assert!(!manifest.files.iter().any(|f| f.path == protocol::LOCAL_SERVER_FILE), "where the server served is not carried over");
+    assert!(!manifest.files.iter().any(|f| f.path.starts_with("worktrees/")), "a task's copy of a project is made again from its branch");
 
     // The same password in another Unicode form opens it too (NFD "ş").
     let nfd = "kestane s\u{327}ekeri 2026";
