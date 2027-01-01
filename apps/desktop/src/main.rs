@@ -72,6 +72,7 @@ mod replies_bar;
 mod learned;
 mod features;
 mod doctor;
+mod document_view;
 mod person_rules;
 mod routine_days;
 mod routine_watch_tool;

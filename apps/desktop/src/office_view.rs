@@ -1,6 +1,7 @@
 //! A Word document, a PDF or a workbook a bot sent, drawn here as the file itself: a document's pages as paper
-//! (`office_pages`), a workbook's sheets as a grid (`office_sheet`). Each is read on a thread of its own; a file that
-//! can't be read is left to Quick Look or the system's viewer, as before.
+//! (`office_pages`), a workbook's sheets as a grid (`office_sheet`). A Markdown file is drawn as the page it describes
+//! (`document_view`). Each is read on a thread of its own; a file that can't be read is left to Quick Look or the
+//! system's viewer, as before.
 
 use std::path::Path;
 
@@ -18,6 +19,7 @@ pub enum Office {
     Document,
     Pdf,
     Workbook,
+    Markdown,
 }
 
 /// Which kind a file's name says it is, if one drawn here.
@@ -27,6 +29,7 @@ pub fn office(name: &str) -> Option<Office> {
         "docx" => Some(Office::Document),
         "pdf" => Some(Office::Pdf),
         "xlsx" | "xlsm" | "xls" | "ods" => Some(Office::Workbook),
+        "md" | "markdown" => Some(Office::Markdown),
         _ => None,
     }
 }
@@ -36,6 +39,7 @@ pub fn office(name: &str) -> Option<Office> {
 pub enum Drawn {
     Pages(crate::office_pages::Pages),
     Sheets(crate::office_sheet::Book),
+    Document(std::sync::Arc<str>),
 }
 
 impl std::fmt::Debug for Drawn {
@@ -43,6 +47,7 @@ impl std::fmt::Debug for Drawn {
         match self {
             Drawn::Pages(_) => f.write_str("Pages"),
             Drawn::Sheets(book) => write!(f, "Sheets({})", book.count()),
+            Drawn::Document(words) => write!(f, "Document({} bytes)", words.len()),
         }
     }
 }
@@ -59,6 +64,7 @@ pub fn draw(at: &Path, kind: Office) -> anyhow::Result<Drawn> {
             let ext = at.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
             Drawn::Sheets(crate::office_sheet::read(&bytes, &ext)?)
         }
+        Office::Markdown => Drawn::Document(crate::document_view::words(bytes)?),
     })
 }
 
@@ -67,6 +73,7 @@ pub fn view(p: &Pal, drawn: &Drawn, width: f32) -> El {
     match drawn {
         Drawn::Pages(pages) => crate::office_pages::view(p, pages, width),
         Drawn::Sheets(book) => crate::office_sheet::view(p, book, width),
+        Drawn::Document(words) => crate::document_view::view(p, words, width),
     }
 }
 
@@ -74,7 +81,7 @@ pub fn view(p: &Pal, drawn: &Drawn, width: f32) -> El {
 pub fn tools(p: &Pal, drawn: &Drawn) -> Option<El> {
     match drawn {
         Drawn::Pages(pages) => Some(crate::office_pages::zoom_tool(p, pages)),
-        Drawn::Sheets(_) => None,
+        Drawn::Sheets(_) | Drawn::Document(_) => None,
     }
 }
 
@@ -88,10 +95,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_word_documents_pdfs_and_workbooks_are_drawn_here() {
+    fn only_word_documents_pdfs_workbooks_and_markdown_are_drawn_here() {
         assert_eq!(
             (office("a.DOCX"), office("b.xlsx"), office("c.ods"), office("d.doc"), office("e.pptx"), office("f.PDF")),
             (Some(Office::Document), Some(Office::Workbook), Some(Office::Workbook), None, None, Some(Office::Pdf))
         );
+        assert_eq!((office("g.MD"), office("h.markdown"), office("i.txt")), (Some(Office::Markdown), Some(Office::Markdown), None));
     }
 }

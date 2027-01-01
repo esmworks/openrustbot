@@ -1,10 +1,10 @@
 //! A file a bot sent, looked at inside the window instead of in another program: a PDF, a sound or an animated picture
-//! as the system's web view shows it, a Word document or a workbook drawn here (`office_view`), another office
-//! document as Quick Look draws it, a web page drawn without its scripts, words and tables as a page made here. It
-//! opens beside the chat, which stays in sight, with a bar to close it, to open the file in its own program or to save
-//! it; a window without room for both shows it in the chat's place. A file of another kind, or a run without the web
-//! view, opens in the program the computer opens such files with, as before. Pictures and videos open large over the
-//! window instead (`media_viewer`).
+//! as the system's web view shows it, a Word document, a workbook or a Markdown file drawn here (`office_view`),
+//! another office document as Quick Look draws it, a web page drawn without its scripts, words and tables as a page
+//! made here. It opens beside the chat, which stays in sight, with a bar to close it, to open the file in its own
+//! program or to save it; a window without room for both shows it in the chat's place. A file of another kind, or a run
+//! without the web view, opens in the program the computer opens such files with, as before. Pictures and videos open
+//! large over the window instead (`media_viewer`).
 
 use std::path::PathBuf;
 
@@ -70,7 +70,8 @@ pub struct Preview {
     pub source: Source,
     pub name: String,
     pub at: PathBuf,
-    /// The file drawn here, for a Word document or a workbook that could be read; the web view shows the rest.
+    /// The file drawn here, for a Word document, a workbook or a Markdown file that could be read; the web view shows
+    /// the rest.
     pub drawn: Option<crate::office_view::Drawn>,
     /// For a web page, whether its source is shown rather than the page.
     pub code: bool,
@@ -98,7 +99,7 @@ fn kind(name: &str) -> Option<Kind> {
         "html" | "htm" => Kind::Page,
         "docx" | "doc" | "xlsx" | "xls" | "pptx" | "ppt" | "odt" | "ods" | "odp" | "rtf" | "pages" | "numbers" | "key" => Kind::Look,
         "csv" | "tsv" => Kind::Table,
-        "txt" | "md" | "log" | "json" | "yaml" | "yml" | "toml" | "xml" | "ini" | "conf" | "sql" | "rs" | "py"
+        "txt" | "md" | "markdown" | "log" | "json" | "yaml" | "yml" | "toml" | "xml" | "ini" | "conf" | "sql" | "rs" | "py"
         | "js" | "ts" | "sh" | "swift" | "go" | "css" | "svg" => Kind::Words,
         _ => return None,
     })
