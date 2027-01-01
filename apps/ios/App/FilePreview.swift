@@ -17,9 +17,9 @@ private struct ShownFile: Identifiable {
     var id: URL { url }
 }
 
-/// A file drawn by Quick Look under a bar of the app's own. Quick Look's bar, with the only way out in it, hides itself
-/// once a picture has loaded and returns only when the picture is tapped, so a person who did not know that had to end
-/// the app. This one stays.
+/// A file drawn by Quick Look, or as a page when it is Markdown, under a bar of the app's own. Quick Look's bar, with the
+/// only way out in it, hides itself once a picture has loaded and returns only when the picture is tapped, so a person
+/// who did not know that had to end the app. This one stays.
 private struct FilePreview: View {
     let file: URL
     let api: Api?
@@ -35,7 +35,11 @@ private struct FilePreview: View {
                     IconButton(symbol: .pencil, label: "Change the cells") { changing = true }
                 }
             }
-            QuickLookFile(file: file).ignoresSafeArea(edges: .bottom)
+            if DocumentPreview.draws(file) {
+                DocumentPreview(file: file)
+            } else {
+                QuickLookFile(file: file).ignoresSafeArea(edges: .bottom)
+            }
         }
         .background { Palette.background.ignoresSafeArea() }
         .accessibilityAction(.escape) { dismiss() }

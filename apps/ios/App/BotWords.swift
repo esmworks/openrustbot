@@ -26,8 +26,15 @@ struct BotWords: View {
 /// rows in its order, a second one turns it round and a third gives the bot's own back.
 struct WordTableView: View {
     let table: WordTable
+    /// How a cell's Markdown is read: a file's links are not all followed as a message's are.
+    let read: (String) -> AttributedString
     @State private var column: Int?
     @State private var down = false
+
+    init(table: WordTable, read: @escaping (String) -> AttributedString = shownWords) {
+        self.table = table
+        self.read = read
+    }
 
     var rows: [[String]] { column.map { table.sorted(by: $0, down: down) } ?? table.rows }
 
@@ -44,7 +51,7 @@ struct WordTableView: View {
             GridRow {
                 ForEach(Array(table.header.enumerated()), id: \.offset) { i, cell in
                     HStack(spacing: 4) {
-                        Text(shownWords(cell)).fontWeight(.semibold)
+                        Text(read(cell)).fontWeight(.semibold)
                         if column == i { (down ? Glyph.chevronDown : .chevronUp).image(14).foregroundStyle(Palette.mutedText) }
                     }
                     .contentShape(Rectangle())
@@ -59,7 +66,7 @@ struct WordTableView: View {
                 Rectangle().fill(Palette.outline).frame(height: 1).gridCellUnsizedAxes(.horizontal)
                 GridRow {
                     ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                        Text(shownWords(cell))
+                        Text(read(cell))
                     }
                 }
             }
@@ -79,11 +86,12 @@ extension WordTableView {
 /// person's own.
 struct WordQuoteView: View {
     let text: String
+    var read: (String) -> AttributedString = shownWords
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             RoundedRectangle(cornerRadius: 1.5).fill(Palette.mutedText.opacity(0.5)).frame(width: 3)
-            Text(shownWords(text)).foregroundStyle(Palette.mutedText)
+            Text(read(text)).foregroundStyle(Palette.mutedText)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
