@@ -106,7 +106,8 @@ impl Host {
             return;
         }
         let api = self.api.clone();
-        self.job(async move { Ok(Loaded::TransferImport(News::Import(api.transfer_import().await.map_err(|e| format!("{e:#}"))))) });
+        // An older server has no such import, which is nothing to tell a person who only opened the page.
+        self.job(async move { Ok(Loaded::TransferImport(News::Import(Ok(api.transfer_import().await.unwrap_or_default())))) });
     }
 
     fn pick_transfer(&mut self, tx: &mut Tx) {

@@ -6,6 +6,17 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Added
+
+- Bots can be brought over from an OpenBot export: their instructions, skills, notes, routines, backup models and the
+  connections whose whole address is in the file, and the files in their folders if you want them. You see what would
+  come and what would not before anything is added, and importing again adds only what is new. Routines come in off, and
+  a bot that worked only in its folder or asked before each step still does. In Settings › Import, or with
+  `openrustbot-server import-transfer`. See `docs/import-bots.md` (#164). Needs this version on the server and in the
+  computer app.
+
 ## 0.84.0 — 2027-01-01
 
 ### Added
