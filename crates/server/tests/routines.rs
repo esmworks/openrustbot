@@ -1495,6 +1495,13 @@ async fn a_run_in_the_main_chat_goes_on_in_a_session_of_its_own_and_the_chats_se
     let note = server::routine_session::reports_note(&s.app, &chat).await.unwrap();
     assert!(note.starts_with("Routine runs went on in this chat") && note.matches("[Sabah] ").count() == 4, "{note}");
     assert_eq!(answer("m-2", "say \"tamam\"").await, "tamam");
+    // The answer is saved, and seen here, just before what was told is let go of.
+    for _ in 0..500 {
+        if kept().await.is_none() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     assert_eq!(kept().await, None);
     s.shutdown().await;
 }
