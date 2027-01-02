@@ -928,3 +928,61 @@ async fn in_a_chat_others_write_in_a_bot_reads_none_of_what_only_its_owner_sees(
     assert!(said.contains("Routines: not shown") && said.contains("Runs on: engine"), "{said}");
     s.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_name_an_archived_bot_shares_still_means_the_one_that_works() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let owner = row.owner.clone();
+    let make = |name: &str| protocol::CreateBot { name: name.into(), ..Default::default() };
+    let old = s.app.hub.create_bot(&owner, &make("Cem"), "script").await.unwrap().bot;
+    s.app.hub.update_bot(&old.id, &protocol::UpdateBot { archived: Some(true), ..Default::default() }).await.unwrap();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
+
+    // With no other bot of its name, the archived one is named as such rather than as unknown.
+    let sent = json!({ "bot": "Cem", "message": "Rapor hazır.", "expect_reply": false });
+    let (failed, said) = call(&s, &key, "bot_send", sent.clone()).await;
+    assert!(failed && said.contains("Cem is archived"), "{said}");
+
+    let cem = s.app.hub.create_bot(&owner, &make("Cem"), "script").await.unwrap().bot;
+    let (failed, said) = call(&s, &key, "bot_send", sent.clone()).await;
+    assert!(!failed, "{said}");
+    let exchange = s.app.hub.exchange_chat(&owner, &cem, &row.bot).await.unwrap().id;
+    assert_eq!(texts_by(&s, &exchange, &row.bot.id).await, vec!["Rapor hazır.".to_owned()]);
+
+    // Two that both work are still told apart by id only.
+    s.app.hub.create_bot(&owner, &make("Cem"), "script").await.unwrap();
+    let (failed, said) = call(&s, &key, "bot_send", sent).await;
+    assert!(failed && said.contains("Several bots are called Cem"), "{said}");
+    s.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_routines_command_that_names_a_folder_its_computer_lacks_is_refused_before_a_card() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Server::start(dir.path()).await;
+    let chat = s.chat().await;
+    let row = s.app.hub.chat(&chat).await.unwrap().unwrap();
+    let key = s.app.mcp_keys.issue(server::mcp::Caller { chat: chat.clone(), bot: row.bot.id.clone(), person: row.owner.clone() });
+    s.app.hub.start_turn(&row, &[]).await.unwrap();
+    let script = server::project_dir::bot_dir(&s.app.config.data_dir, &row.bot.id).join("check.py");
+    let command = format!("python3 {} || [ $? -ne 3 ]", script.display());
+    let routine = |extra: Value| {
+        let mut made = json!({ "name": "Ödeme", "prompt": "Bak.", "schedule": { "type": "daily", "time": "09:10" } });
+        made.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        made
+    };
+    for extra in [
+        json!({ "settings": { "checks": [{ "kind": "command", "command": command }] } }),
+        json!({ "steps": [{ "id": "look", "kind": "command", "command": command }] }),
+    ] {
+        // A card would wait for the person, so an answer at once is the refusal.
+        let asked = call(&s, &key, "routine_create", routine(extra));
+        let (failed, said) = tokio::time::timeout(Duration::from_secs(5), asked).await.expect("it was put on a card");
+        assert!(failed && said.contains("computer_write_file"), "{said}");
+    }
+    assert!(server::routines::list(&s.app, &row.owner).await.unwrap().is_empty());
+    s.shutdown().await;
+}
