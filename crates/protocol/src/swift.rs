@@ -5,32 +5,32 @@
 use serde_json::{Map, Value};
 use std::fmt::Write;
 
-/// Why the schema could not be turned into Swift: a shape this generator does not cover.
+/// Why the schema could not be turned into an app's types: a shape the generators do not cover.
 #[derive(Debug)]
-pub struct SwiftError(pub String);
+pub struct SchemaError(pub String);
 
-impl std::fmt::Display for SwiftError {
+impl std::fmt::Display for SchemaError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "swiftgen: {}", self.0)
+        write!(f, "schema: {}", self.0)
     }
 }
 
-impl std::error::Error for SwiftError {}
+impl std::error::Error for SchemaError {}
 
-impl From<std::fmt::Error> for SwiftError {
+impl From<std::fmt::Error> for SchemaError {
     fn from(e: std::fmt::Error) -> Self {
-        SwiftError(e.to_string())
+        SchemaError(e.to_string())
     }
 }
 
-type Result<T> = std::result::Result<T, SwiftError>;
+type Result<T> = std::result::Result<T, SchemaError>;
 
 fn unsupported<T>(what: String) -> Result<T> {
-    Err(SwiftError(what))
+    Err(SchemaError(what))
 }
 
 /// `v[key]` without the panic: a missing key reads as `null`, as indexing a `Value` does.
-fn at<'a>(v: &'a Value, key: &str) -> &'a Value {
+pub(crate) fn at<'a>(v: &'a Value, key: &str) -> &'a Value {
     v.get(key).unwrap_or(&Value::Null)
 }
 
@@ -48,25 +48,10 @@ pub fn swift(schema: &Value) -> Result<String> {
     Ok(out)
 }
 fn emit_def(out: &mut String, name: &str, def: &Value) -> Result<()> {
-    if let Some(alts) = at(def, "oneOf").as_array() {
-        if alts.iter().all(|a| a.get("const").is_some() || a.get("enum").is_some()) {
-            // A string enum where some values carry their own docs.
-            let mut values: Vec<Value> = Vec::new();
-            for a in alts {
-                match a.get("const") {
-                    Some(c) => values.push(c.clone()),
-                    None => match at(a, "enum").as_array() {
-                        Some(e) => values.extend(e.iter().cloned()),
-                        None => return unsupported(format!("enum alternative of {name} is not a list: {a}")),
-                    },
-                }
-            }
-            emit_string_enum(out, name, def, &values)
-        } else {
-            emit_union(out, name, def, alts)
-        }
-    } else if let Some(values) = at(def, "enum").as_array() {
-        emit_string_enum(out, name, def, values)
+    if let Some(values) = enum_values(name, def)? {
+        emit_string_enum(out, name, def, &values)
+    } else if let Some(alts) = at(def, "oneOf").as_array() {
+        emit_union(out, name, def, alts)
     } else if at(def, "type") == "object" {
         emit_struct(out, name, def, None)
     } else {
@@ -83,8 +68,37 @@ fn doc(out: &mut String, indent: &str, def: &Value) -> Result<()> {
     Ok(())
 }
 
+/// The words of a string enum, whether listed plainly or as alternatives that carry their own docs; none when `def` is
+/// no string enum. The contract's own word for a value it does not know is left out: every generated enum has a place
+/// for those, and a second one of that name would not compile.
+pub(crate) fn enum_values(name: &str, def: &Value) -> Result<Option<Vec<String>>> {
+    let mut values: Vec<&Value> = Vec::new();
+    if let Some(alts) = at(def, "oneOf").as_array() {
+        for a in alts {
+            match (a.get("const"), at(a, "enum").as_array()) {
+                (Some(c), _) => values.push(c),
+                (None, Some(e)) => values.extend(e),
+                (None, None) => return Ok(None),
+            }
+        }
+    } else if let Some(e) = at(def, "enum").as_array() {
+        values.extend(e);
+    } else {
+        return Ok(None);
+    }
+    let mut words = Vec::new();
+    for v in values {
+        match v.as_str() {
+            Some("unknown") => {}
+            Some(s) => words.push(s.to_owned()),
+            None => return unsupported(format!("enum value of {name} is not a string: {v}")),
+        }
+    }
+    Ok(Some(words))
+}
+
 /// The property every alternative pins with `const`.
-fn tag_key(alts: &[Value]) -> Result<String> {
+pub(crate) fn tag_key(alts: &[Value]) -> Result<String> {
     let Some(first) = alts.first().and_then(|a| at(a, "properties").as_object()) else {
         return unsupported("union alternative must be an object".to_owned());
     };
@@ -143,34 +157,24 @@ fn emit_union(out: &mut String, name: &str, def: &Value, alts: &[Value]) -> Resu
     Ok(())
 }
 
-fn emit_string_enum(out: &mut String, name: &str, def: &Value, values: &[Value]) -> Result<()> {
+fn emit_string_enum(out: &mut String, name: &str, def: &Value, vals: &[String]) -> Result<()> {
     out.push('\n');
     doc(out, "", def)?;
     writeln!(out, "public enum {name}: Codable, Sendable, Equatable {{")?;
-    let mut vals: Vec<&str> = Vec::new();
-    for v in values {
-        match v.as_str() {
-            // The contract's own word for a value it does not know reads and writes as the case below, which every
-            // enum has: a second case of that name would not compile.
-            Some("unknown") => {}
-            Some(s) => vals.push(s),
-            None => return unsupported(format!("enum value of {name} is not a string: {v}")),
-        }
-    }
-    for v in &vals {
+    for v in vals {
         writeln!(out, "    case {}", ident(&camel(v, false)))?;
     }
     writeln!(out, "    /// A value this app does not know yet.\n    case unknown(String)\n")?;
     writeln!(out, "    public init(from decoder: any Decoder) throws {{")?;
     writeln!(out, "        let s = try decoder.singleValueContainer().decode(String.self)")?;
     writeln!(out, "        switch s {{")?;
-    for v in &vals {
+    for v in vals {
         writeln!(out, "        case \"{v}\": self = .{}", ident(&camel(v, false)))?;
     }
     writeln!(out, "        default: self = .unknown(s)\n        }}\n    }}\n")?;
     writeln!(out, "    public func encode(to encoder: any Encoder) throws {{\n        var c = encoder.singleValueContainer()")?;
     writeln!(out, "        switch self {{")?;
-    for v in &vals {
+    for v in vals {
         writeln!(out, "        case .{}: try c.encode(\"{v}\")", ident(&camel(v, false)))?;
     }
     writeln!(out, "        case .unknown(let s): try c.encode(s)\n        }}\n    }}\n}}")?;
@@ -255,7 +259,7 @@ fn swift_type(s: &Value) -> Result<(String, bool)> {
 }
 
 /// `turn.snapshot` → `turnSnapshot` (or `TurnSnapshot` with `upper`).
-fn camel(wire: &str, upper: bool) -> String {
+pub(crate) fn camel(wire: &str, upper: bool) -> String {
     let mut out = String::new();
     let mut up = upper;
     for ch in wire.chars() {
@@ -284,8 +288,7 @@ mod tests {
     #[test]
     fn a_contracts_own_unknown_makes_no_second_case_of_that_name() {
         let mut out = String::new();
-        let values = [Value::from("done"), Value::from("unknown")];
-        emit_string_enum(&mut out, "CheckedBy", &Value::Null, &values).unwrap();
+        emit_def(&mut out, "CheckedBy", &serde_json::json!({ "enum": ["done", "unknown"] })).unwrap();
         assert_eq!(out.matches("case unknown").count(), 1, "{out}");
         assert!(out.contains("default: self = .unknown(s)"), "{out}");
         assert!(out.contains("case .unknown(let s): try c.encode(s)"), "{out}");

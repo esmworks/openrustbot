@@ -14,10 +14,10 @@ LIMIT = 1000
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 LIST = os.path.join(ROOT, "scripts", "file_sizes.txt")
 WHERE = ["crates", "apps"]
-KINDS = (".rs", ".swift")
+KINDS = (".rs", ".swift", ".kt")
 # Written by tools or kept as they came from elsewhere, not by hand.
 SKIP_DIRS = {"target", "vendor", "node_modules", ".build", "build", "DerivedData"}
-SKIP_FILES = {"apps/ios/OrbKit/Sources/OrbKit/Protocol.swift"}
+SKIP_FILES = {"apps/ios/OrbKit/Sources/OrbKit/Protocol.swift", "apps/android/kit/src/main/kotlin/com/openrustbot/kit/Protocol.kt"}
 
 
 def code_lines(path):
@@ -41,7 +41,7 @@ def sizes():
                 path = os.path.join(folder, name)
                 rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
                 # A file of tests is all tests.
-                if rel not in SKIP_FILES and "/tests/" not in rel and "/Tests/" not in rel:
+                if rel not in SKIP_FILES and "/tests/" not in rel and "/Tests/" not in rel and "/src/test/" not in rel:
                     out[rel] = code_lines(path)
     return out
 

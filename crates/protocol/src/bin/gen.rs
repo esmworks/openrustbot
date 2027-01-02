@@ -1,5 +1,5 @@
-//! Writes the JSON schema and the generated Swift types into the repository. With `--check` it writes
-//! nothing and fails when either file is out of date.
+//! Writes the JSON schema and the generated Swift and Kotlin types into the repository. With `--check` it writes
+//! nothing and fails when one of the files is out of date.
 
 use std::path::{Path, PathBuf};
 
@@ -26,6 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     put(root.join("crates/protocol/schema.json"), serde_json::to_string_pretty(&schema)? + "\n")?;
     put(root.join("apps/ios/OrbKit/Sources/OrbKit/Protocol.swift"), protocol::swift::swift(&schema)?)?;
+    put(root.join("apps/android/kit/src/main/kotlin/com/openrustbot/kit/Protocol.kt"), protocol::kotlin::kotlin(&schema)?)?;
     if stale {
         std::process::exit(1);
     }

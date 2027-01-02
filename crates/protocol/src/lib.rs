@@ -702,6 +702,7 @@ mod instruction_suggestions;
 mod run_lessons;
 mod github_issues;
 pub mod items;
+pub mod kotlin;
 mod card_words;
 pub mod library;
 pub mod today;
@@ -854,6 +855,7 @@ mod tests {
         let hint = "run `cargo run -p protocol --bin gen`";
         assert_eq!(on_disk("crates/protocol/schema.json"), serde_json::to_string_pretty(&schema).unwrap() + "\n", "{hint}");
         assert_eq!(on_disk("apps/ios/OrbKit/Sources/OrbKit/Protocol.swift"), swift::swift(&schema).expect("schema fits the generator"), "{hint}");
+        assert_eq!(on_disk("apps/android/kit/src/main/kotlin/com/openrustbot/kit/Protocol.kt"), kotlin::kotlin(&schema).expect("schema fits the generator"), "{hint}");
     }
 }
 
