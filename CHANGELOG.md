@@ -6,6 +6,14 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
+## Unreleased
+
+### Fixed
+
+- No notification comes on a Mac for the chat that is open in the window while you work in another app beside it, as on
+  a second display. It still comes for other chats, when another window lies over OpenRustBot's, and when you have not
+  used the computer for a minute. Needs this version of the computer app.
+
 ## 0.85.0 — 2027-01-02
 
 ### Added

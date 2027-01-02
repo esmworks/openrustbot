@@ -22,6 +22,11 @@ impl Frame {
     pub fn contains(&self, x: f64, y: f64) -> bool {
         x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
     }
+
+    /// Whether some of the two is in the same place; sharing an edge is not.
+    pub fn overlaps(&self, other: &Frame) -> bool {
+        self.x < other.x + other.w && other.x < self.x + self.w && self.y < other.y + other.h && other.y < self.y + self.h
+    }
 }
 
 /// Another app's window on screen.

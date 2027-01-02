@@ -1,10 +1,11 @@
 //! The computer's own notifications: a bot's answer or a question waiting for the person, while the window is in the
-//! background. The window in front marks what is new and what waits itself, whatever chat it shows. Pressing one brings
-//! the window up on that chat. Which ones come follows the Mac's level in Settings › Bildirimler and the bots muted
-//! there.
+//! background. The window in front marks what is new and what waits itself, whatever chat it shows; one left open beside
+//! the app the person works in, as on a second display, shows them the chat open in it. Pressing one brings the window up
+//! on that chat. Which ones come follows the Mac's level in Settings › Bildirimler and the bots muted there.
 //!
 //! macOS keeps notifications by the app's bundle, so a program run bare (a debug build, a headless run) shows none.
 
+use crate::screen_native::Window;
 use std::sync::OnceLock;
 
 /// What the window does when a notification is pressed: brings itself up on the chat it names.
@@ -88,9 +89,21 @@ fn between_bots(asker: Option<&str>, message: &protocol::ChatMessage, before: &[
 }
 
 /// Whether the person sees news of `chat` without a notification: in the window in front, which marks it beside whatever
-/// chat it shows, or in the chat open on the `dock`, which is over whatever app is in front.
-fn in_sight(window_in_front: bool, dock: Option<&str>, chat: &str) -> bool {
-    window_in_front || dock == Some(chat)
+/// chat it shows, in the chat open on the `dock`, which is over whatever app is in front, or in the chat `open` in a
+/// window that is `uncovered` while they work at the computer in another app. The news of other chats is only a mark
+/// there, easily missed from another app.
+fn in_sight(window_in_front: bool, dock: Option<&str>, open: Option<&str>, uncovered: impl FnOnce() -> bool, chat: &str) -> bool {
+    window_in_front || dock == Some(chat) || open == Some(chat) && uncovered()
+}
+
+/// Whether this app's window is on screen with no other over any part of it, in `windows` from the front to the back. A
+/// part showing beside another window is not enough: what just came may be under that one. Not among them (closed,
+/// minimized, on another space, or a system that does not tell), it is not.
+fn uncovered(windows: &[Window]) -> bool {
+    let area = |w: &Window| w.frame.w * w.frame.h;
+    let largest = windows.iter().enumerate().filter(|(_, w)| w.own).max_by(|(_, a), (_, b)| area(a).total_cmp(&area(b)));
+    let Some((at, window)) = largest else { return false };
+    !windows.iter().take(at).any(|over| over.frame.overlaps(&window.frame))
 }
 
 #[cfg(target_os = "macos")]
@@ -255,7 +268,8 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
-    use super::{answer_words, between_bots, in_sight};
+    use super::{answer_words, between_bots, in_sight, uncovered};
+    use crate::screen_native::{Frame, Window};
     use protocol::{Author, ChatMessage, MessageStatus, Part};
 
     fn say(words: &str) -> Part {
@@ -317,11 +331,34 @@ mod tests {
 
     #[test]
     fn the_window_in_front_shows_the_news_of_every_chat_itself() {
-        assert!(in_sight(true, None, "c"));
-        assert!(in_sight(true, Some("other"), "c"));
-        assert!(!in_sight(false, None, "c"), "in the background the person sees nothing of it");
-        assert!(in_sight(false, Some("c"), "c"), "the chat on the dock is over the other app");
-        assert!(!in_sight(false, Some("other"), "c"));
+        let asked = || panic!("the windows are looked at only for the chat open in one behind");
+        assert!(in_sight(true, None, None, asked, "c"));
+        assert!(in_sight(true, Some("other"), Some("other"), asked, "c"));
+        assert!(!in_sight(false, None, None, asked, "c"), "in the background the person sees nothing of it");
+        assert!(in_sight(false, Some("c"), None, asked, "c"), "the chat on the dock is over the other app");
+        assert!(!in_sight(false, Some("other"), None, asked, "c"));
+    }
+
+    #[test]
+    fn the_chat_open_in_a_window_beside_the_app_in_front_is_seen_there() {
+        assert!(in_sight(false, None, Some("c"), || true, "c"));
+        assert!(!in_sight(false, None, Some("c"), || false, "c"), "another window is over it");
+        assert!(!in_sight(false, None, Some("other"), || true, "c"), "a mark beside another chat is missed from there");
+    }
+
+    #[test]
+    fn a_window_counts_as_seen_only_with_nothing_over_it() {
+        let window = |own, x, y, w, h| Window { pid: 1, frame: Frame { x, y, w, h }, app: String::new(), own };
+        let ours = window(true, 0.0, 33.0, 1512.0, 884.0);
+        let other_display = window(false, -353.0, -1410.0, 2560.0, 1410.0);
+        let same_place = window(false, 0.0, 33.0, 1512.0, 884.0);
+        assert!(uncovered(&[other_display.clone(), ours.clone(), same_place.clone()]), "what is behind it hides nothing");
+        assert!(!uncovered(&[same_place.clone(), ours.clone()]));
+        assert!(!uncovered(&[window(false, 1400.0, 500.0, 600.0, 500.0), ours.clone()]), "over a part of it");
+        assert!(uncovered(&[window(false, 1512.0, 33.0, 600.0, 884.0), ours.clone()]), "side by side");
+        assert!(!uncovered(&[window(true, 10.0, 40.0, 200.0, 100.0), ours]), "a small one of our own over it");
+        assert!(!uncovered(&[other_display, same_place]), "closed, minimized or on another space");
+        assert!(!uncovered(&[]), "a system that does not tell");
     }
 
     #[test]
@@ -352,7 +389,12 @@ impl crate::Host {
         if self.prefs.notify == Notify::Off || !available() {
             return None;
         }
-        let in_sight = |chat: &str| in_sight(self.window_focused, crate::bot_dock::shown().as_deref(), chat);
+        let open = self.chat_on_screen();
+        let in_sight = |chat: &str| {
+            // Nobody reads a window left open on an empty desk: what comes then is kept as a notification.
+            let uncovered = || crate::at_computer::here() && uncovered(&crate::screen_native::windows());
+            in_sight(self.window_focused, crate::bot_dock::shown().as_deref(), open, uncovered, chat)
+        };
         // Work a bot does in a thread of its own is not the person's to be called to.
         let aside = |chat: &str| self.store.chats().iter().find(|c| c.id == chat).is_none_or(|c| c.thread_of.is_some());
         match event {
@@ -392,6 +434,12 @@ impl crate::Host {
             }
             _ => None,
         }
+    }
+
+    /// The chat the window draws, when nothing it opened lies over it.
+    fn chat_on_screen(&self) -> Option<&str> {
+        let hidden = self.screen != crate::panels::Screen::Chat || self.media.viewer.is_open() || crate::arriving::shown(self);
+        self.chat.as_deref().filter(|_| !hidden)
     }
 
     pub(crate) fn show_notice(&self, notice: Notice) {
