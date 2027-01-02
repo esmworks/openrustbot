@@ -90,7 +90,8 @@ fn steps_schema() -> Value {
                         model?}; notify {text, withBefore: add what the step before gave}; fetch {url: https, {{name}} \
                         only after the host}; extract {fields: name=path lines from the JSON before it}; wait {minutes} \
                         or wait {on: \"webhook\"|\"mail\"|\"reply\", days, filter?} for an event; approval {question, \
-                        days, onReject?}; command {command, timeoutSeconds} (a shell command in your computer, no AI; a \
+                        days, onReject?}; command {command, timeoutSeconds} (a shell command in your computer, where \
+                        computer_run runs, not in your working folder, no AI; a \
                         new or changed one goes to the person whole on a card, so at most 600 characters; with it give \
                         why). Any step: next (a step id, an earlier one loops, or \
                         \"end\"), onError (agent, fetch, extract, command), when {contains?, filter?, ask?, absent, \
@@ -106,7 +107,8 @@ fn settings_schema() -> Value {
                         tool, arguments}; checkUrl + checkHolds; checkTable {table, filter}; checkFile; checkArrived \
                         [\"mail\",\"whatsapp\",\"waiting\" (a card 12h unanswered),\"failed\" (a turn failed),\"stuck\" (a task 24h in work or blocked)]; checks [...] (see routine_read; {kind: \"command\", command, contains?} \
                         runs in your computer before each time and wakes you only when it ends well, confirmed on a card \
-                        like a command step); checkAgainMinutes 5-180; skipAtLimit; \
+                        like a command step; your working folder is not there, so put its script under /root with \
+                        computer_write_file, and let only the code that means work end it well); checkAgainMinutes 5-180; skipAtLimit; \
                         hookFilter; hookPost (the call's words are posted as your message, no AI); email {filter, own, outlook} (the person's Gmail inbox; outlook: their Outlook inbox instead; own: mail to your own address); \
                         table {table, filter}; slack {channel, filter, reactions}; teams {channel, filter}; telegram {chat, filter} (a group your Telegram bot is in, by its -100… number or @username; /id written to the bot there tells the number); calendar \
                         {when: before|after, minutes, filter}; whatsapp {link, chat?, filter, answer, wait}. A filter \

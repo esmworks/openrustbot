@@ -14,6 +14,7 @@ use crate::App;
 use anyhow::bail;
 use protocol::{CheckKind, Routine, RoutineCheck, RoutineSettings, RoutineStep, StepKind};
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 
 /// The longest command a bot may add, so it shows whole on the card with its line around it. A file the command runs
@@ -109,6 +110,19 @@ pub fn fits_card(name: &str, lines: &[String]) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Refuses a command that names the bot's working folder or the one its person's bots share. A command runs in the
+/// bot's computer, which has neither, while the bot tries it out where both are: a script that is not there fails
+/// with a code of its own, which a check can take for work to do and so wake the bot every time.
+fn in_its_computer(command: &str, folders: &[&Path]) -> anyhow::Result<()> {
+    if let Some(folder) = folders.iter().find(|f| command.contains(&*f.to_string_lossy())) {
+        bail!(
+            "This command names {}, which is not in your computer, where a routine's commands run: it would not find the file. Put what it needs there with computer_write_file, under /root, try the command with computer_run, and give it with that path.",
+            folder.display()
+        );
+    }
+    Ok(())
+}
+
 /// `text` on one line, its line breaks turned into spaces.
 fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -185,7 +199,8 @@ pub struct Saving<'a> {
 
 /// Refuses, before the card, what saving the routine would refuse after the person's yes: a bot not the person's own,
 /// one with all the routines it may have, its name, prompt, steps and settings, what its settings reach, checks on a
-/// routine with no time, a schedule that cannot be planned, and whether it can only look.
+/// routine with no time, a schedule that cannot be planned, and whether it can only look. Also a command that names a
+/// folder its computer does not have.
 pub async fn checked_first(app: &App, owner: &str, bot: &protocol::Bot, saving: &Saving<'_>) -> anyhow::Result<()> {
     use crate::notes::Error::Refused;
     if bot.owner.as_deref() != Some(owner) {
@@ -196,6 +211,11 @@ pub async fn checked_first(app: &App, owner: &str, bot: &protocol::Bot, saving: 
         if count >= crate::routines::PER_BOT_MAX {
             Err(Refused(i18n::Text::with(i18n::Key::RoutinesPerBot, [("max", crate::routines::PER_BOT_MAX.to_string())])))?;
         }
+    }
+    let folders = [crate::project_dir::bot_dir(&app.config.data_dir, &bot.id), crate::project_dir::shared_dir(&app.config.data_dir, owner)];
+    let checks = saving.settings.checks.iter().filter(|c| c.kind == CheckKind::Command).map(|c| &c.command);
+    for command in checks.chain(saving.steps.iter().filter(|s| s.kind == StepKind::Command).map(|s| &s.command)) {
+        in_its_computer(command, &[&folders[0], &folders[1]])?;
     }
     if let Some(name) = saving.name {
         crate::routines::checked_name(name)?;
