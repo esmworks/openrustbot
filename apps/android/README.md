@@ -24,6 +24,12 @@ Notices come through Firebase, whose file, `app/google-services.json`, is not in
 builds and works, and offers no notices. A phone gets them through an openrustbot.com account, which holds the key that
 may send; the words are sealed for the phone, and the account and Google cannot read them.
 
+## A server at home
+
+From Android 17 an app reaches the phone's own network only with the person's leave, so the app asks before it connects
+to a server there. Without the leave the connection ends in a plain timeout. To try this on an emulator, use `10.0.2.2`,
+the computer's address from inside it; over `adb reverse` the server is on the phone itself and nothing is asked.
+
 ## Not there yet
 
 - A server that is reached only through openrustbot.com: the phone needs an address it can open itself, such as one on

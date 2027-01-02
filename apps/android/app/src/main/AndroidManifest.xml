@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- A server at home is on the phone's own network, which Android 17 opens to an app only with the person's leave. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Nothing is backed up: the key to the server belongs to this phone alone, and the chats come from the server. -->

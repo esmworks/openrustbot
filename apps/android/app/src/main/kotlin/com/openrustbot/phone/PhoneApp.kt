@@ -76,6 +76,9 @@ class Phone(private val app: Application) {
     var session by mutableStateOf<Session?>(null)
         private set
 
+    /** The person was asked, since the app was opened, to let it onto the phone's own network. */
+    var askedForNetwork = false
+
     /** Why there is no server to show any more. */
     var refused by mutableStateOf(false)
         private set

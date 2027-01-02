@@ -70,6 +70,7 @@ private fun SignIn(phone: Phone, title: String, hint: String, content: @Composab
 /** Pairs with a server by its QR code. A code from a link opened outside the app is used only once the person says so. */
 @Composable
 fun ConnectScreen(phone: Phone, given: PairCode?) {
+    val allow = rememberNetworkLeave(phone)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -81,6 +82,7 @@ fun ConnectScreen(phone: Phone, given: PairCode?) {
         problem = null
         scope.launch {
             try {
+                allow(code.url)
                 phone.pair(code)
             } catch (e: ServerError) {
                 problem = if (e.unreached) "${context.told(e)}: ${e.message}" else e.message
@@ -122,6 +124,7 @@ fun ConnectScreen(phone: Phone, given: PairCode?) {
 /** Connects by the server's address and the owner's key, for a phone that cannot scan the code. */
 @Composable
 fun ByHandScreen(phone: Phone) {
+    val allow = rememberNetworkLeave(phone)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var address by rememberSaveable { mutableStateOf("") }
@@ -139,7 +142,8 @@ fun ByHandScreen(phone: Phone) {
         problem = null
         scope.launch {
             try {
-                phone.connect(url!!, key.trim(), code.trim().ifEmpty { null })
+                allow(url!!)
+                phone.connect(url, key.trim(), code.trim().ifEmpty { null })
             } catch (e: ServerError) {
                 problem = if (e.unreached) "${context.told(e)}: ${e.message}" else e.message
             } finally {

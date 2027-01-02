@@ -24,6 +24,7 @@ import com.openrustbot.phone.Session
 fun Root(phone: Phone) {
     val session = phone.session
     val page = phone.pages.last()
+    AskForNetwork(phone)
     BackHandler(phone.pages.size > 1) { phone.back() }
     Box(Modifier.fillMaxSize().background(if (page == Page.Bots && session != null) palette.sidebar else palette.background), Alignment.TopCenter) {
         Box(Modifier.safeDrawingPadding().imePadding().pageWidth().fillMaxSize()) {
