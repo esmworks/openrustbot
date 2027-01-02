@@ -32,6 +32,7 @@
     <string name="unfolded">Terbuka</string>
     <string name="connecting">Menghubungkan</string>
     <string name="connecting_to">Menghubungkan…</string>
+    <string name="unreachable">Tidak dapat dijangkau</string>
     <string name="settings">Pengaturan</string>
     <string name="new_messages">Pesan baru</string>
     <string name="paused">Dijeda</string>
@@ -87,6 +88,13 @@
     <string name="sign_out">Keluar</string>
     <string name="servers">Server</string>
     <string name="notifications">Notifikasi</string>
+    <string name="notices_account">Masuk di openrustbot.com</string>
+    <string name="notices_account_out">Keluar dari openrustbot.com</string>
+    <string name="notices_account_failed">Tidak dapat masuk ke openrustbot.com: %1$s</string>
+    <string name="notices_account_ended">Ponsel ini telah keluar dari openrustbot.com; masuk lagi di Pengaturan.</string>
+    <string name="notices_test">Kirim notifikasi uji</string>
+    <string name="notices_tested">Notifikasi uji telah dikirim.</string>
+    <string name="notices_tested_none">Notifikasi uji tidak terkirim ke ponsel mana pun.</string>
     <string name="notices_refused">Notifikasi tidak diizinkan. Izinkan agar Anda tahu saat bot menjawab atau menunggu Anda.</string>
     <string name="allow">Izinkan</string>
     <string name="add_server">Tambah server</string>

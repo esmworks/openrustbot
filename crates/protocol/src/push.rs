@@ -19,14 +19,31 @@ pub enum PushLevel {
     Unknown,
 }
 
+/// Whose notices a phone gets, which says what its token looks like.
+#[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum PushPlatform {
+    /// Apple's: the token is hex.
+    #[default]
+    Ios,
+    /// Google's: the token is words of Google's own, and small and capital letters in it differ.
+    Android,
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
+}
+
 /// `PUT /api/push/device`: this phone, for notices. `sealKey` is 32 random bytes (base64url) the phone made for
-/// this server: the server seals each notice's words with it, so the relay that carries them to Apple cannot read
-/// them, and the phone opens them.
+/// this server: the server seals each notice's words with it, so the relay and the phone's maker that carry them
+/// cannot read them, and the phone opens them.
 #[derive(Serialize, Deserialize, JsonSchema, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct PushRegister {
-    /// The APNs device token, hex.
+    /// The token the phone's maker gave it.
     pub token: String,
+    /// None is an iPhone's.
+    #[serde(default)]
+    pub platform: Option<PushPlatform>,
     pub seal_key: String,
     /// None keeps the level the person chose for this phone before; the phone registers again on every start.
     #[serde(default)]
@@ -39,7 +56,7 @@ pub struct PushRegister {
     pub lang: Option<String>,
 }
 
-debug_without_secrets!(PushRegister { level, name, lang; token, seal_key });
+debug_without_secrets!(PushRegister { platform, level, name, lang; token, seal_key });
 
 /// A phone that gets the person's notices.
 #[derive(Serialize, Deserialize, JsonSchema, Debug, Clone, PartialEq)]

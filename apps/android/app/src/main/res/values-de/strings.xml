@@ -32,6 +32,7 @@
     <string name="unfolded">Offen</string>
     <string name="connecting">Verbindung wird hergestellt</string>
     <string name="connecting_to">Verbindung wird hergestellt…</string>
+    <string name="unreachable">Nicht erreichbar</string>
     <string name="settings">Einstellungen</string>
     <string name="new_messages">Neue Nachrichten</string>
     <string name="paused">Pausiert</string>
@@ -87,6 +88,13 @@
     <string name="sign_out">Abmelden</string>
     <string name="servers">Server</string>
     <string name="notifications">Mitteilungen</string>
+    <string name="notices_account">Bei openrustbot.com anmelden</string>
+    <string name="notices_account_out">Von openrustbot.com abmelden</string>
+    <string name="notices_account_failed">Die Anmeldung bei openrustbot.com ist fehlgeschlagen: %1$s</string>
+    <string name="notices_account_ended">Dieses Telefon ist von openrustbot.com abgemeldet; melde dich in den Einstellungen erneut an.</string>
+    <string name="notices_test">Testbenachrichtigung senden</string>
+    <string name="notices_tested">Die Testbenachrichtigung wurde gesendet.</string>
+    <string name="notices_tested_none">Die Testbenachrichtigung ging an kein Telefon.</string>
     <string name="notices_refused">Mitteilungen sind nicht erlaubt. Erlaube sie, um zu erfahren, wenn Bots antworten oder auf dich warten.</string>
     <string name="allow">Erlauben</string>
     <string name="add_server">Server hinzufügen</string>

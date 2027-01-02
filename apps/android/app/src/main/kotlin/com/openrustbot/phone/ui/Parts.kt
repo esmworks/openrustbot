@@ -140,7 +140,7 @@ fun Field(
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         cursorBrush = SolidColor(p.foreground),
     ) { field ->
-        Box(Modifier.heightIn(min = 48.dp).background(ground, controlShape).border(1.dp, p.outline, controlShape).padding(horizontal = 14.dp, vertical = 12.dp), Alignment.CenterStart) {
+        Box(Modifier.heightIn(min = 48.dp).background(ground, controlShape).border(1.dp, p.outline, controlShape).padding(horizontal = 14.dp, vertical = 12.dp), if (lines.first > 1) Alignment.TopStart else Alignment.CenterStart) {
             if (text.isEmpty()) Say(hint, 17.sp, p.mutedText, lines = 1)
             field()
         }

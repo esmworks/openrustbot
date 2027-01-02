@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import android.util.Log
+import com.openrustbot.kit.AccountSignIn
 import com.openrustbot.kit.NoticeSeal
 import com.openrustbot.kit.ServerList
 import com.openrustbot.kit.StoreSnapshot
@@ -70,12 +71,27 @@ class Vault(context: Context) {
         File(folder, SEAL).delete()
     }
 
+    /** This phone's sign-in to the openrustbot.com account, which its notices come through. */
+    fun signIn(): AccountSignIn? = read(ACCOUNT)?.let { AccountSignIn.read(it.decodeToString()) }
+
+    fun keep(signIn: AccountSignIn?) {
+        if (signIn != null) write(ACCOUNT, signIn.write().encodeToByteArray()) else File(folder, ACCOUNT).delete()
+    }
+
+    /** What a sign-in begun on the website is finished with. Kept, as the system may end the app while the browser shows. */
+    fun keepVerifier(verifier: String) = write(VERIFIER, verifier.encodeToByteArray())
+
+    /** Given once: a code that comes with no sign-in begun here is someone else's. */
+    fun takeVerifier(): String? = read(VERIFIER)?.decodeToString().also { File(folder, VERIFIER).delete() }
+
     private companion object {
         const val ALIAS = "phone"
         const val CIPHER = "AES/GCM/NoPadding"
         const val NONCE = 12
         const val SERVERS = "servers"
         const val SEAL = "seal"
+        const val ACCOUNT = "account"
+        const val VERIFIER = "verifier"
     }
 }
 

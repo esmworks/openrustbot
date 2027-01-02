@@ -9497,11 +9497,13 @@ public struct VaultKeys: Codable, Sendable, Equatable {
 }
 
 /// `PUT /api/push/device`: this phone, for notices. `sealKey` is 32 random bytes (base64url) the phone made for
-/// this server: the server seals each notice's words with it, so the relay that carries them to Apple cannot read
-/// them, and the phone opens them.
+/// this server: the server seals each notice's words with it, so the relay and the phone's maker that carry them
+/// cannot read them, and the phone opens them.
 public struct PushRegister: Codable, Sendable, Equatable {
-    /// The APNs device token, hex.
+    /// The token the phone's maker gave it.
     public var token: String
+    /// None is an iPhone's.
+    public var platform: PushPlatform?
     public var sealKey: String
     /// None keeps the level the person chose for this phone before; the phone registers again on every start.
     public var level: PushLevel?
@@ -9510,12 +9512,39 @@ public struct PushRegister: Codable, Sendable, Equatable {
     /// The phone's language for the relay's own words (`tr`, `en`).
     public var lang: String?
 
-    public init(token: String, sealKey: String, level: PushLevel? = nil, name: String? = nil, lang: String? = nil) {
+    public init(token: String, platform: PushPlatform? = nil, sealKey: String, level: PushLevel? = nil, name: String? = nil, lang: String? = nil) {
         self.token = token
+        self.platform = platform
         self.sealKey = sealKey
         self.level = level
         self.name = name
         self.lang = lang
+    }
+}
+
+/// Whose notices a phone gets, which says what its token looks like.
+public enum PushPlatform: Codable, Sendable, Equatable {
+    case ios
+    case android
+    /// A value this app does not know yet.
+    case unknown(String)
+
+    public init(from decoder: any Decoder) throws {
+        let s = try decoder.singleValueContainer().decode(String.self)
+        switch s {
+        case "ios": self = .ios
+        case "android": self = .android
+        default: self = .unknown(s)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .ios: try c.encode("ios")
+        case .android: try c.encode("android")
+        case .unknown(let s): try c.encode(s)
+        }
     }
 }
 

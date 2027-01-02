@@ -158,7 +158,7 @@ private fun Parts(session: Session, state: ChatState, parts: List<Part>, steps: 
             try {
                 openFile(context, path, null, session.api.chatFile(chat, path))
             } catch (e: ServerError) {
-                session.problems[chat] = e.message.orEmpty()
+                session.failed(chat, e)
             }
         }
     }
@@ -269,7 +269,7 @@ private fun FileView(session: Session, chat: String, file: PartFile) {
             try {
                 openFile(context, file.name, file.mime, session.api.download(file.id))
             } catch (e: ServerError) {
-                session.problems[chat] = e.message.orEmpty()
+                session.failed(chat, e)
             } finally {
                 fetching = false
             }

@@ -22,7 +22,7 @@ use i18n::{Key, Text};
 use protocol::account::{ActivityPhase, HostActivity, HostActivityResult, HostPush, HostPushResult, PushDeviceMade, PushDeviceNew, PushKind};
 use protocol::{
     ActivityStart, ActivityStarted, Author, CardSpec, CardState, ChatMessage, ErrorCode, MessageStatus, Part, PushDevice, PushDevices,
-    NoticeKind, PushLevel, PushMute, PushRegister, ServerMsg,
+    NoticeKind, PushLevel, PushMute, PushPlatform, PushRegister, ServerMsg,
 };
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -125,10 +125,17 @@ async fn relay(app: &App) -> Result<Relay, Text> {
     }
 }
 
-/// How the openrustbot.com account names a phone: the SHA-256 of its token in lowercase hex, the token taken in lower
-/// case.
-fn device_of_token(token: &str) -> String {
-    Sha256::digest(token.trim().to_ascii_lowercase().as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+/// How the openrustbot.com account names a phone: the SHA-256 of its token in lowercase hex. Apple's token is hex and
+/// taken in lower case; Google's is taken as it is, as its small and capital letters differ. None when it is no token
+/// of that platform.
+fn device_of_token(token: &str, platform: PushPlatform) -> Option<String> {
+    let token = token.trim();
+    let token = match platform {
+        PushPlatform::Ios => ((32..=200).contains(&token.len()) && token.bytes().all(|b| b.is_ascii_hexdigit())).then(|| token.to_ascii_lowercase())?,
+        PushPlatform::Android => ((32..=4096).contains(&token.len()) && token.bytes().all(|b| b.is_ascii_graphic())).then(|| token.to_owned())?,
+        PushPlatform::Unknown => return None,
+    };
+    Some(Sha256::digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// `POST /v1/host/push` as the openrustbot.com account takes it: the people to notify by their account, and the
@@ -249,11 +256,11 @@ pub async fn register(app: &App, caller: &Caller, given: PushRegister) -> Result
     let name = given.name.map(|n| n.trim().chars().take(60).collect::<String>()).filter(|n| !n.is_empty());
     let made = if relay.by_account() {
         // The phone registered its token with the account itself, under its sign-in; the server only names it.
-        let token = given.token.trim();
-        if token.len() < 32 || token.len() > 200 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(bad(Key::PushBadToken));
-        }
-        PushDeviceMade { device: device_of_token(token) }
+        let device = device_of_token(&given.token, given.platform.unwrap_or_default()).ok_or_else(|| bad(Key::PushBadToken))?;
+        PushDeviceMade { device }
+    } else if given.platform.unwrap_or_default() != PushPlatform::Ios {
+        // That service has Apple's key only.
+        return Err(bad(Key::PushBadToken));
     } else {
         let resp = app
             .http
@@ -823,6 +830,18 @@ mod tests {
     fn the_phones_vector_opens() {
         let sealed = "Ac9NiNhb7Y87zku1TmaG2L-EzUM73KmvFCyUVxtmxg4i-JiQ2Dqhmkjh7WVVLMTFp1hDW2lbTVhKIP3ltJLnGe0hWtiOf14YnLkFAx8ljy527HnMTPSH";
         assert_eq!(open(&[7u8; 32], sealed).unwrap(), json!({ "t": "Ada", "b": "Bitti: 3 dosya güncellendi", "c": "chat-1" }));
+    }
+
+    /// The account keeps each token's hash by the same rule; a phone named otherwise would get nothing.
+    #[test]
+    fn a_phone_is_named_as_the_account_names_it() {
+        let apple = "AB".repeat(32);
+        assert_eq!(device_of_token(&apple, PushPlatform::Ios), device_of_token(&apple.to_lowercase(), PushPlatform::Ios));
+        let google = "cXyZ:APA91b-_".repeat(8);
+        assert!(device_of_token(&google, PushPlatform::Android).is_some());
+        assert_ne!(device_of_token(&google, PushPlatform::Android), device_of_token(&google.to_lowercase(), PushPlatform::Android));
+        assert_eq!(device_of_token(&google, PushPlatform::Ios), None);
+        assert_eq!(device_of_token("with a space in it, and long enough to be one", PushPlatform::Android), None);
     }
 
     #[test]

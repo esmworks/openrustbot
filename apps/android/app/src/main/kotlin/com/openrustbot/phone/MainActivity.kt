@@ -7,6 +7,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
+import com.openrustbot.kit.LINK_SCHEME
 import com.openrustbot.phone.ui.PhoneTheme
 import com.openrustbot.phone.ui.Root
 
@@ -36,6 +37,8 @@ class MainActivity : ComponentActivity() {
     private fun follow(intent: Intent?) {
         // One taken from the list of recent apps opened its link once before.
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        intent.dataString?.let(phone::follow)
+        // A notice the system showed by itself says its chat in this way.
+        val link = intent.dataString ?: intent.getStringExtra("threadId")?.let { "$LINK_SCHEME://chat/$it" }
+        link?.let(phone::follow)
     }
 }

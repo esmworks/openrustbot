@@ -44,7 +44,13 @@ class Picked(val name: String, val mime: String, val data: ByteArray) {
  * sends. It lives as long as the server is the open one, longer than any screen, so a message on its way is not lost
  * when its chat is left.
  */
-class Session(val server: SavedServer, private val kept: KeptChats, private val refused: () -> Unit) {
+class Session(
+    val server: SavedServer,
+    private val kept: KeptChats,
+    /** What went wrong, in the person's language. */
+    private val told: (ServerError) -> String,
+    private val refused: () -> Unit,
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val api = Api(server.credentials.endpoint, language())
     val store = ChatStore()
@@ -147,13 +153,17 @@ class Session(val server: SavedServer, private val kept: KeptChats, private val 
         }
     }
 
+    fun failed(chat: String, why: ServerError) {
+        problems[chat] = told(why)
+    }
+
     /** Runs an order of the person's in the chat, and says there what went wrong. */
     fun run(chat: String, work: suspend (Api) -> Unit): Job = scope.launch {
         try {
             work(api)
             problems.remove(chat)
         } catch (e: ServerError) {
-            problems[chat] = e.message.orEmpty()
+            failed(chat, e)
         }
     }
 
@@ -185,7 +195,7 @@ class Session(val server: SavedServer, private val kept: KeptChats, private val 
                 if (words.isNotEmpty()) store.addToDraft(chat, words)
                 if (files.isNotEmpty()) picked[chat] = files + picked[chat].orEmpty()
                 if (answering != null && chat !in replying) replying[chat] = answering
-                problems[chat] = couldNot(e.message.orEmpty())
+                problems[chat] = couldNot(told(e))
             }
         }
     }

@@ -5510,12 +5510,14 @@ data class VaultKeys(
 )
 
 // `PUT /api/push/device`: this phone, for notices. `sealKey` is 32 random bytes (base64url) the phone made for
-// this server: the server seals each notice's words with it, so the relay that carries them to Apple cannot read
-// them, and the phone opens them.
+// this server: the server seals each notice's words with it, so the relay and the phone's maker that carry them
+// cannot read them, and the phone opens them.
 @Serializable
 data class PushRegister(
-    // The APNs device token, hex.
+    // The token the phone's maker gave it.
     val token: String,
+    // None is an iPhone's.
+    val platform: PushPlatform? = null,
     val sealKey: String,
     // None keeps the level the person chose for this phone before; the phone registers again on every start.
     val level: PushLevel? = null,
@@ -5524,6 +5526,16 @@ data class PushRegister(
     // The phone's language for the relay's own words (`tr`, `en`).
     val lang: String? = null,
 )
+
+// Whose notices a phone gets, which says what its token looks like.
+@Serializable
+@JvmInline
+value class PushPlatform(val word: String) {
+    companion object {
+        val Ios = PushPlatform("ios")
+        val Android = PushPlatform("android")
+    }
+}
 
 // Which notices a phone gets.
 @Serializable

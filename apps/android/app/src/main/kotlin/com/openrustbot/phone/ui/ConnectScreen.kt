@@ -47,6 +47,7 @@ import com.openrustbot.kit.serverAddress
 import com.openrustbot.phone.Page
 import com.openrustbot.phone.Phone
 import com.openrustbot.phone.R
+import com.openrustbot.phone.told
 import kotlinx.coroutines.launch
 
 /** A narrow page in the middle of the screen: the mark, a title, a line under it, and what there is to do. */
@@ -82,7 +83,7 @@ fun ConnectScreen(phone: Phone, given: PairCode?) {
             try {
                 phone.pair(code)
             } catch (e: ServerError) {
-                problem = e.message
+                problem = if (e.unreached) "${context.told(e)}: ${e.message}" else e.message
             } finally {
                 busy = false
             }
@@ -121,6 +122,7 @@ fun ConnectScreen(phone: Phone, given: PairCode?) {
 /** Connects by the server's address and the owner's key, for a phone that cannot scan the code. */
 @Composable
 fun ByHandScreen(phone: Phone) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var address by rememberSaveable { mutableStateOf("") }
     // Not kept with the page: what is kept is written outside the app.
@@ -139,7 +141,7 @@ fun ByHandScreen(phone: Phone) {
             try {
                 phone.connect(url!!, key.trim(), code.trim().ifEmpty { null })
             } catch (e: ServerError) {
-                problem = e.message
+                problem = if (e.unreached) "${context.told(e)}: ${e.message}" else e.message
             } finally {
                 busy = false
             }

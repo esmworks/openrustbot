@@ -202,7 +202,7 @@ private fun SecretField(session: Session, chat: String, card: String, question: 
                     session.store.putCard(session.api.answerCard(card, listOf(CardValue(question, listOf(secret.trim())))))
                     session.problems.remove(chat)
                 } catch (e: ServerError) {
-                    session.problems[chat] = e.message.orEmpty()
+                    session.failed(chat, e)
                 } finally {
                     busy = false
                 }

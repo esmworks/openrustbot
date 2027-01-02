@@ -2,6 +2,9 @@ package com.openrustbot.kit
 
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
@@ -28,6 +31,9 @@ class ServerError(message: String, val status: Int = 0, val code: ErrorCode? = n
     Exception(message, cause) {
     /** The server no longer knows this phone's key: its session was ended or the person removed. */
     val unauthorized get() = status == 401
+
+    /** No answer came at all; the message is then the phone's own technical one. */
+    val unreached get() = status == 0 && cause is IOException
 }
 
 /** The one HTTP client, whose connections and threads every server shares. */
@@ -81,6 +87,9 @@ class Api(val endpoint: Endpoint, val language: String = "en") {
     suspend fun signOut(session: String) = order("DELETE", "/api/sessions/$session")
 
     suspend fun registerPush(phone: PushRegister): PushDevice = send("PUT", "/api/push/device", phone)
+
+    /** Sends a notice to the person's phones to see that they come; how many took it. */
+    suspend fun testPush(): Int = wire.parseToJsonElement(raw("POST", "/api/push/test").decodeToString()).jsonObject["sent"]?.jsonPrimitive?.intOrNull ?: 0
 
     suspend fun forgetPush(device: String) = order("DELETE", "/api/push/devices/$device")
 

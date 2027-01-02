@@ -32,6 +32,7 @@
     <string name="unfolded">Open</string>
     <string name="connecting">Connecting</string>
     <string name="connecting_to">Connecting…</string>
+    <string name="unreachable">Unreachable</string>
     <string name="settings">Settings</string>
     <string name="new_messages">New messages</string>
     <string name="paused">Paused</string>
@@ -87,6 +88,13 @@
     <string name="sign_out">Sign out</string>
     <string name="servers">Servers</string>
     <string name="notifications">Notifications</string>
+    <string name="notices_account">Sign in on openrustbot.com</string>
+    <string name="notices_account_out">Sign out of openrustbot.com</string>
+    <string name="notices_account_failed">Could not sign in to openrustbot.com: %1$s</string>
+    <string name="notices_account_ended">This phone is signed out of openrustbot.com; sign in again in Settings.</string>
+    <string name="notices_test">Send a test notification</string>
+    <string name="notices_tested">The test notification was sent.</string>
+    <string name="notices_tested_none">The test notification went to no phone.</string>
     <string name="notices_refused">Notifications are not allowed. Allow them to hear when bots answer or are waiting for you.</string>
     <string name="allow">Allow</string>
     <string name="add_server">Add a server</string>

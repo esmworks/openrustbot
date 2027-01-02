@@ -103,7 +103,7 @@ private fun Asked(session: Session, state: ChatState, card: Card) {
                 session.store.putCard(work(session.api))
                 session.problems.remove(card.chat)
             } catch (e: ServerError) {
-                session.problems[card.chat] = e.message.orEmpty()
+                session.failed(card.chat, e)
             } finally {
                 busy = false
             }
@@ -281,7 +281,7 @@ private fun written(iso: String) = day(iso)?.format(DateTimeFormatter.ofLocalize
 @Composable
 private fun DateField(f: FormField, value: String, change: (String) -> Unit) {
     var open by remember(f.id) { mutableStateOf(false) }
-    Picker(written(value), Glyph.Clock) { open = true }
+    Picker(written(value), Glyph.ChevronDown) { open = true }
     if (!open) return
     // The calendar counts days from midnight in Greenwich, whatever the phone's own hour is.
     val picked = rememberDatePickerState((day(value) ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())

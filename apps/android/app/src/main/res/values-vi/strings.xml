@@ -32,6 +32,7 @@
     <string name="unfolded">Đã mở rộng</string>
     <string name="connecting">Đang kết nối</string>
     <string name="connecting_to">Đang kết nối…</string>
+    <string name="unreachable">Không thể truy cập</string>
     <string name="settings">Cài đặt</string>
     <string name="new_messages">Tin nhắn mới</string>
     <string name="paused">Đã tạm dừng</string>
@@ -87,6 +88,13 @@
     <string name="sign_out">Đăng xuất</string>
     <string name="servers">Máy chủ</string>
     <string name="notifications">Thông báo</string>
+    <string name="notices_account">Đăng nhập openrustbot.com</string>
+    <string name="notices_account_out">Đăng xuất khỏi openrustbot.com</string>
+    <string name="notices_account_failed">Không thể đăng nhập openrustbot.com: %1$s</string>
+    <string name="notices_account_ended">Điện thoại này đã đăng xuất khỏi openrustbot.com; hãy đăng nhập lại trong Cài đặt.</string>
+    <string name="notices_test">Gửi thông báo thử</string>
+    <string name="notices_tested">Đã gửi thông báo thử.</string>
+    <string name="notices_tested_none">Thông báo thử không đến điện thoại nào.</string>
     <string name="notices_refused">Thông báo chưa được cho phép. Hãy cho phép để biết khi bot trả lời hoặc đang chờ bạn.</string>
     <string name="allow">Cho phép</string>
     <string name="add_server">Thêm máy chủ</string>

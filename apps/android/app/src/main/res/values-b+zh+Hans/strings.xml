@@ -32,6 +32,7 @@
     <string name="unfolded">已展开</string>
     <string name="connecting">正在连接</string>
     <string name="connecting_to">正在连接…</string>
+    <string name="unreachable">无法连接</string>
     <string name="settings">设置</string>
     <string name="new_messages">新消息</string>
     <string name="paused">已暂停</string>
@@ -87,6 +88,13 @@
     <string name="sign_out">退出登录</string>
     <string name="servers">服务器</string>
     <string name="notifications">通知</string>
+    <string name="notices_account">登录 openrustbot.com</string>
+    <string name="notices_account_out">退出 openrustbot.com</string>
+    <string name="notices_account_failed">无法登录 openrustbot.com：%1$s</string>
+    <string name="notices_account_ended">此手机已退出 openrustbot.com；请在“设置”中重新登录。</string>
+    <string name="notices_test">发送测试通知</string>
+    <string name="notices_tested">测试通知已发送。</string>
+    <string name="notices_tested_none">测试通知没有发送到任何手机。</string>
     <string name="notices_refused">未允许通知。允许后，机器人回复或在等你时你会收到提醒。</string>
     <string name="allow">允许</string>
     <string name="add_server">添加服务器</string>

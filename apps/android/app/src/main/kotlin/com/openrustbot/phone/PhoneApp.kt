@@ -1,6 +1,7 @@
 package com.openrustbot.phone
 
 import android.app.Application
+import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Build
@@ -17,8 +18,10 @@ import com.openrustbot.kit.Api
 import com.openrustbot.kit.Credentials
 import com.openrustbot.kit.PairCode
 import com.openrustbot.kit.SavedServer
+import com.openrustbot.kit.ServerError
 import com.openrustbot.kit.ServerList
 import com.openrustbot.kit.chatOfLink
+import com.openrustbot.kit.connectCode
 import com.openrustbot.kit.listedChats
 import com.openrustbot.kit.pairCode
 import com.openrustbot.phone.ui.Look
@@ -33,6 +36,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /** The language the app shows, for what the server says to be shown as it comes. */
 fun language(): String = Locale.getDefault().language
+
+/** What went wrong, in the person's language: the server's own sentence, or that it could not be reached. */
+fun Context.told(why: ServerError): String =
+    if (why.unreached) getString(R.string.unreachable) else why.message.orEmpty()
 
 class PhoneApp : Application() {
     lateinit var phone: Phone
@@ -126,7 +133,7 @@ class Phone(private val app: Application) {
     private fun openCurrent() {
         session?.close()
         val server = servers.current
-        session = server?.let { s -> Session(s, kept) { lostAccess(s.id) } }
+        session = server?.let { s -> Session(s, kept, app::told) { lostAccess(s.id) } }
         if (inFront) session?.start()
     }
 
@@ -231,6 +238,7 @@ class Phone(private val app: Application) {
             home()
             return show(Page.Connect(code))
         }
+        connectCode(link)?.let { return notices.signedIn(it, session) }
         val chat = chatOfLink(link) ?: return
         if (session == null) return
         home()

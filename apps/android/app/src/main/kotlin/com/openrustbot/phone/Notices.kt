@@ -20,10 +20,14 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import com.openrustbot.kit.AccountClient
 import com.openrustbot.kit.LINK_SCHEME
 import com.openrustbot.kit.NoticeSeal
 import com.openrustbot.kit.OpenedNotice
+import com.openrustbot.kit.Pkce
+import com.openrustbot.kit.PushPlatform
 import com.openrustbot.kit.PushRegister
+import com.openrustbot.kit.ServerError
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -41,6 +45,14 @@ class Notices(private val app: Application, private val vault: Vault) {
     var allowed by mutableStateOf(shown.areNotificationsEnabled())
         private set
 
+    /** The account this phone is signed in to, by its address; a server linked to openrustbot.com reaches the phone through it. */
+    var account by mutableStateOf(vault.signIn()?.user?.email)
+        private set
+
+    /** What came of the last thing done here, in words for the person. */
+    var said by mutableStateOf<String?>(null)
+        private set
+
     init {
         shown.createNotificationChannel(NotificationChannel(CHANNEL, app.getString(R.string.notifications), NotificationManager.IMPORTANCE_HIGH))
     }
@@ -54,10 +66,63 @@ class Notices(private val app: Application, private val vault: Vault) {
         if (!available || !allowed || session == null) return
         scope.launch {
             val token = token() ?: return@launch
-            val phone = PushRegister(token = token, sealKey = NoticeSeal.base64url(vault.sealKey()), name = "${Build.MANUFACTURER} ${Build.MODEL}", lang = language())
+            vault.signIn()?.let { signIn ->
+                try {
+                    AccountClient(signIn).registerPush(token, language())
+                } catch (e: ServerError) {
+                    if (e.unauthorized) {
+                        forgetAccount()
+                        said = app.getString(R.string.notices_account_ended)
+                    }
+                }
+            }
+            val phone = PushRegister(token = token, platform = PushPlatform.Android, sealKey = NoticeSeal.base64url(vault.sealKey()), name = "${Build.MANUFACTURER} ${Build.MODEL}", lang = language())
             runCatching { session.api.registerPush(phone) }
                 .onSuccess { (app as PhoneApp).phone.keepPushDevice(session.server.id, it.id) }
                 .onFailure { Log.i("notices", "the server did not take this phone: ${it.message}") }
+        }
+    }
+
+    /** Begins a sign-in: the page to open, which comes back to the app with a code. */
+    fun signInPage(): String {
+        said = null
+        return Pkce().also { vault.keepVerifier(it.verifier) }.page(language())
+    }
+
+    /** Ends the sign-in begun here with the code the website sent back. */
+    fun signedIn(code: String, session: Session?) {
+        val verifier = vault.takeVerifier() ?: return
+        scope.launch {
+            try {
+                val signIn = AccountClient(null).redeem(code, verifier)
+                vault.keep(signIn)
+                account = signIn.user.email
+                register(session)
+            } catch (e: ServerError) {
+                said = app.getString(R.string.notices_account_failed, app.told(e))
+            }
+        }
+    }
+
+    fun signOut() {
+        val signIn = vault.signIn()
+        forgetAccount()
+        // The phone is signed out all the same when the account is not reached.
+        if (signIn != null) scope.launch { runCatching { AccountClient(signIn).signOut() } }
+    }
+
+    private fun forgetAccount() {
+        vault.keep(null)
+        account = null
+    }
+
+    fun test(session: Session) {
+        scope.launch {
+            said = try {
+                app.getString(if (session.api.testPush() > 0) R.string.notices_tested else R.string.notices_tested_none)
+            } catch (e: ServerError) {
+                app.told(e)
+            }
         }
     }
 
@@ -100,8 +165,11 @@ class NoticeService : FirebaseMessagingService() {
     private val phone get() = (application as PhoneApp).phone
 
     override fun onMessageReceived(message: RemoteMessage) {
-        val sealed = message.data["sealed"] ?: return
-        phone.notices.open(sealed)?.let(phone.notices::show)
+        val own = message.data["sealed"]?.let(phone.notices::open)
+        // Without words this phone can open, those of the account say at least that something happened.
+        val plain = message.notification?.let { OpenedNotice(it.title.orEmpty(), it.body.orEmpty(), message.data["threadId"]) }
+        // Notices come on a thread of their own; what is on screen is looked at on the screen's.
+        (own ?: plain)?.let { mainExecutor.execute { phone.notices.show(it) } }
     }
 
     override fun onNewToken(token: String) {

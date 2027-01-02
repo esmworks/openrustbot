@@ -3,6 +3,7 @@ package com.openrustbot.phone.ui
 import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -14,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import kotlin.math.cbrt
 import kotlin.math.pow
 
@@ -97,7 +100,10 @@ fun PhoneTheme(isDark: Boolean, content: @Composable () -> Unit) {
         surfaceContainerLowest = p.card, surfaceContainerLow = p.card, surfaceContainer = p.card, surfaceContainerHigh = p.card, surfaceContainerHighest = p.muted,
         secondaryContainer = p.muted, onSecondaryContainer = p.foreground, error = p.destructive,
     )
-    CompositionLocalProvider(LocalPalette provides p) { MaterialTheme(colorScheme = colors, content = content) }
+    CompositionLocalProvider(LocalPalette provides p) { 
+        // Words are as close as the phone's own apps set them; Material spreads them out.
+        MaterialTheme(colorScheme = colors) { ProvideTextStyle(TextStyle(letterSpacing = 0.sp), content) }
+     }
 }
 
 /** `#rrggbb`; none when it cannot be read. */

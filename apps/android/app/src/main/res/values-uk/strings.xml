@@ -32,6 +32,7 @@
     <string name="unfolded">Відкрито</string>
     <string name="connecting">Підключення</string>
     <string name="connecting_to">Підключення…</string>
+    <string name="unreachable">Недоступний</string>
     <string name="settings">Налаштування</string>
     <string name="new_messages">Нові повідомлення</string>
     <string name="paused">Призупинено</string>
@@ -87,6 +88,13 @@
     <string name="sign_out">Вийти</string>
     <string name="servers">Сервери</string>
     <string name="notifications">Сповіщення</string>
+    <string name="notices_account">Увійти на openrustbot.com</string>
+    <string name="notices_account_out">Вийти з openrustbot.com</string>
+    <string name="notices_account_failed">Не вдалося увійти в openrustbot.com: %1$s</string>
+    <string name="notices_account_ended">Цей телефон вийшов із openrustbot.com; увійдіть знову в налаштуваннях.</string>
+    <string name="notices_test">Надіслати тестове сповіщення</string>
+    <string name="notices_tested">Тестове сповіщення надіслано.</string>
+    <string name="notices_tested_none">Тестове сповіщення не пішло на жоден телефон.</string>
     <string name="notices_refused">Сповіщення не дозволено. Дозвольте їх, щоб знати, коли боти відповідають або чекають на вас.</string>
     <string name="allow">Дозволити</string>
     <string name="add_server">Додати сервер</string>

@@ -32,6 +32,7 @@
     <string name="unfolded">Otwarte</string>
     <string name="connecting">Łączenie</string>
     <string name="connecting_to">Łączenie…</string>
+    <string name="unreachable">Niedostępne</string>
     <string name="settings">Ustawienia</string>
     <string name="new_messages">Nowe wiadomości</string>
     <string name="paused">Wstrzymany</string>
@@ -87,6 +88,13 @@
     <string name="sign_out">Wyloguj</string>
     <string name="servers">Serwery</string>
     <string name="notifications">Powiadomienia</string>
+    <string name="notices_account">Zaloguj się na openrustbot.com</string>
+    <string name="notices_account_out">Wyloguj się z openrustbot.com</string>
+    <string name="notices_account_failed">Nie udało się zalogować do openrustbot.com: %1$s</string>
+    <string name="notices_account_ended">Ten telefon został wylogowany z openrustbot.com; zaloguj się ponownie w Ustawieniach.</string>
+    <string name="notices_test">Wyślij testowe powiadomienie</string>
+    <string name="notices_tested">Testowe powiadomienie zostało wysłane.</string>
+    <string name="notices_tested_none">Testowe powiadomienie nie trafiło na żaden telefon.</string>
     <string name="notices_refused">Powiadomienia nie są dozwolone. Zezwól na nie, aby wiedzieć, kiedy boty odpowiedzą lub na Ciebie czekają.</string>
     <string name="allow">Zezwól</string>
     <string name="add_server">Dodaj serwer</string>

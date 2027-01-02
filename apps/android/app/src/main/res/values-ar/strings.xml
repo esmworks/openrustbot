@@ -32,6 +32,7 @@
     <string name="unfolded">مفتوح</string>
     <string name="connecting">جارٍ الاتصال</string>
     <string name="connecting_to">جارٍ الاتصال…</string>
+    <string name="unreachable">يتعذّر الوصول إليه</string>
     <string name="settings">الإعدادات</string>
     <string name="new_messages">رسائل جديدة</string>
     <string name="paused">متوقف مؤقتًا</string>
@@ -87,6 +88,13 @@
     <string name="sign_out">تسجيل الخروج</string>
     <string name="servers">الخوادم</string>
     <string name="notifications">الإشعارات</string>
+    <string name="notices_account">تسجيل الدخول إلى openrustbot.com</string>
+    <string name="notices_account_out">تسجيل الخروج من openrustbot.com</string>
+    <string name="notices_account_failed">تعذّر تسجيل الدخول إلى openrustbot.com: %1$s</string>
+    <string name="notices_account_ended">سُجّل خروج هذا الهاتف من openrustbot.com؛ سجّل الدخول من جديد في الإعدادات.</string>
+    <string name="notices_test">إرسال إشعار تجريبي</string>
+    <string name="notices_tested">أُرسل الإشعار التجريبي.</string>
+    <string name="notices_tested_none">لم يصل الإشعار التجريبي إلى أي هاتف.</string>
     <string name="notices_refused">الإشعارات غير مسموح بها. اسمح بها لتعرف متى تردّ البوتات أو تنتظرك.</string>
     <string name="allow">سماح</string>
     <string name="add_server">إضافة خادم</string>

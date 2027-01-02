@@ -14623,7 +14623,19 @@
       "properties": {
         "token": {
           "type": "string",
-          "description": "The APNs device token, hex."
+          "description": "The token the phone's maker gave it."
+        },
+        "platform": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PushPlatform"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "None is an iPhone's.",
+          "default": null
         },
         "sealKey": {
           "type": "string"
@@ -14661,7 +14673,26 @@
         "token",
         "sealKey"
       ],
-      "description": "`PUT /api/push/device`: this phone, for notices. `sealKey` is 32 random bytes (base64url) the phone made for\nthis server: the server seals each notice's words with it, so the relay that carries them to Apple cannot read\nthem, and the phone opens them."
+      "description": "`PUT /api/push/device`: this phone, for notices. `sealKey` is 32 random bytes (base64url) the phone made for\nthis server: the server seals each notice's words with it, so the relay and the phone's maker that carry them\ncannot read them, and the phone opens them."
+    },
+    "PushPlatform": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": []
+        },
+        {
+          "type": "string",
+          "const": "ios",
+          "description": "Apple's: the token is hex."
+        },
+        {
+          "type": "string",
+          "const": "android",
+          "description": "Google's: the token is words of Google's own, and small and capital letters in it differ."
+        }
+      ],
+      "description": "Whose notices a phone gets, which says what its token looks like."
     },
     "PushLevel": {
       "oneOf": [

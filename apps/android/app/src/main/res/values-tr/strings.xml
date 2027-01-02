@@ -32,6 +32,7 @@
     <string name="unfolded">Açık</string>
     <string name="connecting">Bağlanıyor</string>
     <string name="connecting_to">Bağlanıyor…</string>
+    <string name="unreachable">Ulaşılamıyor</string>
     <string name="settings">Ayarlar</string>
     <string name="new_messages">Yeni mesajlar</string>
     <string name="paused">Duraklatıldı</string>
@@ -87,6 +88,13 @@
     <string name="sign_out">Çıkış yap</string>
     <string name="servers">Sunucular</string>
     <string name="notifications">Bildirimler</string>
+    <string name="notices_account">openrustbot.com\'da giriş yap</string>
+    <string name="notices_account_out">openrustbot.com oturumunu kapat</string>
+    <string name="notices_account_failed">openrustbot.com\'a giriş yapılamadı: %1$s</string>
+    <string name="notices_account_ended">Bu telefonun openrustbot.com oturumu kapandı; Ayarlar\'dan yeniden giriş yap.</string>
+    <string name="notices_test">Deneme bildirimi gönder</string>
+    <string name="notices_tested">Deneme bildirimi gönderildi.</string>
+    <string name="notices_tested_none">Deneme bildirimi hiçbir telefona gitmedi.</string>
     <string name="notices_refused">Bildirimlere izin verilmedi. Botlar cevap verince ya da seni bekleyince haber almak için izin ver.</string>
     <string name="allow">İzin ver</string>
     <string name="add_server">Sunucu ekle</string>

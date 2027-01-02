@@ -32,6 +32,7 @@
     <string name="unfolded">Ouvert</string>
     <string name="connecting">Connexion en cours</string>
     <string name="connecting_to">Connexion en cours…</string>
+    <string name="unreachable">Injoignable</string>
     <string name="settings">Réglages</string>
     <string name="new_messages">Nouveaux messages</string>
     <string name="paused">En pause</string>
@@ -87,6 +88,13 @@
     <string name="sign_out">Se déconnecter</string>
     <string name="servers">Serveurs</string>
     <string name="notifications">Notifications</string>
+    <string name="notices_account">Se connecter à openrustbot.com</string>
+    <string name="notices_account_out">Se déconnecter de openrustbot.com</string>
+    <string name="notices_account_failed">Impossible de se connecter à openrustbot.com : %1$s</string>
+    <string name="notices_account_ended">Ce téléphone est déconnecté de openrustbot.com ; reconnectez-vous dans Réglages.</string>
+    <string name="notices_test">Envoyer une notification de test</string>
+    <string name="notices_tested">La notification de test a été envoyée.</string>
+    <string name="notices_tested_none">La notification de test n’est allée à aucun téléphone.</string>
     <string name="notices_refused">Les notifications ne sont pas autorisées. Autorisez-les pour savoir quand les bots répondent ou vous attendent.</string>
     <string name="allow">Autoriser</string>
     <string name="add_server">Ajouter un serveur</string>

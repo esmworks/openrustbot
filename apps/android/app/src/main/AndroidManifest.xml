@@ -33,6 +33,8 @@
                 <data android:scheme="openrustbot" />
                 <data android:host="pair" />
                 <data android:host="chat" />
+                <!-- The website sends a sign-in back by it. -->
+                <data android:host="connect" />
             </intent-filter>
         </activity>
 
@@ -54,6 +56,17 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- For a notice that comes with the account's own words, which the system shows by itself. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="bots" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/notice" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notice" />
 
         <meta-data
             android:name="firebase_analytics_collection_deactivated"

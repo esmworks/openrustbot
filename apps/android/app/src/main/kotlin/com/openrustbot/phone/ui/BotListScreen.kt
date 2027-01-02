@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -115,6 +116,8 @@ fun ColumnScope.BotListScreen(phone: Phone, session: Session, state: ChatState) 
     state.needsNewerApp(com.openrustbot.phone.BuildConfig.VERSION_NAME)?.let { Warning(stringResource(R.string.needs_newer, it)) }
 
     LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 16.dp)) {
+        // The list stays by its first line on screen. This one is always there, so at the top it stays at the top.
+        wide("top") { Spacer(Modifier.height(1.dp)) }
         if (empty && session.opened && (state.caughtUp || query.isNotEmpty())) {
             wide("none") {
                 Say(stringResource(if (query.isBlank()) R.string.list_no_bots else R.string.list_no_match), 16.sp, palette.mutedText, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(48.dp))
@@ -236,7 +239,7 @@ private fun PersonBar(phone: Phone, session: Session, state: ChatState) {
             Say(name.ifEmpty { session.server.name }, 16.sp, weight = FontWeight.Medium, lines = 1)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).background(if (state.connected) palette.success else palette.amber, CircleShape))
-                Say(if (state.connected) session.server.place else state.problem ?: stringResource(R.string.connecting_to), 13.sp, palette.mutedText, lines = 1)
+                Say(if (state.connected) session.server.place else stringResource(if (state.problem == null) R.string.connecting_to else R.string.unreachable), 13.sp, palette.mutedText, lines = 1)
             }
         }
         GlyphIcon(Glyph.Settings, 22.dp, palette.mutedText, stringResource(R.string.settings))

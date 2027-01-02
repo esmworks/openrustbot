@@ -60,7 +60,18 @@ fun ColumnScope.SettingsScreen(phone: Phone, session: Session) {
         if (phone.notices.available) {
             Section(stringResource(R.string.notifications)) {
                 if (phone.notices.allowed) {
-                    SectionRow(stringResource(R.string.notifications), glyph = Glyph.Bell) { GlyphIcon(Glyph.Check, 20.dp, palette.success) }
+                    val account = phone.notices.account
+                    if (account == null) {
+                        SectionRow(stringResource(R.string.notices_account), glyph = Glyph.Bell, press = { openWeb(context, phone.notices.signInPage()) })
+                    } else {
+                        SectionRow(stringResource(R.string.notices_test), account, Glyph.Bell, press = { phone.notices.test(session) })
+                        RowLine()
+                        SectionRow(stringResource(R.string.notices_account_out), color = palette.destructive, press = { phone.notices.signOut() })
+                    }
+                    phone.notices.said?.let {
+                        RowLine()
+                        SectionRow(it)
+                    }
                 } else {
                     SectionRow(stringResource(R.string.notices_refused), glyph = Glyph.Bell)
                     RowLine()

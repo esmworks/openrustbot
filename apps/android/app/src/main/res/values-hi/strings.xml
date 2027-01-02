@@ -32,6 +32,7 @@
     <string name="unfolded">खुला</string>
     <string name="connecting">जुड़ रहा है</string>
     <string name="connecting_to">जुड़ रहा है…</string>
+    <string name="unreachable">पहुँच से बाहर</string>
     <string name="settings">सेटिंग्स</string>
     <string name="new_messages">नए संदेश</string>
     <string name="paused">रुका हुआ</string>
@@ -87,6 +88,13 @@
     <string name="sign_out">साइन आउट करें</string>
     <string name="servers">सर्वर</string>
     <string name="notifications">सूचनाएँ</string>
+    <string name="notices_account">openrustbot.com पर साइन इन करें</string>
+    <string name="notices_account_out">openrustbot.com से साइन आउट करें</string>
+    <string name="notices_account_failed">openrustbot.com में साइन इन नहीं हो सका: %1$s</string>
+    <string name="notices_account_ended">यह फ़ोन openrustbot.com से साइन आउट हो गया है; सेटिंग्स में दोबारा साइन इन करें।</string>
+    <string name="notices_test">परीक्षण सूचना भेजें</string>
+    <string name="notices_tested">टेस्ट सूचना भेज दी गई।</string>
+    <string name="notices_tested_none">टेस्ट सूचना किसी फ़ोन पर नहीं गई।</string>
     <string name="notices_refused">सूचनाओं की अनुमति नहीं है। बॉट के जवाब देने या आपका इंतज़ार करने पर पता चलने के लिए अनुमति दें।</string>
     <string name="allow">अनुमति दें</string>
     <string name="add_server">सर्वर जोड़ें</string>

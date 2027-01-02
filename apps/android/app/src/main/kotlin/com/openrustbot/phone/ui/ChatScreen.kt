@@ -181,7 +181,7 @@ private fun ChatHeader(phone: Phone, state: ChatState, id: String) {
             Column(Modifier.weight(1f)) {
                 Say(bot?.name ?: chat?.title.orEmpty(), 17.sp, weight = FontWeight.SemiBold, lines = 1)
                 val under = if (bot != null) chat.title else chat?.group?.let { g -> (g.bots.map { it.name } + (listOf(g.owner) + g.people).map { it.name }).joinToString(", ") }
-                val line = if (state.connected) under else state.problem ?: stringResource(R.string.connecting_to)
+                val line = if (state.connected) under else stringResource(if (state.problem == null) R.string.connecting_to else R.string.unreachable)
                 if (!line.isNullOrBlank() && line != bot?.name) Say(line, 13.sp, palette.mutedText, lines = 1)
             }
         }
