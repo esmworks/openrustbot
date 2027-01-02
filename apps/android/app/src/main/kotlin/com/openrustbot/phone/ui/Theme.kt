@@ -100,10 +100,10 @@ fun PhoneTheme(isDark: Boolean, content: @Composable () -> Unit) {
         surfaceContainerLowest = p.card, surfaceContainerLow = p.card, surfaceContainer = p.card, surfaceContainerHigh = p.card, surfaceContainerHighest = p.muted,
         secondaryContainer = p.muted, onSecondaryContainer = p.foreground, error = p.destructive,
     )
-    CompositionLocalProvider(LocalPalette provides p) { 
+    CompositionLocalProvider(LocalPalette provides p) {
         // Words are as close as the phone's own apps set them; Material spreads them out.
         MaterialTheme(colorScheme = colors) { ProvideTextStyle(TextStyle(letterSpacing = 0.sp), content) }
-     }
+    }
 }
 
 /** `#rrggbb`; none when it cannot be read. */
