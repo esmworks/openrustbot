@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What shows before the first screen is drawn. -->
+    <style name="Theme.Phone" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+    </style>
+    <color name="ground">#F5F5F5</color>
+    <color name="notice">#4F6BED</color>
+</resources>

@@ -12,6 +12,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
+import java.util.Base64
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -70,6 +71,12 @@ class Api(val endpoint: Endpoint, val language: String = "en") {
     /** The bytes of a file sent in a chat the person is in. */
     suspend fun download(file: String): ByteArray = raw("GET", "/api/files/$file")
 
+    /** The bytes of a file the bot names in a chat, such as a picture on a card. */
+    suspend fun chatFile(chat: String, path: String): ByteArray = raw("GET", "/api/chats/$chat/file", query = listOf("path" to path))
+
+    /** A bot's picture, kept by the server under the hash of its bytes. */
+    suspend fun botPicture(hash: String): ByteArray? = get<BotPicture>("/api/bot-pictures/$hash").picture?.let(::dataUrlBytes)
+
     /** Ends this phone's own session on the server. */
     suspend fun signOut(session: String) = order("DELETE", "/api/sessions/$session")
 
@@ -127,6 +134,10 @@ class Api(val endpoint: Endpoint, val language: String = "en") {
         }
     }
 }
+
+/** The bytes a base64 `data:` URL carries. */
+fun dataUrlBytes(url: String): ByteArray? =
+    if (!url.startsWith("data:") || ',' !in url) null else runCatching { Base64.getMimeDecoder().decode(url.substringAfter(',')) }.getOrNull()
 
 /** The status and the whole body; a call left by its coroutine is ended. */
 private suspend fun Call.answer(): Pair<Int, ByteArray> = suspendCancellableCoroutine { c ->

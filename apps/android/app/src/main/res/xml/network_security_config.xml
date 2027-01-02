@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A server at home or on a private network often has no certificate, so plain http is allowed; the app says what it
+     is good for where the address is written. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

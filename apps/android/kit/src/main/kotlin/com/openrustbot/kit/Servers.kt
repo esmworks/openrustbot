@@ -108,6 +108,13 @@ data class ServerList(val servers: List<SavedServer> = emptyList(), val open: St
     fun changing(id: String, change: (SavedServer) -> SavedServer) = copy(servers = servers.map { if (it.id == id) change(it) else it })
 
     private fun normal(url: String) = url.trim().lowercase().trimEnd('/')
+
+    fun write(): String = wire.encodeToString(serializer(), this)
+
+    companion object {
+        /** None when it cannot be read. */
+        fun read(json: String): ServerList? = runCatching { wire.decodeFromString(serializer(), json) }.getOrNull()
+    }
 }
 
 /** The address as written, with `https://` before it when it was pasted without one; none when it names no host. */

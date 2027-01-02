@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "openrustbot"
-include(":kit")
+include(":kit", ":app")
