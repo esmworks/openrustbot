@@ -23,6 +23,13 @@ start.
   its page under Checks on its work (#165). Needs this version on the server and in the computer app, and git 2.38 or
   newer on the server.
 
+### Fixed
+
+- A command a bot adds to a routine is refused when it names the bot's working folder, which the computer the command
+  runs in does not have. Such a check did not find its script, and could wake the bot every time instead of only when
+  there was work. Needs this version on the server.
+- A bot can write to another by name when an archived bot has the same name. Needs this version on the server.
+
 ## 0.84.0 — 2027-01-01
 
 ### Added
