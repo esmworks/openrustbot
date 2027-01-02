@@ -19,7 +19,8 @@ Notes for people and coding agents working on this repository.
   refused the bots' own files, which stopped their work. What stays: `safety::catastrophic` (commands never run),
   folders the person keeps as they are, file tools refused the server's data by exact path, and the limits on group,
   guest and other people's chats. A review finding that a command could name the server's data in such a chat is not a
-  bug to fix with a text check.
+  bug to fix with a text check. This is about what a command may reach. Telling a bot, before the card, that a routine's
+  command names a folder its computer never has (`routine_scripting::in_its_computer`) guards nothing and may stay.
 - `PRD.md`, `TASKS.md` and anything under `docs/notes/` are local working notes and stay out of the repository.
 
 ## Checks
