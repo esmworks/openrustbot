@@ -627,10 +627,14 @@ async fn other_bot(app: &App, caller: &Caller, name: &str) -> anyhow::Result<pro
     let name = name.trim();
     let bots = app.hub.bots(&caller.person).await?;
     let near = crate::near_names::did_you_mean(name, bots.iter().filter(|b| b.id != caller.bot && b.archived != Some(true)).map(|b| b.name.as_str()));
-    let found: Vec<protocol::Bot> = match bots.iter().find(|b| b.id == name) {
+    let mut found: Vec<protocol::Bot> = match bots.iter().find(|b| b.id == name) {
         Some(b) => vec![b.clone()],
         None => bots.into_iter().filter(|b| b.name.eq_ignore_ascii_case(name) || b.name.to_lowercase() == name.to_lowercase()).collect(),
     };
+    // An archived bot is not in bots_list, so it does not make the name of one that works unclear.
+    if found.iter().any(|b| b.archived != Some(true)) {
+        found.retain(|b| b.archived != Some(true));
+    }
     match found.as_slice() {
         [] => bail!("There is no bot {name};{near} bots_list shows them."),
         [b] if b.id == caller.bot => bail!("That is you."),
