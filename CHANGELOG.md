@@ -6,7 +6,7 @@ release, not an older one.
 While the version is 0.x, a minor release may change the data format or the API; the server migrates its database on
 start.
 
-## Unreleased
+## 0.85.0 — 2027-01-02
 
 ### Added
 
@@ -22,6 +22,13 @@ start.
   are not committed, stops it with the reason and leaves everything as it was. Off unless you turn it on for a bot, on
   its page under Checks on its work (#165). Needs this version on the server and in the computer app, and git 2.38 or
   newer on the server.
+
+### Changed
+
+- A Markdown file opened from a chat or the library is drawn as a page, with its tables, links, headings and code,
+  instead of as its plain words. A line's end in the file is read as a space, so a file whose lines were broken at a
+  width of its own fills the preview. A file that is not UTF-8, or too large to draw at once (over 256 KB on the
+  computer), is still shown as before. Needs this version of the computer app or the iPhone app.
 
 ### Fixed
 
