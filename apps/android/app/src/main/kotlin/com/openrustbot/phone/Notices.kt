@@ -166,8 +166,10 @@ class NoticeService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val own = message.data["sealed"]?.let(phone.notices::open)
-        // Without words this phone can open, those of the account say at least that something happened.
-        val plain = message.notification?.let { OpenedNotice(it.title.orEmpty(), it.body.orEmpty(), message.data["threadId"]) }
+        // Without words this phone can open, those of the account say at least that something happened. They come beside
+        // the sealed ones, or alone as a notification.
+        val title = message.notification?.title ?: message.data["title"]
+        val plain = title?.let { OpenedNotice(it, message.notification?.body ?: message.data["body"].orEmpty(), message.data["threadId"]) }
         // Notices come on a thread of their own; what is on screen is looked at on the screen's.
         (own ?: plain)?.let { mainExecutor.execute { phone.notices.show(it) } }
     }
