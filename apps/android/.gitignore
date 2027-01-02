@@ -1,0 +1,8 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+# The Firebase project notices go through belongs to whoever releases the app.
+google-services.json
+*.jks
+*.keystore
